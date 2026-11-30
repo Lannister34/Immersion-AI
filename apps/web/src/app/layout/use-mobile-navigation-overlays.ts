@@ -18,7 +18,12 @@ export function useMobileNavigationOverlays(): MobileNavigationOverlays {
 
   useEffect(
     () =>
-      router.subscribe('onResolved', () => {
+      router.subscribe('onResolved', (event) => {
+        // The router also resolves without moving (a reload of the current route).
+        // Closing on that would pull the drawer away mid-tap and drop the click on the page beneath.
+        if (!event.hrefChanged) {
+          return;
+        }
         closeMobileNav();
         if (window.matchMedia(NARROW_VIEWPORT_QUERY).matches) {
           closeChatRightPanel();
