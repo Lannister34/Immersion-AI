@@ -291,7 +291,7 @@ export function ServerControlScreen() {
                     </div>
                   </div>
                 </div>
-                <table className="tbl">
+                <table className="tbl runtime-models__table">
                   <thead>
                     <tr>
                       <th>Модель</th>
@@ -314,8 +314,12 @@ export function ServerControlScreen() {
                       filteredModels.map((model) => {
                         const { canStart, isActive } = toModelRowState(model, overview.serverStatus);
                         return (
-                          <tr key={model.path} style={isActive ? { background: 'var(--accent-soft)' } : undefined}>
-                            <td>
+                          <tr
+                            className="runtime-models__row"
+                            key={model.path}
+                            style={isActive ? { background: 'var(--accent-soft)' } : undefined}
+                          >
+                            <td className="runtime-models__name">
                               <div className="row gap-8 runtime-model">
                                 <CpuIcon size={14} stroke={isActive ? 'var(--accent)' : 'var(--muted)'} />
                                 <div>
@@ -335,11 +339,20 @@ export function ServerControlScreen() {
                                 </div>
                               </div>
                             </td>
-                            <td className="mono tnum tbl__secondary">{formatBytes(model.size)}</td>
-                            <td className="muted tbl__secondary" style={{ fontSize: 'var(--fz-xs)' }}>
+                            <td className="mono tnum tbl__secondary runtime-models__size">{formatBytes(model.size)}</td>
+                            <td
+                              className="muted tbl__secondary runtime-models__source"
+                              style={{ fontSize: 'var(--fz-xs)' }}
+                            >
                               {model.sourceDirectory}
                             </td>
-                            <td>
+                            <td
+                              className={
+                                isActive
+                                  ? 'runtime-models__status'
+                                  : 'runtime-models__status runtime-models__status--idle'
+                              }
+                            >
                               {isActive ? (
                                 <span className={RUNTIME_STATUS_PILL[status]}>
                                   <span className={RUNTIME_STATUS_DOT[status]} /> {ACTIVE_MODEL_STATUS_LABELS[status]}
@@ -350,7 +363,7 @@ export function ServerControlScreen() {
                                 </span>
                               )}
                             </td>
-                            <td style={{ textAlign: 'right' }}>
+                            <td className="runtime-models__action" style={{ textAlign: 'right' }}>
                               {canStart ? (
                                 <button
                                   className="btn btn--xs btn--ghost-bordered"

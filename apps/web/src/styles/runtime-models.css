@@ -13,4 +13,57 @@
   .runtime-models__head > .row {
     flex: 1 1 100%;
   }
+
+  .runtime-models__table thead {
+    display: none;
+  }
+
+  .runtime-models__row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name name name"
+      "size status action";
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 8px;
+    padding: 12px;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .tbl .runtime-models__row > td {
+    padding: 0;
+    border-bottom: none;
+  }
+
+  .tbl .runtime-models__row:hover > td {
+    background: none;
+  }
+
+  .runtime-models__name {
+    grid-area: name;
+  }
+
+  .tbl .runtime-models__size {
+    display: block;
+    grid-area: size;
+    color: var(--muted);
+    font-size: var(--fz-xs);
+  }
+
+  .runtime-models__source {
+    display: none;
+  }
+
+  .runtime-models__status {
+    grid-area: status;
+  }
+
+  .runtime-models__status--idle {
+    display: none;
+  }
+
+  .runtime-models__action {
+    grid-area: action;
+  }
 }
