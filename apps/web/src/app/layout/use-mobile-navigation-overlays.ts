@@ -18,7 +18,10 @@ export function useMobileNavigationOverlays(): MobileNavigationOverlays {
 
   useEffect(
     () =>
-      router.subscribe('onResolved', () => {
+      router.subscribe('onResolved', (event) => {
+        if (!event.hrefChanged) {
+          return;
+        }
         closeMobileNav();
         if (window.matchMedia(NARROW_VIEWPORT_QUERY).matches) {
           closeChatRightPanel();

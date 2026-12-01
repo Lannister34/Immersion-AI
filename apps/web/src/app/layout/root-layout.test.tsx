@@ -137,6 +137,26 @@ describe('RootLayout navigation drawer', () => {
     await waitFor(() => expect(drawer.getAttribute('data-mobile-open')).toBe('false'));
   });
 
+  it('stays open and keeps the chat sheet when the router resolves without leaving the page', async () => {
+    mediaQueryStub.matchOnly([NARROW_VIEWPORT_QUERY]);
+    const { drawer, rendered } = await renderShell();
+    await waitFor(() => expect(rendered.router.state.resolvedLocation).toBeDefined());
+    useUiShellStore.setState({ chatRightPanelOpen: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть меню' }));
+
+    const resolvedInPlace = new Promise<void>((resolve) => {
+      const unsubscribe = rendered.router.subscribe('onResolved', () => {
+        unsubscribe();
+        resolve();
+      });
+    });
+    await rendered.router.invalidate();
+    await resolvedInPlace;
+
+    expect(drawer.getAttribute('data-mobile-open')).toBe('true');
+    expect(useUiShellStore.getState().chatRightPanelOpen).toBe(true);
+  });
+
   it('closes the chat sheet after a navigation on a phone', async () => {
     mediaQueryStub.matchOnly([NARROW_VIEWPORT_QUERY]);
     const { rendered } = await renderShell();
