@@ -206,7 +206,7 @@ export function ServerControlScreen() {
           </div>
           {modeChangeError ? <ErrorBanner>{modeChangeError}</ErrorBanner> : null}
         </div>
-        <div className="page__body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="page__body runtime-page__body">
           {runtimeActionErrorMessage ? <ErrorBanner>{runtimeActionErrorMessage}</ErrorBanner> : null}
           {activeMode === 'builtin' && overview ? (
             <>

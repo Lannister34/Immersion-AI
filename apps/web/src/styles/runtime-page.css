@@ -1,0 +1,9 @@
+.runtime-page__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.runtime-page__body > * {
+  flex-shrink: 0;
+}
