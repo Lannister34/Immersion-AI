@@ -1,3 +1,4 @@
+import type { RuntimeOverviewResponse } from '@immersion/contracts/runtime';
 import { expect, type Page, test } from '@playwright/test';
 
 import { resetSmokeData } from './smoke-data-root.js';
@@ -238,4 +239,59 @@ test('keeps every screen within the phone width', async ({ page }) => {
   await page.getByRole('button', { name: 'Вид: список' }).click();
   await expect(page.getByRole('columnheader', { name: 'Персонаж' })).toBeVisible();
   expect(await phoneLayoutProblems(page), '/characters, list view').toEqual([]);
+});
+
+test('scrolls the runtime page down to the last model of a long list', async ({ page }) => {
+  const modelsDir = '/smoke-models';
+  const models = Array.from({ length: 30 }, (_, index) => {
+    const name = `model-${String(index + 1).padStart(2, '0')}.gguf`;
+    return {
+      isActive: false,
+      name,
+      path: `${modelsDir}/${name}`,
+      size: 4_368_438_976,
+      sourceDirectory: modelsDir,
+      visionProjectorPath: null,
+    };
+  });
+  const overview: RuntimeOverviewResponse = {
+    engine: { defaultModelsDir: modelsDir, executablePath: '/smoke-bin/llama-server', found: true },
+    models,
+    modelsDirsStatus: [{ exists: true, path: modelsDir }],
+    serverConfig: {
+      contextSize: 8192,
+      flashAttention: true,
+      gpuLayers: 99,
+      modelsDirs: [modelsDir],
+      port: 5001,
+      threads: 0,
+    },
+    serverStatus: {
+      error: null,
+      launchConfig: null,
+      model: null,
+      modelPath: null,
+      pid: null,
+      port: 5001,
+      status: 'idle',
+    },
+  };
+  await page.route('**/api/runtime/overview', (route) => route.fulfill({ json: overview }));
+
+  await page.goto('/server');
+  await page.getByRole('button', { name: 'Встроенный' }).click();
+  const lastModelRow = page.getByRole('row', { name: /^model-30\.gguf/ });
+  await expect(lastModelRow).toBeAttached();
+  const pageBodyScrolled = await page.locator('.runtime-page__body').evaluate((body) => {
+    body.scrollTop = body.scrollHeight;
+    return body.scrollTop > 0;
+  });
+
+  expect(pageBodyScrolled).toBe(true);
+  await expect(lastModelRow).toBeInViewport();
+  const modelsCardClipsRows = await page.getByRole('heading', { name: 'Модели' }).evaluate((heading) => {
+    const card = heading.closest('section');
+    return card === null || card.scrollHeight > card.clientHeight + 1;
+  });
+  expect(modelsCardClipsRows).toBe(false);
 });
