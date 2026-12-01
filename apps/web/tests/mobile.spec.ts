@@ -295,3 +295,79 @@ test('scrolls the runtime page down to the last model of a long list', async ({ 
   });
   expect(modelsCardClipsRows).toBe(false);
 });
+
+test('gives a model name the full card width on a phone', async ({ page }) => {
+  const modelsDir = '/smoke-models/bartowski';
+  const name = 'TheDrummer_Artemis-31B-v1.2-Q4_K_M.gguf';
+  const activeName = 'Qwen3.5-27B-Instruct-Q4_K_M.gguf';
+  const overview: RuntimeOverviewResponse = {
+    engine: { defaultModelsDir: modelsDir, executablePath: '/smoke-bin/llama-server', found: true },
+    models: [
+      {
+        isActive: false,
+        name,
+        path: `${modelsDir}/${name}`,
+        size: 18_734_000_000,
+        sourceDirectory: modelsDir,
+        visionProjectorPath: `${modelsDir}/mmproj-Artemis-31B-f16.gguf`,
+      },
+      {
+        isActive: true,
+        name: activeName,
+        path: `${modelsDir}/${activeName}`,
+        size: 16_500_000_000,
+        sourceDirectory: modelsDir,
+        visionProjectorPath: null,
+      },
+    ],
+    modelsDirsStatus: [{ exists: true, path: modelsDir }],
+    serverConfig: {
+      contextSize: 8192,
+      flashAttention: true,
+      gpuLayers: 99,
+      modelsDirs: [modelsDir],
+      port: 5001,
+      threads: 0,
+    },
+    serverStatus: {
+      error: null,
+      launchConfig: null,
+      model: activeName,
+      modelPath: `${modelsDir}/${activeName}`,
+      pid: 4242,
+      port: 5001,
+      status: 'running',
+    },
+  };
+  await page.route('**/api/runtime/overview', (route) => route.fulfill({ json: overview }));
+
+  await page.goto('/server');
+  await page.getByRole('button', { name: 'Встроенный' }).click();
+  const modelRow = page.getByRole('row', { name: new RegExp(`^${name.replaceAll('.', '\\.')}`) });
+  await expect(modelRow.getByRole('button', { name: 'Запустить' })).toBeVisible();
+
+  const widths = await modelRow.evaluate((row) => ({
+    name: row.querySelector('strong')?.getBoundingClientRect().width ?? 0,
+    nameCell: row.querySelector('td')?.getBoundingClientRect().width ?? 0,
+    row: row.getBoundingClientRect().width,
+  }));
+  expect(widths.nameCell).toBeGreaterThan(widths.row * 0.85);
+  expect(widths.name).toBeGreaterThan(200);
+  expect(await phoneLayoutProblems(page)).toEqual([]);
+
+  const activeRow = page.getByRole('row', { name: new RegExp(`^${activeName.replaceAll('.', '\\.')}`) });
+  await activeRow.hover();
+  const paintedCells = await activeRow.evaluate((row) => {
+    const cells = row.querySelectorAll('td');
+    const painted: string[] = [];
+    for (let index = 0; index < cells.length; index += 1) {
+      const cell = cells[index];
+      const color = cell?.ownerDocument.defaultView?.getComputedStyle(cell).backgroundColor ?? 'unknown';
+      if (color !== 'rgba(0, 0, 0, 0)') {
+        painted.push(color);
+      }
+    }
+    return painted;
+  });
+  expect(paintedCells).toEqual([]);
+});
