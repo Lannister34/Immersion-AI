@@ -16,7 +16,7 @@ export function useBranchChat(sourceChatId: string, options: UseBranchChatOption
     mutationKey: chatMessageMutationKey(sourceChatId),
     mutationFn: (command: BranchChatCommand) => branchChat(sourceChatId, command),
     onSuccess: async (response) => {
-      await queryClient.invalidateQueries({ queryKey: chatListQueryKey });
+      void queryClient.invalidateQueries({ queryKey: chatListQueryKey });
       await options.onSuccess?.(response);
     },
   });

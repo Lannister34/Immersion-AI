@@ -48,8 +48,8 @@ export function useUpdateChatMessage(chatId: string, options: UseUpdateChatMessa
     },
     onSuccess: async (response) => {
       queryClient.setQueryData(sessionKey, response.session);
-      await queryClient.invalidateQueries({ queryKey: chatListQueryKey });
-      await queryClient.invalidateQueries({ queryKey: chatReplyPromptPreviewQueryBaseKey(chatId) });
+      void queryClient.invalidateQueries({ queryKey: chatListQueryKey });
+      void queryClient.invalidateQueries({ queryKey: chatReplyPromptPreviewQueryBaseKey(chatId) });
       await options.onSuccess?.(response);
     },
   });

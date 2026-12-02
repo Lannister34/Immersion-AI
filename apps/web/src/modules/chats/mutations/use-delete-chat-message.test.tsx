@@ -1,11 +1,10 @@
-import type { ChatMessageDto, ChatSessionDto } from '@immersion/contracts/chats';
 import { useQuery } from '@tanstack/react-query';
 import { act, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { buildChatReplyPromptPreview } from '../../../test-support/chat-reply-prompt-preview-fixture';
+import { type ChatScreenServer, serveChatScreen } from '../../../test-support/chat-screen-server';
+import { buildChatSession } from '../../../test-support/chat-session-fixture';
 import { renderHookWithProviders } from '../../../test-support/render-with-providers';
-import { stubFetch } from '../../../test-support/stub-fetch';
 import { chatReplyPromptPreviewQueryOptions } from '../../generation';
 import { chatListQueryOptions } from '../queries/chat-list-query';
 import { chatSessionQueryOptions } from '../queries/chat-session-query';
@@ -14,121 +13,32 @@ import { useUpdateChatMessage } from './use-update-chat-message';
 
 const CHAT_ID = 'chat-1';
 
-function messageOf(content: string, index: number): ChatMessageDto {
-  return {
-    attachments: [],
-    content,
-    createdAt: '2026-12-02T10:00:00.000Z',
-    id: `${CHAT_ID}:${index + 1}`,
-    reasoning: null,
-    role: index % 2 === 0 ? 'user' : 'assistant',
-    stoppedAtTokenLimit: false,
-  };
-}
-
-function sessionOf(contents: readonly string[]): ChatSessionDto {
-  return {
-    characterAvatarUrl: null,
-    characterId: null,
-    characterName: null,
-    chat: {
-      characterAvatarUrl: null,
-      characterId: null,
-      characterName: null,
-      createdAt: '2026-12-02T10:00:00.000Z',
-      id: CHAT_ID,
-      lastMessagePreview: contents.at(-1) ?? null,
-      lorebookIds: [],
-      messageCount: contents.length,
-      scenarioId: null,
-      scenarioName: null,
-      title: 'Удаление подряд',
-      updatedAt: '2026-12-02T10:00:00.000Z',
-    },
-    generationSettings: {
-      additionalInstructions: null,
-      samplerPresetId: null,
-      sampling: {
-        contextTrimStrategy: null,
-        maxContextLength: null,
-        maxTokens: null,
-        minP: null,
-        presencePenalty: null,
-        repeatPenalty: null,
-        repeatPenaltyRange: null,
-        temperature: null,
-        topK: null,
-        topP: null,
-      },
-      systemPrompt: null,
-    },
-    lorebookIds: [],
-    messages: contents.map(messageOf),
-    scenarioId: null,
-    scenarioName: null,
-    userName: 'Миша',
-  };
-}
-
-const PREVIEW = buildChatReplyPromptPreview({
-  budgetStatus: 'fits',
-  maxContextLength: 8192,
-  maxTokens: 512,
-  transcriptMessageCount: 12,
-  trimmedMessageCount: 0,
-});
-
-interface TranscriptServer {
+interface DeleteServer extends ChatScreenServer {
   deletedIndexes: number[];
-  listRequests: () => number;
-  previewRequests: () => number;
-  transcript: string[];
 }
 
-function serveTranscript(contents: readonly string[], { failDeletes = false } = {}): TranscriptServer {
-  const transcript = [...contents];
+function serveTranscript(contents: readonly string[], { failDeletes = false } = {}): DeleteServer {
   const deletedIndexes: number[] = [];
-  let listRequests = 0;
-  let previewRequests = 0;
   const neverAnswers = new Promise<Response>(() => {});
 
-  stubFetch().mockImplementation(async (input, init) => {
-    const url = new URL(String(input), 'http://web.test');
-    const method = init?.method ?? 'GET';
-    const deleteMatch = /^\/api\/chats\/chat-1\/messages\/(\d+)$/.exec(url.pathname);
-
-    if (deleteMatch && method === 'DELETE') {
-      const messageIndex = Number(deleteMatch[1]);
+  const server = serveChatScreen(CHAT_ID, contents, ({ method, pathname }, transcript) => {
+    const messageMatch = /^\/api\/chats\/chat-1\/messages\/(\d+)$/.exec(pathname);
+    if (messageMatch && method === 'DELETE') {
+      const messageIndex = Number(messageMatch[1]);
       deletedIndexes.push(messageIndex);
       if (failDeletes) {
         return Response.json({ code: 'internal_error', message: 'Сбой записи.' }, { status: 500 });
       }
       transcript.splice(messageIndex - 1, 1);
-      return Response.json({ session: sessionOf(transcript) });
+      return Response.json({ session: buildChatSession(CHAT_ID, transcript) });
     }
-    if (/^\/api\/chats\/chat-1\/messages\/\d+$/.test(url.pathname) && method === 'PATCH') {
+    if (messageMatch && method === 'PATCH') {
       return neverAnswers;
     }
-    if (url.pathname === '/api/chats/chat-1' && method === 'GET') {
-      return Response.json(sessionOf(transcript));
-    }
-    if (url.pathname === '/api/chats' && method === 'GET') {
-      listRequests += 1;
-      return listRequests === 1 ? Response.json({ items: [sessionOf(transcript).chat] }) : neverAnswers;
-    }
-    if (url.pathname === '/api/generation/chat-reply-preview') {
-      previewRequests += 1;
-      return previewRequests === 1 ? Response.json(PREVIEW) : neverAnswers;
-    }
-    throw new Error(`Unexpected ${method} ${url.pathname}`);
+    return undefined;
   });
 
-  return {
-    deletedIndexes,
-    listRequests: () => listRequests,
-    previewRequests: () => previewRequests,
-    transcript,
-  };
+  return { ...server, deletedIndexes };
 }
 
 function useChatScreenQueries() {
