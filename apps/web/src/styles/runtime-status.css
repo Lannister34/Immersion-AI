@@ -10,6 +10,11 @@
   font-size: var(--fz-xs);
 }
 
+.runtime-status__error {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 767px) {
   .runtime-status {
     grid-template-columns: auto minmax(0, 1fr);

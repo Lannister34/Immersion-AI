@@ -17,6 +17,9 @@ import type { RuntimeProcess, RuntimeStartConfig } from '../application/runtime-
 const PID_FILE_NAME = '.llm-server.json';
 const LOG_FILE_NAME = 'llm-server.log';
 const LOG_TAIL_BYTES = 256 * 1024;
+const STARTUP_TIMEOUT_MINUTES = 5;
+const STARTUP_TIMEOUT_MS = STARTUP_TIMEOUT_MINUTES * 60 * 1000;
+const STARTUP_TIMEOUT_ERROR = `Модель не загрузилась за ${STARTUP_TIMEOUT_MINUTES} мин и была остановлена. Возможно, не хватает оперативной или видеопамяти.`;
 
 export interface LlmProcessManagerOptions {
   readonly dataRoot: string;
@@ -199,6 +202,7 @@ export class LlmProcessManager implements RuntimeProcess {
   private visionProjectorPath: string | null = null;
   private healthPollTimer: ReturnType<typeof setInterval> | null = null;
   private startTimeout: ReturnType<typeof setTimeout> | null = null;
+  private abortedStartError: string | null = null;
   private logStream: fs.WriteStream | null = null;
   private readonly logBuffer: string[] = [];
   private readonly settleWaiters: Array<(state: RuntimeStatusSnapshot) => void> = [];
@@ -378,8 +382,11 @@ export class LlmProcessManager implements RuntimeProcess {
 
     spawned.on('exit', (code) => {
       this.childProcess = null;
+      removePidFile(this.pidFilePath);
 
-      if (this.state.status === 'stopping') {
+      if (this.abortedStartError !== null) {
+        this.setStateStatus('error', { error: this.abortedStartError, pid: null });
+      } else if (this.state.status === 'stopping') {
         this.setStateStatus('idle', {
           model: null,
           modelPath: null,
@@ -394,7 +401,6 @@ export class LlmProcessManager implements RuntimeProcess {
         });
       }
 
-      removePidFile(this.pidFilePath);
       this.cleanupTimers();
     });
 
@@ -403,6 +409,7 @@ export class LlmProcessManager implements RuntimeProcess {
   }
 
   async stop(): Promise<void> {
+    this.abortedStartError = null;
     this.setStateStatus('stopping');
     await this.killCurrentProcess();
   }
@@ -568,17 +575,12 @@ export class LlmProcessManager implements RuntimeProcess {
       }
     }, 500);
 
-    this.startTimeout = setTimeout(
-      () => {
-        if (this.state.status === 'starting') {
-          this.setStateStatus('error', {
-            error: 'Startup timeout (5 minutes)',
-          });
-          void this.killCurrentProcess();
-        }
-      },
-      5 * 60 * 1000,
-    );
+    this.startTimeout = setTimeout(() => {
+      if (this.state.status === 'starting') {
+        this.abortedStartError = STARTUP_TIMEOUT_ERROR;
+        void this.killCurrentProcess();
+      }
+    }, STARTUP_TIMEOUT_MS);
   }
 
   private getDetachedRuntimeState() {
@@ -629,6 +631,15 @@ export class LlmProcessManager implements RuntimeProcess {
 
     this.childProcess = null;
     this.closeLogFile();
+    removePidFile(this.pidFilePath);
+
+    if (this.abortedStartError !== null) {
+      const error = this.abortedStartError;
+      this.abortedStartError = null;
+      this.setStateStatus('error', { error, pid: null });
+      return;
+    }
+
     this.setStateStatus('idle', {
       model: null,
       modelPath: null,
@@ -636,6 +647,5 @@ export class LlmProcessManager implements RuntimeProcess {
       pid: null,
       launchConfig: null,
     });
-    removePidFile(this.pidFilePath);
   }
 }

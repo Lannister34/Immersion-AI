@@ -224,7 +224,7 @@ export function ServerControlScreen() {
                   </div>
                   {status === 'error' && overview.serverStatus.error ? (
                     <div className="row">
-                      <span className="pill pill--danger">{overview.serverStatus.error}</span>
+                      <span className="pill pill--danger runtime-status__error">{overview.serverStatus.error}</span>
                     </div>
                   ) : null}
                   <div className="row gap-16 muted mono runtime-status__facts">

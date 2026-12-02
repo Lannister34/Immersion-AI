@@ -371,3 +371,48 @@ test('gives a model name the full card width on a phone', async ({ page }) => {
   });
   expect(paintedCells).toEqual([]);
 });
+
+test('wraps a long model start error within the phone width', async ({ page }) => {
+  const modelsDir = '/smoke-models';
+  const name = 'TheDrummer_Artemis-31B-v1.2-Q4_K_M.gguf';
+  const startError =
+    'Модель не загрузилась за 5 мин и была остановлена. Возможно, не хватает оперативной или видеопамяти.';
+  const overview: RuntimeOverviewResponse = {
+    engine: { defaultModelsDir: modelsDir, executablePath: '/smoke-bin/llama-server', found: true },
+    models: [
+      {
+        isActive: true,
+        name,
+        path: `${modelsDir}/${name}`,
+        size: 18_734_000_000,
+        sourceDirectory: modelsDir,
+        visionProjectorPath: null,
+      },
+    ],
+    modelsDirsStatus: [{ exists: true, path: modelsDir }],
+    serverConfig: {
+      contextSize: 8192,
+      flashAttention: true,
+      gpuLayers: 99,
+      modelsDirs: [modelsDir],
+      port: 5001,
+      threads: 0,
+    },
+    serverStatus: {
+      error: startError,
+      launchConfig: { contextSize: 8192, flashAttention: true, gpuLayers: 99, threads: 0 },
+      model: name,
+      modelPath: `${modelsDir}/${name}`,
+      pid: null,
+      port: 5001,
+      status: 'error',
+    },
+  };
+  await page.route('**/api/runtime/overview', (route) => route.fulfill({ json: overview }));
+
+  await page.goto('/server');
+  await page.getByRole('button', { name: 'Встроенный' }).click();
+
+  await expect(page.getByRole('main').getByText(startError)).toBeVisible();
+  expect(await phoneLayoutProblems(page)).toEqual([]);
+});
