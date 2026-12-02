@@ -262,6 +262,105 @@ describe('LlmProcessManager', () => {
     await manager.stop();
   });
 
+  describe('a model still loading after five minutes', () => {
+    const startupTimeoutError =
+      'Модель не загрузилась за 5 мин и была остановлена. Возможно, не хватает оперативной или видеопамяти.';
+
+    function answerHealthWithLoading() {
+      http.on('GET', `http://127.0.0.1:${DETACHED_PORT}/health`, () =>
+        Response.json({ error: { message: 'Loading model' } }, { status: 503 }),
+      );
+    }
+
+    it('is stopped and keeps the reason on screen, not a plain idle', async () => {
+      const { config, servers } = await arrangeFakeLlamaServers();
+      answerHealthWithLoading();
+      const manager = createManager();
+
+      await manager.start(config);
+      await vi.advanceTimersByTimeAsync(5 * 60 * 1000 - 1_000);
+      expect(manager.getState()).toMatchObject({ status: 'starting' });
+
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(servers[0]?.exitCode).toBe(0);
+      expect(manager.getState()).toEqual({
+        status: 'error',
+        model: 'Модель-gemma4.gguf',
+        modelPath: config.modelPath,
+        error: startupTimeoutError,
+        port: DETACHED_PORT,
+        pid: null,
+        launchConfig: { contextSize: 2048, flashAttention: false, gpuLayers: 0, threads: 0 },
+      });
+    });
+
+    it('settles a wait on the start with this launch and the timeout, so a context apply can roll back', async () => {
+      const { config } = await arrangeFakeLlamaServers();
+      answerHealthWithLoading();
+      const manager = createManager();
+
+      await manager.start(config);
+      const settled = manager.waitUntilSettled();
+      await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+
+      await expect(settled).resolves.toMatchObject({
+        error: startupTimeoutError,
+        modelPath: config.modelPath,
+        status: 'error',
+      });
+    });
+
+    it('settles the same way while a PID file still names the server being stopped', async () => {
+      const pid = 2_147_483_605;
+      const { config, servers } = await arrangeFakeLlamaServers([pid]);
+      const alive = { value: true };
+      vi.spyOn(process, 'kill').mockImplementation((target, signal) => {
+        if (target === pid && signal === 0 && !alive.value) {
+          throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
+        }
+        return true;
+      });
+      answerHealthWithLoading();
+      const manager = createManager();
+
+      await manager.start(config);
+      servers[0]?.once('exit', () => {
+        alive.value = false;
+      });
+      const settled = manager.waitUntilSettled();
+      const tracked = JSON.parse(await fs.readFile(path.join(dataRoot(), '.llm-server.json'), 'utf8'));
+      expect(tracked).toMatchObject({ pid });
+      await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+
+      await expect(settled).resolves.toMatchObject({ error: startupTimeoutError, status: 'error' });
+      expect(manager.getState()).toMatchObject({ error: startupTimeoutError, pid: null, status: 'error' });
+    });
+
+    it('ends in idle, not the timeout error, when the user stops it while it is being stopped', async () => {
+      const { config, servers } = await arrangeFakeLlamaServers();
+      answerHealthWithLoading();
+      const manager = createManager();
+
+      await manager.start(config);
+      const server = servers[0];
+      if (!server) {
+        throw new Error('the fake llama-server was not spawned');
+      }
+      server.kill = () => true;
+      await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+      expect(manager.getState()).toMatchObject({ status: 'starting' });
+
+      const stopping = manager.stop();
+      const settled = manager.waitUntilSettled();
+      server.exit(0);
+      await stopping;
+
+      await expect(settled).resolves.toMatchObject({ error: null, status: 'idle' });
+      expect(manager.getState()).toMatchObject({ error: null, status: 'idle' });
+    });
+  });
+
   it('settles a wait at once while nothing starts or stops', async () => {
     const manager = createManager();
 
