@@ -111,7 +111,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const draftPromptPreviewQuery = useQuery(chatReplyPromptPreviewQueryOptions(chatId, debouncedDraftMessage));
   const settingsOverviewQuery = useQuery(settingsOverviewQueryOptions());
   const updateMessageMutation = useUpdateChatMessage(chatId);
-  const deleteMessageMutation = useDeleteChatMessage(chatId);
+  const messageDeletion = useDeleteChatMessage(chatId);
   const branchChatMutation = useBranchChat(chatId, {
     onSuccess: async (response) => {
       await navigate({ to: '/chat/$chatId', params: { chatId: response.chat.id } });
@@ -222,8 +222,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
     editing,
     hasActiveJob: isStreaming,
     isGeneratingFirstMessage: generateFirstMessageMutation.isPending,
-    isMutatingMessages:
-      updateMessageMutation.isPending || deleteMessageMutation.isPending || branchChatMutation.isPending,
+    isMutatingMessages: updateMessageMutation.isPending || messageDeletion.isPending || branchChatMutation.isPending,
     isReplyStarting,
     messages: session.messages,
   });
@@ -308,7 +307,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
               ...(title ? { title } : {}),
             });
           }}
-          onDelete={() => deleteMessageMutation.deleteMessage(messageIndex)}
+          onDelete={() => messageDeletion.deleteMessage(messageIndex)}
           onEndEdit={() => setEditing(null)}
           onRegenerate={async () => {
             await chatReplyGeneration.regenerate().catch(ignoreErrorShownByGenerationState);
