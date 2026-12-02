@@ -6,6 +6,7 @@ import { deleteChatMessage } from '../api/delete-chat-message';
 import { chatListQueryKey } from '../queries/chat-list-query';
 import { chatSessionQueryKey } from '../queries/chat-session-query';
 import { removeOptimisticMessageAtIndex } from '../view-models/optimistic-chat-session';
+import { chatMessageMutationKey } from './chat-message-mutation-key';
 
 interface DeleteChatMessageVariables {
   messageIndex: number;
@@ -15,15 +16,23 @@ interface DeleteChatMessageContext {
   previousSession: ChatSessionDto | undefined;
 }
 
-interface UseDeleteChatMessageOptions {
-  onSuccess?: (response: ChatMessageMutationResponse) => void | Promise<void>;
+export interface DeleteChatMessage {
+  deleteMessage: (messageIndex: number) => Promise<void>;
+  isPending: boolean;
 }
 
-export function useDeleteChatMessage(chatId: string, options: UseDeleteChatMessageOptions = {}) {
+export function useDeleteChatMessage(chatId: string): DeleteChatMessage {
   const queryClient = useQueryClient();
   const sessionKey = chatSessionQueryKey(chatId);
+  const mutationKey = chatMessageMutationKey(chatId);
 
-  return useMutation<ChatMessageMutationResponse, Error, DeleteChatMessageVariables, DeleteChatMessageContext>({
+  const mutation = useMutation<
+    ChatMessageMutationResponse,
+    Error,
+    DeleteChatMessageVariables,
+    DeleteChatMessageContext
+  >({
+    mutationKey,
     mutationFn: ({ messageIndex }) => deleteChatMessage(chatId, messageIndex),
     onMutate: async ({ messageIndex }) => {
       await queryClient.cancelQueries({ queryKey: sessionKey });
@@ -43,11 +52,19 @@ export function useDeleteChatMessage(chatId: string, options: UseDeleteChatMessa
         queryClient.setQueryData<ChatSessionDto>(sessionKey, context.previousSession);
       }
     },
-    onSuccess: async (response) => {
+    onSuccess: (response) => {
       queryClient.setQueryData(sessionKey, response.session);
-      await queryClient.invalidateQueries({ queryKey: chatListQueryKey });
-      await queryClient.invalidateQueries({ queryKey: chatReplyPromptPreviewQueryBaseKey(chatId) });
-      await options.onSuccess?.(response);
+      void queryClient.invalidateQueries({ queryKey: chatListQueryKey });
+      void queryClient.invalidateQueries({ queryKey: chatReplyPromptPreviewQueryBaseKey(chatId) });
     },
   });
+
+  const deleteMessage = async (messageIndex: number): Promise<void> => {
+    if (queryClient.isMutating({ mutationKey }) > 0) {
+      return;
+    }
+    await mutation.mutateAsync({ messageIndex });
+  };
+
+  return { deleteMessage, isPending: mutation.isPending };
 }

@@ -308,9 +308,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
               ...(title ? { title } : {}),
             });
           }}
-          onDelete={async () => {
-            await deleteMessageMutation.mutateAsync({ messageIndex });
-          }}
+          onDelete={() => deleteMessageMutation.deleteMessage(messageIndex)}
           onEndEdit={() => setEditing(null)}
           onRegenerate={async () => {
             await chatReplyGeneration.regenerate().catch(ignoreErrorShownByGenerationState);
