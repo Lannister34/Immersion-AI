@@ -36,7 +36,7 @@
   "apps/web/src/modules/generation/api/watch-generation-job.ts": "explicit-return-type:2",
   "apps/web/src/modules/generation/mutations/use-generate-chat-title.ts": "explicit-return-type:1",
   "apps/web/src/modules/generation/mutations/use-generate-first-message.ts": "explicit-return-type:1",
-  "apps/web/src/modules/generation/queries/chat-reply-prompt-preview-query.ts": "explicit-return-type:3",
+  "apps/web/src/modules/generation/queries/chat-reply-prompt-preview-query.ts": "explicit-return-type:1",
   "apps/web/src/modules/generation/queries/generation-jobs-query.ts": "explicit-return-type:2",
   "apps/web/src/modules/generation/queries/generation-readiness-query.ts": "explicit-return-type:1",
   "apps/web/src/modules/generation/queries/use-chat-reply-generation.ts": "explicit-return-type:1",

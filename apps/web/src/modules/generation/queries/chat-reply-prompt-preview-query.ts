@@ -1,8 +1,5 @@
-import type {
-  ChatReplyPromptPreviewMessageOverride,
-  ChatReplyPromptPreviewResponse,
-} from '@immersion/contracts/generation';
-import { type Query, queryOptions } from '@tanstack/react-query';
+import type { ChatReplyPromptPreviewResponse } from '@immersion/contracts/generation';
+import { type DataTag, type Query, queryOptions, type UnusedSkipTokenOptions } from '@tanstack/react-query';
 
 import { previewChatReplyPrompt } from '../api/preview-chat-reply-prompt';
 
@@ -11,22 +8,19 @@ export const chatReplyPromptPreviewQueryRootKey = ['generation', 'chat-reply-pre
 export const chatReplyPromptPreviewQueryBaseKey = (chatId: string) =>
   [...chatReplyPromptPreviewQueryRootKey, chatId] as const;
 
-function normalizeOverrides(overrides?: ChatReplyPromptPreviewMessageOverride[]) {
-  if (!overrides?.length) {
-    return [] as ChatReplyPromptPreviewMessageOverride[];
-  }
-  return [...overrides]
-    .map((override) => ({ ...override, content: override.content }))
-    .sort((left, right) => left.messageIndex - right.messageIndex);
-}
+type ChatReplyPromptPreviewQueryKey = readonly ['generation', 'chat-reply-preview', string, string];
+
+type ChatReplyPromptPreviewQueryOptions = UnusedSkipTokenOptions<
+  ChatReplyPromptPreviewResponse,
+  Error,
+  ChatReplyPromptPreviewResponse,
+  ChatReplyPromptPreviewQueryKey
+> & { queryKey: DataTag<ChatReplyPromptPreviewQueryKey, ChatReplyPromptPreviewResponse, Error> };
 
 export const chatReplyPromptPreviewQueryKey = (
   chatId: string,
   draftUserMessage = '',
-  overrides?: ChatReplyPromptPreviewMessageOverride[],
-) => [...chatReplyPromptPreviewQueryBaseKey(chatId), draftUserMessage.trim(), normalizeOverrides(overrides)] as const;
-
-type ChatReplyPromptPreviewQueryKey = ReturnType<typeof chatReplyPromptPreviewQueryKey>;
+): ChatReplyPromptPreviewQueryKey => [...chatReplyPromptPreviewQueryBaseKey(chatId), draftUserMessage.trim()];
 
 function keepPreviousEstimateUnlessDraftLess(
   previousData: ChatReplyPromptPreviewResponse | undefined,
@@ -37,25 +31,22 @@ function keepPreviousEstimateUnlessDraftLess(
   if (!previousQuery) {
     return undefined;
   }
-  const [, , , draftUserMessage, overrides] = previousQuery.queryKey;
-  return draftUserMessage === '' && overrides.length === 0 ? undefined : previousData;
+  const [, , , draftUserMessage] = previousQuery.queryKey;
+  return draftUserMessage === '' ? undefined : previousData;
 }
 
 export function chatReplyPromptPreviewQueryOptions(
   chatId: string,
   draftUserMessage = '',
-  overrides?: ChatReplyPromptPreviewMessageOverride[],
-) {
+): ChatReplyPromptPreviewQueryOptions {
   const normalizedDraftUserMessage = draftUserMessage.trim();
-  const normalizedOverrides = normalizeOverrides(overrides);
 
   return queryOptions({
-    queryKey: chatReplyPromptPreviewQueryKey(chatId, normalizedDraftUserMessage, normalizedOverrides),
+    queryKey: chatReplyPromptPreviewQueryKey(chatId, normalizedDraftUserMessage),
     queryFn: () =>
       previewChatReplyPrompt({
         chatId,
         ...(normalizedDraftUserMessage ? { draftUserMessage: normalizedDraftUserMessage } : {}),
-        ...(normalizedOverrides.length > 0 ? { messageOverrides: normalizedOverrides } : {}),
       }),
     gcTime: 30_000,
     placeholderData: keepPreviousEstimateUnlessDraftLess,

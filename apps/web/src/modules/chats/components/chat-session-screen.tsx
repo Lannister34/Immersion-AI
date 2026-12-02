@@ -297,13 +297,11 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
           canChangeMessages={messageActions.canChangeMessages}
           canRegenerate={messageIndex === messageActions.regenerableMessageIndex}
           characterAvatarUrl={session.characterAvatarUrl}
-          chatId={chatId}
           formatting={settingsOverviewQuery.data?.profile.messageFormatting ?? DEFAULT_MESSAGE_FORMATTING}
           isEditing={messageIndex === messageActions.editingMessageIndex}
           isSystem={message.role === 'system'}
           isUser={message.role === 'user'}
           key={message.id}
-          messageIndex={messageIndex}
           onBranch={async (title) => {
             await branchChatMutation.mutateAsync({
               throughMessageIndex: messageIndex,

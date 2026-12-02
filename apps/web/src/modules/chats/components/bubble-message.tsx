@@ -1,16 +1,11 @@
 import type { ChatMessageAttachmentDto } from '@immersion/contracts/chats';
 import type { MessageFormatting } from '@immersion/contracts/settings';
-import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { createApiUrl } from '../../../shared/api/client';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { avatarInitial } from '../../../shared/lib/avatar';
-import { useDebouncedValue } from '../../../shared/lib/use-debounced-value';
 import { Avatar } from '../../../shared/ui/avatar';
 import { BranchIcon, CopyIcon, EditIcon, RefreshIcon, TrashIcon } from '../../../shared/ui/icons';
-import { chatReplyPromptPreviewQueryOptions } from '../../generation';
-import { formatContextEstimate } from '../view-models/context-estimate';
-import { toContextStats } from '../view-models/context-stats';
 import { renderMessageContent } from '../view-models/message-content';
 import { planMessageEditSave } from '../view-models/message-edit-save';
 import { AttachmentViewer } from './attachment-viewer';
@@ -25,12 +20,10 @@ export interface BubbleMessageProps {
   characterAvatarUrl: string | null;
   reasoning: string | null;
   showReasoning: boolean;
-  chatId: string;
   formatting: MessageFormatting;
   isEditing: boolean;
   isSystem: boolean;
   isUser: boolean;
-  messageIndex: number;
   onBranch: (title?: string) => Promise<void>;
   onDelete: () => Promise<void>;
   onEndEdit: () => void;
@@ -51,12 +44,10 @@ export function BubbleMessage({
   canChangeMessages,
   canRegenerate,
   characterAvatarUrl,
-  chatId,
   formatting,
   isEditing,
   isSystem,
   isUser,
-  messageIndex,
   onBranch,
   onDelete,
   onEndEdit,
@@ -73,14 +64,6 @@ export function BubbleMessage({
   const [busy, setBusy] = useState(false);
   const [viewedAttachmentUrl, setViewedAttachmentUrl] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const debouncedDraft = useDebouncedValue(draft, 400);
-  const trimmedDraft = debouncedDraft.trim();
-  const isEditPreviewEnabled = isEditing && trimmedDraft.length > 0 && trimmedDraft !== text;
-  const editPreviewQuery = useQuery({
-    ...chatReplyPromptPreviewQueryOptions(chatId, undefined, [{ content: trimmedDraft, messageIndex }]),
-    enabled: isEditPreviewEnabled,
-  });
-  const editPreviewStats = isEditPreviewEnabled ? toContextStats(editPreviewQuery.data) : undefined;
 
   if (isSystem) {
     return <div className="bubble--system bubble">{text}</div>;
@@ -223,27 +206,6 @@ export function BubbleMessage({
                 <span className="kbd">Ctrl</span>+<span className="kbd">Enter</span> сохранить ·{' '}
                 <span className="kbd">Esc</span> отменить
               </span>
-              <span className="muted mono" style={{ fontSize: 'var(--fz-2xs)' }} title="Длина черновика в символах">
-                {draft.length.toLocaleString('ru-RU')} симв.
-              </span>
-              {editPreviewStats ? (
-                <span
-                  className="muted mono"
-                  style={{ fontSize: 'var(--fz-2xs)' }}
-                  title={
-                    editPreviewStats.tokenCountMethod === 'approximate'
-                      ? 'Приблизительная оценка контекста после применения правки'
-                      : 'Точный подсчёт контекста после применения правки'
-                  }
-                >
-                  {formatContextEstimate(editPreviewStats)} ток.
-                </span>
-              ) : null}
-              {editPreviewQuery.isFetching ? (
-                <span className="muted" style={{ fontSize: 'var(--fz-2xs)' }}>
-                  пересчёт…
-                </span>
-              ) : null}
               <button className="btn btn--xs btn--ghost-bordered" disabled={busy} onClick={handleCancel} type="button">
                 Отменить
               </button>
