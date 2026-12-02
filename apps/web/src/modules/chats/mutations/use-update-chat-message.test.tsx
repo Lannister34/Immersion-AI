@@ -1,11 +1,11 @@
 import { UpdateChatMessageCommandSchema } from '@immersion/contracts/chats';
-import { useQuery } from '@tanstack/react-query';
 import { act, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { type ChatScreenServer, serveChatScreen } from '../../../test-support/chat-screen-server';
 import { buildChatSession } from '../../../test-support/chat-session-fixture';
 import { renderHookWithProviders } from '../../../test-support/render-with-providers';
+import { useChatScreenReads } from '../../../test-support/use-chat-screen-reads';
 import { chatReplyPromptPreviewQueryOptions } from '../../generation';
 import { chatListQueryOptions } from '../queries/chat-list-query';
 import { chatSessionQueryOptions } from '../queries/chat-session-query';
@@ -35,15 +35,13 @@ function serveTranscript(contents: readonly string[]): EditServer {
 }
 
 function useChatScreenQueries() {
-  const session = useQuery(chatSessionQueryOptions(CHAT_ID));
-  const list = useQuery(chatListQueryOptions());
-  const preview = useQuery(chatReplyPromptPreviewQueryOptions(CHAT_ID));
-  const updateMessage = useUpdateChatMessage(CHAT_ID);
-
   return {
-    updateMessage,
-    isLoaded: session.isSuccess && list.isSuccess && preview.isSuccess,
-    messages: session.data?.messages.map((message) => message.content),
+    ...useChatScreenReads({
+      list: chatListQueryOptions(),
+      preview: chatReplyPromptPreviewQueryOptions(CHAT_ID),
+      session: chatSessionQueryOptions(CHAT_ID),
+    }),
+    updateMessage: useUpdateChatMessage(CHAT_ID),
   };
 }
 

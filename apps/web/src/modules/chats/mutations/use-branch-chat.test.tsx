@@ -20,7 +20,7 @@ function serveBranching(): BranchServer {
   const branchCommands: unknown[] = [];
 
   const server = serveChatScreen(SOURCE_CHAT_ID, ['привет', 'здравствуй'], ({ body, method, pathname }) => {
-    if (pathname === '/api/chats/chat-1/branch' && method === 'POST') {
+    if (pathname === `/api/chats/${SOURCE_CHAT_ID}/branch` && method === 'POST') {
       branchCommands.push(body);
       return Response.json({ chat: buildChatSession(BRANCH_CHAT_ID, ['привет']).chat });
     }

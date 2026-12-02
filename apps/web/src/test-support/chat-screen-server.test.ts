@@ -28,21 +28,21 @@ describe('serveChatScreen', () => {
 
   it('serves the session from the transcript the write route changed', async () => {
     serveChatScreen(CHAT_ID, ['привет'], ({ body, method, pathname }, transcript) => {
-      if (method === 'POST' && pathname === `/api/chats/${CHAT_ID}/messages`) {
-        transcript.push(UpdateChatMessageCommandSchema.parse(body).content);
+      if (method === 'PATCH' && pathname === `/api/chats/${CHAT_ID}/messages/1`) {
+        transcript[0] = UpdateChatMessageCommandSchema.parse(body).content;
         return new Response(null, { status: 204 });
       }
       return undefined;
     });
 
-    const written = await fetch(`/api/chats/${CHAT_ID}/messages`, {
-      body: JSON.stringify({ content: 'ответ' }),
-      method: 'POST',
+    const written = await fetch(`/api/chats/${CHAT_ID}/messages/1`, {
+      body: JSON.stringify({ content: 'правка' }),
+      method: 'PATCH',
     });
     const session = await (await fetch(`/api/chats/${CHAT_ID}`)).json();
 
     expect(written.status).toBe(204);
-    expect(session).toEqual(buildChatSession(CHAT_ID, ['привет', 'ответ']));
+    expect(session).toEqual(buildChatSession(CHAT_ID, ['правка']));
   });
 
   it('lets the write route answer before the built-in routes', async () => {
