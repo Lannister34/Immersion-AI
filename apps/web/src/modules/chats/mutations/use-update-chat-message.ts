@@ -6,6 +6,7 @@ import { updateChatMessage } from '../api/update-chat-message';
 import { chatListQueryKey } from '../queries/chat-list-query';
 import { chatSessionQueryKey } from '../queries/chat-session-query';
 import { replaceOptimisticMessageContent } from '../view-models/optimistic-chat-session';
+import { chatMessageMutationKey } from './chat-message-mutation-key';
 
 interface UpdateChatMessageVariables {
   command: UpdateChatMessageCommand;
@@ -25,6 +26,7 @@ export function useUpdateChatMessage(chatId: string, options: UseUpdateChatMessa
   const sessionKey = chatSessionQueryKey(chatId);
 
   return useMutation<ChatMessageMutationResponse, Error, UpdateChatMessageVariables, UpdateChatMessageContext>({
+    mutationKey: chatMessageMutationKey(chatId),
     mutationFn: ({ command, messageIndex }) => updateChatMessage(chatId, messageIndex, command),
     onMutate: async ({ command, messageIndex }) => {
       await queryClient.cancelQueries({ queryKey: sessionKey });

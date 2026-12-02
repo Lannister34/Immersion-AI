@@ -21,7 +21,6 @@
   "apps/web/src/modules/chats/api/list-chats.ts": "explicit-return-type:1",
   "apps/web/src/modules/chats/api/upload-chat-attachment.ts": "explicit-return-type:1",
   "apps/web/src/modules/chats/mutations/use-branch-chat.ts": "explicit-return-type:1",
-  "apps/web/src/modules/chats/mutations/use-delete-chat-message.ts": "explicit-return-type:1",
   "apps/web/src/modules/chats/mutations/use-delete-chat.ts": "explicit-return-type:1",
   "apps/web/src/modules/chats/mutations/use-update-chat-generation-settings.ts": "explicit-return-type:1",
   "apps/web/src/modules/chats/mutations/use-update-chat-message.ts": "explicit-return-type:1",
