@@ -9,6 +9,7 @@ import type {
 import { ProviderGenerationError } from '../../../application/generation-errors.js';
 import { buildRequestSignal, isAbortError, readProviderErrorText } from '../http.js';
 import type { ProviderClientDependencies } from '../provider-client-dependencies.js';
+import { providerRequestFailure } from '../provider-request-failure.js';
 import { readProviderReply } from '../reply-reader.js';
 import { AnthropicModelOutputLimits } from './model-output-limit.js';
 import { readAnthropicJsonReply, readAnthropicStreamData } from './reply.js';
@@ -39,7 +40,7 @@ export class AnthropicClient implements ChatCompletionClient {
         throw error;
       }
 
-      throw new ProviderGenerationError(error instanceof Error ? error.message : 'Provider request failed.');
+      throw providerRequestFailure(error);
     }
 
     if (!response.ok) {

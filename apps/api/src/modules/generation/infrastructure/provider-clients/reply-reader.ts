@@ -3,6 +3,7 @@ import { createReplySplitter, type ReplyChannel, type ReplyChunk } from '@immers
 import type { ChatCompletionRequest, ChatCompletionResponse } from '../../application/chat-completion-client.js';
 import { ProviderGenerationError, ProviderReplyTruncatedError } from '../../application/generation-errors.js';
 import { isAbortError } from './http.js';
+import { transportTimeoutMessage } from './provider-request-failure.js';
 
 export interface ProviderStreamSink {
   reasoning(text: string): void;
@@ -104,7 +105,8 @@ async function readStreamedReply(
     }
 
     throw new ProviderGenerationError(
-      error instanceof Error ? `Provider stream failed: ${error.message}` : 'Provider stream failed.',
+      transportTimeoutMessage(error) ??
+        (error instanceof Error ? `Provider stream failed: ${error.message}` : 'Provider stream failed.'),
     );
   }
 }
