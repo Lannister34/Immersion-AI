@@ -12,6 +12,7 @@ import { LibraryPromptRow } from './library-prompt-row';
 const PROMPT: LibraryPromptSummaryDto = {
   builtIn: false,
   id: 'Ведущий.json',
+  keepWorldNotes: false,
   name: 'Ведущий',
   preview: 'Ты ведущий игры.',
   revision: '1111111111111111',
@@ -21,6 +22,7 @@ const PROMPT: LibraryPromptSummaryDto = {
 const BUILT_IN: LibraryPromptSummaryDto = {
   builtIn: true,
   id: 'builtin-game-master-by-image',
+  keepWorldNotes: false,
   name: 'Гейм-мастер по картинке',
   preview: 'Встроенный текст.',
   revision: '2222222222222222',
@@ -97,6 +99,7 @@ describe('LibraryPromptRow', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/prompts/Ведущий (копия).json'));
     expect(requests.find((request) => request.method === 'POST')?.body).toEqual({
+      keepWorldNotes: false,
       name: 'Ведущий (копия)',
       text: 'Ты ведущий игры.',
     });

@@ -1,5 +1,7 @@
 import type { ChatMessageDto, ChatSessionDto } from '@immersion/contracts/chats';
 
+import { disabledWorldNotes } from './world-notes-fixture';
+
 function messageOf(chatId: string, content: string, index: number): ChatMessageDto {
   return {
     attachments: [],
@@ -54,5 +56,6 @@ export function buildChatSession(chatId: string, contents: readonly string[]): C
     scenarioId: null,
     scenarioName: null,
     userName: 'Миша',
+    worldNotes: disabledWorldNotes(),
   };
 }

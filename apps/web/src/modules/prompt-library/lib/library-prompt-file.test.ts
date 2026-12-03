@@ -11,9 +11,14 @@ const DRAGON = '\u{1F409}';
 
 describe('parseLibraryPromptFile', () => {
   it('reads an exported prompt back as it was written', () => {
-    const exported = serializeLibraryPromptFile({ name: `Ведущий ${DRAGON}`, text: 'Веди игру для {{user}}.' });
+    const exported = serializeLibraryPromptFile({
+      keepWorldNotes: true,
+      name: `Ведущий ${DRAGON}`,
+      text: 'Веди игру для {{user}}.',
+    });
 
     expect(parseLibraryPromptFile(exported, 'Что угодно.json')).toEqual({
+      keepWorldNotes: true,
       name: `Ведущий ${DRAGON}`,
       text: 'Веди игру для {{user}}.',
     });
@@ -21,10 +26,12 @@ describe('parseLibraryPromptFile', () => {
 
   it('names a .json prompt without a name, and any .txt or .md prompt, after its file', () => {
     expect(parseLibraryPromptFile('{"text":"Текст."}', 'Ночной город.json')).toEqual({
+      keepWorldNotes: false,
       name: 'Ночной город',
       text: 'Текст.',
     });
     expect(parseLibraryPromptFile('Простой текст.', 'Гейм-мастер.txt')).toEqual({
+      keepWorldNotes: false,
       name: 'Гейм-мастер',
       text: 'Простой текст.',
     });

@@ -40,8 +40,14 @@ function revisionOf(text: string): string {
   return hash.toString(16).padStart(16, '0').slice(-16);
 }
 
-function prompt(id: string, name: string, text: string, builtIn = false): LibraryPromptDetailDto {
-  return { builtIn, createdAt: null, id, name, revision: revisionOf(text), text, updatedAt: null };
+function prompt(
+  id: string,
+  name: string,
+  text: string,
+  builtIn = false,
+  keepWorldNotes = false,
+): LibraryPromptDetailDto {
+  return { builtIn, createdAt: null, id, keepWorldNotes, name, revision: revisionOf(text), text, updatedAt: null };
 }
 
 function problem(status: number, code: string): Response {
@@ -67,6 +73,7 @@ function serveLibrary(initial: LibraryPromptDetailDto[]): FakeLibrary {
         items: [...library.prompts.values()].map((item) => ({
           builtIn: item.builtIn,
           id: item.id,
+          keepWorldNotes: item.keepWorldNotes,
           name: item.name,
           preview: item.text,
           revision: item.revision,
@@ -76,7 +83,13 @@ function serveLibrary(initial: LibraryPromptDetailDto[]): FakeLibrary {
     }
     if (url === LIBRARY_PATH && method === 'POST' && body) {
       if (library.hold) await library.hold;
-      const created = prompt(`${String(body.name)}.json`, String(body.name), String(body.text));
+      const created = prompt(
+        `${String(body.name)}.json`,
+        String(body.name),
+        String(body.text),
+        false,
+        body.keepWorldNotes === true,
+      );
       library.prompts.set(created.id, created);
       return Response.json({ prompt: created }, { status: 201 });
     }
@@ -109,9 +122,11 @@ function originOf(source: LibraryPromptDetailDto): ChatSystemPromptOriginDto {
 
 interface HostProps {
   initial: Pick<GenerationSettingsDraft, 'systemPrompt' | 'systemPromptOrigin'>;
+  worldNotesEnabled?: boolean;
 }
 
-function Host({ initial }: HostProps) {
+function Host({ initial, worldNotesEnabled = false }: HostProps) {
+  const [notesEnabled, setNotesEnabled] = useState(worldNotesEnabled);
   const [draft, setDraft] = useState<GenerationSettingsDraft>({
     additionalInstructions: '',
     samplerPresetId: INHERIT_PRESET_VALUE,
@@ -147,7 +162,8 @@ function Host({ initial }: HostProps) {
 
   return (
     <>
-      <SystemPromptSource form={form} />
+      <SystemPromptSource form={form} worldNotes={{ enabled: notesEnabled, setEnabled: setNotesEnabled }} />
+      <span data-testid="world-notes">{notesEnabled ? 'on' : 'off'}</span>
       <button onClick={() => form.replaceSystemPrompt('', null)} type="button">
         Тестовая сборка заново
       </button>
@@ -287,6 +303,7 @@ describe('SystemPromptSource', () => {
 
     await linkStatus('Копия промпта «Ведущий (копия)» из библиотеки.');
     expect(library.requests.find((request) => request.method === 'POST')?.body).toEqual({
+      keepWorldNotes: false,
       name: 'Ведущий (копия)',
       text: 'Правка',
     });
@@ -353,8 +370,55 @@ describe('SystemPromptSource', () => {
 
     await linkStatus('Копия промпта «Ночной город» из библиотеки.');
     expect(library.requests.find((request) => request.method === 'POST')?.body).toEqual({
+      keepWorldNotes: false,
       name: 'Ночной город',
       text: 'Свой текст',
+    });
+  });
+
+  it('turns world notes on when the chat takes a library prompt that keeps them', async () => {
+    const keeper = prompt('Хроники.json', 'Хроники', 'Веди хронику мира.', false, true);
+    serveLibrary([HOST, keeper]);
+    await renderWithProviders(<Host initial={{ systemPrompt: '', systemPromptOrigin: null }} />);
+
+    await waitFor(() => expect(within(sourceSelect()).getByRole('option', { name: 'Ведущий' })).toBeTruthy());
+    fireEvent.change(sourceSelect(), { target: { value: `prompt:${HOST_ID}` } });
+    fireEvent.click(screen.getByRole('button', { name: 'Применить' }));
+    await waitFor(() => expect(currentDraft().systemPromptOrigin?.promptId).toBe(HOST_ID));
+    expect(screen.getByTestId('world-notes').textContent).toBe('off');
+
+    fireEvent.change(sourceSelect(), { target: { value: 'prompt:Хроники.json' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Применить' }));
+    await waitFor(() => expect(screen.getByTestId('world-notes').textContent).toBe('on'));
+    expect(currentDraft().systemPrompt).toBe(keeper.text);
+  });
+
+  it('leaves world notes on when the chat switches to a prompt without the flag', async () => {
+    serveLibrary([HOST]);
+    await renderWithProviders(<Host initial={{ systemPrompt: '', systemPromptOrigin: null }} worldNotesEnabled />);
+
+    await waitFor(() => expect(within(sourceSelect()).getByRole('option', { name: 'Ведущий' })).toBeTruthy());
+    fireEvent.change(sourceSelect(), { target: { value: `prompt:${HOST_ID}` } });
+    fireEvent.click(screen.getByRole('button', { name: 'Применить' }));
+    await waitFor(() => expect(currentDraft().systemPromptOrigin?.promptId).toBe(HOST_ID));
+    expect(screen.getByTestId('world-notes').textContent).toBe('on');
+  });
+
+  it('saves a new library prompt with the flag when the chat keeps world notes', async () => {
+    const library = serveLibrary([]);
+    await renderWithProviders(
+      <Host initial={{ systemPrompt: 'Свой мир', systemPromptOrigin: null }} worldNotesEnabled />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить в библиотеку' }));
+    fireEvent.change(screen.getByLabelText('Имя нового промпта в библиотеке'), { target: { value: 'Мой мир' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    await linkStatus('Копия промпта «Мой мир» из библиотеки.');
+    expect(library.requests.find((request) => request.method === 'POST')?.body).toEqual({
+      keepWorldNotes: true,
+      name: 'Мой мир',
+      text: 'Свой мир',
     });
   });
 
@@ -438,7 +502,9 @@ describe('SystemPromptSource', () => {
       setSamplerPresetId: vi.fn(),
       setSystemPrompt: vi.fn(),
     };
-    const { unmount } = await renderWithProviders(<SystemPromptSource form={form} />);
+    const { unmount } = await renderWithProviders(
+      <SystemPromptSource form={form} worldNotes={{ enabled: false, setEnabled: vi.fn() }} />,
+    );
 
     await waitFor(() => expect(within(sourceSelect()).getByRole('option', { name: 'Ведущий' })).toBeTruthy());
     library.holdReads = new Promise<void>((resolve) => {

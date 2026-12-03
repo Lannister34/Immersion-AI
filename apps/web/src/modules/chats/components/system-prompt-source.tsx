@@ -9,7 +9,7 @@ import {
   libraryPromptListQueryOptions,
 } from '../../prompt-library';
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
-import { useLibraryPromptLinkActions } from '../mutations/use-library-prompt-link-actions';
+import { useLibraryPromptLinkActions, type WorldNotesLink } from '../mutations/use-library-prompt-link-actions';
 import {
   type LibrarySourceState,
   libraryPromptNameFromId,
@@ -21,6 +21,7 @@ import { SavePromptAsNewForm } from './save-prompt-as-new-form';
 
 export interface SystemPromptSourceProps {
   form: AutoSavedGenerationSettings;
+  worldNotes: WorldNotesLink;
 }
 
 const CONSTRUCTOR_VALUE = 'constructor';
@@ -28,8 +29,8 @@ const MANUAL_VALUE = 'manual';
 const PROMPT_VALUE_PREFIX = 'prompt:';
 const NEW_MANUAL_PROMPT_NAME = 'Мой промпт';
 
-export function SystemPromptSource({ form }: SystemPromptSourceProps) {
-  const actions = useLibraryPromptLinkActions(form);
+export function SystemPromptSource({ form, worldNotes }: SystemPromptSourceProps) {
+  const actions = useLibraryPromptLinkActions(form, worldNotes);
   const [pendingChoice, setPendingChoice] = useState<string | null>(null);
   const [isNamingManual, setIsNamingManual] = useState(false);
   const origin = form.draft.systemPromptOrigin;

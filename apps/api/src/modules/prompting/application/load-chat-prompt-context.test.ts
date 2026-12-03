@@ -1,6 +1,6 @@
 import type { ChatMessageDto, ChatSessionDto } from '@immersion/contracts/chats';
 import { describe, expect, it } from 'vitest';
-
+import { disabledWorldNotes } from '../../../test-support/world-notes-fixture.js';
 import { type LoadChatPromptContextDependencies, loadChatPromptContext } from './load-chat-prompt-context.js';
 import type { PromptCharacterRecord, PromptLorebookRecord, PromptScenarioRecord } from './prompting-ports.js';
 
@@ -99,6 +99,7 @@ function buildSession(links: SessionLinks): ChatSessionDto {
     },
     messages,
     userName: 'Tester',
+    worldNotes: disabledWorldNotes(),
   };
 }
 

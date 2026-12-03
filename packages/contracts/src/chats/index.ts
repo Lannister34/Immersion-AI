@@ -100,6 +100,25 @@ export const ChatGenerationSettingsDtoSchema = z.object({
 });
 export type ChatGenerationSettingsDto = z.infer<typeof ChatGenerationSettingsDtoSchema>;
 
+export const WORLD_NOTES_TEXT_MAX_LENGTH = 6_000;
+export const WORLD_NOTES_PINNED_MAX_LENGTH = 2_000;
+
+export const WorldNotesAuthorSchema = z.enum(['model', 'user']);
+export type WorldNotesAuthor = z.infer<typeof WorldNotesAuthorSchema>;
+
+export const WorldNotesRevisionSchema = z.number().int().nonnegative();
+
+export const ChatWorldNotesDtoSchema = z.object({
+  coveredMessageCount: z.number().int().nonnegative().nullable(),
+  enabled: z.boolean(),
+  pinned: z.string().max(WORLD_NOTES_PINNED_MAX_LENGTH),
+  revision: WorldNotesRevisionSchema,
+  text: z.string().max(WORLD_NOTES_TEXT_MAX_LENGTH),
+  updatedAt: z.string().min(1).nullable(),
+  updatedBy: WorldNotesAuthorSchema.nullable(),
+});
+export type ChatWorldNotesDto = z.infer<typeof ChatWorldNotesDtoSchema>;
+
 export const ChatSessionDtoSchema = z.object({
   chat: ChatSummaryDtoSchema,
   userName: z.string(),
@@ -111,6 +130,7 @@ export const ChatSessionDtoSchema = z.object({
   lorebookIds: z.array(z.string()),
   generationSettings: ChatGenerationSettingsDtoSchema,
   messages: z.array(ChatMessageDtoSchema),
+  worldNotes: ChatWorldNotesDtoSchema,
 });
 export type ChatSessionDto = z.infer<typeof ChatSessionDtoSchema>;
 
@@ -167,6 +187,21 @@ export type UpdateChatGenerationSettingsCommand = z.infer<typeof UpdateChatGener
 
 export const UpdateChatGenerationSettingsResponseSchema = ChatSessionDtoSchema;
 export type UpdateChatGenerationSettingsResponse = z.infer<typeof UpdateChatGenerationSettingsResponseSchema>;
+
+export const UpdateChatWorldNotesCommandSchema = z.object({
+  expectedRevision: WorldNotesRevisionSchema,
+  pinned: z.string().max(WORLD_NOTES_PINNED_MAX_LENGTH),
+  text: z.string().max(WORLD_NOTES_TEXT_MAX_LENGTH),
+});
+export type UpdateChatWorldNotesCommand = z.infer<typeof UpdateChatWorldNotesCommandSchema>;
+
+export const UpdateChatWorldNotesEnabledCommandSchema = z.object({
+  enabled: z.boolean(),
+});
+export type UpdateChatWorldNotesEnabledCommand = z.infer<typeof UpdateChatWorldNotesEnabledCommandSchema>;
+
+export const ChatWorldNotesResponseSchema = ChatSessionDtoSchema;
+export type ChatWorldNotesResponse = z.infer<typeof ChatWorldNotesResponseSchema>;
 
 export const UpdateChatMessageCommandSchema = z.object({
   content: z.string().min(1).max(20_000),

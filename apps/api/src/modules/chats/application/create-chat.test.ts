@@ -19,9 +19,18 @@ const ARIA: ChatCharacterRecord = {
 
 const GAME_MASTER: ChatLibraryPromptRecord = {
   id: 'Ведущий.json',
+  keepWorldNotes: false,
   name: 'Ведущий',
   revision: '0123456789abcdef',
   text: 'Ты ведёшь игру для {{user}}.',
+};
+
+const NOTE_KEEPER: ChatLibraryPromptRecord = {
+  id: 'Летописец.json',
+  keepWorldNotes: true,
+  name: 'Летописец',
+  revision: 'fedcba9876543210',
+  text: 'Ты ведёшь игру и помнишь мир.',
 };
 
 const HARBOR: ChatScenarioRecord = {
@@ -63,8 +72,10 @@ function inMemoryDependencies(chatRepository: RecordingChatRepository): CreateCh
     chatRepository,
     clock: createManualClock({ start: new Date(NOW), stepMs: 0 }),
     libraryPrompts: {
-      getLibraryPrompt: (promptId) =>
-        promptId === GAME_MASTER.id ? Promise.resolve(GAME_MASTER) : Promise.reject(new Error(`No prompt ${promptId}`)),
+      getLibraryPrompt: (promptId) => {
+        const prompt = [GAME_MASTER, NOTE_KEEPER].find((candidate) => candidate.id === promptId);
+        return prompt ? Promise.resolve(prompt) : Promise.reject(new Error(`No prompt ${promptId}`));
+      },
     },
     profile: { getProfileUserName: () => 'Алексей' },
     scenarios: {
@@ -126,6 +137,18 @@ describe('createChat', () => {
       },
     });
     expect(chat).toMatchObject({ characterId: null, scenarioId: null, title: 'Ведущий' });
+  });
+
+  it('turns world notes on for a chat started from a prompt that keeps them, and leaves them off otherwise', async () => {
+    const chatRepository = new RecordingChatRepository();
+    const dependencies = inMemoryDependencies(chatRepository);
+
+    await createChat({ systemPromptId: NOTE_KEEPER.id }, dependencies);
+    await createChat({ systemPromptId: GAME_MASTER.id }, dependencies);
+    await createChat({}, dependencies);
+
+    expect(chatRepository.created.map((input) => input.worldNotes?.enabled)).toEqual([true, false, false]);
+    expect(chatRepository.created[0]?.worldNotes).toMatchObject({ revision: 0, text: '', pinned: '' });
   });
 
   it('keeps a title given beside a library prompt', async () => {

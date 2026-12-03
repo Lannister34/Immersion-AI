@@ -1,6 +1,6 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 import { describe, expect, it } from 'vitest';
-
+import { disabledWorldNotes } from '../../../test-support/world-notes-fixture';
 import {
   appendOptimisticUserMessage,
   removeOptimisticMessageAtIndex,
@@ -68,6 +68,7 @@ const SESSION: ChatSessionDto = {
   scenarioId: null,
   scenarioName: null,
   userName: 'Миша',
+  worldNotes: disabledWorldNotes(),
 };
 
 describe('optimistic chat session updates', () => {

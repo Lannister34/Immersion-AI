@@ -2,6 +2,7 @@ import type { ChatSessionDto } from '@immersion/contracts/chats';
 import type { SamplerPresetSummary, SettingsOverviewResponse } from '@immersion/contracts/settings';
 import type { PromptCharacterSnapshot } from '@immersion/domain/prompting';
 import { describe, expect, it } from 'vitest';
+import { disabledWorldNotes } from '../../test-support/world-notes-fixture.js';
 import { buildChatReplyPrompt, buildChatReplyPromptBundle } from './application/build-chat-reply-prompt.js';
 
 const settings: SettingsOverviewResponse = {
@@ -91,6 +92,7 @@ function buildSession(
     },
     messages,
     userName: 'Tester',
+    worldNotes: disabledWorldNotes(),
   };
 }
 

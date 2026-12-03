@@ -87,6 +87,9 @@ export function ContextMeter({ stats }: ContextMeterProps) {
   const isApproximate = stats.tokenCountMethod === 'approximate';
   const rows: [string, string][] = [
     ['системный промпт', formatNumber(stats.systemTokens)],
+    ...(stats.worldNotesTokens > 0
+      ? [['из них заметки мира', formatNumber(stats.worldNotesTokens)] satisfies [string, string]]
+      : []),
     ['переписка', formatNumber(stats.transcriptTokens)],
     ['сообщений в промпте', formatNumber(stats.messageCount)],
     ['обрезано сообщений', formatNumber(stats.trimmedMessageCount)],

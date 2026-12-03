@@ -149,6 +149,7 @@ export async function previewChatReplyPrompt(
       renderer: generationPlan.prompt.diagnostics.renderer,
       systemMessageCount,
       systemPromptIncluded: systemMessageCount > 0,
+      systemPromptText: generationPlan.prompt.diagnostics.systemPromptText,
       tokenCountMethod: generationPlan.prompt.diagnostics.tokenCountMethod,
       tokenEstimate: generationPlan.prompt.diagnostics.tokenEstimate,
       transcriptMessageCount: generationPlan.providerRequest.messages.length - systemMessageCount,

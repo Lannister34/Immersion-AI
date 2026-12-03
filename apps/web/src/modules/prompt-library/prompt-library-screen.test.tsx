@@ -10,6 +10,7 @@ import { PromptLibraryScreen } from './prompt-library-screen';
 const LISTED: LibraryPromptSummaryDto = {
   builtIn: true,
   id: 'builtin-game-master-by-image',
+  keepWorldNotes: false,
   name: 'Гейм-мастер по картинке',
   preview: 'Встроенный текст.',
   revision: '2222222222222222',
@@ -38,6 +39,7 @@ function serve(): RecordedRequest[] {
               builtIn: false,
               createdAt: null,
               id,
+              keepWorldNotes: false,
               name: body.name,
               revision: '3333333333333333',
               text: body.text,
@@ -70,6 +72,7 @@ describe('PromptLibraryScreen', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/prompts/Нуар.json'));
     expect(requests.find((request) => request.method === 'POST')?.body).toEqual({
+      keepWorldNotes: false,
       name: 'Нуар',
       text: 'Ты рассказчик нуара.',
     });

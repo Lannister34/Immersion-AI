@@ -34,10 +34,12 @@ import { useDeleteChat } from '../mutations/use-delete-chat';
 import { useDeleteChatMessage } from '../mutations/use-delete-chat-message';
 import { useUpdateChatMessage } from '../mutations/use-update-chat-message';
 import { useUpdateChatTitle } from '../mutations/use-update-chat-title';
+import { useWorldNotesEditor } from '../mutations/use-world-notes-editor';
 import { chatSessionQueryOptions } from '../queries/chat-session-query';
 import { deriveComposerActions } from '../view-models/composer-actions';
 import { isSendKeystroke } from '../view-models/composer-keystroke';
 import { toContextStats } from '../view-models/context-stats';
+import { DISABLED_WORLD_NOTES } from '../view-models/disabled-world-notes';
 import { deriveMessageActions } from '../view-models/message-actions';
 import { DEFAULT_MESSAGE_FORMATTING } from '../view-models/message-content';
 import type { MessageEditTarget } from '../view-models/message-edit-target';
@@ -110,6 +112,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const promptPreviewQuery = useQuery(chatReplyPromptPreviewQueryOptions(chatId));
   const draftPromptPreviewQuery = useQuery(chatReplyPromptPreviewQueryOptions(chatId, debouncedDraftMessage));
   const settingsOverviewQuery = useQuery(settingsOverviewQueryOptions());
+  const worldNotesEditor = useWorldNotesEditor(chatId, chatSessionQuery.data?.worldNotes ?? DISABLED_WORLD_NOTES);
   const updateMessageMutation = useUpdateChatMessage(chatId);
   const messageDeletion = useDeleteChatMessage(chatId);
   const branchChatMutation = useBranchChat(chatId, {
@@ -277,9 +280,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const tokenStats = toContextStats(promptPreviewQuery.data);
   const hasDraftEstimate = draftMessage.trim().length > 0 && debouncedDraftMessage.trim().length > 0;
   const draftTokenStats = hasDraftEstimate ? toContextStats(draftPromptPreviewQuery.data) : undefined;
-  const assembledPrompt = promptPreviewQuery.data?.request.messages.find(
-    (message) => message.role === 'system',
-  )?.content;
+  const assembledPrompt = promptPreviewQuery.data?.diagnostics.systemPromptText ?? undefined;
 
   const renderTranscriptMessages = () => {
     const baseTitle = session.chat.title.trim();
@@ -534,6 +535,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
           scenarioName={session.scenarioName}
           settingsOverview={settingsOverviewQuery.data}
           tab={panelTab}
+          worldNotes={worldNotesEditor}
         />
       ) : null}
     </div>

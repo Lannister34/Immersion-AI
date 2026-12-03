@@ -198,6 +198,7 @@ export const ChatReplyPromptPreviewTokenEstimateSchema = z.object({
   system: z.number().int().nonnegative(),
   transcriptAfterTrim: z.number().int().nonnegative(),
   transcriptBeforeTrim: z.number().int().nonnegative(),
+  worldNotes: z.number().int().nonnegative(),
 });
 export type ChatReplyPromptPreviewTokenEstimate = z.infer<typeof ChatReplyPromptPreviewTokenEstimateSchema>;
 
@@ -210,6 +211,7 @@ export const ChatReplyPromptPreviewResponseSchema = z.object({
     promptSource: ChatReplyPromptPreviewSourceSchema,
     renderer: ChatReplyPromptPreviewRendererDiagnosticsSchema,
     systemPromptIncluded: z.boolean(),
+    systemPromptText: z.string().nullable(),
     systemMessageCount: z.number().int().nonnegative(),
     tokenCountMethod: TokenCountMethodSchema,
     tokenEstimate: ChatReplyPromptPreviewTokenEstimateSchema,

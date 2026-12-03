@@ -43,18 +43,21 @@ export interface LibraryPromptFormProps {
 
 interface LibraryPromptFormState {
   baseRevision: string | null;
+  keepWorldNotes: boolean;
   name: string;
   text: string;
 }
 
-const EMPTY_FORM: LibraryPromptFormState = { baseRevision: null, name: '', text: '' };
+const EMPTY_FORM: LibraryPromptFormState = { baseRevision: null, keepWorldNotes: false, name: '', text: '' };
 
 function formStateOf(prompt: LibraryPromptDetailDto): LibraryPromptFormState {
-  return { baseRevision: prompt.revision, name: prompt.name, text: prompt.text };
+  return { baseRevision: prompt.revision, keepWorldNotes: prompt.keepWorldNotes, name: prompt.name, text: prompt.text };
 }
 
 function sameContent(left: LibraryPromptFormState, right: LibraryPromptFormState): boolean {
-  return left.name.trim() === right.name.trim() && left.text === right.text;
+  return (
+    left.name.trim() === right.name.trim() && left.text === right.text && left.keepWorldNotes === right.keepWorldNotes
+  );
 }
 
 export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
@@ -69,7 +72,9 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
     kind: 'library-prompt',
     savedVersion: detail?.updatedAt ?? null,
   });
-  const [form, setForm] = useState<LibraryPromptFormState>(() => editorDraft.restored ?? initialState);
+  const [form, setForm] = useState<LibraryPromptFormState>(() =>
+    editorDraft.restored ? { ...initialState, ...editorDraft.restored } : initialState,
+  );
   const [confirmDelete, setConfirmDelete] = useState(false);
   const appliedInitialStateRef = useRef(initialState);
 
@@ -90,7 +95,7 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
 
   const saveMutation = useMutation({
     mutationFn: async ({ overwrite }: { overwrite: boolean }) => {
-      const command = { name: form.name.trim(), text: form.text };
+      const command = { keepWorldNotes: form.keepWorldNotes, name: form.name.trim(), text: form.text };
       if (detail === null) return createLibraryPrompt(command);
       if (overwrite) return overwriteLibraryPrompt(detail.id, command);
       if (form.baseRevision === null) throw new Error('Промпт ещё не загружен.');
@@ -308,6 +313,30 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
                 />
               )}
             </Field>
+            <div className="col gap-4">
+              <label className="row gap-8" htmlFor="library-prompt-keep-world-notes" style={{ alignItems: 'center' }}>
+                <input
+                  aria-describedby="library-prompt-keep-world-notes-hint"
+                  checked={form.keepWorldNotes}
+                  disabled={busy || isReadOnly}
+                  id="library-prompt-keep-world-notes"
+                  onChange={(event) => {
+                    const { checked } = event.currentTarget;
+                    setForm((current) => ({ ...current, keepWorldNotes: checked }));
+                  }}
+                  type="checkbox"
+                />
+                <span style={{ fontSize: 'var(--fz-sm)', fontWeight: 600 }}>Вести заметки мира</span>
+              </label>
+              <span
+                className="muted"
+                id="library-prompt-keep-world-notes-hint"
+                style={{ fontSize: 'var(--fz-2xs)', lineHeight: 1.5 }}
+              >
+                В чате с этим промптом модель сама записывает мир, персонажей, места и сюжетные линии и сверяется с ними
+                в каждом ответе.
+              </span>
+            </div>
             {hasConflict && detail ? (
               <ErrorBanner>
                 <div className="col gap-8">

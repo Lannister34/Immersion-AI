@@ -21,6 +21,7 @@ function detail(text: string, revision: string, builtIn = false): LibraryPromptD
     builtIn,
     createdAt: null,
     id: builtIn ? 'builtin-game-master-by-image' : PROMPT_ID,
+    keepWorldNotes: builtIn,
     name: builtIn ? 'Гейм-мастер по картинке' : 'Ведущий',
     revision,
     text,
@@ -84,6 +85,7 @@ describe('LibraryPromptEditorScreen', () => {
     await waitFor(() => expect(requests.some((request) => request.method === 'PUT')).toBe(true));
     expect(requests.find((request) => request.method === 'PUT')?.body).toEqual({
       expectedRevision: '1111111111111111',
+      keepWorldNotes: false,
       name: 'Ведущий',
       text: 'Вторая версия.',
     });
@@ -109,8 +111,8 @@ describe('LibraryPromptEditorScreen', () => {
 
     await waitFor(() => expect(requests.filter((request) => request.method === 'PUT')).toHaveLength(2));
     expect(requests.filter((request) => request.method === 'PUT').map((request) => request.body)).toEqual([
-      { expectedRevision: '1111111111111111', name: 'Ведущий', text: 'Моя правка.' },
-      { expectedRevision: '3333333333333333', name: 'Ведущий', text: 'Моя правка.' },
+      { expectedRevision: '1111111111111111', keepWorldNotes: false, name: 'Ведущий', text: 'Моя правка.' },
+      { expectedRevision: '3333333333333333', keepWorldNotes: false, name: 'Ведущий', text: 'Моя правка.' },
     ]);
   });
 
@@ -135,6 +137,7 @@ describe('LibraryPromptEditorScreen', () => {
     expect(await screen.findByRole('button', { name: 'Перезаписать' })).toBeTruthy();
     expect(requests.find((request) => request.method === 'PUT')?.body).toEqual({
       expectedRevision: '1111111111111111',
+      keepWorldNotes: false,
       name: 'Ведущий',
       text: 'Моя правка.',
     });
@@ -233,6 +236,7 @@ describe('LibraryPromptEditorScreen', () => {
     expect(await screen.findByRole('button', { name: 'Перезаписать' })).toBeTruthy();
     expect(requests.find((request) => request.method === 'PUT')?.body).toEqual({
       expectedRevision: '1111111111111111',
+      keepWorldNotes: false,
       name: 'Ведущий',
       text: 'Черновая правка.',
     });

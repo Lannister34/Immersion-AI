@@ -1,14 +1,17 @@
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
+import type { WorldNotesEditor } from '../mutations/use-world-notes-editor';
 import { systemPromptMode } from '../view-models/system-prompt-link';
 import { ChatBindings, type ChatBindingsProps } from './chat-bindings';
 import { FinalPromptSection } from './final-prompt-section';
 import { MarkDot } from './mark-dot';
 import { SaveErrorLine } from './save-error-line';
 import { SystemPromptSource } from './system-prompt-source';
+import { WorldNotesSection } from './world-notes-section';
 
 export interface ContextTabProps extends ChatBindingsProps {
   assembledPrompt: string | undefined;
   form: AutoSavedGenerationSettings;
+  worldNotes: WorldNotesEditor;
 }
 
 export function ContextTab({
@@ -19,6 +22,7 @@ export function ContextTab({
   form,
   lorebookIds,
   scenarioName,
+  worldNotes,
 }: ContextTabProps) {
   const hasInstructions = form.draft.additionalInstructions.trim().length > 0;
   const promptMode = systemPromptMode(form.draft);
@@ -33,7 +37,7 @@ export function ContextTab({
         scenarioName={scenarioName}
       />
 
-      <SystemPromptSource form={form} />
+      <SystemPromptSource form={form} worldNotes={worldNotes} />
 
       <div className="col gap-6">
         <label className="row gap-6" htmlFor="chat-additional-instructions" style={{ alignItems: 'center' }}>
@@ -65,6 +69,7 @@ export function ContextTab({
         ) : null}
       </div>
 
+      <WorldNotesSection editor={worldNotes} />
       <FinalPromptSection assembledPrompt={assembledPrompt} form={form} />
       <SaveErrorLine saveError={form.saveError} />
     </div>

@@ -1,6 +1,6 @@
 import type { ChatMessageRole, ChatSessionDto } from '@immersion/contracts/chats';
 import { describe, expect, it } from 'vitest';
-
+import { disabledWorldNotes } from '../../../test-support/world-notes-fixture.js';
 import { planChatReplyRegeneration } from './chat-reply-regeneration.js';
 import { NoAssistantMessageToRegenerateError } from './generation-errors.js';
 
@@ -54,6 +54,7 @@ function buildSession(roles: ChatMessageRole[]): ChatSessionDto {
     scenarioId: null,
     scenarioName: null,
     userName: 'Tester',
+    worldNotes: disabledWorldNotes(),
   };
 }
 

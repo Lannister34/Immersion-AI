@@ -128,7 +128,13 @@ export function createFileLibraryPromptStore({ directory, logger }: FileLibraryP
       return writes.run(async () => {
         await fs.mkdir(directory, { recursive: true });
         const id = await uniqueIdFor(fields.name);
-        const written = { createdAt: savedAt, name: fields.name, text: fields.text, updatedAt: savedAt };
+        const written = {
+          createdAt: savedAt,
+          keepWorldNotes: fields.keepWorldNotes,
+          name: fields.name,
+          text: fields.text,
+          updatedAt: savedAt,
+        };
         await writeJsonFileAtomically(resolveContainedFilePath(directory, id), toStoredLibraryPromptPayload(written));
         return writtenLibraryPromptDetail(id, written);
       });
@@ -146,6 +152,7 @@ export function createFileLibraryPromptStore({ directory, logger }: FileLibraryP
 
         const written = {
           createdAt: result.stored.createdAt ?? savedAt,
+          keepWorldNotes: update.keepWorldNotes ?? current.keepWorldNotes,
           name: update.name ?? current.name,
           text: update.text,
           updatedAt: savedAt,

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { renderHookWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
+import { disabledWorldNotes } from '../../../test-support/world-notes-fixture';
 import { chatSessionQueryKey } from '../../chats/queries/chat-session-query';
 import { useChatReplyGeneration } from './use-chat-reply-generation';
 
@@ -66,6 +67,7 @@ const SESSION: ChatSessionDto = {
   scenarioId: null,
   scenarioName: null,
   userName: 'User',
+  worldNotes: disabledWorldNotes(),
 };
 
 interface HeldStart {

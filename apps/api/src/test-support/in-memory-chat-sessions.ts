@@ -9,6 +9,7 @@ import type {
 } from '../modules/generation/index.js';
 import type { Clock } from '../platform/clock/clock.js';
 import { createManualClock } from './manual-clock.js';
+import { disabledWorldNotes } from './world-notes-fixture.js';
 
 type InMemoryChatSessionPort = Pick<
   ChatSessionPort,
@@ -76,6 +77,7 @@ export class InMemoryChatSessions implements InMemoryChatSessionPort {
       scenarioId: null,
       scenarioName: null,
       userName: 'Алексей',
+      worldNotes: disabledWorldNotes(),
     };
     this.#sessions.set(chatId, session);
 

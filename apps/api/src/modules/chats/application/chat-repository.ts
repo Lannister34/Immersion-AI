@@ -5,6 +5,7 @@ import type {
   ChatMessageRecord,
   ChatSessionRecord,
   ChatSummaryRecord,
+  ChatWorldNotesRecord,
   CreateGenericChatInput,
 } from './chat-records.js';
 
@@ -43,6 +44,11 @@ export interface UpdateGenericChatGenerationSettingsOptions {
 export interface UpdateGenericChatTitleOptions {
   expectedCurrentTitle?: string;
 }
+
+export type WorldNotesTransform = (
+  current: ChatWorldNotesRecord,
+  messages: readonly ChatMessageRecord[],
+) => ChatWorldNotesRecord;
 
 export interface ChatExportRecord {
   body: string;
@@ -96,6 +102,11 @@ export interface ChatRepository {
   updateGenericChatLorebooks(
     chatId: string,
     lorebookIds: string[],
+    updatedAt: string,
+  ): Promise<ChatSessionRecord | null>;
+  updateGenericChatWorldNotes(
+    chatId: string,
+    transform: WorldNotesTransform,
     updatedAt: string,
   ): Promise<ChatSessionRecord | null>;
   updateGenericChatMessage(

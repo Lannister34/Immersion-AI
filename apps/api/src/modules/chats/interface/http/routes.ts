@@ -7,6 +7,8 @@ import {
   UpdateChatLorebooksCommandSchema,
   UpdateChatMessageCommandSchema,
   UpdateChatTitleCommandSchema,
+  UpdateChatWorldNotesCommandSchema,
+  UpdateChatWorldNotesEnabledCommandSchema,
   UploadChatAttachmentCommandSchema,
 } from '@immersion/contracts/chats';
 import type { FastifyPluginAsync } from 'fastify';
@@ -32,12 +34,14 @@ import { exportChat } from '../../application/export-chat.js';
 import { getChatSession } from '../../application/get-chat-session.js';
 import { importChat } from '../../application/import-chat.js';
 import { listChats } from '../../application/list-chats.js';
+import { setChatWorldNotesEnabled } from '../../application/set-chat-world-notes-enabled.js';
 import { truncateChatMessages } from '../../application/truncate-chat-messages.js';
 import { updateChatBindings } from '../../application/update-chat-bindings.js';
 import { updateChatGenerationSettings } from '../../application/update-chat-generation-settings.js';
 import { updateChatLorebooks } from '../../application/update-chat-lorebooks.js';
 import { updateChatMessage } from '../../application/update-chat-message.js';
 import { updateChatTitle } from '../../application/update-chat-title.js';
+import { updateChatWorldNotes } from '../../application/update-chat-world-notes.js';
 import {
   ChatAttachmentRouteParamsSchema,
   ChatListQuerySchema,
@@ -162,6 +166,20 @@ export function createChatsRoutes(dependencies: ChatsRoutesDependencies): Fastif
       const settings = parseRequest(UpdateChatGenerationSettingsCommandSchema, request.body);
 
       return updateChatGenerationSettings({ chatId, settings }, dependencies);
+    });
+
+    app.put('/:chatId/world-notes', async (request) => {
+      const { chatId } = parseRequest(ChatRouteParamsSchema, request.params);
+      const command = parseRequest(UpdateChatWorldNotesCommandSchema, request.body);
+
+      return updateChatWorldNotes({ chatId, command }, dependencies);
+    });
+
+    app.put('/:chatId/world-notes/enabled', async (request) => {
+      const { chatId } = parseRequest(ChatRouteParamsSchema, request.params);
+      const { enabled } = parseRequest(UpdateChatWorldNotesEnabledCommandSchema, request.body);
+
+      return setChatWorldNotesEnabled({ chatId, enabled }, dependencies);
     });
 
     app.patch('/:chatId/messages/:messageIndex', async (request) => {

@@ -1,11 +1,13 @@
 import type { LibraryPromptDetailDto } from '@immersion/contracts/prompt-library';
 
 export interface LibraryPromptFields {
+  keepWorldNotes: boolean;
   name: string;
   text: string;
 }
 
 export interface LibraryPromptUpdate {
+  keepWorldNotes?: boolean;
   name?: string;
   text: string;
 }

@@ -11,6 +11,7 @@ import { computePromptBudget, type PromptBudget, type PromptCharacterSnapshot } 
 import { assembleBasePrompt, type BasePromptAssemblyResult } from './assemble-base-prompt.js';
 import { buildPromptInputSnapshot, type PromptTranscriptRole } from './prompt-input-snapshot.js';
 import { countTokensHeuristic, type TokenCounter, type TokenCountMethod } from './token-counter.js';
+import { buildWorldNotesSection } from './world-notes-section.js';
 
 export type ChatReplyPromptRole = 'assistant' | 'system' | 'user';
 
@@ -27,12 +28,14 @@ export interface ChatReplyPromptTokenEstimate {
   system: number;
   transcriptAfterTrim: number;
   transcriptBeforeTrim: number;
+  worldNotes: number;
 }
 
 export interface ChatReplyPromptDiagnostics {
   budgetStatus: ContextBudgetStatus;
   promptSource: BasePromptAssemblyResult['source'];
   renderer: BasePromptAssemblyResult['diagnostics'];
+  systemPromptText: string | null;
   tokenCountMethod: TokenCountMethod;
   tokenEstimate: ChatReplyPromptTokenEstimate;
   trimmedMessageCount: number;
@@ -164,10 +167,12 @@ function trimFromMiddle(messages: CountedPromptMessage[], tokenBudget: number, p
   return messages.filter((_, index) => keptIndexes.has(index));
 }
 
+type BudgetedTokenEstimate = Omit<ChatReplyPromptTokenEstimate, 'worldNotes'>;
+
 interface BudgetedTranscript {
   budgetStatus: ContextBudgetStatus;
   messages: ChatReplyPromptMessage[];
-  tokenEstimate: ChatReplyPromptTokenEstimate;
+  tokenEstimate: BudgetedTokenEstimate;
   trimmedMessageCount: number;
 }
 
@@ -289,6 +294,8 @@ function resolveDefaultSystemPromptTemplate(
 interface UntrimmedChatReplyPrompt {
   basePrompt: BasePromptAssemblyResult;
   messages: ChatReplyPromptMessage[];
+  systemPromptText: string | null;
+  worldNotesSection: string | null;
 }
 
 function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): UntrimmedChatReplyPrompt {
@@ -347,11 +354,14 @@ function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): Untrim
         ]
   ).filter((section): section is string => section !== null && section.trim().length > 0);
   const messages: ChatReplyPromptMessage[] = [];
+  const systemPromptText = systemSections.length > 0 ? systemSections.join('\n\n') : null;
+  const worldNotesSection = buildWorldNotesSection(input.session.worldNotes);
+  const systemContent = [systemPromptText, worldNotesSection].filter((part): part is string => part !== null);
 
-  if (systemSections.length > 0) {
+  if (systemContent.length > 0) {
     messages.push({
       role: 'system',
-      content: systemSections.join('\n\n'),
+      content: systemContent.join('\n\n'),
     });
   }
 
@@ -378,7 +388,13 @@ function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): Untrim
     });
   }
 
-  return { basePrompt, messages };
+  return { basePrompt, messages, systemPromptText, worldNotesSection };
+}
+
+function untrimmedTokenTexts(untrimmed: UntrimmedChatReplyPrompt): string[] {
+  const texts = untrimmed.messages.map(promptMessageTokenText);
+
+  return untrimmed.worldNotesSection === null ? texts : [...texts, untrimmed.worldNotesSection];
 }
 
 function toBudgetedBundle(
@@ -387,7 +403,7 @@ function toBudgetedBundle(
   counts: number[],
   tokenCountMethod: TokenCountMethod,
 ): ChatReplyPromptBundle {
-  const fallbackCounts = countTokensHeuristic(untrimmed.messages.map(promptMessageTokenText)).counts;
+  const fallbackCounts = countTokensHeuristic(untrimmedTokenTexts(untrimmed)).counts;
   const countedMessages = untrimmed.messages.map((message, index) => ({
     message,
     tokens: counts[index] ?? fallbackCounts[index] ?? 1,
@@ -404,14 +420,18 @@ function toBudgetedBundle(
     input.samplerPreset.contextTrimStrategy,
     pinnedTailCount,
   );
+  const worldNotesIndex = untrimmed.messages.length;
+  const worldNotesTokens =
+    untrimmed.worldNotesSection === null ? 0 : (counts[worldNotesIndex] ?? fallbackCounts[worldNotesIndex] ?? 1);
 
   return {
     diagnostics: {
       budgetStatus: budgetedPrompt.budgetStatus,
       promptSource: untrimmed.basePrompt.source,
       renderer: untrimmed.basePrompt.diagnostics,
+      systemPromptText: untrimmed.systemPromptText,
       tokenCountMethod,
-      tokenEstimate: budgetedPrompt.tokenEstimate,
+      tokenEstimate: { ...budgetedPrompt.tokenEstimate, worldNotes: worldNotesTokens },
       trimmedMessageCount: budgetedPrompt.trimmedMessageCount,
     },
     messages: budgetedPrompt.messages,
@@ -420,7 +440,7 @@ function toBudgetedBundle(
 
 export function buildChatReplyPromptBundle(input: BuildChatReplyPromptInput): ChatReplyPromptBundle {
   const untrimmed = buildUntrimmedChatReplyPrompt(input);
-  const { counts, method } = countTokensHeuristic(untrimmed.messages.map(promptMessageTokenText));
+  const { counts, method } = countTokensHeuristic(untrimmedTokenTexts(untrimmed));
 
   return toBudgetedBundle(input, untrimmed, counts, method);
 }
@@ -430,7 +450,7 @@ export async function buildChatReplyPromptBundleWithTokenCounter(
   tokenCounter: TokenCounter,
 ): Promise<ChatReplyPromptBundle> {
   const untrimmed = buildUntrimmedChatReplyPrompt(input);
-  const { counts, method } = await tokenCounter.countTokens(untrimmed.messages.map(promptMessageTokenText));
+  const { counts, method } = await tokenCounter.countTokens(untrimmedTokenTexts(untrimmed));
 
   return toBudgetedBundle(input, untrimmed, counts, method);
 }
