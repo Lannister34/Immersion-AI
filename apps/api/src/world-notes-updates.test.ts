@@ -265,12 +265,11 @@ describe('automatic world notes updates', () => {
     answers().push(() => completion(SECOND_NOTES));
 
     await runReplyJob(url, { ...payload, chatId });
-    await vi.waitFor(async () => expect((await readSession(chatId)).worldNotes.text).toBe(SECOND_NOTES), {
-      interval: 5,
-      timeout: 5_000,
-    });
+    await vi.waitFor(() => expect(notesRequests()).toHaveLength(2), { interval: 5, timeout: 5_000 });
+    const status = await waitForUpdate(chatId);
 
-    expect((await readSession(chatId)).worldNotes.behindTranscript).toBe(false);
+    expect(status).toMatchObject({ error: null, state: 'idle' });
+    expect((await readSession(chatId)).worldNotes).toMatchObject({ behindTranscript: false, text: SECOND_NOTES });
     expect(notesRequests()).toHaveLength(2);
   });
 

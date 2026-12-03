@@ -1,3 +1,5 @@
+import { WORLD_NOTES_TEXT_MAX_LENGTH } from '@immersion/contracts/chats';
+
 import type { Clock } from '../../../platform/clock/clock.js';
 import type { ChatMessageRecord, ChatWorldNotesRecord, WorldNotesCoverageRecord } from './chat-records.js';
 import type { ChatRepository } from './chat-repository.js';
@@ -31,6 +33,9 @@ export async function recordModelWorldNotes(
   input: RecordModelWorldNotesInput,
   { chatRepository, clock }: RecordModelWorldNotesDependencies,
 ): Promise<RecordModelWorldNotesOutcome> {
+  if (input.text !== null && input.text.length > WORLD_NOTES_TEXT_MAX_LENGTH) {
+    throw new RangeError(`World notes text exceeds ${WORLD_NOTES_TEXT_MAX_LENGTH} characters.`);
+  }
   const updatedAt = clock.now().toISOString();
   const coverage = worldNotesCoverageOf(input.coveredMessages);
   let outcome: RecordModelWorldNotesOutcome = 'written';

@@ -1,5 +1,6 @@
 import path from 'node:path';
 
+import { WORLD_NOTES_TEXT_MAX_LENGTH } from '@immersion/contracts/chats';
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 
 import { createKeyedSerialQueue } from '../../../platform/concurrency/keyed-serial-queue.js';
@@ -142,5 +143,14 @@ describe('recordModelWorldNotes', () => {
 
   it('reports a chat deleted before the write', async () => {
     expect(await record(LATE_NOTES)).toBe('missing');
+  });
+
+  it('refuses text past the stored cap, so the notes block stays readable, and accepts text at the cap', async () => {
+    await createChat(notesAfterFirstReply());
+
+    await expect(record('Ж'.repeat(WORLD_NOTES_TEXT_MAX_LENGTH + 1))).rejects.toThrow(RangeError);
+    expect(await storedNotes()).toEqual(notesAfterFirstReply());
+    expect(await record('Ж'.repeat(WORLD_NOTES_TEXT_MAX_LENGTH))).toBe('written');
+    expect((await storedNotes())?.text).toHaveLength(WORLD_NOTES_TEXT_MAX_LENGTH);
   });
 });
