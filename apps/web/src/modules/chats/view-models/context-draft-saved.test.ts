@@ -21,6 +21,7 @@ const SAVED: ChatGenerationSettingsDto = {
     topP: null,
   },
   systemPrompt: null,
+  systemPromptOrigin: null,
 };
 
 function draftOf(settings: ChatGenerationSettingsDto): GenerationSettingsDraft {
@@ -29,6 +30,7 @@ function draftOf(settings: ChatGenerationSettingsDto): GenerationSettingsDraft {
     samplerPresetId: settings.samplerPresetId ?? '',
     sampling: toSamplingDraft(settings.sampling),
     systemPrompt: settings.systemPrompt ?? '',
+    systemPromptOrigin: settings.systemPromptOrigin,
   };
 }
 

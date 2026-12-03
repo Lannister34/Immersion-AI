@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createManualClock } from '../../../test-support/manual-clock.js';
 import type { ChatSummaryRecord, CreateGenericChatInput } from './chat-records.js';
 import type { ChatRepository } from './chat-repository.js';
-import type { ChatCharacterRecord, ChatScenarioRecord } from './chats-ports.js';
+import type { ChatCharacterRecord, ChatLibraryPromptRecord, ChatScenarioRecord } from './chats-ports.js';
 import { type CreateChatDependencies, createChat } from './create-chat.js';
 
 const NOW = '2026-10-20T08:00:00.000Z';
@@ -15,6 +15,20 @@ const ARIA: ChatCharacterRecord = {
   name: 'Ария',
   personality: 'Спокойная.',
   scenario: 'Мастерская у моря.',
+};
+
+const GAME_MASTER: ChatLibraryPromptRecord = {
+  id: 'Ведущий.json',
+  name: 'Ведущий',
+  revision: '0123456789abcdef',
+  text: 'Ты ведёшь игру для {{user}}.',
+};
+
+const HARBOR: ChatScenarioRecord = {
+  content: 'Порт в тумане.',
+  firstMessage: '',
+  id: 'harbor.json',
+  name: 'Гавань',
 };
 
 class RecordingChatRepository implements Pick<ChatRepository, 'createGenericChat'> {
@@ -48,9 +62,14 @@ function inMemoryDependencies(chatRepository: RecordingChatRepository): CreateCh
     },
     chatRepository,
     clock: createManualClock({ start: new Date(NOW), stepMs: 0 }),
+    libraryPrompts: {
+      getLibraryPrompt: (promptId) =>
+        promptId === GAME_MASTER.id ? Promise.resolve(GAME_MASTER) : Promise.reject(new Error(`No prompt ${promptId}`)),
+    },
     profile: { getProfileUserName: () => 'Алексей' },
     scenarios: {
-      getScenario: (scenarioId): Promise<ChatScenarioRecord> => Promise.reject(new Error(`No scenario ${scenarioId}`)),
+      getScenario: (scenarioId): Promise<ChatScenarioRecord> =>
+        scenarioId === HARBOR.id ? Promise.resolve(HARBOR) : Promise.reject(new Error(`No scenario ${scenarioId}`)),
     },
   };
 }
@@ -91,5 +110,75 @@ describe('createChat', () => {
 
     expect(chatRepository.created[0]).toMatchObject({ createdAt: NOW, userName: 'Алексей' });
     expect(chat).toMatchObject({ createdAt: NOW, updatedAt: NOW });
+  });
+
+  it('copies a library prompt into a new chat with its origin, named after the prompt', async () => {
+    const chatRepository = new RecordingChatRepository();
+
+    const { chat } = await createChat({ systemPromptId: GAME_MASTER.id }, inMemoryDependencies(chatRepository));
+
+    expect(chatRepository.created[0]?.generationSettings).toMatchObject({
+      systemPrompt: GAME_MASTER.text,
+      systemPromptOrigin: {
+        baselineRevision: GAME_MASTER.revision,
+        baselineText: GAME_MASTER.text,
+        promptId: GAME_MASTER.id,
+      },
+    });
+    expect(chat).toMatchObject({ characterId: null, scenarioId: null, title: 'Ведущий' });
+  });
+
+  it('keeps a title given beside a library prompt', async () => {
+    const chatRepository = new RecordingChatRepository();
+
+    const { chat } = await createChat(
+      { systemPromptId: GAME_MASTER.id, title: 'Остров' },
+      inMemoryDependencies(chatRepository),
+    );
+
+    expect(chat.title).toBe('Остров');
+  });
+
+  it('names a chat after its scenario or character rather than the library prompt beside them', async () => {
+    const chatRepository = new RecordingChatRepository();
+    const dependencies = inMemoryDependencies(chatRepository);
+
+    const withScenario = await createChat({ scenarioId: HARBOR.id, systemPromptId: GAME_MASTER.id }, dependencies);
+    const withCharacter = await createChat({ characterId: ARIA.id, systemPromptId: GAME_MASTER.id }, dependencies);
+    const withBoth = await createChat(
+      { characterId: ARIA.id, scenarioId: HARBOR.id, systemPromptId: GAME_MASTER.id },
+      dependencies,
+    );
+
+    expect([withScenario.chat.title, withCharacter.chat.title, withBoth.chat.title]).toEqual([
+      'Гавань',
+      'Чат с Ария',
+      'Гавань',
+    ]);
+    expect(chatRepository.created.map((input) => input.generationSettings?.systemPromptOrigin?.promptId)).toEqual([
+      GAME_MASTER.id,
+      GAME_MASTER.id,
+      GAME_MASTER.id,
+    ]);
+  });
+
+  it('creates nothing when the library prompt cannot be read', async () => {
+    const chatRepository = new RecordingChatRepository();
+
+    await expect(
+      createChat({ systemPromptId: 'Пропавший.json' }, inMemoryDependencies(chatRepository)),
+    ).rejects.toThrow('No prompt');
+    expect(chatRepository.created).toEqual([]);
+  });
+
+  it('starts a chat without a library prompt in the constructor mode', async () => {
+    const chatRepository = new RecordingChatRepository();
+
+    await createChat({}, inMemoryDependencies(chatRepository));
+
+    expect(chatRepository.created[0]?.generationSettings).toMatchObject({
+      systemPrompt: null,
+      systemPromptOrigin: null,
+    });
   });
 });

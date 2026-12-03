@@ -181,6 +181,7 @@ describe('chat routes', () => {
       additionalInstructions: null,
       samplerPresetId: 'smoke-model-preset',
       systemPrompt: 'You are concise. Reply to {{user}}.',
+      systemPromptOrigin: null,
       sampling: {
         contextTrimStrategy: 'trim_start',
         maxContextLength: 4096,
@@ -316,6 +317,7 @@ describe('chat routes', () => {
       additionalInstructions: null,
       samplerPresetId: 'smoke-model-preset',
       systemPrompt: 'Keep this prompt.',
+      systemPromptOrigin: null,
       sampling: {
         contextTrimStrategy: 'trim_start',
         maxContextLength: 4096,
@@ -1347,6 +1349,7 @@ describe('chat routes', () => {
         topP: 0.9,
       },
       systemPrompt: 'Отвечай кратко и строго в образе.',
+      systemPromptOrigin: null,
     };
     const roundtripLorebookIds = ['world-one.json', 'world-two.json'];
 

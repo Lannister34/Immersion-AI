@@ -87,6 +87,7 @@ function buildSession(
         topP: null,
       },
       systemPrompt,
+      systemPromptOrigin: null,
     },
     messages,
     userName: 'Tester',

@@ -32,6 +32,7 @@ const NO_CHAT_GENERATION_SETTINGS: ChatGenerationSettingsDto = {
     topP: null,
   },
   systemPrompt: null,
+  systemPromptOrigin: null,
 };
 
 export function resolveDraftPromptLanguage(responseLanguage: ResponseLanguage): DraftPromptLanguage {

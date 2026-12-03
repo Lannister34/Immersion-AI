@@ -3,6 +3,7 @@ export * from './chats/index.js';
 export * from './common/index.js';
 export * from './generation/index.js';
 export * from './lorebooks/index.js';
+export * from './prompt-library/index.js';
 export * from './providers/index.js';
 export * from './runtime/index.js';
 export * from './scenarios/index.js';

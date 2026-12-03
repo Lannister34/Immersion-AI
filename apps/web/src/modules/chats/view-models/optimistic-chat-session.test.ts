@@ -42,6 +42,7 @@ const SESSION: ChatSessionDto = {
       topP: null,
     },
     systemPrompt: null,
+    systemPromptOrigin: null,
   },
   lorebookIds: [],
   messages: [

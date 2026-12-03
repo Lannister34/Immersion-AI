@@ -83,11 +83,18 @@ export interface ChatSamplingOverridesRecord {
   topP: number | null;
 }
 
+export interface ChatSystemPromptOriginRecord {
+  baselineRevision: string;
+  baselineText: string;
+  promptId: string;
+}
+
 export interface ChatGenerationSettingsRecord {
   additionalInstructions: string | null;
   samplerPresetId: string | null;
   sampling: ChatSamplingOverridesRecord;
   systemPrompt: string | null;
+  systemPromptOrigin: ChatSystemPromptOriginRecord | null;
 }
 
 export function createDefaultChatSamplingOverrides(): ChatSamplingOverridesRecord {
@@ -111,5 +118,6 @@ export function createDefaultChatGenerationSettings(): ChatGenerationSettingsRec
     samplerPresetId: null,
     sampling: createDefaultChatSamplingOverrides(),
     systemPrompt: null,
+    systemPromptOrigin: null,
   };
 }

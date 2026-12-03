@@ -1,5 +1,5 @@
-import type { ChatGenerationSettingsDto } from '@immersion/contracts/chats';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ChatGenerationSettingsDto, ChatSystemPromptOriginDto } from '@immersion/contracts/chats';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import {
@@ -24,6 +24,7 @@ export interface GenerationSettingsDraft {
   samplerPresetId: string;
   sampling: SamplingOverridesDraft;
   systemPrompt: string;
+  systemPromptOrigin: ChatSystemPromptOriginDto | null;
 }
 
 export interface AutoSavedGenerationSettings {
@@ -35,6 +36,8 @@ export interface AutoSavedGenerationSettings {
   setAdditionalInstructions: (value: string) => void;
   setSampling: (key: SamplingOverrideKey, value: string, options?: { immediate?: boolean }) => void;
   setSamplerPresetId: (presetId: string) => void;
+  relinkSystemPrompt: (origin: ChatSystemPromptOriginDto) => void;
+  replaceSystemPrompt: (text: string, origin: ChatSystemPromptOriginDto | null) => void;
   setSystemPrompt: (value: string, options?: { immediate?: boolean }) => void;
 }
 
@@ -44,7 +47,22 @@ function toDraft(generationSettings: ChatGenerationSettingsDto): GenerationSetti
     samplerPresetId: generationSettings.samplerPresetId ?? INHERIT_PRESET_VALUE,
     sampling: toSamplingDraft(generationSettings.sampling),
     systemPrompt: generationSettings.systemPrompt ?? '',
+    systemPromptOrigin: generationSettings.systemPromptOrigin,
   };
+}
+
+function originsEqual(left: ChatSystemPromptOriginDto | null, right: ChatSystemPromptOriginDto | null): boolean {
+  if (left === null || right === null) return left === right;
+  return (
+    left.promptId === right.promptId &&
+    left.baselineRevision === right.baselineRevision &&
+    left.baselineText === right.baselineText
+  );
+}
+
+function savedSystemPrompt(draft: GenerationSettingsDraft): string | null {
+  if (draft.systemPromptOrigin !== null) return draft.systemPrompt;
+  return draft.systemPrompt.trim().length > 0 ? draft.systemPrompt : null;
 }
 
 function draftsEqual(left: GenerationSettingsDraft, right: GenerationSettingsDraft): boolean {
@@ -52,6 +70,7 @@ function draftsEqual(left: GenerationSettingsDraft, right: GenerationSettingsDra
     left.additionalInstructions === right.additionalInstructions &&
     left.samplerPresetId === right.samplerPresetId &&
     left.systemPrompt === right.systemPrompt &&
+    originsEqual(left.systemPromptOrigin, right.systemPromptOrigin) &&
     samplingDraftsEqual(left.sampling, right.sampling)
   );
 }
@@ -67,6 +86,7 @@ export function useAutoSavedGenerationSettings(
   const [pendingSave, setPendingSave] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightRef = useRef(false);
+  const latestDraftRef = useRef(draft);
   const mutation = useUpdateChatGenerationSettings(chatId);
 
   const hasUnsavedEdits = pendingSave || inFlightRef.current;
@@ -76,6 +96,10 @@ export function useAutoSavedGenerationSettings(
     setDraft(baseline);
     setErrors({});
   }
+
+  useLayoutEffect(() => {
+    latestDraftRef.current = draft;
+  });
 
   useEffect(
     () => () => {
@@ -110,7 +134,8 @@ export function useAutoSavedGenerationSettings(
         additionalInstructions: next.additionalInstructions.trim().length > 0 ? next.additionalInstructions : null,
         samplerPresetId: next.samplerPresetId === INHERIT_PRESET_VALUE ? null : next.samplerPresetId,
         sampling: parsedSampling.overrides,
-        systemPrompt: next.systemPrompt.trim().length > 0 ? next.systemPrompt : null,
+        systemPrompt: savedSystemPrompt(next),
+        systemPromptOrigin: next.systemPromptOrigin,
       },
       {
         onSettled: () => {
@@ -124,6 +149,7 @@ export function useAutoSavedGenerationSettings(
   };
 
   const schedule = (next: GenerationSettingsDraft, delay: number) => {
+    latestDraftRef.current = next;
     setDraft(next);
     setPendingSave(true);
 
@@ -161,6 +187,12 @@ export function useAutoSavedGenerationSettings(
     },
     setSamplerPresetId: (presetId) => {
       schedule({ ...draft, samplerPresetId: presetId }, IMMEDIATE_DELAY_MS);
+    },
+    relinkSystemPrompt: (origin) => {
+      schedule({ ...latestDraftRef.current, systemPromptOrigin: origin }, IMMEDIATE_DELAY_MS);
+    },
+    replaceSystemPrompt: (text, origin) => {
+      schedule({ ...latestDraftRef.current, systemPrompt: text, systemPromptOrigin: origin }, IMMEDIATE_DELAY_MS);
     },
     setSystemPrompt: (value, options) => {
       schedule({ ...draft, systemPrompt: value }, options?.immediate ? IMMEDIATE_DELAY_MS : TYPING_DELAY_MS);

@@ -40,6 +40,7 @@ export function buildApiApp(dependencies: ApiDependencies, modules: ApiModules):
   app.register(modules.generation.routes, { prefix: '/api/generation' });
   app.register(modules.lorebooks.routes, { prefix: '/api/lorebooks' });
   app.register(modules.scenarios.routes, { prefix: '/api/scenarios' });
+  app.register(modules.promptLibrary.routes, { prefix: '/api/prompt-library' });
   app.register(modules.settings.routes, { prefix: '/api/settings' });
   app.register(modules.providers.routes, { prefix: '/api/providers' });
   app.register(modules.runtime.routes, { prefix: '/api/runtime' });

@@ -688,6 +688,7 @@ describe('FileChatRepository', () => {
         additionalInstructions: null,
         samplerPresetId: 'default',
         systemPrompt: 'Chat prompt.',
+        systemPromptOrigin: null,
         sampling: {
           contextTrimStrategy: 'trim_start',
           maxContextLength: 2048,

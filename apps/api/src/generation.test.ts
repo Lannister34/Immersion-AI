@@ -1417,6 +1417,7 @@ describe('generation routes', () => {
           additionalInstructions: null,
           samplerPresetId: 'smoke-model-preset',
           systemPrompt: null,
+          systemPromptOrigin: null,
           sampling: NO_SAMPLING_OVERRIDES,
         });
         await keepOnlyTheDefaultSamplerPreset();
@@ -1562,6 +1563,7 @@ describe('generation routes', () => {
       additionalInstructions: null,
       samplerPresetId: null,
       systemPrompt: null,
+      systemPromptOrigin: null,
       sampling: {
         ...NO_SAMPLING_OVERRIDES,
         contextTrimStrategy: 'trim_start',
@@ -1602,6 +1604,7 @@ describe('generation routes', () => {
       additionalInstructions: null,
       samplerPresetId: null,
       systemPrompt: null,
+      systemPromptOrigin: null,
       sampling: {
         ...NO_SAMPLING_OVERRIDES,
         contextTrimStrategy: 'trim_start',
@@ -1864,6 +1867,7 @@ describe('generation routes', () => {
       additionalInstructions: null,
       samplerPresetId: 'default',
       systemPrompt: 'Custom system prompt for this chat.',
+      systemPromptOrigin: null,
       sampling: {
         ...NO_SAMPLING_OVERRIDES,
         maxContextLength: 4096,
@@ -1909,6 +1913,7 @@ describe('generation routes', () => {
       additionalInstructions: null,
       samplerPresetId: null,
       systemPrompt: 'Custom system prompt for {{user}}.',
+      systemPromptOrigin: null,
       sampling: NO_SAMPLING_OVERRIDES,
     });
 
@@ -1964,6 +1969,7 @@ describe('generation routes', () => {
       additionalInstructions: null,
       samplerPresetId: null,
       systemPrompt: null,
+      systemPromptOrigin: null,
       sampling: {
         ...NO_SAMPLING_OVERRIDES,
         contextTrimStrategy: 'trim_start',
@@ -2046,6 +2052,7 @@ describe('generation routes', () => {
       additionalInstructions: null,
       samplerPresetId: 'smoke-model-preset',
       systemPrompt: null,
+      systemPromptOrigin: null,
       sampling: NO_SAMPLING_OVERRIDES,
     });
     await keepOnlyTheDefaultSamplerPreset();
@@ -2083,6 +2090,7 @@ describe('generation routes', () => {
       additionalInstructions: null,
       samplerPresetId: 'smoke-model-preset',
       systemPrompt: null,
+      systemPromptOrigin: null,
       sampling: NO_SAMPLING_OVERRIDES,
     });
     await keepOnlyTheDefaultSamplerPreset();
@@ -2154,6 +2162,7 @@ describe('generation routes', () => {
       additionalInstructions: null,
       samplerPresetId: null,
       systemPrompt: 'Preserve this setting on provider failure.',
+      systemPromptOrigin: null,
       sampling: NO_SAMPLING_OVERRIDES,
     });
 

@@ -47,6 +47,7 @@ export function buildChatSession(chatId: string, contents: readonly string[]): C
         topP: null,
       },
       systemPrompt: null,
+      systemPromptOrigin: null,
     },
     lorebookIds: [],
     messages: contents.map((content, index) => messageOf(chatId, content, index)),

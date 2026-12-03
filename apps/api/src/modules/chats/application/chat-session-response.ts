@@ -48,6 +48,7 @@ function toChatGenerationSettingsDto(settings: ChatGenerationSettingsRecord): Ch
       topP: settings.sampling.topP,
     },
     systemPrompt: settings.systemPrompt,
+    systemPromptOrigin: settings.systemPromptOrigin,
   };
 }
 

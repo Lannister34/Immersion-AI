@@ -46,6 +46,7 @@ import type {
 } from '../application/chat-repository.js';
 import { joinContinuationContent } from '../application/continuation-content.js';
 import { deriveLastMessagePreview } from '../application/last-message-preview.js';
+import { parseStoredSystemPromptOrigin, serializeSystemPromptOrigin } from './stored-system-prompt-origin.js';
 
 const DEFAULT_CHAT_TITLE_PREFIX = 'Новый чат';
 
@@ -84,6 +85,7 @@ interface StoredChatGenerationSettings {
   sampler_preset_id?: unknown;
   sampling?: StoredChatSamplingOverrides;
   system_prompt?: unknown;
+  system_prompt_origin?: unknown;
 }
 
 interface StoredChatAttachment {
@@ -135,7 +137,13 @@ function parseJsonRecord(line: string, filePath: string, lineNumber: number) {
   }
 }
 
-function parseStoredGenerationSettings(value: unknown, filePath: string): ChatGenerationSettingsRecord {
+function ignoreMalformedPromptOrigin(): void {}
+
+function parseStoredGenerationSettings(
+  value: unknown,
+  filePath: string,
+  onMalformedPromptOrigin: () => void = ignoreMalformedPromptOrigin,
+): ChatGenerationSettingsRecord {
   if (value === null || value === undefined) {
     return createDefaultChatGenerationSettings();
   }
@@ -145,6 +153,12 @@ function parseStoredGenerationSettings(value: unknown, filePath: string): ChatGe
   }
 
   const source = value as StoredChatGenerationSettings;
+  const systemPrompt = getNullableString(source.system_prompt);
+  const storedOrigin = source.system_prompt_origin;
+  const systemPromptOrigin = systemPrompt === null ? null : parseStoredSystemPromptOrigin(storedOrigin);
+  if (systemPrompt !== null && systemPromptOrigin === null && storedOrigin !== null && storedOrigin !== undefined) {
+    onMalformedPromptOrigin();
+  }
   const samplingSource =
     source.sampling && typeof source.sampling === 'object' && !Array.isArray(source.sampling) ? source.sampling : {};
   const parsed = ChatGenerationSettingsDtoSchema.safeParse({
@@ -166,7 +180,8 @@ function parseStoredGenerationSettings(value: unknown, filePath: string): ChatGe
       topK: getNullableNumber(samplingSource.top_k),
       topP: getNullableNumber(samplingSource.top_p),
     },
-    systemPrompt: getNullableString(source.system_prompt),
+    systemPrompt,
+    systemPromptOrigin,
   });
 
   if (!parsed.success) {
@@ -193,10 +208,15 @@ function serializeGenerationSettings(settings: ChatGenerationSettingsRecord): St
       top_p: settings.sampling.topP,
     },
     system_prompt: settings.systemPrompt,
+    system_prompt_origin: serializeSystemPromptOrigin(settings.systemPromptOrigin),
   };
 }
 
-function parseStoredHeader(line: string, filePath: string) {
+function parseStoredHeader(
+  line: string,
+  filePath: string,
+  onMalformedPromptOrigin: () => void = ignoreMalformedPromptOrigin,
+) {
   const parsed = parseJsonRecord(line, filePath, 1);
   if (!parsed) {
     return null;
@@ -211,7 +231,11 @@ function parseStoredHeader(line: string, filePath: string) {
       ? (parsed.chat_metadata as Record<string, unknown>)
       : {};
 
-  const generationSettings = parseStoredGenerationSettings(parsed.generation_settings, filePath);
+  const generationSettings = parseStoredGenerationSettings(
+    parsed.generation_settings,
+    filePath,
+    onMalformedPromptOrigin,
+  );
 
   const storedLorebookIds = Array.isArray(parsed.lorebook_ids)
     ? parsed.lorebook_ids.filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
@@ -535,6 +559,7 @@ async function readChatFile(
   filePath: string,
   chatId: string,
   onSkippedAttachment: SkippedAttachmentListener,
+  onMalformedPromptOrigin: () => void,
 ): Promise<ChatSessionRecord | null> {
   let rawContent: string;
   let stats: Awaited<ReturnType<typeof fs.stat>>;
@@ -558,7 +583,7 @@ async function readChatFile(
     throw new Error(`Empty chat file: ${filePath}`);
   }
 
-  const header = parseStoredHeader(lines[0] ?? '', filePath);
+  const header = parseStoredHeader(lines[0] ?? '', filePath, onMalformedPromptOrigin);
   const messageLines = lines.slice(header ? 1 : 0);
   const fallbackCreatedAt = stats.birthtimeMs > 0 ? stats.birthtime.toISOString() : stats.mtime.toISOString();
   const messages = messageLines.flatMap((line, index) => {
@@ -624,6 +649,7 @@ export class FileChatRepository implements ChatRepository {
   private readonly logger: LogPort;
   private readonly writeQueue: KeyedSerialQueue<string>;
   private readonly warnedAttachments = new Set<string>();
+  private readonly warnedPromptOrigins = new Set<string>();
 
   constructor({ chatsDirectory, logger, writeQueue }: FileChatRepositoryDependencies) {
     this.chatsDirectory = chatsDirectory;
@@ -1367,7 +1393,22 @@ export class FileChatRepository implements ChatRepository {
   }
 
   private readChat(chatId: string): Promise<ChatSessionRecord | null> {
-    return readChatFile(this.chatFilePath(chatId), chatId, (fileName) => this.warnSkippedAttachment(chatId, fileName));
+    return readChatFile(
+      this.chatFilePath(chatId),
+      chatId,
+      (fileName) => this.warnSkippedAttachment(chatId, fileName),
+      () => this.warnMalformedPromptOrigin(chatId),
+    );
+  }
+
+  private warnMalformedPromptOrigin(chatId: string): void {
+    if (this.warnedPromptOrigins.has(chatId)) return;
+
+    this.warnedPromptOrigins.add(chatId);
+    this.logger.warn(
+      { chatId },
+      'Chat read: dropped a stored system prompt origin that does not match its schema; the prompt text is kept',
+    );
   }
 
   private warnSkippedAttachment(chatId: string, fileName: string): void {

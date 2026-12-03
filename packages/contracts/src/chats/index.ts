@@ -4,6 +4,11 @@ import { base64LengthFor } from '../common/base64-length.js';
 import { createFileIdSchema } from '../common/file-id.js';
 import { ReplyTokenLimitSchema } from '../common/reply-token-limit.js';
 import { CHAT_IMPORT_MAX_BYTES, IMAGE_UPLOAD_MAX_BYTES } from '../common/upload-limits.js';
+import {
+  LIBRARY_PROMPT_TEXT_MAX_LENGTH,
+  LibraryPromptIdSchema,
+  LibraryPromptRevisionSchema,
+} from '../prompt-library/index.js';
 
 export const ChatIdSchema = z.string().regex(/^[A-Za-z0-9_-]+$/);
 export type ChatId = z.infer<typeof ChatIdSchema>;
@@ -79,11 +84,19 @@ export const ChatSamplingOverridesDtoSchema = z.object({
 });
 export type ChatSamplingOverridesDto = z.infer<typeof ChatSamplingOverridesDtoSchema>;
 
+export const ChatSystemPromptOriginDtoSchema = z.object({
+  baselineRevision: LibraryPromptRevisionSchema,
+  baselineText: z.string().max(LIBRARY_PROMPT_TEXT_MAX_LENGTH),
+  promptId: LibraryPromptIdSchema,
+});
+export type ChatSystemPromptOriginDto = z.infer<typeof ChatSystemPromptOriginDtoSchema>;
+
 export const ChatGenerationSettingsDtoSchema = z.object({
   additionalInstructions: z.string().max(20_000).nullable(),
   samplerPresetId: z.string().min(1).nullable(),
   sampling: ChatSamplingOverridesDtoSchema,
   systemPrompt: z.string().max(20_000).nullable(),
+  systemPromptOrigin: ChatSystemPromptOriginDtoSchema.nullable(),
 });
 export type ChatGenerationSettingsDto = z.infer<typeof ChatGenerationSettingsDtoSchema>;
 
@@ -110,6 +123,7 @@ export const CreateChatCommandSchema = z.object({
   characterId: z.string().trim().min(1).max(200).optional(),
   scenarioId: z.string().trim().min(1).max(200).optional(),
   lorebookIds: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
+  systemPromptId: LibraryPromptIdSchema.optional(),
   title: z.string().trim().min(1).max(120).optional(),
 });
 export type CreateChatCommand = z.infer<typeof CreateChatCommandSchema>;
@@ -146,7 +160,9 @@ export type CreateChatResponse = z.infer<typeof CreateChatResponseSchema>;
 export const GetChatSessionResponseSchema = ChatSessionDtoSchema;
 export type GetChatSessionResponse = z.infer<typeof GetChatSessionResponseSchema>;
 
-export const UpdateChatGenerationSettingsCommandSchema = ChatGenerationSettingsDtoSchema;
+export const UpdateChatGenerationSettingsCommandSchema = ChatGenerationSettingsDtoSchema.extend({
+  systemPromptOrigin: ChatSystemPromptOriginDtoSchema.nullable().default(null),
+});
 export type UpdateChatGenerationSettingsCommand = z.infer<typeof UpdateChatGenerationSettingsCommandSchema>;
 
 export const UpdateChatGenerationSettingsResponseSchema = ChatSessionDtoSchema;
