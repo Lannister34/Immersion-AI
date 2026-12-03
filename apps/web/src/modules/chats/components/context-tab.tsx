@@ -1,8 +1,10 @@
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
+import { systemPromptMode } from '../view-models/system-prompt-link';
 import { ChatBindings, type ChatBindingsProps } from './chat-bindings';
 import { FinalPromptSection } from './final-prompt-section';
 import { MarkDot } from './mark-dot';
 import { SaveErrorLine } from './save-error-line';
+import { SystemPromptSource } from './system-prompt-source';
 
 export interface ContextTabProps extends ChatBindingsProps {
   assembledPrompt: string | undefined;
@@ -19,7 +21,7 @@ export function ContextTab({
   scenarioName,
 }: ContextTabProps) {
   const hasInstructions = form.draft.additionalInstructions.trim().length > 0;
-  const isManualPrompt = form.draft.systemPrompt.trim().length > 0;
+  const promptMode = systemPromptMode(form.draft);
 
   return (
     <div className="col gap-16" style={{ padding: 14 }}>
@@ -30,6 +32,8 @@ export function ContextTab({
         lorebookIds={lorebookIds}
         scenarioName={scenarioName}
       />
+
+      <SystemPromptSource form={form} />
 
       <div className="col gap-6">
         <label className="row gap-6" htmlFor="chat-additional-instructions" style={{ alignItems: 'center' }}>
@@ -52,9 +56,11 @@ export function ContextTab({
           rows={4}
           value={form.draft.additionalInstructions}
         />
-        {hasInstructions && isManualPrompt ? (
+        {hasInstructions && promptMode !== 'constructor' ? (
           <span style={{ color: 'var(--warn)', fontSize: 'var(--fz-2xs)' }}>
-            Сейчас не применяются: промпт переопределён вручную.
+            {promptMode === 'library'
+              ? 'Сейчас не применяются: промпт взят из библиотеки.'
+              : 'Сейчас не применяются: промпт переопределён вручную.'}
           </span>
         ) : null}
       </div>

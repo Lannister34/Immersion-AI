@@ -11,9 +11,12 @@ import { CharacterEditorRouteComponent } from '../../routes/character-editor-rou
 import { CharacterNewRouteComponent } from '../../routes/character-new-route-component';
 import { ChatIndexRouteComponent } from '../../routes/chat-index-route-component';
 import { ChatSessionRouteComponent } from '../../routes/chat-session-route-component';
+import { LibraryPromptEditorRouteComponent } from '../../routes/library-prompt-editor-route-component';
+import { LibraryPromptNewRouteComponent } from '../../routes/library-prompt-new-route-component';
 import { LorebookEditorRouteComponent } from '../../routes/lorebook-editor-route-component';
 import { LorebookNewRouteComponent } from '../../routes/lorebook-new-route-component';
 import { NotFoundRouteComponent } from '../../routes/not-found-route-component';
+import { PromptLibraryRouteComponent } from '../../routes/prompt-library-route-component';
 import { RouteErrorComponent } from '../../routes/route-error-component';
 import { ScenarioEditorRouteComponent } from '../../routes/scenario-editor-route-component';
 import { ScenarioNewRouteComponent } from '../../routes/scenario-new-route-component';
@@ -112,6 +115,24 @@ const lorebookEditorRoute = createRoute({
   component: LorebookEditorRouteComponent,
 });
 
+const promptsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/prompts',
+  component: PromptLibraryRouteComponent,
+});
+
+const promptNewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/prompts/new',
+  component: LibraryPromptNewRouteComponent,
+});
+
+const promptEditorRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/prompts/$promptId',
+  component: LibraryPromptEditorRouteComponent,
+});
+
 const serverRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/server',
@@ -137,6 +158,9 @@ const routeTree = rootRoute.addChildren([
   lorebooksRoute,
   lorebookNewRoute,
   lorebookEditorRoute,
+  promptsRoute,
+  promptNewRoute,
+  promptEditorRoute,
   serverRoute,
   settingsRoute,
 ]);

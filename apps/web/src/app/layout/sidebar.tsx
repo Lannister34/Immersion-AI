@@ -5,6 +5,7 @@ import {
   BookIcon,
   ChatIcon,
   ChevronRightIcon,
+  CommandIcon,
   EditIcon,
   type IconProps,
   ServerIcon,
@@ -27,7 +28,7 @@ interface PersonaBadge {
   name: string;
 }
 
-type SidebarLinkPath = '/chat' | '/characters' | '/scenarios' | '/lorebooks' | '/settings' | '/server';
+type SidebarLinkPath = '/chat' | '/characters' | '/scenarios' | '/lorebooks' | '/prompts' | '/settings' | '/server';
 
 interface SidebarNavItem {
   to: SidebarLinkPath;
@@ -59,6 +60,7 @@ const workspaceItems: SidebarNavItem[] = [
   { to: '/characters', label: 'Персонажи', icon: UserIcon },
   { to: '/scenarios', label: 'Сценарии', icon: TheaterIcon },
   { to: '/lorebooks', label: 'Лорбуки', icon: BookIcon },
+  { to: '/prompts', label: 'Промпты', icon: CommandIcon },
 ];
 
 const systemItems: SidebarNavItem[] = [

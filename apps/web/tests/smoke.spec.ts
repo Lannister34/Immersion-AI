@@ -33,6 +33,7 @@ test('redirects root to chats and exposes the full sidebar navigation', async ({
   await expect(page.getByRole('link', { name: 'Персонажи' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Сценарии' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Лорбуки' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Промпты' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Настройки' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'API / Сервер' })).toBeVisible();
 });
@@ -249,6 +250,8 @@ test('loads every page and resource from its own host and renders the interface 
 
   for (const [path, heading] of [
     ['/characters', 'Персонажи'],
+    ['/prompts', 'Промпты'],
+    ['/prompts/builtin-game-master-by-image', 'Гейм-мастер по картинке'],
     ['/settings', 'Настройки'],
     ['/server', 'LLM-runtime'],
   ] as const) {
@@ -340,6 +343,68 @@ test('overrides a model parameter and chat instructions from the settings panel'
   await expect(contextTab).toBeVisible({ timeout: 10_000 });
   await contextTab.click();
   await expect(page.locator('#chat-additional-instructions')).toHaveValue('Отвечай коротко.');
+});
+
+test('copies a library prompt into a chat, saves local edits back, and refuses a stale save until told to overwrite', async ({
+  page,
+}) => {
+  await page.goto('/prompts/new');
+  await page.locator('#library-prompt-name').fill('Ведущий смоука');
+  await page.locator('#library-prompt-text').fill('Ты ведущий игры для {{user}}.');
+  await page.getByRole('button', { name: 'Создать' }).click();
+  await expect(page).toHaveURL(/\/prompts\/(?!new$)[^/]+$/);
+  const promptId = decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1) ?? '');
+
+  await page.getByRole('button', { name: /Начать чат/ }).click();
+  await expect(page).toHaveURL(/\/chat\/[A-Za-z0-9_-]+$/);
+  await page.getByRole('button', { name: 'Контекст', exact: true }).click();
+  const status = page.getByRole('status').filter({ hasText: 'Ведущий смоука' });
+  await expect(status).toHaveText('Копия промпта «Ведущий смоука» из библиотеки.');
+
+  await page.getByRole('button', { name: /Итоговый промпт/ }).click();
+  const chatPrompt = page.getByRole('textbox', { name: 'Итоговый промпт' });
+  await expect(chatPrompt).toHaveValue('Ты ведущий игры для {{user}}.');
+  const savedEdit = generationSettingsSaved(page, (body) => body.systemPrompt === 'Ты ведущий игры. Правка из чата.');
+  await chatPrompt.fill('Ты ведущий игры. Правка из чата.');
+  await savedEdit;
+  await expect(status).toContainText('Изменён в этом чате');
+
+  await page.getByRole('button', { name: 'Сохранить в библиотеку' }).click();
+  await expect(status).toHaveText('Копия промпта «Ведущий смоука» из библиотеки.');
+  const afterSave = await page.request.get(`/api/prompt-library/${encodeURIComponent(promptId)}`);
+  const saved = (await afterSave.json()) as { prompt: { revision: string; text: string } };
+  expect(saved.prompt.text).toBe('Ты ведущий игры. Правка из чата.');
+
+  const elsewhere = await page.request.put(`/api/prompt-library/${encodeURIComponent(promptId)}`, {
+    data: { expectedRevision: saved.prompt.revision, text: 'Правка из другого чата.' },
+  });
+  expect(elsewhere.ok()).toBe(true);
+  const savedSecondEdit = generationSettingsSaved(page, (body) => body.systemPrompt === 'Вторая правка из этого чата.');
+  await chatPrompt.fill('Вторая правка из этого чата.');
+  await savedSecondEdit;
+  await page.reload();
+  await page.getByRole('button', { name: 'Контекст', exact: true }).click();
+  await expect(status).toContainText('Изменён и в этом чате, и в библиотеке');
+
+  await page.getByRole('button', { name: 'Сохранить в библиотеку' }).click();
+  const conflict = page.getByRole('alert').filter({ hasText: 'изменился с тех пор' });
+  await expect(conflict).toBeVisible();
+  const untouched = await page.request.get(`/api/prompt-library/${encodeURIComponent(promptId)}`);
+  expect(((await untouched.json()) as { prompt: { text: string } }).prompt.text).toBe('Правка из другого чата.');
+
+  await conflict.getByRole('button', { name: 'Перезаписать библиотеку' }).click();
+  await expect(status).toHaveText('Копия промпта «Ведущий смоука» из библиотеки.');
+  const overwritten = await page.request.get(`/api/prompt-library/${encodeURIComponent(promptId)}`);
+  expect(((await overwritten.json()) as { prompt: { text: string } }).prompt.text).toBe('Вторая правка из этого чата.');
+
+  await page.goto('/chat');
+  await page.getByLabel('Новый чат с промптом из библиотеки').selectOption({ label: 'Ведущий смоука' });
+  await page.getByRole('button', { name: 'Начать', exact: true }).click();
+  await expect(page).toHaveURL(/\/chat\/[A-Za-z0-9_-]+$/);
+  await page.getByRole('button', { name: 'Контекст', exact: true }).click();
+  await expect(status).toHaveText('Копия промпта «Ведущий смоука» из библиотеки.');
+  await page.getByRole('button', { name: /Итоговый промпт/ }).click();
+  await expect(page.getByRole('textbox', { name: 'Итоговый промпт' })).toHaveValue('Вторая правка из этого чата.');
 });
 
 test('creates a character together with the avatar picked before the first save, then deletes it', async ({ page }) => {

@@ -75,6 +75,7 @@ function buildSession(messages: ChatSessionDto['messages'], systemPrompt: string
         topP: null,
       },
       systemPrompt,
+      systemPromptOrigin: null,
     },
     messages,
     userName: 'Tester',

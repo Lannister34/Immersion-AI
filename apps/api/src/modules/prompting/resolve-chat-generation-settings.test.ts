@@ -86,6 +86,7 @@ const emptyChatSettings: ChatGenerationSettingsDto = {
     topP: null,
   },
   systemPrompt: null,
+  systemPromptOrigin: null,
 };
 
 describe('resolveChatGenerationSettings', () => {

@@ -2,7 +2,14 @@ import { useState } from 'react';
 
 import { ChevronRightIcon } from '../../../shared/ui/icons';
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
+import { type SystemPromptMode, systemPromptMode, wouldLoseChatText } from '../view-models/system-prompt-link';
 import { MarkDot } from './mark-dot';
+
+const SOURCE_NOTES: Readonly<Record<SystemPromptMode, string>> = {
+  constructor: 'собран автоматически — шаблон, персонаж, сценарий, лорбуки',
+  library: 'копия промпта из библиотеки — уходит как есть',
+  manual: 'переопределён вручную — собирается только из этого текста',
+};
 
 export interface FinalPromptSectionProps {
   assembledPrompt: string | undefined;
@@ -11,8 +18,18 @@ export interface FinalPromptSectionProps {
 
 export function FinalPromptSection({ assembledPrompt, form }: FinalPromptSectionProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const isManual = form.draft.systemPrompt.trim().length > 0;
+  const [rebuildAskedFor, setRebuildAskedFor] = useState<string | null>(null);
+  const mode = systemPromptMode(form.draft);
+  const isManual = mode !== 'constructor';
+  const isLibrary = mode === 'library';
   const value = isManual ? form.draft.systemPrompt : (assembledPrompt ?? '');
+
+  const asksBeforeRebuild = rebuildAskedFor === form.draft.systemPrompt && wouldLoseChatText(form.draft);
+
+  const rebuild = () => {
+    setRebuildAskedFor(null);
+    form.replaceSystemPrompt('', null);
+  };
 
   return (
     <div className="col gap-8" style={{ borderTop: '1px solid var(--hairline)', paddingTop: 14 }}>
@@ -27,12 +44,10 @@ export function FinalPromptSection({ assembledPrompt, form }: FinalPromptSection
         <span style={{ flex: 1, minWidth: 0 }}>
           <span className="row gap-6" style={{ alignItems: 'center' }}>
             <span style={{ fontSize: 'var(--fz-sm)', fontWeight: 600 }}>Итоговый промпт</span>
-            {isManual ? <MarkDot title="Переопределён вручную" /> : null}
+            {isManual ? <MarkDot title={isLibrary ? 'Взят из библиотеки' : 'Переопределён вручную'} /> : null}
           </span>
           <span style={{ color: 'var(--muted-dim)', display: 'block', fontSize: 'var(--fz-2xs)' }}>
-            {isManual
-              ? 'переопределён вручную — собирается только из этого текста'
-              : 'собран автоматически — шаблон, персонаж, сценарий, лорбуки'}
+            {SOURCE_NOTES[mode]}
           </span>
         </span>
       </button>
@@ -56,11 +71,17 @@ export function FinalPromptSection({ assembledPrompt, form }: FinalPromptSection
               }}
             >
               <span style={{ flex: 1 }}>
-                Промпт переопределён вручную: персонаж, сценарий и лорбуки в него больше не подставляются.
+                {isLibrary
+                  ? 'Промпт взят из библиотеки: персонаж, сценарий и лорбуки в него не подставляются.'
+                  : 'Промпт переопределён вручную: персонаж, сценарий и лорбуки в него больше не подставляются.'}
               </span>
               <button
                 className="btn btn--xs btn--ghost-bordered"
-                onClick={() => form.setSystemPrompt('', { immediate: true })}
+                disabled={asksBeforeRebuild}
+                onClick={() => {
+                  if (wouldLoseChatText(form.draft)) setRebuildAskedFor(form.draft.systemPrompt);
+                  else rebuild();
+                }}
                 style={{ flex: 'none' }}
                 type="button"
               >
@@ -68,10 +89,31 @@ export function FinalPromptSection({ assembledPrompt, form }: FinalPromptSection
               </button>
             </div>
           ) : null}
+          {isManual && asksBeforeRebuild ? (
+            <div
+              className="alert alert--warn col gap-8"
+              role="alert"
+              style={{ borderRadius: 8, fontSize: 'var(--fz-2xs)' }}
+            >
+              <span>Текст промпта в этом чате пропадёт, промпт снова соберёт конструктор.</span>
+              <div className="row gap-6">
+                <button className="btn btn--xs btn--ghost-bordered" onClick={rebuild} type="button">
+                  Собрать заново
+                </button>
+                <button
+                  className="btn btn--xs btn--ghost-bordered"
+                  onClick={() => setRebuildAskedFor(null)}
+                  type="button"
+                >
+                  Отмена
+                </button>
+              </div>
+            </div>
+          ) : null}
           <textarea
             autoComplete="off"
             aria-label="Итоговый промпт"
-            className="textarea mono"
+            className="textarea mono context-tab__final-prompt"
             maxLength={20_000}
             onChange={(event) => {
               const { value: next } = event.currentTarget;
@@ -79,7 +121,6 @@ export function FinalPromptSection({ assembledPrompt, form }: FinalPromptSection
             }}
             placeholder="Промпт пуст: в свободном чате без персонажа и шаблона системного сообщения нет. Начните печатать, чтобы задать свой."
             rows={14}
-            style={{ fontSize: 'var(--fz-xs)', lineHeight: 1.6, minHeight: 240 }}
             value={value}
           />
         </>

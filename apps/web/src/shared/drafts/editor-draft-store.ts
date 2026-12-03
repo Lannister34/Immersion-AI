@@ -1,4 +1,4 @@
-export type EditorDraftKind = 'character' | 'lorebook' | 'scenario';
+export type EditorDraftKind = 'character' | 'library-prompt' | 'lorebook' | 'scenario';
 
 export interface StoredEditorDraft<T> {
   baseVersion: string | null;

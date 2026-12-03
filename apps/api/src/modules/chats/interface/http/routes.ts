@@ -19,6 +19,7 @@ import { getChatAttachment, uploadChatAttachment } from '../../application/chat-
 import type { ChatRepository } from '../../application/chat-repository.js';
 import type {
   ChatCharacterReader,
+  ChatLibraryPromptReader,
   ChatListIndexPort,
   ChatScenarioReader,
   ProfileUserNameSource,
@@ -50,6 +51,7 @@ export interface ChatsRoutesDependencies {
   readonly chatIndex: ChatListIndexPort;
   readonly chatRepository: ChatRepository;
   readonly clock: Clock;
+  readonly libraryPrompts: ChatLibraryPromptReader;
   readonly profile: ProfileUserNameSource;
   readonly samplerPresets: SamplerPresetReader;
   readonly scenarios: ChatScenarioReader;

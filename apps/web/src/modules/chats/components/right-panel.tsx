@@ -8,6 +8,7 @@ import { useAutoSavedGenerationSettings } from '../mutations/use-auto-saved-gene
 import { isContextDraftSaved } from '../view-models/context-draft-saved';
 import type { PendingRuntimeContext } from '../view-models/pending-runtime-context';
 import type { InheritedSampling } from '../view-models/sampling-overrides';
+import { systemPromptMode } from '../view-models/system-prompt-link';
 import { ContextTab } from './context-tab';
 import { MarkDot } from './mark-dot';
 import { ModelTab } from './model-tab';
@@ -56,7 +57,7 @@ export function RightPanel({
 }: RightPanelProps) {
   const form = useAutoSavedGenerationSettings(chatId, generationSettings);
   const hasContextOverride =
-    form.draft.systemPrompt.trim().length > 0 || form.draft.additionalInstructions.trim().length > 0;
+    systemPromptMode(form.draft) !== 'constructor' || form.draft.additionalInstructions.trim().length > 0;
 
   return (
     <aside className="rp">

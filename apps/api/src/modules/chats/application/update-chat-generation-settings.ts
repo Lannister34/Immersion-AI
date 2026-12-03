@@ -82,6 +82,7 @@ function toChatGenerationSettingsRecord(command: UpdateChatGenerationSettingsCom
       topP: command.sampling.topP,
     },
     systemPrompt: command.systemPrompt,
+    systemPromptOrigin: command.systemPrompt === null ? null : command.systemPromptOrigin,
   };
 }
 

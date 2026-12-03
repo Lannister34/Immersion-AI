@@ -49,6 +49,7 @@ const ANSWERS: Record<string, unknown> = {
   '/api/characters': EMPTY_LIST,
   '/api/chats': EMPTY_LIST,
   '/api/lorebooks': EMPTY_LIST,
+  '/api/prompt-library': EMPTY_LIST,
   '/api/runtime/overview': FAILED_START,
   '/api/scenarios': EMPTY_LIST,
   '/api/settings/overview': SETTINGS,

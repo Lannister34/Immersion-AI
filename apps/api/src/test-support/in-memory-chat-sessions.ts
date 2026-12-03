@@ -69,6 +69,7 @@ export class InMemoryChatSessions implements InMemoryChatSessionPort {
         samplerPresetId: null,
         sampling: NO_SAMPLING_OVERRIDES,
         systemPrompt: null,
+        systemPromptOrigin: null,
       },
       lorebookIds: [],
       messages: [],

@@ -27,6 +27,10 @@
       "types": "./dist/lorebooks/index.d.ts",
       "default": "./dist/lorebooks/index.js"
     },
+    "./prompt-library": {
+      "types": "./dist/prompt-library/index.d.ts",
+      "default": "./dist/prompt-library/index.js"
+    },
     "./scenarios": {
       "types": "./dist/scenarios/index.d.ts",
       "default": "./dist/scenarios/index.js"

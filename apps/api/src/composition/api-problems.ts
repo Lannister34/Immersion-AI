@@ -2,6 +2,7 @@ import { charactersProblems } from '../modules/characters/index.js';
 import { chatsProblems } from '../modules/chats/index.js';
 import { generationProblems } from '../modules/generation/index.js';
 import { lorebooksProblems } from '../modules/lorebooks/index.js';
+import { promptLibraryProblems } from '../modules/prompt-library/index.js';
 import { promptingProblems } from '../modules/prompting/index.js';
 import { providersProblems } from '../modules/providers/index.js';
 import { runtimeProblems } from '../modules/runtime/index.js';
@@ -15,6 +16,7 @@ export const apiProblems: ProblemTable = createProblemTable(
   charactersProblems,
   lorebooksProblems,
   scenariosProblems,
+  promptLibraryProblems,
   chatsProblems,
   settingsProblems,
   providersProblems,

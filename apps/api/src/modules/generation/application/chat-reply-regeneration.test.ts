@@ -39,6 +39,7 @@ function buildSession(roles: ChatMessageRole[]): ChatSessionDto {
         topP: null,
       },
       systemPrompt: null,
+      systemPromptOrigin: null,
     },
     lorebookIds: [],
     messages: roles.map((role, index) => ({

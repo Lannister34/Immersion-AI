@@ -156,6 +156,15 @@ test('opens the chat settings as a full-screen sheet and closes it', async ({ pa
   await page.getByRole('button', { name: 'Контекст чата' }).click();
   await expect(page.getByText('Дополнительные инструкции')).toBeVisible();
   expect(await phoneLayoutProblems(page), 'context tab').toEqual([]);
+  await page.getByLabel('Системный промпт').selectOption({ label: 'Гейм-мастер по картинке' });
+  await expect(page.getByRole('button', { name: 'Применить' })).toBeVisible();
+  expect(await phoneLayoutProblems(page), 'context tab with a pending prompt choice').toEqual([]);
+  await page.getByRole('button', { name: 'Применить' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Гейм-мастер по картинке' })).toBeVisible();
+  await page.getByRole('button', { name: /Итоговый промпт/ }).click();
+  await page.getByRole('textbox', { name: 'Итоговый промпт' }).fill('Правка с телефона.');
+  await expect(page.getByRole('button', { name: 'Сохранить как новый' })).toBeVisible();
+  expect(await phoneLayoutProblems(page), 'context tab with a library prompt').toEqual([]);
   await page.keyboard.press('Escape');
   await expect(panelTitle).toBeHidden();
 });
@@ -172,11 +181,12 @@ test('opens the character editor from the drawer and the list', async ({ page })
   expect(await phoneLayoutProblems(page)).toEqual([]);
 });
 
-type LibraryCollection = 'characters' | 'lorebooks' | 'scenarios';
+type LibraryCollection = 'characters' | 'lorebooks' | 'prompt-library' | 'scenarios';
 
 const CREATED_ENTITY_KEY: Record<LibraryCollection, string> = {
   characters: 'character',
   lorebooks: 'lorebook',
+  'prompt-library': 'prompt',
   scenarios: 'scenario',
 };
 
@@ -199,6 +209,7 @@ test('keeps every screen within the phone width', async ({ page }) => {
     name: `Лорбук ${longWord}`,
     tags: [longWord.slice(0, 60)],
   });
+  const promptId = await createEntity(page, 'prompt-library', { name: `Промпт ${longWord}`, text: longWord });
   const paths = [
     '/chat',
     `/chat/${chatId}`,
@@ -211,6 +222,10 @@ test('keeps every screen within the phone width', async ({ page }) => {
     '/lorebooks',
     '/lorebooks/new',
     `/lorebooks/${lorebookId}`,
+    '/prompts',
+    '/prompts/new',
+    `/prompts/${promptId}`,
+    '/prompts/builtin-game-master-by-image',
     '/settings',
     '/server',
     '/missing-route',
@@ -227,6 +242,11 @@ test('keeps every screen within the phone width', async ({ page }) => {
   await page.getByTitle('Удалить чат').click();
   await expect(page.getByText('удалить весь чат?')).toBeVisible();
   expect(await phoneLayoutProblems(page), 'chat delete confirmation').toEqual([]);
+
+  await page.goto('/chat');
+  await page.getByLabel('Новый чат с промптом из библиотеки').selectOption({ label: `Промпт ${longWord}` });
+  await expect(page.getByRole('button', { name: 'Начать', exact: true })).toBeVisible();
+  expect(await phoneLayoutProblems(page), 'chat list with a library prompt chosen').toEqual([]);
 
   await page.goto('/server');
   await page.getByRole('button', { name: 'Встроенный' }).click();

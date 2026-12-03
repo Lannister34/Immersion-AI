@@ -13,6 +13,7 @@ import { createChat } from '../api/create-chat';
 import { importChat } from '../api/import-chat';
 import { chatListQueryKey, chatListQueryOptions } from '../queries/chat-list-query';
 import { ChatListRow } from './chat-list-row';
+import { NewChatPromptSelect } from './new-chat-prompt-select';
 
 class ImportFileTooLargeError extends Error {
   constructor() {
@@ -245,6 +246,10 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
               <UploadIcon size={13} />{' '}
               <span className="btn__label">{importMutation.isPending ? 'Импорт…' : 'Импорт'}</span>
             </button>
+            <NewChatPromptSelect
+              disabled={createMutation.isPending}
+              onStart={(promptId) => createMutation.mutate({ systemPromptId: promptId })}
+            />
             <button
               className="btn btn--primary"
               disabled={createMutation.isPending}

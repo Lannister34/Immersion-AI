@@ -349,16 +349,20 @@ describe('createApiDependencies', () => {
     ]);
   });
 
-  it('places characters, lorebooks and scenarios under the configured data root', async () => {
+  it('places characters, lorebooks, scenarios and prompts under the configured data root', async () => {
     const config = await claimConfig();
     await writeJson(path.join(config.dataRoot, 'characters', 'Ирис.json'), { name: 'Ирис' });
     await writeJson(path.join(config.dataRoot, 'worlds', 'Мир.json'), { entries: [], name: 'Мир' });
     await writeJson(path.join(config.dataRoot, 'scenarios', 'Порт.json'), { content: 'Порт.', name: 'Порт' });
+    await writeJson(path.join(config.dataRoot, 'prompts', 'Ведущий.json'), { name: 'Ведущий', text: 'Веди игру.' });
     const dependencies = createApiDependencies(config, { logger: createCapturingLogger().logger });
 
     expect((await dependencies.characterStore.listCharacters()).map((item) => item.id)).toEqual(['Ирис.json']);
     expect((await dependencies.lorebookStore.listLorebooks()).map((item) => item.id)).toEqual(['Мир.json']);
     expect((await dependencies.scenarioStore.listScenarios()).map((item) => item.id)).toEqual(['Порт.json']);
+    expect((await dependencies.libraryPromptStore.listLibraryPrompts()).map((item) => item.id)).toEqual([
+      'Ведущий.json',
+    ]);
   });
 
   it('two apps with different data roots list different characters', async () => {

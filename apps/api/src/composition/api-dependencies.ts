@@ -12,6 +12,7 @@ import {
 } from '../modules/generation/index.js';
 import { type ChatIndex, InMemoryChatIndex } from '../modules/indexing/index.js';
 import { createFileLorebookStore, type LorebookStore } from '../modules/lorebooks/index.js';
+import { createFileLibraryPromptStore, type LibraryPromptStore } from '../modules/prompt-library/index.js';
 import type { TokenCounter } from '../modules/prompting/index.js';
 import {
   getProviderSettings,
@@ -50,6 +51,7 @@ export interface ApiDependencies {
   readonly characterStore: CharacterStore;
   readonly lorebookStore: LorebookStore;
   readonly scenarioStore: ScenarioStore;
+  readonly libraryPromptStore: LibraryPromptStore;
   readonly chatRepository: ChatRepository;
   readonly chatIndex: ChatIndex;
   readonly generationJobs: GenerationJobRegistry;
@@ -106,6 +108,9 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
     scenarioStore:
       overrides.scenarioStore ??
       createFileScenarioStore({ directory: path.join(config.dataRoot, 'scenarios'), logger }),
+    libraryPromptStore:
+      overrides.libraryPromptStore ??
+      createFileLibraryPromptStore({ directory: path.join(config.dataRoot, 'prompts'), logger }),
     chatRepository,
     chatIndex:
       overrides.chatIndex ??

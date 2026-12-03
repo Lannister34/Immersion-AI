@@ -95,6 +95,7 @@ function buildSession(links: SessionLinks): ChatSessionDto {
         topP: null,
       },
       systemPrompt: null,
+      systemPromptOrigin: null,
     },
     messages,
     userName: 'Tester',

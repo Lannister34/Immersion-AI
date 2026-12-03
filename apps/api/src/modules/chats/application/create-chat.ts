@@ -4,22 +4,32 @@ import { type CreateChatCommand, type CreateChatResponse, CreateChatResponseSche
 
 import type { Clock } from '../../../platform/clock/clock.js';
 import { renderChatGreeting } from './chat-greeting.js';
-import type { AppendChatMessageInput } from './chat-records.js';
+import {
+  type AppendChatMessageInput,
+  type ChatGenerationSettingsRecord,
+  createDefaultChatGenerationSettings,
+} from './chat-records.js';
 import type { ChatRepository } from './chat-repository.js';
 import { toChatSummaryDto } from './chat-session-response.js';
-import type { ChatCharacterReader, ChatScenarioReader, ProfileUserNameSource } from './chats-ports.js';
+import type {
+  ChatCharacterReader,
+  ChatLibraryPromptReader,
+  ChatScenarioReader,
+  ProfileUserNameSource,
+} from './chats-ports.js';
 
 export interface CreateChatDependencies {
   readonly characters: ChatCharacterReader;
   readonly chatRepository: Pick<ChatRepository, 'createGenericChat'>;
   readonly clock: Clock;
+  readonly libraryPrompts: ChatLibraryPromptReader;
   readonly profile: ProfileUserNameSource;
   readonly scenarios: ChatScenarioReader;
 }
 
 export async function createChat(
   command: CreateChatCommand,
-  { characters, chatRepository, clock, profile, scenarios }: CreateChatDependencies,
+  { characters, chatRepository, clock, libraryPrompts, profile, scenarios }: CreateChatDependencies,
 ): Promise<CreateChatResponse> {
   const createdAt = clock.now().toISOString();
   const userName = profile.getProfileUserName();
@@ -32,6 +42,19 @@ export async function createChat(
   let scenarioGreeting: string | null = null;
   let scenarioContent: string | null = null;
   const seedMessages: AppendChatMessageInput[] = [];
+  let generationSettings: ChatGenerationSettingsRecord = createDefaultChatGenerationSettings();
+
+  if (command.systemPromptId) {
+    const prompt = await libraryPrompts.getLibraryPrompt(command.systemPromptId);
+    generationSettings = {
+      ...generationSettings,
+      systemPrompt: prompt.text,
+      systemPromptOrigin: { baselineRevision: prompt.revision, baselineText: prompt.text, promptId: prompt.id },
+    };
+    if (!command.title?.trim()) {
+      title = prompt.name;
+    }
+  }
 
   if (command.scenarioId) {
     const scenario = await scenarios.getScenario(command.scenarioId);
@@ -82,6 +105,7 @@ export async function createChat(
     scenarioName,
     lorebookIds: command.lorebookIds ?? [],
     createdAt,
+    generationSettings,
     id: crypto.randomUUID(),
     seedMessages,
     title,

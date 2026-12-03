@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { ChevronRightIcon } from '../../shared/ui/icons';
 import { useMobileNavStore } from '../store/mobile-nav';
 
-type CrumbPath = '/chat' | '/characters' | '/scenarios' | '/lorebooks' | '/settings' | '/server';
+type CrumbPath = '/chat' | '/characters' | '/scenarios' | '/lorebooks' | '/prompts' | '/settings' | '/server';
 
 interface TopbarCrumb {
   label: string;

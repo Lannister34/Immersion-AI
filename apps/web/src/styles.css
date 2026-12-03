@@ -36,6 +36,7 @@
 @import "./styles/chat-header.css";
 @import "./styles/composer.css";
 @import "./styles/chat-row.css";
+@import "./styles/new-chat-prompt-select.css";
 @import "./styles/editor-columns.css";
 @import "./styles/lorebook-row.css";
 @import "./styles/scenario-row.css";

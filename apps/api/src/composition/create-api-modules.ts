@@ -7,6 +7,7 @@ import {
 } from '../modules/generation/index.js';
 import { createLorebooksModule, type LorebooksModule } from '../modules/lorebooks/index.js';
 import { createOpenAiCompatModule, type OpenAiCompatModule } from '../modules/openai-compat/index.js';
+import { createPromptLibraryModule, type PromptLibraryModule } from '../modules/prompt-library/index.js';
 import { createPromptingModule, type PromptingModule } from '../modules/prompting/index.js';
 import { createProvidersModule, type ProvidersModule } from '../modules/providers/index.js';
 import { createRuntimeModule, type RuntimeModule } from '../modules/runtime/index.js';
@@ -23,6 +24,7 @@ export interface ApiModules {
   readonly settings: SettingsModule;
   readonly lorebooks: LorebooksModule;
   readonly scenarios: ScenariosModule;
+  readonly promptLibrary: PromptLibraryModule;
   readonly prompting: PromptingModule;
   readonly chats: ChatsModule;
   readonly generation: GenerationModule;
@@ -39,6 +41,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     generationJobs,
     httpFetch,
     logger,
+    libraryPromptStore,
     lorebookStore,
     modelScanner,
     runtimeProcess,
@@ -72,6 +75,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
   const characters = createCharactersModule({ characterStore, chatStats: chatIndex, clock });
   const lorebooks = createLorebooksModule({ clock, lorebookStore });
   const scenarios = createScenariosModule({ clock, scenarioStore });
+  const promptLibrary = createPromptLibraryModule({ clock, libraryPromptStore });
   const prompting = createPromptingModule({
     characters,
     lorebooks,
@@ -83,6 +87,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     clock,
     chatIndex,
     characters,
+    libraryPrompts: promptLibrary,
     scenarios,
     profile: settings,
     samplerPresets: settings,
@@ -94,6 +99,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     characters,
     lorebooks,
     scenarios,
+    promptLibrary,
     providers,
     runtime,
     settings,

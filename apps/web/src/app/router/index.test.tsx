@@ -27,6 +27,10 @@ interface LorebookEditorScreenProps {
   lorebookId: string | null;
 }
 
+interface LibraryPromptEditorScreenProps {
+  promptId: string | null;
+}
+
 interface EditorProbeProps {
   label: string;
 }
@@ -60,6 +64,7 @@ vi.mock('../../modules/chats', async () => {
   return {
     ChatListScreen: ({ characterFilter }: ChatListScreenProps) => <p>{`chat list:${String(characterFilter)}`}</p>,
     ChatSessionScreen,
+    useLibraryPromptChatStarter: () => ({ error: null, failedPromptId: null, pendingPromptId: null, start: () => {} }),
   };
 });
 
@@ -106,6 +111,14 @@ vi.mock('../../modules/lorebooks', () => ({
   ),
 }));
 
+vi.mock('../../modules/prompt-library', () => ({
+  PromptLibraryScreen: () => <p>prompt library</p>,
+  LibraryPromptEditorScreen: ({ promptId }: LibraryPromptEditorScreenProps) => (
+    <EditorProbe label={`prompt editor:${promptId}`} />
+  ),
+  LibraryPromptNewScreen: () => <EditorProbe label="prompt editor:null" />,
+}));
+
 vi.mock('../../modules/server-control', () => ({ ServerControlScreen: () => <p>server</p> }));
 
 vi.mock('../../modules/settings', () => ({ SettingsScreen: () => <p>settings</p> }));
@@ -146,6 +159,9 @@ describe('app router', () => {
     ['/scenarios/harbour-night', 'scenario editor:harbour-night'],
     ['/lorebooks/new', 'lorebook editor:null'],
     ['/lorebooks/meander-studio', 'lorebook editor:meander-studio'],
+    ['/prompts', 'prompt library'],
+    ['/prompts/new', 'prompt editor:null'],
+    [`/prompts/${encodeURIComponent('Ведущий.json')}`, 'prompt editor:Ведущий.json'],
   ])('a code-based route has its path as its id, so getRouteApi of %s renders %s', async (url, expected) => {
     expect(await renderAt(url)).toContain(expected);
   });
@@ -178,6 +194,7 @@ describe('app router', () => {
     ['character', '/characters/first', { to: '/characters/$characterId', params: { characterId: 'second' } }],
     ['scenario', '/scenarios/first', { to: '/scenarios/$scenarioId', params: { scenarioId: 'second' } }],
     ['lorebook', '/lorebooks/first', { to: '/lorebooks/$lorebookId', params: { lorebookId: 'second' } }],
+    ['prompt', '/prompts/first', { to: '/prompts/$promptId', params: { promptId: 'second' } }],
   ] as const)('mounts a new %s editor for each id, so one entity never shows the state of another', async (kind, url, next) => {
     const { app, router } = await loadAppAt(url);
     render(app);
