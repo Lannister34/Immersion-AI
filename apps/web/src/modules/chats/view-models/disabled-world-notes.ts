@@ -1,6 +1,7 @@
 import type { ChatWorldNotesDto } from '@immersion/contracts/chats';
 
 export const DISABLED_WORLD_NOTES: ChatWorldNotesDto = {
+  behindTranscript: false,
   coveredMessageCount: null,
   enabled: false,
   pinned: '',

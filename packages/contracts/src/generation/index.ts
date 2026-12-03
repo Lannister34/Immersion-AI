@@ -436,3 +436,19 @@ export const GenerationJobEventSchema = z.discriminatedUnion('type', [
   }),
 ]);
 export type GenerationJobEvent = z.infer<typeof GenerationJobEventSchema>;
+
+export const WorldNotesUpdateStateSchema = z.enum(['idle', 'queued', 'running', 'failed']);
+export type WorldNotesUpdateState = z.infer<typeof WorldNotesUpdateStateSchema>;
+
+export const WorldNotesUpdateStatusDtoSchema = z.object({
+  chatId: ChatIdSchema,
+  error: z.string().min(1).nullable(),
+  finishedAt: z.string().min(1).nullable(),
+  state: WorldNotesUpdateStateSchema,
+});
+export type WorldNotesUpdateStatusDto = z.infer<typeof WorldNotesUpdateStatusDtoSchema>;
+
+export const WorldNotesUpdateStatusResponseSchema = z.object({
+  status: WorldNotesUpdateStatusDtoSchema,
+});
+export type WorldNotesUpdateStatusResponse = z.infer<typeof WorldNotesUpdateStatusResponseSchema>;

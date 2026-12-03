@@ -17,6 +17,13 @@ export function WorldNotesSection({ editor }: WorldNotesSectionProps) {
   const hasContent = notes.text.length > 0 || notes.pinned.length > 0;
   const canOpen = notes.enabled || hasContent || editor.draft !== null;
   const busy = editor.isSaving;
+  const { updates } = editor;
+  const updateState = updates.status?.state ?? 'idle';
+  const isUpdating = updateState === 'queued' || updateState === 'running';
+  const canRefresh =
+    notes.enabled &&
+    !isUpdating &&
+    (notes.behindTranscript || notes.coveredMessageCount !== null || updateState === 'failed');
 
   return (
     <div className="col gap-8" style={{ borderTop: '1px solid var(--hairline)', paddingTop: 14 }}>
@@ -38,7 +45,27 @@ export function WorldNotesSection({ editor }: WorldNotesSectionProps) {
         Модель сама записывает мир, персонажей, места и сюжетные линии и сверяется с ними в каждом ответе. Править их не
         нужно.
       </span>
-      <span style={{ color: 'var(--muted-dim)', fontSize: 'var(--fz-2xs)' }}>{worldNotesStatusText(notes)}</span>
+      <div className="row gap-6" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        <span
+          role="status"
+          style={{
+            color: updateState === 'failed' ? 'var(--danger)' : 'var(--muted-dim)',
+            fontSize: 'var(--fz-2xs)',
+          }}
+        >
+          {worldNotesStatusText(notes, updates.status)}
+        </span>
+        {canRefresh ? (
+          <button
+            className="btn btn--xs btn--ghost-bordered"
+            disabled={updates.isRefreshing}
+            onClick={updates.refresh}
+            type="button"
+          >
+            Обновить сейчас
+          </button>
+        ) : null}
+      </div>
 
       {canOpen ? (
         <button
@@ -142,6 +169,11 @@ export function WorldNotesSection({ editor }: WorldNotesSectionProps) {
       {editor.error ? (
         <span role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--fz-2xs)' }}>
           {getApiErrorMessage(editor.error, 'Не удалось сохранить заметки.')}
+        </span>
+      ) : null}
+      {updates.refreshError ? (
+        <span role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--fz-2xs)' }}>
+          {getApiErrorMessage(updates.refreshError, 'Не удалось запустить обновление заметок.')}
         </span>
       ) : null}
     </div>

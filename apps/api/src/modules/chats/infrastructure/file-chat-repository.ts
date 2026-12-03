@@ -1075,7 +1075,7 @@ export class FileChatRepository implements ChatRepository {
   async updateGenericChatWorldNotes(
     chatId: string,
     transform: WorldNotesTransform,
-    updatedAt: string,
+    chatUpdatedAt: string | null,
   ): Promise<ChatSessionRecord | null> {
     return this.writeQueue.run(chatId, async () => {
       const currentSession = await this.readChat(chatId);
@@ -1109,7 +1109,13 @@ export class FileChatRepository implements ChatRepository {
       const existingMessageLines = existingHeader ? lines.slice(1) : lines;
       const nextLines = [
         JSON.stringify(
-          updateHeaderRecord(existingHeader, currentSession, updatedAt, currentSession.generationSettings, nextNotes),
+          updateHeaderRecord(
+            existingHeader,
+            currentSession,
+            chatUpdatedAt ?? currentSession.chat.updatedAt,
+            currentSession.generationSettings,
+            nextNotes,
+          ),
         ),
         ...existingMessageLines,
       ];

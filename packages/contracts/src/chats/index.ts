@@ -109,6 +109,7 @@ export type WorldNotesAuthor = z.infer<typeof WorldNotesAuthorSchema>;
 export const WorldNotesRevisionSchema = z.number().int().nonnegative();
 
 export const ChatWorldNotesDtoSchema = z.object({
+  behindTranscript: z.boolean(),
   coveredMessageCount: z.number().int().nonnegative().nullable(),
   enabled: z.boolean(),
   pinned: z.string().max(WORLD_NOTES_PINNED_MAX_LENGTH),

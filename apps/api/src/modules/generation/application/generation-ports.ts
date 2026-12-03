@@ -9,6 +9,7 @@ import type { ProviderSettingsSnapshot, ProviderType } from '@immersion/contract
 import type { RuntimeOverviewResponse } from '@immersion/contracts/runtime';
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 
+import type { RecordModelWorldNotesInput, RecordModelWorldNotesOutcome } from '../../chats/index.js';
 import type {
   ChatPromptContext,
   ChatReplyGenerationPlan,
@@ -71,6 +72,7 @@ export interface ChatSessionPort {
   ): Promise<ChatSessionDto>;
   getChatSession(chatId: string): Promise<ChatSessionDto | null>;
   readChatAttachmentDataUrl(chatId: string, attachmentId: string): Promise<string | null>;
+  recordModelWorldNotes(input: RecordModelWorldNotesInput): Promise<RecordModelWorldNotesOutcome>;
   resolveChatAttachments(chatId: string, attachmentIds: readonly string[]): Promise<ChatAttachmentReference[]>;
   truncateChatMessages(input: ChatMessagesTruncation): Promise<ChatSessionDto>;
   updateChatTitle(input: ChatTitleUpdate): Promise<ChatSummaryDto>;

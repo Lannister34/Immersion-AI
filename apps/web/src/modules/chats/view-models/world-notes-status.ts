@@ -1,4 +1,5 @@
 import type { ChatWorldNotesDto } from '@immersion/contracts/chats';
+import type { WorldNotesUpdateStatusDto } from '@immersion/contracts/generation';
 
 const TIME_FORMAT = new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric',
@@ -12,8 +13,13 @@ function formatUpdatedAt(updatedAt: string): string | null {
   return Number.isNaN(date.getTime()) ? null : TIME_FORMAT.format(date);
 }
 
-export function worldNotesStatusText(notes: ChatWorldNotesDto): string {
+export function worldNotesStatusText(
+  notes: ChatWorldNotesDto,
+  update: WorldNotesUpdateStatusDto | null = null,
+): string {
   if (!notes.enabled) return 'Выключены — модель не ведёт заметки в этом чате.';
+  if (update?.state === 'queued' || update?.state === 'running') return 'Модель обновляет заметки…';
+  if (update?.state === 'failed') return `Не удалось обновить: ${update.error ?? 'причина неизвестна.'}`;
   if (notes.updatedBy === null || notes.updatedAt === null) {
     return 'Пока пусто — модель запишет мир после первого ответа.';
   }

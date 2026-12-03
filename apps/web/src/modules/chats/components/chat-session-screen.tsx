@@ -1,3 +1,4 @@
+import type { ChatMessageDto } from '@immersion/contracts/chats';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
@@ -75,6 +76,7 @@ function describeGenerateTitleError(error: unknown): string | null {
 }
 
 const ignoreErrorShownByGenerationState = (): void => undefined;
+const NO_MESSAGES: ChatMessageDto[] = [];
 
 export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const [editing, setEditing] = useState<MessageEditTarget | null>(null);
@@ -112,7 +114,11 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const promptPreviewQuery = useQuery(chatReplyPromptPreviewQueryOptions(chatId));
   const draftPromptPreviewQuery = useQuery(chatReplyPromptPreviewQueryOptions(chatId, debouncedDraftMessage));
   const settingsOverviewQuery = useQuery(settingsOverviewQueryOptions());
-  const worldNotesEditor = useWorldNotesEditor(chatId, chatSessionQuery.data?.worldNotes ?? DISABLED_WORLD_NOTES);
+  const worldNotesEditor = useWorldNotesEditor(
+    chatId,
+    chatSessionQuery.data?.worldNotes ?? DISABLED_WORLD_NOTES,
+    chatSessionQuery.data?.messages ?? NO_MESSAGES,
+  );
   const updateMessageMutation = useUpdateChatMessage(chatId);
   const messageDeletion = useDeleteChatMessage(chatId);
   const branchChatMutation = useBranchChat(chatId, {

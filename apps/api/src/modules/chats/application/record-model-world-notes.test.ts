@@ -1,0 +1,146 @@
+import path from 'node:path';
+
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+
+import { createKeyedSerialQueue } from '../../../platform/concurrency/keyed-serial-queue.js';
+import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
+import { createManualClock } from '../../../test-support/manual-clock.js';
+import { createTemporaryProject } from '../../../test-support/temporary-project.js';
+import { FileChatRepository } from '../infrastructure/file-chat-repository.js';
+import { type AppendChatMessageInput, type ChatWorldNotesRecord, createDefaultChatWorldNotes } from './chat-records.js';
+import { recordModelWorldNotes } from './record-model-world-notes.js';
+import { worldNotesCoverageOf } from './world-notes-coverage.js';
+
+const CREATED_AT = '2026-12-03T09:00:00.000Z';
+const CHAT_ID = 'notes-chat';
+const OPENING: AppendChatMessageInput = { content: 'Картинка: маяк 🌫️', createdAt: CREATED_AT, role: 'user' };
+const FIRST_REPLY: AppendChatMessageInput = {
+  content: 'Смотритель — Ингрид.',
+  createdAt: CREATED_AT,
+  role: 'assistant',
+};
+const SECOND_QUESTION: AppendChatMessageInput = { content: 'Стучу в дверь.', createdAt: CREATED_AT, role: 'user' };
+const SECOND_REPLY: AppendChatMessageInput = {
+  content: 'Ингрид открывает: повязка на глазу.',
+  createdAt: CREATED_AT,
+  role: 'assistant',
+};
+const EARLY_NOTES = 'Ингрид — смотритель маяка.';
+const LATE_NOTES = 'Ингрид — смотритель маяка, повязка на левом глазу.';
+
+function notesAfterFirstReply(): ChatWorldNotesRecord {
+  return {
+    ...createDefaultChatWorldNotes(),
+    coverage: worldNotesCoverageOf([OPENING, FIRST_REPLY]),
+    enabled: true,
+    pinned: 'Игрок — археолог Вера.',
+    revision: 2,
+    text: EARLY_NOTES,
+    updatedAt: CREATED_AT,
+    updatedBy: 'model',
+  };
+}
+
+describe('recordModelWorldNotes', () => {
+  let repository: FileChatRepository;
+  const clock = createManualClock({ start: new Date('2026-12-03T10:00:00.000Z'), stepMs: 0 });
+
+  beforeEach(async () => {
+    const project = await createTemporaryProject('empty');
+    onTestFinished(() => project.remove());
+    repository = new FileChatRepository({
+      chatsDirectory: path.join(project.dataRoot, 'chats'),
+      logger: createCapturingLogger().logger,
+      writeQueue: createKeyedSerialQueue(),
+    });
+  });
+
+  async function createChat(worldNotes: ChatWorldNotesRecord): Promise<void> {
+    await repository.createGenericChat({
+      createdAt: CREATED_AT,
+      id: CHAT_ID,
+      seedMessages: [OPENING, FIRST_REPLY, SECOND_QUESTION, SECOND_REPLY],
+      title: 'Маяк',
+      userName: 'Вера',
+      worldNotes,
+    });
+  }
+
+  async function storedNotes(): Promise<ChatWorldNotesRecord | undefined> {
+    return (await repository.getGenericChatSession(CHAT_ID))?.worldNotes;
+  }
+
+  function record(text: string | null, expectedRevision = 2) {
+    return recordModelWorldNotes(
+      {
+        chatId: CHAT_ID,
+        coveredMessages: [OPENING, FIRST_REPLY, SECOND_QUESTION, SECOND_REPLY],
+        expectedRevision,
+        text,
+      },
+      { chatRepository: repository, clock },
+    );
+  }
+
+  it('writes new notes as the model, covering the transcript it read, and keeps the old ones to roll back to', async () => {
+    await createChat(notesAfterFirstReply());
+
+    expect(await record(LATE_NOTES)).toBe('written');
+    expect(await storedNotes()).toEqual({
+      ...notesAfterFirstReply(),
+      coverage: worldNotesCoverageOf([OPENING, FIRST_REPLY, SECOND_QUESTION, SECOND_REPLY]),
+      previous: { coverage: worldNotesCoverageOf([OPENING, FIRST_REPLY]), text: EARLY_NOTES },
+      revision: 3,
+      text: LATE_NOTES,
+      updatedAt: '2026-12-03T10:00:00.000Z',
+    });
+  });
+
+  it('leaves the chat where it is in the list: a model write does not touch its last activity', async () => {
+    await createChat(notesAfterFirstReply());
+    const before = (await repository.getGenericChatSession(CHAT_ID))?.chat.updatedAt;
+
+    await record(LATE_NOTES);
+    await record(null, 3);
+
+    expect((await repository.getGenericChatSession(CHAT_ID))?.chat.updatedAt).toBe(before);
+  });
+
+  it('only moves the coverage forward when the model found nothing new, without a new revision', async () => {
+    await createChat(notesAfterFirstReply());
+
+    expect(await record(null)).toBe('unchanged');
+    expect(await storedNotes()).toMatchObject({
+      coverage: worldNotesCoverageOf([OPENING, FIRST_REPLY, SECOND_QUESTION, SECOND_REPLY]),
+      previous: { coverage: worldNotesCoverageOf([OPENING, FIRST_REPLY]), text: EARLY_NOTES },
+      revision: 2,
+      text: EARLY_NOTES,
+    });
+  });
+
+  it('refuses to overwrite notes the user saved while the model was writing', async () => {
+    await createChat({ ...notesAfterFirstReply(), revision: 3, text: 'Правка игрока', updatedBy: 'user' });
+
+    expect(await record(LATE_NOTES)).toBe('revision-changed');
+    expect(await storedNotes()).toMatchObject({ revision: 3, text: 'Правка игрока', updatedBy: 'user' });
+  });
+
+  it('refuses notes written from a transcript that has since been edited', async () => {
+    await createChat(notesAfterFirstReply());
+    await repository.updateGenericChatMessage(CHAT_ID, 4, 'Дверь открывает мальчик Тим.', CREATED_AT);
+
+    expect(await record(LATE_NOTES)).toBe('transcript-changed');
+    expect(await storedNotes()).toEqual(notesAfterFirstReply());
+  });
+
+  it('writes nothing once the user has switched the notes off', async () => {
+    await createChat({ ...notesAfterFirstReply(), enabled: false });
+
+    expect(await record(LATE_NOTES)).toBe('disabled');
+    expect(await storedNotes()).toEqual({ ...notesAfterFirstReply(), enabled: false });
+  });
+
+  it('reports a chat deleted before the write', async () => {
+    expect(await record(LATE_NOTES)).toBe('missing');
+  });
+});
