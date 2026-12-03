@@ -71,9 +71,59 @@ describe('useAutoSavedGenerationSettings', () => {
 
     act(() => result.current.setSystemPrompt('Правка', { immediate: true }));
     await waitFor(() => expect(bodies).toHaveLength(1));
-    act(() => result.current.relinkSystemPrompt(ORIGIN));
+    act(() => result.current.relinkSystemPrompt(ORIGIN, { systemPrompt: 'Правка', systemPromptOrigin: null }));
 
     await waitFor(() => expect(bodies).toHaveLength(2));
     expect(bodies[1]).toMatchObject({ systemPrompt: 'Правка', systemPromptOrigin: ORIGIN });
+  });
+
+  it('drops a relink whose chat moved to another source meanwhile', async () => {
+    const bodies = recordSavedSettings();
+    const { result } = await renderForm();
+
+    act(() => result.current.replaceSystemPrompt('Копия', ORIGIN));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    act(() => result.current.replaceSystemPrompt('', null));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    act(() =>
+      result.current.relinkSystemPrompt(
+        { ...ORIGIN, baselineRevision: 'ffffffffffffffff' },
+        { systemPrompt: 'Копия', systemPromptOrigin: ORIGIN },
+      ),
+    );
+
+    expect(result.current.draft).toMatchObject({ systemPrompt: '', systemPromptOrigin: null });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(bodies).toHaveLength(2);
+  });
+
+  it('drops a library copy when the chat prompt changed after it was asked for', async () => {
+    const bodies = recordSavedSettings();
+    const { result } = await renderForm();
+    const startedFrom = { systemPrompt: '', systemPromptOrigin: null };
+
+    act(() => result.current.setSystemPrompt('Свой текст', { immediate: true }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    act(() => result.current.replaceSystemPrompt('Из библиотеки', ORIGIN, startedFrom));
+
+    expect(result.current.draft).toMatchObject({ systemPrompt: 'Свой текст', systemPromptOrigin: null });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(bodies).toHaveLength(1);
+  });
+
+  it('drops a relink after a hand-written prompt saved as new was cleared back to the constructor', async () => {
+    const bodies = recordSavedSettings();
+    const { result } = await renderForm();
+
+    act(() => result.current.setSystemPrompt('Свой текст', { immediate: true }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    const startedFrom = { systemPrompt: 'Свой текст', systemPromptOrigin: null };
+    act(() => result.current.replaceSystemPrompt('', null));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    act(() => result.current.relinkSystemPrompt(ORIGIN, startedFrom));
+
+    expect(result.current.draft).toMatchObject({ systemPrompt: '', systemPromptOrigin: null });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(bodies).toHaveLength(2);
   });
 });

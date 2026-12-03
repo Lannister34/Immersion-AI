@@ -5,6 +5,7 @@ import { Outlet } from '@tanstack/react-router';
 import { characterListQueryOptions } from '../../modules/characters/queries/character-list-query';
 import { chatListQueryOptions } from '../../modules/chats/queries/chat-list-query';
 import { lorebookListQueryOptions } from '../../modules/lorebooks/queries/lorebook-list-query';
+import { libraryPromptListQueryOptions } from '../../modules/prompt-library';
 import { scenarioListQueryOptions } from '../../modules/scenarios/queries/scenario-list-query';
 import { runtimeOverviewQueryOptions } from '../../modules/server-control/queries/runtime-overview-query';
 import { settingsOverviewQueryOptions } from '../../modules/settings';
@@ -57,6 +58,7 @@ export function RootLayout() {
   const characterListQuery = useQuery(characterListQueryOptions());
   const scenarioListQuery = useQuery(scenarioListQueryOptions());
   const lorebookListQuery = useQuery(lorebookListQueryOptions());
+  const libraryPromptListQuery = useQuery(libraryPromptListQueryOptions());
 
   const runtime = describeRuntime(runtimeOverviewQuery);
   const userName = settingsQuery.data?.profile.userName?.trim();
@@ -72,6 +74,7 @@ export function RootLayout() {
     '/characters': characterListQuery.data?.items.length,
     '/scenarios': scenarioListQuery.data?.items.length,
     '/lorebooks': lorebookListQuery.data?.items.length,
+    '/prompts': libraryPromptListQuery.data?.items.length,
   } as const;
 
   return (

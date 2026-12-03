@@ -11,6 +11,7 @@ import {
   samplingDraftsEqual,
   toSamplingDraft,
 } from '../view-models/sampling-overrides';
+import { type SystemPromptDraft, systemPromptMode } from '../view-models/system-prompt-link';
 import { useUpdateChatGenerationSettings } from './use-update-chat-generation-settings';
 
 export const INHERIT_PRESET_VALUE = '';
@@ -36,8 +37,8 @@ export interface AutoSavedGenerationSettings {
   setAdditionalInstructions: (value: string) => void;
   setSampling: (key: SamplingOverrideKey, value: string, options?: { immediate?: boolean }) => void;
   setSamplerPresetId: (presetId: string) => void;
-  relinkSystemPrompt: (origin: ChatSystemPromptOriginDto) => void;
-  replaceSystemPrompt: (text: string, origin: ChatSystemPromptOriginDto | null) => void;
+  relinkSystemPrompt: (origin: ChatSystemPromptOriginDto, startedFrom: SystemPromptDraft) => void;
+  replaceSystemPrompt: (text: string, origin: ChatSystemPromptOriginDto | null, expected?: SystemPromptDraft) => void;
   setSystemPrompt: (value: string, options?: { immediate?: boolean }) => void;
 }
 
@@ -49,6 +50,10 @@ function toDraft(generationSettings: ChatGenerationSettingsDto): GenerationSetti
     systemPrompt: generationSettings.systemPrompt ?? '',
     systemPromptOrigin: generationSettings.systemPromptOrigin,
   };
+}
+
+function systemPromptsEqual(left: SystemPromptDraft, right: SystemPromptDraft): boolean {
+  return left.systemPrompt === right.systemPrompt && originsEqual(left.systemPromptOrigin, right.systemPromptOrigin);
 }
 
 function originsEqual(left: ChatSystemPromptOriginDto | null, right: ChatSystemPromptOriginDto | null): boolean {
@@ -188,11 +193,18 @@ export function useAutoSavedGenerationSettings(
     setSamplerPresetId: (presetId) => {
       schedule({ ...draft, samplerPresetId: presetId }, IMMEDIATE_DELAY_MS);
     },
-    relinkSystemPrompt: (origin) => {
-      schedule({ ...latestDraftRef.current, systemPromptOrigin: origin }, IMMEDIATE_DELAY_MS);
+    relinkSystemPrompt: (origin, startedFrom) => {
+      const latest = latestDraftRef.current;
+      const stillOnSameSource =
+        originsEqual(latest.systemPromptOrigin, startedFrom.systemPromptOrigin) &&
+        systemPromptMode(latest) === systemPromptMode(startedFrom);
+      if (!stillOnSameSource) return;
+      schedule({ ...latest, systemPromptOrigin: origin }, IMMEDIATE_DELAY_MS);
     },
-    replaceSystemPrompt: (text, origin) => {
-      schedule({ ...latestDraftRef.current, systemPrompt: text, systemPromptOrigin: origin }, IMMEDIATE_DELAY_MS);
+    replaceSystemPrompt: (text, origin, expected) => {
+      const latest = latestDraftRef.current;
+      if (expected && !systemPromptsEqual(latest, expected)) return;
+      schedule({ ...latest, systemPrompt: text, systemPromptOrigin: origin }, IMMEDIATE_DELAY_MS);
     },
     setSystemPrompt: (value, options) => {
       schedule({ ...draft, systemPrompt: value }, options?.immediate ? IMMEDIATE_DELAY_MS : TYPING_DELAY_MS);

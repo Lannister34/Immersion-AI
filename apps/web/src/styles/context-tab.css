@@ -4,8 +4,15 @@
   min-height: 74px;
 }
 
+.context-tab__final-prompt {
+  font-size: var(--fz-xs);
+  line-height: 1.6;
+  min-height: 240px;
+}
+
 @media (max-width: 767px) {
-  .context-tab__instructions {
+  .context-tab__instructions,
+  .context-tab__final-prompt {
     font-size: 16px;
   }
 }
