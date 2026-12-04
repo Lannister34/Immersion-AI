@@ -13,13 +13,14 @@ export async function getProvidersOverview(
     activeProvider: settings.activeProvider,
     availableProviders: providerDefinitions,
     providerConfigs: providerDefinitions.map((definition) => {
-      const config = (settings.providerConfigs[definition.type] ?? {}) as Record<string, string | undefined>;
+      const { apiKey, model, url } = settings.providerConfigs[definition.type];
+      const storedValues: Readonly<Record<string, string | null>> = { apiKey, model, url };
 
       return {
         provider: definition.type,
         fields: definition.fields.map((field) => {
-          const rawValue = config[field.key];
-          const value = typeof rawValue === 'string' && rawValue.length > 0 ? rawValue : null;
+          const storedValue = storedValues[field.key] ?? null;
+          const value = storedValue !== null && storedValue.length > 0 ? storedValue : null;
 
           return {
             key: field.key,

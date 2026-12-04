@@ -6,13 +6,13 @@ import { getProviderSettings } from '../../application/get-provider-settings.js'
 import { getProvidersOverview } from '../../application/get-providers-overview.js';
 import { patchProviderSettings } from '../../application/patch-provider-settings.js';
 import { probeProviderModels } from '../../application/probe-provider-models.js';
-import type { ProviderSettingsRepository } from '../../application/provider-settings-repository.js';
+import type { ProviderSettingsStore } from '../../application/provider-settings-store.js';
 import { testProviderConnection } from '../../application/test-provider-connection.js';
 import type { TestProviderConnectionDependencies } from '../../application/test-provider-connection-dependencies.js';
 import { providerDefinitions } from '../../domain/provider-catalog.js';
 
 export interface ProvidersRoutesDependencies extends TestProviderConnectionDependencies {
-  readonly providerSettings: ProviderSettingsRepository;
+  readonly providerSettings: ProviderSettingsStore;
 }
 
 export function createProvidersRoutes(dependencies: ProvidersRoutesDependencies): FastifyPluginAsync {

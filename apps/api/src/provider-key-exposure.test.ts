@@ -7,6 +7,7 @@ const STORED_KEYS = {
   anthropic: 'sk-ant-canary-anthropic',
   custom: 'sk-canary-custom',
   koboldcpp: 'sk-canary-koboldcpp',
+  legacyToken: 'sk-canary-legacy-token',
   openai: 'sk-canary-openai',
 } as const;
 
@@ -21,7 +22,12 @@ describe('stored provider keys are write-only', () => {
       activeProvider: 'custom',
       providerConfigs: {
         anthropic: { apiKey: STORED_KEYS.anthropic, model: 'claude-sonnet-4-5', url: 'https://api.anthropic.com/v1' },
-        custom: { apiKey: STORED_KEYS.custom, model: 'local-model', url: 'http://127.0.0.1:6001' },
+        custom: {
+          apiKey: STORED_KEYS.custom,
+          legacyToken: STORED_KEYS.legacyToken,
+          model: 'local-model',
+          url: 'http://127.0.0.1:6001',
+        },
         koboldcpp: { apiKey: STORED_KEYS.koboldcpp, url: 'http://127.0.0.1:5001' },
         openai: { apiKey: STORED_KEYS.openai, model: 'gpt-4o', url: 'https://api.openai.com/v1' },
       },

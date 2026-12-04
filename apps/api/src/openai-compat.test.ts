@@ -597,7 +597,7 @@ describe('OpenAI-compatible endpoint', () => {
     expect(unknownApi.json()).toEqual({ code: 'route_not_found', message: expect.any(String) });
   });
 
-  it('answers a blank provider URL with 500 server_error, since stored settings that break their schema are a server fault and not the caller', async () => {
+  it('answers a stored empty provider URL as a provider that is not configured, without calling out', async () => {
     await api().settings.useExternalProvider({ model: 'fixture-model', url: '' });
 
     const response = await api().app.inject({
@@ -606,9 +606,10 @@ describe('OpenAI-compatible endpoint', () => {
       url: '/v1/chat/completions',
     });
 
-    expect(response.statusCode).toBe(500);
+    expect(response.statusCode).toBe(503);
     expect(OpenAiErrorFixtureSchema.parse(response.json()).error).toMatchObject({
-      code: 'internal_error',
+      code: 'provider_unavailable',
+      message: 'URL внешнего API не настроен.',
       type: 'server_error',
     });
     expect(api().http.requestLines()).toEqual([]);

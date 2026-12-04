@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
+import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
 import { createInMemoryUserSettings } from '../../../test-support/in-memory-user-settings.js';
 import type { UserSettingsRecord } from '../../settings/index.js';
 import { DEFAULT_OPENAI_COMPATIBLE_MODEL } from '../domain/provider-settings.js';
+import { ProviderSettingsRepository } from '../infrastructure/provider-settings-repository.js';
 import { GenerationProviderUnavailableError, resolveGenerationProviderEndpoint } from './generation-provider.js';
-import { ProviderSettingsRepository } from './provider-settings-repository.js';
 import type { RunningRuntimeEndpointInfo, RuntimeEndpointPort } from './runtime-endpoint-port.js';
 
 function runtimeRunning(endpoint: RunningRuntimeEndpointInfo | null): RuntimeEndpointPort {
@@ -13,7 +14,10 @@ function runtimeRunning(endpoint: RunningRuntimeEndpointInfo | null): RuntimeEnd
 
 function resolveOn(stored: UserSettingsRecord, runtimeEndpoint: RuntimeEndpointPort = runtimeRunning(null)) {
   return resolveGenerationProviderEndpoint({
-    providerSettings: new ProviderSettingsRepository({ document: createInMemoryUserSettings(stored) }),
+    providerSettings: new ProviderSettingsRepository({
+      document: createInMemoryUserSettings(stored),
+      logger: createCapturingLogger().logger,
+    }),
     runtimeEndpoint,
   });
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { createDefaultProviderSettings } from './provider-settings.js';
 import { toProviderConfigView, toProviderSettingsSnapshot } from './provider-settings-snapshot.js';
 
 describe('toProviderConfigView', () => {
@@ -10,30 +11,33 @@ describe('toProviderConfigView', () => {
   });
 
   it('counts a key of spaces as not configured', () => {
-    expect(toProviderConfigView({ apiKey: '   ', url: 'https://api.openai.com' }).apiKeyConfigured).toBe(false);
+    expect(toProviderConfigView({ apiKey: '   ', model: null, url: 'https://api.openai.com' }).apiKeyConfigured).toBe(
+      false,
+    );
   });
 
-  it('drops stored fields the view does not name', () => {
-    const view = toProviderConfigView({ legacyToken: 'sk-legacy', url: 'http://127.0.0.1:5001' });
-
-    expect(JSON.stringify(view)).not.toContain('sk-legacy');
+  it('leaves out a model that is not set and keeps an empty url', () => {
+    expect(toProviderConfigView({ apiKey: null, model: null, url: '' })).toEqual({ apiKeyConfigured: false, url: '' });
   });
 });
 
 describe('toProviderSettingsSnapshot', () => {
-  it('maps every stored provider config to its view', () => {
+  it('maps every provider config to its view', () => {
+    const defaults = createDefaultProviderSettings();
     const snapshot = toProviderSettingsSnapshot({
       activeProvider: 'anthropic',
       mode: 'external',
       providerConfigs: {
-        anthropic: { apiKey: 'sk-ant-secret', url: 'https://api.anthropic.com/v1' },
-        custom: { url: 'http://127.0.0.1:5001' },
+        ...defaults.providerConfigs,
+        anthropic: { apiKey: 'sk-ant-secret', model: null, url: 'https://api.anthropic.com/v1' },
       },
     });
 
     expect(snapshot.providerConfigs).toEqual({
       anthropic: { apiKeyConfigured: true, url: 'https://api.anthropic.com/v1' },
-      custom: { apiKeyConfigured: false, url: 'http://127.0.0.1:5001' },
+      custom: { apiKeyConfigured: false, model: 'local-model', url: 'http://127.0.0.1:5001' },
+      koboldcpp: { apiKeyConfigured: false, model: 'local-model', url: 'http://127.0.0.1:5001' },
+      openai: { apiKeyConfigured: false, url: 'https://api.openai.com/v1' },
     });
     expect(JSON.stringify(snapshot)).not.toContain('sk-ant-secret');
   });

@@ -1,21 +1,21 @@
 import type { ProviderConnectionResponse, ProviderModelsProbeCommand } from '@immersion/contracts/providers';
 
-import type { ProviderSettings } from '../domain/provider-settings-schema.js';
+import type { ProviderSettings } from '../domain/provider-settings.js';
 import { isSameProviderOrigin } from '../domain/provider-url-origin.js';
 import { readUsableApiKey } from '../domain/usable-api-key.js';
 import type { ProviderModelsFetchDependencies } from './fetch-provider-models.js';
-import type { ProviderSettingsRepository } from './provider-settings-repository.js';
+import type { ProviderSettingsStore } from './provider-settings-store.js';
 import { requestProviderModels } from './request-provider-models.js';
 
 export interface ProbeProviderModelsDependencies extends ProviderModelsFetchDependencies {
-  readonly providerSettings: Pick<ProviderSettingsRepository, 'read'>;
+  readonly providerSettings: Pick<ProviderSettingsStore, 'read'>;
 }
 
 function findStoredKeyForUrl(settings: ProviderSettings, command: ProviderModelsProbeCommand): string | null {
   const stored = settings.providerConfigs[command.provider];
-  const storedKey = readUsableApiKey(stored?.apiKey);
+  const storedKey = readUsableApiKey(stored.apiKey);
 
-  if (!stored || !storedKey) {
+  if (!storedKey) {
     return null;
   }
 

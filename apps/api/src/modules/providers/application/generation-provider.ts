@@ -87,8 +87,9 @@ export async function resolveGenerationProviderEndpoint(
   }
 
   const config = settings.providerConfigs[settings.activeProvider];
+  const configView = toProviderConfigView(config);
 
-  if (!config?.url?.trim()) {
+  if (!config.url.trim()) {
     throw new GenerationProviderUnavailableError('URL внешнего API не настроен.');
   }
 
@@ -98,16 +99,16 @@ export async function resolveGenerationProviderEndpoint(
       model: z.string().min(1).optional(),
       url: z.string().min(1),
     })
-    .parse(config);
+    .parse({ url: config.url, apiKey: config.apiKey ?? undefined, model: configView.model });
 
   const provider = settings.activeProvider;
-  const issue = findCloudProviderReadinessIssue(provider, toProviderConfigView(config));
+  const issue = findCloudProviderReadinessIssue(provider, configView);
 
   if (issue) {
     throw new GenerationProviderUnavailableError(issue.message);
   }
 
-  const model = resolveProviderModel(provider, config);
+  const model = resolveProviderModel(provider, configView);
 
   if (!model) {
     throw new Error(`Provider ${provider} passed the readiness rule without a model.`);
