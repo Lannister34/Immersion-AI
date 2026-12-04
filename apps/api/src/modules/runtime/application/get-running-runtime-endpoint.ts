@@ -1,3 +1,4 @@
+import { llamaServerUrl } from '../domain/llama-server-address.js';
 import { type GetRuntimeOverviewDependencies, getRuntimeOverview } from './get-runtime-overview.js';
 import type { RuntimeProcess } from './runtime-process.js';
 
@@ -37,7 +38,7 @@ export async function getRunningRuntimeEndpoint(
   }
 
   return {
-    baseUrl: `http://127.0.0.1:${state.port}`,
+    baseUrl: llamaServerUrl(state.port),
     contextSize: state.launchConfig?.contextSize ?? null,
     model: await resolveCanonicalModelName(state.modelPath, state.model, dependencies),
     visionProjectorPath: dependencies.runtimeProcess.getVisionProjectorPath(),
