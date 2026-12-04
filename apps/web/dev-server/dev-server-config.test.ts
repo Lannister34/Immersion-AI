@@ -19,11 +19,12 @@ function issuesOf(env: Record<string, string>): readonly string[] {
 }
 
 describe('parseDevServerConfig', () => {
-  it('binds loopback and proxies to the local API when nothing is set', () => {
+  it('binds loopback on port 4788 and proxies to the local API on 4787 when nothing is set', () => {
     expect(parseDevServerConfig({})).toEqual({
       apiProxyTarget: 'http://127.0.0.1:4787',
       host: LOOPBACK_HOST,
       password: null,
+      port: 4788,
     });
   });
 
@@ -75,5 +76,74 @@ describe('parseDevServerConfig', () => {
       'http://127.0.0.1:4797',
     );
     expect(issuesOf({ IMMERSION_API_PROXY_TARGET: 'ftp://127.0.0.1' })).toHaveLength(1);
+  });
+
+  it('serves on the port its key sets and proxies to the API port its key sets', () => {
+    expect(parseDevServerConfig({ IMMERSION_WEB_PORT: ' 4808 ', IMMERSION_API_PORT: '4807' })).toMatchObject({
+      apiProxyTarget: 'http://127.0.0.1:4807',
+      port: 4808,
+    });
+  });
+
+  it('treats blank ports as unset', () => {
+    expect(parseDevServerConfig({ IMMERSION_WEB_PORT: '  ', IMMERSION_API_PORT: '' })).toMatchObject({
+      apiProxyTarget: 'http://127.0.0.1:4787',
+      port: 4788,
+    });
+  });
+
+  it('refuses a port that is not a whole number from 1 to 65535', () => {
+    for (const port of ['0', '65536', '-1', '4788.5', '0x12bc', '4788abc', '1e3']) {
+      expect(issuesOf({ IMMERSION_WEB_PORT: port })).toEqual([
+        'IMMERSION_WEB_PORT: must be a whole number from 1 to 65535',
+      ]);
+      expect(issuesOf({ IMMERSION_API_PORT: port })).toEqual([
+        'IMMERSION_API_PORT: must be a whole number from 1 to 65535',
+      ]);
+    }
+  });
+
+  it('refuses a web port that is the API port, set or default', () => {
+    expect(issuesOf({ IMMERSION_WEB_PORT: '4787' })).toEqual([
+      'IMMERSION_WEB_PORT: 4787 is the API port too; give the web client a port of its own',
+    ]);
+    expect(issuesOf({ IMMERSION_WEB_PORT: '4807', IMMERSION_API_PORT: '4807' })).toEqual([
+      'IMMERSION_WEB_PORT: 4807 is the API port too; give the web client a port of its own',
+    ]);
+  });
+
+  it('refuses an API port and a proxy target that name different local APIs', () => {
+    expect(issuesOf({ IMMERSION_API_PORT: '4807', IMMERSION_API_PROXY_TARGET: 'http://127.0.0.1:4787' })).toEqual([
+      'IMMERSION_API_PROXY_TARGET: http://127.0.0.1:4787 is not the API on port 4807 that IMMERSION_API_PORT sets; ' +
+        'set only one of them',
+    ]);
+    expect(issuesOf({ IMMERSION_API_PORT: '80', IMMERSION_API_PROXY_TARGET: 'http://localhost' })).toEqual([]);
+  });
+
+  it('accepts an API port with a proxy target on another machine, where the port cannot be compared', () => {
+    expect(
+      parseDevServerConfig({ IMMERSION_API_PORT: '4807', IMMERSION_API_PROXY_TARGET: 'http://192.168.1.20:9000' })
+        .apiProxyTarget,
+    ).toBe('http://192.168.1.20:9000');
+  });
+
+  it('refuses a proxy target that is this dev server itself', () => {
+    expect(issuesOf({ IMMERSION_API_PROXY_TARGET: 'http://localhost:4788' })).toEqual([
+      'IMMERSION_API_PROXY_TARGET: http://localhost:4788 is this dev server itself; point it at the API',
+    ]);
+  });
+
+  it('accepts the smoke run, which sets only the proxy target and passes its port on the command line', () => {
+    expect(
+      parseDevServerConfig({
+        IMMERSION_API_PROXY_TARGET: 'http://127.0.0.1:4797',
+        IMMERSION_WEB_LAN: '0',
+        IMMERSION_WEB_PASSWORD: '',
+      }),
+    ).toMatchObject({ apiProxyTarget: 'http://127.0.0.1:4797', port: 4788 });
+  });
+
+  it('reports every problem at once', () => {
+    expect(issuesOf({ IMMERSION_WEB_LAN: '1', IMMERSION_WEB_PORT: '4787' })).toHaveLength(2);
   });
 });
