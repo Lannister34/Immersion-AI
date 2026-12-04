@@ -3,7 +3,7 @@ import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 
 import type { SerialQueue } from '../../../platform/concurrency/serial-queue.js';
-import { errnoCodeOf } from '../../../platform/errno-code.js';
+import { errnoCodeOf } from '../../../platform/errno.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { writeJsonFileAtomically } from '../../../platform/storage/atomic-file.js';
 import { UnreadableUserSettingsError } from '../application/unreadable-user-settings-error.js';

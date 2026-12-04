@@ -2,7 +2,7 @@ import type { Dirent } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { isErrnoCode } from '../errno-code.js';
+import { hasErrnoCode } from '../errno.js';
 import type { LogPort } from '../logging/log-port.js';
 import { isAtomicWriteTempName } from './atomic-write-temp-name.js';
 
@@ -34,7 +34,7 @@ async function reclaimTempFile(
 
     return 'removed';
   } catch (error) {
-    if (isErrnoCode(error, 'ENOENT')) {
+    if (hasErrnoCode(error, 'ENOENT')) {
       return 'vanished';
     }
 
@@ -48,7 +48,7 @@ async function readDirectory(directory: string, logger: LogPort): Promise<Dirent
   try {
     return await fs.readdir(directory, { withFileTypes: true });
   } catch (error) {
-    if (isErrnoCode(error, 'ENOENT')) {
+    if (hasErrnoCode(error, 'ENOENT')) {
       return 'vanished';
     }
 

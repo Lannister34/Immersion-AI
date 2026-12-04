@@ -1,11 +1,10 @@
 import fs from 'node:fs/promises';
-import path from 'node:path';
 
 import { ChatGenerationSettingsDtoSchema } from '@immersion/contracts/chats';
 import { isPlainFileName } from '@immersion/contracts/common';
 
 import type { KeyedSerialQueue } from '../../../platform/concurrency/keyed-serial-queue.js';
-import { isErrnoCode } from '../../../platform/errno-code.js';
+import { hasErrnoCode } from '../../../platform/errno.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { writeFileAtomically } from '../../../platform/storage/atomic-file.js';
 import { resolveContainedFilePath, UnsafeRepositoryFileIdError } from '../../../platform/storage/contained-path.js';
@@ -51,6 +50,13 @@ import { joinContinuationContent } from '../application/continuation-content.js'
 import { deriveLastMessagePreview } from '../application/last-message-preview.js';
 import { reconcileWorldNotesWithTranscript } from '../application/world-notes-coverage.js';
 import { ChatWorldNotesUnreadableError } from '../application/world-notes-errors.js';
+import {
+  chatAttachmentsDirectoryName,
+  chatFileName,
+  chatIdFromFileName,
+  hasChatFileExtension,
+  isStorableChatId,
+} from './chat-file-names.js';
 import { parseStoredSystemPromptOrigin, serializeSystemPromptOrigin } from './stored-system-prompt-origin.js';
 import { parseStoredWorldNotes, serializeWorldNotes } from './stored-world-notes.js';
 
@@ -354,11 +360,19 @@ function collectStoredAttachmentIds(
   return [...attachmentIds];
 }
 
+function storableChatId(chatId: string): string {
+  if (!isStorableChatId(chatId)) {
+    throw new UnsafeRepositoryFileIdError(chatId);
+  }
+
+  return chatId;
+}
+
 const UNUSABLE_FILE_NAME_CODES = ['ERR_INVALID_ARG_VALUE', 'EINVAL', 'ENAMETOOLONG'] as const;
 
 function isUnusableFileName(error: unknown): boolean {
   return (
-    error instanceof UnsafeRepositoryFileIdError || UNUSABLE_FILE_NAME_CODES.some((code) => isErrnoCode(error, code))
+    error instanceof UnsafeRepositoryFileIdError || UNUSABLE_FILE_NAME_CODES.some((code) => hasErrnoCode(error, code))
   );
 }
 
@@ -681,6 +695,7 @@ export class FileChatRepository implements ChatRepository {
   private readonly logger: LogPort;
   private readonly writeQueue: KeyedSerialQueue<string>;
   private readonly warnedAttachments = new Set<string>();
+  private readonly warnedChatFileNames = new Set<string>();
   private readonly warnedPromptOrigins = new Set<string>();
   private readonly warnedWorldNotes = new Set<string>();
 
@@ -948,45 +963,30 @@ export class FileChatRepository implements ChatRepository {
   }
 
   async listChatFileStats(): Promise<ChatFileStatRecord[]> {
-    let entries: string[];
-
-    try {
-      entries = await fs.readdir(this.chatsDirectory);
-    } catch (error) {
-      const candidate = error as NodeJS.ErrnoException;
-      if (candidate.code === 'ENOENT') {
-        return [];
-      }
-
-      throw error;
-    }
-
+    const chatIds = await this.listStoredChatIds();
     const stats = await Promise.all(
-      entries
-        .filter((entry) => entry.endsWith('.jsonl'))
-        .map(async (entry) => {
-          const chatId = path.parse(entry).name;
-          try {
-            const fileStats = await fs.stat(path.join(this.chatsDirectory, entry));
-            if (!fileStats.isFile()) {
-              return null;
-            }
-
-            return {
-              chatId,
-              fileMtimeMs: fileStats.mtimeMs,
-              fileSize: fileStats.size,
-            } satisfies ChatFileStatRecord;
-          } catch (error) {
-            if (!isErrnoCode(error, 'ENOENT')) {
-              this.logger.warn(
-                { chatId, err: error },
-                'Chat list: failed to read chat file metadata; excluding it from the listing',
-              );
-            }
+      chatIds.map(async (chatId) => {
+        try {
+          const fileStats = await fs.stat(this.chatFilePath(chatId));
+          if (!fileStats.isFile()) {
             return null;
           }
-        }),
+
+          return {
+            chatId,
+            fileMtimeMs: fileStats.mtimeMs,
+            fileSize: fileStats.size,
+          } satisfies ChatFileStatRecord;
+        } catch (error) {
+          if (!hasErrnoCode(error, 'ENOENT')) {
+            this.logger.warn(
+              { chatId, err: error },
+              'Chat list: failed to read chat file metadata; excluding it from the listing',
+            );
+          }
+          return null;
+        }
+      }),
     );
 
     return stats.filter((stat): stat is ChatFileStatRecord => stat !== null);
@@ -1009,22 +1009,8 @@ export class FileChatRepository implements ChatRepository {
   }
 
   async listGenericChats(options: ListGenericChatsOptions = {}): Promise<ChatSummaryRecord[]> {
-    let entries: string[];
-
-    try {
-      entries = await fs.readdir(this.chatsDirectory);
-    } catch (error) {
-      const candidate = error as NodeJS.ErrnoException;
-      if (candidate.code === 'ENOENT') {
-        return [];
-      }
-
-      throw error;
-    }
-
-    const sessions = await Promise.all(
-      entries.filter((entry) => entry.endsWith('.jsonl')).map(async (entry) => this.readChat(path.parse(entry).name)),
-    );
+    const chatIds = await this.listStoredChatIds();
+    const sessions = await Promise.all(chatIds.map(async (chatId) => this.readChat(chatId)));
     const needle = options.searchText?.trim().toLowerCase() ?? '';
     const matchesNeedle = (session: ChatSessionRecord): boolean => {
       if (!needle) return true;
@@ -1444,11 +1430,37 @@ export class FileChatRepository implements ChatRepository {
   }
 
   private chatFilePath(chatId: string): string {
-    return path.join(this.chatsDirectory, `${chatId}.jsonl`);
+    return resolveContainedFilePath(this.chatsDirectory, chatFileName(storableChatId(chatId)));
   }
 
   private chatAttachmentsDirectory(chatId: string): string {
-    return path.join(this.chatsDirectory, `${chatId}.files`);
+    return resolveContainedFilePath(this.chatsDirectory, chatAttachmentsDirectoryName(storableChatId(chatId)));
+  }
+
+  private async listStoredChatIds(): Promise<string[]> {
+    let entries: string[];
+
+    try {
+      entries = await fs.readdir(this.chatsDirectory);
+    } catch (error) {
+      if (hasErrnoCode(error, 'ENOENT')) {
+        return [];
+      }
+
+      throw error;
+    }
+
+    return entries.flatMap((fileName) => {
+      if (!hasChatFileExtension(fileName)) return [];
+
+      const chatId = chatIdFromFileName(fileName);
+      if (chatId === null) {
+        this.warnSkippedChatFile(fileName);
+        return [];
+      }
+
+      return [chatId];
+    });
   }
 
   private chatAttachmentPath(chatId: string, attachmentId: string): string {
@@ -1483,10 +1495,10 @@ export class FileChatRepository implements ChatRepository {
         this.chatAttachmentPath(newChatId, attachmentId),
       );
     } catch (error) {
-      if (isErrnoCode(error, 'EEXIST')) {
+      if (hasErrnoCode(error, 'EEXIST')) {
         return;
       }
-      if (isErrnoCode(error, 'ENOENT')) {
+      if (hasErrnoCode(error, 'ENOENT')) {
         this.logger.warn(
           { attachmentId, chatId: sourceChatId },
           'Branch source attachment is missing; the branch keeps a dangling reference',
@@ -1540,6 +1552,13 @@ export class FileChatRepository implements ChatRepository {
       { chatId },
       'Chat read: dropped a stored system prompt origin that does not match its schema; the prompt text is kept',
     );
+  }
+
+  private warnSkippedChatFile(fileName: string): void {
+    if (this.warnedChatFileNames.has(fileName)) return;
+
+    this.warnedChatFileNames.add(fileName);
+    this.logger.warn({ fileName }, 'Chat list: left out a chat file whose name is not a chat id');
   }
 
   private warnSkippedAttachment(chatId: string, fileName: string): void {

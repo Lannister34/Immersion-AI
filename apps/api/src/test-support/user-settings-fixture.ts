@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { isErrnoCode } from '../platform/errno-code.js';
+import { hasErrnoCode } from '../platform/errno.js';
 import {
   type StoredSamplerPresetFixture,
   type StoredUserSettingsFixture,
@@ -35,7 +35,7 @@ export function createUserSettingsFixtureFile(dataRoot: string): UserSettingsFix
     try {
       return await read();
     } catch (error) {
-      if (isErrnoCode(error, 'ENOENT')) {
+      if (hasErrnoCode(error, 'ENOENT')) {
         return {};
       }
 

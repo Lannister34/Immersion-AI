@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { errnoCodeOf, isErrnoCode } from './errno-code.js';
+import { errnoCodeOf, hasErrnoCode } from './errno.js';
 
 describe('errnoCodeOf', () => {
   it('reads the code node:fs reports when a directory is read as a file', async () => {
@@ -21,7 +21,7 @@ describe('errnoCodeOf', () => {
   });
 });
 
-describe('isErrnoCode', () => {
+describe('hasErrnoCode', () => {
   it('matches the code node:fs reports for a missing file, and only that code', async () => {
     const missing = path.join(os.tmpdir(), `immersion-missing-${process.pid}`, 'absent.json');
     const error: unknown = await fs.stat(missing).then(
@@ -29,8 +29,19 @@ describe('isErrnoCode', () => {
       (rejection: unknown) => rejection,
     );
 
-    expect(isErrnoCode(error, 'ENOENT')).toBe(true);
-    expect(isErrnoCode(error, 'EPERM')).toBe(false);
+    expect(hasErrnoCode(error, 'ENOENT')).toBe(true);
+    expect(hasErrnoCode(error, 'EPERM')).toBe(false);
+  });
+
+  it('narrows a matched error to an errno exception that carries the failing path', async () => {
+    const missing = path.join(os.tmpdir(), `immersion-missing-${process.pid}`, 'absent.json');
+    const error: unknown = await fs.stat(missing).then(
+      () => null,
+      (rejection: unknown) => rejection,
+    );
+
+    if (!hasErrnoCode(error, 'ENOENT')) throw new Error('Expected an ENOENT rejection');
+    expect(error.path).toBe(missing);
   });
 
   it.each([
@@ -40,6 +51,10 @@ describe('isErrnoCode', () => {
     undefined,
     { code: 2 },
   ])('does not match %j, which carries no errno code', (value) => {
-    expect(isErrnoCode(value, 'ENOENT')).toBe(false);
+    expect(hasErrnoCode(value, 'ENOENT')).toBe(false);
+  });
+
+  it('does not match a plain object that only carries the code', () => {
+    expect(hasErrnoCode({ code: 'ENOENT' }, 'ENOENT')).toBe(false);
   });
 });

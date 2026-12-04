@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import type { LorebookDetailDto, LorebookEntryDto, LorebookSummaryDto } from '@immersion/contracts/lorebooks';
 
-import { isErrnoCode } from '../../../platform/errno-code.js';
+import { hasErrnoCode } from '../../../platform/errno.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { writeJsonFileAtomically } from '../../../platform/storage/atomic-file.js';
 import { resolveContainedFilePath } from '../../../platform/storage/contained-path.js';
@@ -159,7 +159,7 @@ export function createFileLorebookStore({ directory, logger }: FileLorebookStore
       try {
         entries = await fs.readdir(directory);
       } catch (error) {
-        if (isErrnoCode(error, 'ENOENT')) return [];
+        if (hasErrnoCode(error, 'ENOENT')) return [];
         throw error;
       }
 
@@ -203,7 +203,7 @@ export function createFileLorebookStore({ directory, logger }: FileLorebookStore
       try {
         [raw, stats] = await Promise.all([fs.readFile(filePath, 'utf8'), fs.stat(filePath)]);
       } catch (error) {
-        if (isErrnoCode(error, 'ENOENT')) return null;
+        if (hasErrnoCode(error, 'ENOENT')) return null;
         throw error;
       }
       if (!stats.isFile()) return null;
@@ -230,7 +230,7 @@ export function createFileLorebookStore({ directory, logger }: FileLorebookStore
         await fs.unlink(resolveLorebookFilePath(id));
         return true;
       } catch (error) {
-        if (isErrnoCode(error, 'ENOENT')) return false;
+        if (hasErrnoCode(error, 'ENOENT')) return false;
         throw error;
       }
     },

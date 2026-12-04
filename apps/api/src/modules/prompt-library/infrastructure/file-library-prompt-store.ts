@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import type { LibraryPromptDetailDto } from '@immersion/contracts/prompt-library';
 
 import { createSerialQueue } from '../../../platform/concurrency/serial-queue.js';
-import { isErrnoCode } from '../../../platform/errno-code.js';
+import { hasErrnoCode } from '../../../platform/errno.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { writeJsonFileAtomically } from '../../../platform/storage/atomic-file.js';
 import { resolveContainedFilePath } from '../../../platform/storage/contained-path.js';
@@ -41,7 +41,7 @@ async function fileExists(filePath: string): Promise<boolean> {
     await fs.access(filePath);
     return true;
   } catch (error) {
-    if (isErrnoCode(error, 'ENOENT')) return false;
+    if (hasErrnoCode(error, 'ENOENT')) return false;
     throw error;
   }
 }
@@ -68,7 +68,7 @@ export function createFileLibraryPromptStore({ directory, logger }: FileLibraryP
     try {
       [raw, stats] = await Promise.all([fs.readFile(filePath, 'utf8'), fs.stat(filePath)]);
     } catch (error) {
-      if (isErrnoCode(error, 'ENOENT') || isErrnoCode(error, 'EISDIR')) return { kind: 'missing' };
+      if (hasErrnoCode(error, 'ENOENT') || hasErrnoCode(error, 'EISDIR')) return { kind: 'missing' };
       throw error;
     }
     if (!stats.isFile()) return { kind: 'missing' };
@@ -96,7 +96,7 @@ export function createFileLibraryPromptStore({ directory, logger }: FileLibraryP
       try {
         entries = await fs.readdir(directory);
       } catch (error) {
-        if (isErrnoCode(error, 'ENOENT')) return [];
+        if (hasErrnoCode(error, 'ENOENT')) return [];
         throw error;
       }
 
@@ -172,7 +172,7 @@ export function createFileLibraryPromptStore({ directory, logger }: FileLibraryP
           await fs.unlink(resolveContainedFilePath(directory, id));
           return true;
         } catch (error) {
-          if (isErrnoCode(error, 'ENOENT')) return false;
+          if (hasErrnoCode(error, 'ENOENT')) return false;
           throw error;
         }
       });

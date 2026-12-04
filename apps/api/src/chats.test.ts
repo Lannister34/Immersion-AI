@@ -483,6 +483,33 @@ describe('chat routes', () => {
     });
   });
 
+  it('lists the other chats when one file name is not a chat id', async () => {
+    const chatLines = [
+      JSON.stringify({
+        chat_metadata: {
+          createdAt: '2026-01-01T00:00:00.000Z',
+          title: 'Чат',
+          updatedAt: '2026-01-01T00:00:01.000Z',
+        },
+        user_name: 'Тестер',
+        character_name: '',
+      }),
+      JSON.stringify({ is_user: true, mes: 'Привет', send_date: '2026-01-01T00:00:01.000Z' }),
+    ];
+    await writeGenericChatFile('valid-chat', chatLines);
+    await writeGenericChatFile('old chat', chatLines);
+
+    const { app, logs } = api();
+    const firstResponse = await app.inject({ method: 'GET', url: '/api/chats' });
+    const secondResponse = await app.inject({ method: 'GET', url: '/api/chats' });
+
+    expect(firstResponse.statusCode).toBe(200);
+    expect(ChatListResponseSchema.parse(firstResponse.json()).items.map((item) => item.id)).toEqual(['valid-chat']);
+    expect(secondResponse.statusCode).toBe(200);
+    expect(ChatListResponseSchema.parse(secondResponse.json()).items.map((item) => item.id)).toEqual(['valid-chat']);
+    expect(logs.lines.filter((line) => line.level === 'warn' && line.fileName === 'old chat.jsonl')).toHaveLength(1);
+  });
+
   it('creates a chat bound to a character and seeds its first message', async () => {
     const charactersDir = path.join(api().dataRoot, 'characters');
     await fs.mkdir(charactersDir, { recursive: true });
@@ -695,6 +722,18 @@ describe('chat routes', () => {
     expect(response.json()).toMatchObject({
       code: 'validation_error',
     });
+  });
+
+  it.each([
+    'GET',
+    'DELETE',
+  ] as const)('answers %s of a chat id too long for its file name with 400 and touches no file', async (method) => {
+    const before = await snapshotDataRoot(api().dataRoot);
+    const response = await api().app.inject({ method, url: `/api/chats/${'a'.repeat(195)}` });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ code: 'validation_error' });
+    expect(await snapshotDataRoot(api().dataRoot)).toEqual(before);
   });
 
   it('GET of a missing chat returns chat_not_found from the table', async () => {
