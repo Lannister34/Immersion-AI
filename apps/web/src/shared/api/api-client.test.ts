@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { type ApiClient, type ApiClientOptions, createApiClient } from './api-client';
 import { ApiError } from './api-error';
+import { GENERATION_REQUEST_TIMEOUT_MS } from './request-timeouts';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const ItemSchema = z.object({ name: z.string() });
@@ -185,19 +186,32 @@ describe('a request that outlives its time limit', () => {
 
   it('a longer per-call limit replaces the default', async () => {
     vi.useFakeTimers();
-    const generationTimeoutMs = 10 * 60_000;
     const { client, fetch } = arrange(answerWhenAborted());
 
     const pending = failureOf(
       client.post('/api/generation/lorebook', { name: 'Маяк' }, RenameSchema, ItemSchema, {
-        timeoutMs: generationTimeoutMs,
+        timeoutMs: GENERATION_REQUEST_TIMEOUT_MS,
       }),
     );
     await vi.advanceTimersByTimeAsync(DEFAULT_TIMEOUT_MS);
     expect(fetch.mock.calls[0]?.[1].signal?.aborted).toBe(false);
 
-    await vi.advanceTimersByTimeAsync(generationTimeoutMs - DEFAULT_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(GENERATION_REQUEST_TIMEOUT_MS - DEFAULT_TIMEOUT_MS);
     await expect(pending).resolves.toMatchObject({ kind: 'timeout' });
+  });
+
+  it('the generation limit outlasts the API provider deadline of 10 minutes', async () => {
+    vi.useFakeTimers();
+    const { client, fetch } = arrange(answerWhenAborted());
+
+    void failureOf(
+      client.post('/api/generation/lorebook', { name: 'Маяк' }, RenameSchema, ItemSchema, {
+        timeoutMs: GENERATION_REQUEST_TIMEOUT_MS,
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+    expect(fetch.mock.calls[0]?.[1].signal?.aborted).toBe(false);
   });
 
   it('leaves no timer behind once the request has answered', async () => {
