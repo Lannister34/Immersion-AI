@@ -9,8 +9,11 @@ import { libraryPromptListQueryOptions } from '../../modules/prompt-library';
 import { scenarioListQueryOptions } from '../../modules/scenarios/queries/scenario-list-query';
 import { runtimeOverviewQueryOptions } from '../../modules/server-control/queries/runtime-overview-query';
 import { settingsOverviewQueryOptions } from '../../modules/settings';
+import { pollingInterval } from '../../shared/api/poll-backoff';
 import { type RuntimeBadgeStatus, Sidebar } from './sidebar';
 import { useMobileNavigationOverlays } from './use-mobile-navigation-overlays';
+
+const pollRuntimeOverview = pollingInterval(5_000);
 
 interface RuntimeBadge {
   status: RuntimeBadgeStatus;
@@ -51,7 +54,7 @@ export function RootLayout() {
   const { closeMobileNav, isMobileNavOpen } = useMobileNavigationOverlays();
   const runtimeOverviewQuery = useQuery({
     ...runtimeOverviewQueryOptions(),
-    refetchInterval: 5000,
+    refetchInterval: pollRuntimeOverview,
   });
   const settingsQuery = useQuery(settingsOverviewQueryOptions());
   const chatListQuery = useQuery(chatListQueryOptions());

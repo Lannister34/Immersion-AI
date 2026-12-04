@@ -5,6 +5,7 @@ import { type ReactNode, useState } from 'react';
 
 import { Topbar } from '../../app/layout/topbar';
 import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
+import { pollingInterval } from '../../shared/api/poll-backoff';
 import { pluralRu } from '../../shared/lib/plural';
 import { ErrorBanner } from '../../shared/ui/error-banner';
 import { CpuIcon, PlayIcon, PowerIcon, SearchIcon, SlidersIcon } from '../../shared/ui/icons';
@@ -68,6 +69,8 @@ const ACTIVE_MODEL_STATUS_LABELS: Record<RuntimeOverviewResponse['serverStatus']
   error: 'ошибка',
 };
 
+const pollRuntimeOverview = pollingInterval(2_500);
+
 export function ServerControlScreen() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
@@ -75,7 +78,7 @@ export function ServerControlScreen() {
   const providerSettingsQuery = useQuery(providerSettingsQueryOptions());
   const runtimeOverviewQuery = useQuery({
     ...runtimeOverviewQueryOptions(),
-    refetchInterval: 2500,
+    refetchInterval: pollRuntimeOverview,
   });
 
   const saveProviderMutation = useMutation({

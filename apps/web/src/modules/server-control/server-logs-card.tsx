@@ -2,11 +2,12 @@ import type { RuntimeServerStatus } from '@immersion/contracts/runtime';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
+import { pollingInterval } from '../../shared/api/poll-backoff';
 import { pluralRu } from '../../shared/lib/plural';
 import { ChevronDownIcon, ChevronRightIcon, CopyIcon } from '../../shared/ui/icons';
 import { runtimeLogsQueryOptions } from './queries/runtime-logs-query';
 
-const LOGS_POLL_INTERVAL_MS = 2000;
+const pollRuntimeLogs = pollingInterval(2_000);
 
 const STICKY_BOTTOM_THRESHOLD_PX = 40;
 
@@ -33,7 +34,7 @@ export function ServerLogsCard({ status }: ServerLogsCardProps) {
   const logsQuery = useQuery({
     ...runtimeLogsQueryOptions(),
     enabled: expanded,
-    refetchInterval: expanded ? LOGS_POLL_INTERVAL_MS : false,
+    refetchInterval: expanded ? pollRuntimeLogs : false,
   });
 
   const lines = logsQuery.data?.lines ?? [];
