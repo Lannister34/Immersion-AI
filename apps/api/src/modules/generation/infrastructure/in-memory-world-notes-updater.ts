@@ -9,6 +9,8 @@ import type {
   WorldNotesUpdateOutcome,
   WorldNotesUpdateRun,
   WorldNotesUpdater,
+  WorldNotesUpdateStatusFeed,
+  WorldNotesUpdateStatusListener,
 } from '../application/world-notes-updater.js';
 import type { UpdaterTimers } from './updater-timers.js';
 
@@ -43,10 +45,13 @@ function idleStatus(chatId: string): WorldNotesUpdateStatusDto {
   return { chatId, error: null, finishedAt: null, state: 'idle' };
 }
 
-export class InMemoryWorldNotesUpdater implements WorldNotesUpdater, ForegroundCompletionListener {
+export class InMemoryWorldNotesUpdater
+  implements WorldNotesUpdater, WorldNotesUpdateStatusFeed, ForegroundCompletionListener
+{
   private readonly queue: string[] = [];
   private readonly forced = new Set<string>();
   private readonly statuses = new Map<string, WorldNotesUpdateStatusDto>();
+  private readonly listeners = new Set<WorldNotesUpdateStatusListener>();
   private readonly maxStatuses: number;
   private running: RunningUpdate | null = null;
   private foregroundBusy = false;
@@ -67,6 +72,14 @@ export class InMemoryWorldNotesUpdater implements WorldNotesUpdater, ForegroundC
 
   getStatus(chatId: string): WorldNotesUpdateStatusDto {
     return this.statuses.get(chatId) ?? idleStatus(chatId);
+  }
+
+  subscribe(listener: WorldNotesUpdateStatusListener): () => void {
+    this.listeners.add(listener);
+
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   foregroundStarted(): void {
@@ -136,6 +149,7 @@ export class InMemoryWorldNotesUpdater implements WorldNotesUpdater, ForegroundC
   private finish(chatId: string, outcome: WorldNotesUpdateOutcome, force: boolean): void {
     if (outcome === 'missing') {
       this.statuses.delete(chatId);
+      this.publish(idleStatus(chatId));
       return;
     }
     if (outcome === 'retry') {
@@ -181,9 +195,15 @@ export class InMemoryWorldNotesUpdater implements WorldNotesUpdater, ForegroundC
 
   private setState(chatId: string, state: WorldNotesUpdateState, error: string | null): void {
     const finishedAt = state === 'idle' || state === 'failed' ? this.options.clock.now().toISOString() : null;
+    const status: WorldNotesUpdateStatusDto = { chatId, error, finishedAt, state };
     this.statuses.delete(chatId);
-    this.statuses.set(chatId, { chatId, error, finishedAt, state });
+    this.statuses.set(chatId, status);
     this.trimStatuses();
+    this.publish(status);
+  }
+
+  private publish(status: WorldNotesUpdateStatusDto): void {
+    for (const listener of this.listeners) listener(status);
   }
 
   private trimStatuses(): void {

@@ -256,6 +256,21 @@ describe('InMemoryWorldNotesUpdater', () => {
     expect(updater.getStatus('chat-a').finishedAt).toBeNull();
   });
 
+  it('tells its listeners every status change, a retry as queued and a deleted chat as idle', async () => {
+    const updater = createUpdater();
+    const heard: string[] = [];
+    const unsubscribe = updater.subscribe((status) => heard.push(`${status.chatId} ${status.state}`));
+
+    updater.scheduleUpdate('chat-a');
+    await settle(lastRun(), 'retry');
+    await settle(lastRun(), 'missing');
+    unsubscribe();
+    updater.scheduleUpdate('chat-b');
+
+    expect(heard).toEqual(['chat-a queued', 'chat-a running', 'chat-a queued', 'chat-a running', 'chat-a idle']);
+    expect(updater.getStatus('chat-a').finishedAt).toBeNull();
+  });
+
   it('keeps only the newest finished statuses past its limit', async () => {
     const updater = createUpdater(2);
 

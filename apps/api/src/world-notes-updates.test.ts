@@ -12,7 +12,7 @@ import {
   type WorldNotesUpdateStatusDto,
   WorldNotesUpdateStatusResponseSchema,
 } from '@immersion/contracts/generation';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { createDeferred } from './test-support/deferred.js';
@@ -26,6 +26,7 @@ import type { RecordedHttpRequest } from './test-support/recorded-http-request.j
 import { storedSamplerPreset } from './test-support/stored-sampler-preset.js';
 import type { TestApi } from './test-support/test-api.js';
 import { useTestApi } from './test-support/use-test-api.js';
+import { waitForWorldNotesUpdate } from './test-support/world-notes-updates.js';
 
 const PROVIDER_URL = 'http://127.0.0.1:6006';
 const COMPLETIONS_URL = `${PROVIDER_URL}/v1/chat/completions`;
@@ -169,15 +170,8 @@ function chatHelpers(api: () => TestApi) {
     return WorldNotesUpdateStatusResponseSchema.parse(response.json()).status;
   }
 
-  async function waitForUpdate(chatId: string): Promise<WorldNotesUpdateStatusDto> {
-    return vi.waitFor(
-      async () => {
-        const status = await readStatus(chatId);
-        expect(['idle', 'failed']).toContain(status.state);
-        return status;
-      },
-      { interval: 5, timeout: 5_000 },
-    );
+  function waitForUpdate(chatId: string): Promise<WorldNotesUpdateStatusDto> {
+    return waitForWorldNotesUpdate(api().modules.generation.worldNotesUpdates, chatId);
   }
 
   function notesRequests(): RecordedHttpRequest[] {
@@ -265,7 +259,6 @@ describe('automatic world notes updates', () => {
     answers().push(() => completion(SECOND_NOTES));
 
     await runReplyJob(url, { ...payload, chatId });
-    await vi.waitFor(() => expect(notesRequests()).toHaveLength(2), { interval: 5, timeout: 5_000 });
     const status = await waitForUpdate(chatId);
 
     expect(status).toMatchObject({ error: null, state: 'idle' });
