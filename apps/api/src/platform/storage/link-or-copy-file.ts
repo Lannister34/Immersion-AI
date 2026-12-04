@@ -1,14 +1,14 @@
 import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 
-import { isErrnoCode } from '../errno-code.js';
+import { hasErrnoCode } from '../errno.js';
 
 export type LinkOrCopyOutcome = 'linked' | 'copied';
 
 const HARD_LINK_UNAVAILABLE_CODES = ['EXDEV', 'EPERM', 'ENOTSUP', 'ENOSYS', 'EMLINK', 'EISDIR'] as const;
 
 function isHardLinkUnavailable(error: unknown): boolean {
-  return HARD_LINK_UNAVAILABLE_CODES.some((code) => isErrnoCode(error, code));
+  return HARD_LINK_UNAVAILABLE_CODES.some((code) => hasErrnoCode(error, code));
 }
 
 export async function linkOrCopyFile(sourcePath: string, targetPath: string): Promise<LinkOrCopyOutcome> {

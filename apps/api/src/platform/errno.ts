@@ -4,6 +4,6 @@ export function errnoCodeOf(error: unknown): string | null {
     : null;
 }
 
-export function isErrnoCode(error: unknown, code: string): boolean {
-  return errnoCodeOf(error) === code;
+export function hasErrnoCode(error: unknown, code: string): error is NodeJS.ErrnoException {
+  return error instanceof Error && errnoCodeOf(error) === code;
 }

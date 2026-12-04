@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import type { CharacterDetailDto } from '@immersion/contracts/characters';
 
-import { isErrnoCode } from '../../../platform/errno-code.js';
+import { hasErrnoCode } from '../../../platform/errno.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { writeFileAtomically, writeJsonFileAtomically } from '../../../platform/storage/atomic-file.js';
 import { resolveContainedFilePath } from '../../../platform/storage/contained-path.js';
@@ -226,7 +226,7 @@ export function createFileCharacterStore({ directory, logger }: FileCharacterSto
         const stats = await fs.stat(candidate);
         if (stats.isFile()) return candidate;
       } catch (error) {
-        if (!isErrnoCode(error, 'ENOENT')) {
+        if (!hasErrnoCode(error, 'ENOENT')) {
           logger.warn(
             { characterId: id, err: error, path: candidate },
             'Character avatar: failed to read an avatar candidate; skipping it',
@@ -254,7 +254,7 @@ export function createFileCharacterStore({ directory, logger }: FileCharacterSto
     try {
       entries = await fs.readdir(directory);
     } catch (error) {
-      if (isErrnoCode(error, 'ENOENT')) {
+      if (hasErrnoCode(error, 'ENOENT')) {
         return [];
       }
       throw error;
@@ -330,7 +330,7 @@ export function createFileCharacterStore({ directory, logger }: FileCharacterSto
         await fs.unlink(candidate);
         removed = true;
       } catch (error) {
-        if (!isErrnoCode(error, 'ENOENT')) throw error;
+        if (!hasErrnoCode(error, 'ENOENT')) throw error;
       }
     }
     return removed;
@@ -375,7 +375,7 @@ export function createFileCharacterStore({ directory, logger }: FileCharacterSto
       try {
         await fs.unlink(resolveCharacterFilePath(id));
       } catch (error) {
-        if (isErrnoCode(error, 'ENOENT')) return false;
+        if (hasErrnoCode(error, 'ENOENT')) return false;
         throw error;
       }
       await deleteCharacterAvatar(id);

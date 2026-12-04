@@ -1,4 +1,4 @@
-import { isErrnoCode } from '../errno-code.js';
+import { hasErrnoCode } from '../errno.js';
 
 export const RENAME_RETRY_DELAYS_MS: readonly number[] = [50, 100, 200, 400, 800];
 
@@ -27,7 +27,7 @@ export class RenameStillLockedError extends Error {
 }
 
 function isTransientLock(error: unknown, platform: NodeJS.Platform): boolean {
-  return platform === 'win32' && TRANSIENT_WINDOWS_LOCK_CODES.some((code) => isErrnoCode(error, code));
+  return platform === 'win32' && TRANSIENT_WINDOWS_LOCK_CODES.some((code) => hasErrnoCode(error, code));
 }
 
 export async function renameWithTransientLockRetry(

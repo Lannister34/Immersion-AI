@@ -785,5 +785,22 @@ describe('FileChatRepository', () => {
       expect(stats.map((stat) => stat.chatId)).toEqual(['kept']);
       expect(logs.lines).toContainEqual(expect.objectContaining({ chatId: 'locked', level: 'warn' }));
     });
+
+    it('leaves out chat files whose names are not chat ids and warns once per name', async () => {
+      const repository = createRepository();
+      await createChats(repository, ['kept']);
+      await fs.writeFile(path.join(chatsDirectory, 'old chat.jsonl'), '{}\n', 'utf8');
+      await fs.writeFile(path.join(chatsDirectory, 'upper.JSONL'), '{}\n', 'utf8');
+      await fs.writeFile(path.join(chatsDirectory, 'notes.txt'), 'notes', 'utf8');
+      await fs.mkdir(path.join(chatsDirectory, 'kept.files'));
+
+      const stats = await repository.listChatFileStats();
+      const summaries = await repository.listGenericChats();
+
+      expect(stats.map((stat) => stat.chatId)).toEqual(['kept']);
+      expect(summaries.map((summary) => summary.id)).toEqual(['kept']);
+      const warnedNames = logs.lines.filter((line) => line.level === 'warn').map((line) => String(line.fileName));
+      expect(warnedNames.sort()).toEqual(['old chat.jsonl', 'upper.JSONL']);
+    });
   });
 });
