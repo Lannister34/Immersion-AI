@@ -61,6 +61,7 @@ describe('regenerateChatReplyJob', () => {
           providers,
           settings,
           tokenCounter: heuristicTokenCounter,
+          worldNotes: { scheduleUpdate: () => undefined },
         },
       ),
     ).rejects.toBeInstanceOf(ChatTranscriptChangedError);

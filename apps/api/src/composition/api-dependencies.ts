@@ -9,6 +9,9 @@ import {
   type GenerationJobRegistry,
   InMemoryGenerationJobRegistry,
   ProviderTokenCounter,
+  systemUpdaterTimers,
+  type UpdaterTimers,
+  type WorldNotesUpdateTiming,
 } from '../modules/generation/index.js';
 import { type ChatIndex, InMemoryChatIndex } from '../modules/indexing/index.js';
 import { createFileLorebookStore, type LorebookStore } from '../modules/lorebooks/index.js';
@@ -57,7 +60,14 @@ export interface ApiDependencies {
   readonly generationJobs: GenerationJobRegistry;
   readonly tokenCounter: TokenCounter;
   readonly visionProbe: VisionProbe;
+  readonly worldNotesTimers: UpdaterTimers;
+  readonly worldNotesUpdateTiming: WorldNotesUpdateTiming;
 }
+
+const WORLD_NOTES_UPDATE_TIMING: WorldNotesUpdateTiming = {
+  resumeDelayMs: 1_500,
+  silenceTimeoutMs: 5 * 60 * 1_000,
+};
 
 export type ApiDependencyOverrides = Partial<Omit<ApiDependencies, 'config'>>;
 
@@ -129,5 +139,7 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
         }),
       }),
     visionProbe: overrides.visionProbe ?? new ProviderVisionProbe({ clock, httpFetch }),
+    worldNotesTimers: overrides.worldNotesTimers ?? systemUpdaterTimers,
+    worldNotesUpdateTiming: overrides.worldNotesUpdateTiming ?? WORLD_NOTES_UPDATE_TIMING,
   };
 }

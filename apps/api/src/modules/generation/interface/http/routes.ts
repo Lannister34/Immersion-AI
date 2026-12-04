@@ -14,6 +14,7 @@ import {
   ListGenerationJobsResponseSchema,
   RegenerateChatReplyCommandSchema,
   StartChatReplyGenerationCommandSchema,
+  WorldNotesUpdateStatusResponseSchema,
 } from '@immersion/contracts/generation';
 import type { FastifyPluginAsync } from 'fastify';
 
@@ -44,9 +45,15 @@ import type {
 } from '../../application/generation-ports.js';
 import { getGenerationReadiness } from '../../application/get-generation-readiness.js';
 import { previewChatReplyPrompt } from '../../application/preview-chat-reply-prompt.js';
+import { refreshWorldNotes } from '../../application/refresh-world-notes.js';
 import { regenerateChatReplyJob } from '../../application/regenerate-chat-reply-job.js';
 import { startChatReplyGenerationJob } from '../../application/start-chat-reply-generation-job.js';
-import { GenerationJobRouteParamsSchema, GenerationJobsQuerySchema } from './request-schemas.js';
+import type { WorldNotesUpdater } from '../../application/world-notes-updater.js';
+import {
+  GenerationJobRouteParamsSchema,
+  GenerationJobsQuerySchema,
+  WorldNotesRouteParamsSchema,
+} from './request-schemas.js';
 
 function writeSseEvent(raw: NodeJS.WritableStream, event: unknown) {
   const parsedEvent = GenerationJobEventSchema.parse(event);
@@ -66,6 +73,7 @@ export interface GenerationRoutesDependencies {
   readonly settings: GenerationSettingsSource;
   readonly tokenCounter: TokenCounter;
   readonly visionProbe: VisionSupportProbe;
+  readonly worldNotes: WorldNotesUpdater;
 }
 
 export function createGenerationRoutes(dependencies: GenerationRoutesDependencies): FastifyPluginAsync {
@@ -146,6 +154,19 @@ export function createGenerationRoutes(dependencies: GenerationRoutesDependencie
       const response = await regenerateChatReplyJob(command, dependencies);
 
       return reply.status(202).send(response);
+    });
+
+    app.get('/world-notes/:chatId', async (request) => {
+      const { chatId } = parseRequest(WorldNotesRouteParamsSchema, request.params);
+
+      return WorldNotesUpdateStatusResponseSchema.parse({ status: dependencies.worldNotes.getStatus(chatId) });
+    });
+
+    app.post('/world-notes/:chatId/refresh', async (request, reply) => {
+      const { chatId } = parseRequest(WorldNotesRouteParamsSchema, request.params);
+      const response = await refreshWorldNotes(chatId, dependencies);
+
+      return reply.status(202).send(WorldNotesUpdateStatusResponseSchema.parse(response));
     });
 
     app.get('/jobs', async (request) => {

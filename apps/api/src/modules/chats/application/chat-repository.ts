@@ -107,7 +107,7 @@ export interface ChatRepository {
   updateGenericChatWorldNotes(
     chatId: string,
     transform: WorldNotesTransform,
-    updatedAt: string,
+    chatUpdatedAt: string | null,
   ): Promise<ChatSessionRecord | null>;
   updateGenericChatMessage(
     chatId: string,

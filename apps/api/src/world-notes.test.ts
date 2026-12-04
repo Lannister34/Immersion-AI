@@ -74,6 +74,7 @@ describe('chat world notes', () => {
     const chatId = await createChat();
 
     expect((await readSession(chatId)).worldNotes).toEqual({
+      behindTranscript: false,
       coveredMessageCount: null,
       enabled: false,
       pinned: '',

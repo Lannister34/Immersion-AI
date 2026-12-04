@@ -40,6 +40,33 @@ describe('InFlightChatCompletionClient', () => {
     expect(client.hasInFlightCompletion()).toBe(false);
   });
 
+  it('tells its listeners when the first completion starts and the last one ends, until they unsubscribe', async () => {
+    const first = createDeferred<ChatCompletionResponse>();
+    const second = createDeferred<ChatCompletionResponse>();
+    const pending = [first, second];
+    const client = new InFlightChatCompletionClient({
+      completeChat: () => pending.shift()?.promise ?? Promise.reject(new Error('лишний вызов')),
+    });
+    const events: string[] = [];
+    const unsubscribe = client.subscribe({
+      foregroundEnded: () => events.push('ended'),
+      foregroundStarted: () => events.push('started'),
+    });
+
+    const firstCompletion = client.completeChat(REQUEST);
+    const secondCompletion = client.completeChat(REQUEST);
+    first.resolve(REPLY);
+    await firstCompletion;
+    expect(events).toEqual(['started']);
+    second.resolve(REPLY);
+    await secondCompletion;
+    expect(events).toEqual(['started', 'ended']);
+
+    unsubscribe();
+    await expect(client.completeChat(REQUEST)).rejects.toThrow('лишний вызов');
+    expect(events).toEqual(['started', 'ended']);
+  });
+
   it('stops counting a completion that fails', async () => {
     const client = new InFlightChatCompletionClient({ completeChat: () => Promise.reject(new Error('сбой')) });
 

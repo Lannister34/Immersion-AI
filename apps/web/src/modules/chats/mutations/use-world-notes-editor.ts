@@ -1,4 +1,9 @@
-import type { ChatSessionDto, ChatWorldNotesDto, UpdateChatWorldNotesCommand } from '@immersion/contracts/chats';
+import type {
+  ChatMessageDto,
+  ChatSessionDto,
+  ChatWorldNotesDto,
+  UpdateChatWorldNotesCommand,
+} from '@immersion/contracts/chats';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
@@ -6,6 +11,7 @@ import { chatReplyPromptPreviewQueryBaseKey } from '../../generation';
 import { setChatWorldNotesEnabled } from '../api/set-chat-world-notes-enabled';
 import { updateChatWorldNotes } from '../api/update-chat-world-notes';
 import { chatSessionQueryKey } from '../queries/chat-session-query';
+import { useWorldNotesUpdates, type WorldNotesUpdates } from '../queries/use-world-notes-updates';
 import { isWorldNotesConflict } from '../view-models/world-notes-conflict';
 
 export interface WorldNotesDraft {
@@ -33,10 +39,16 @@ export interface WorldNotesEditor {
   setPinned: (value: string) => void;
   setText: (value: string) => void;
   text: string;
+  updates: WorldNotesUpdates;
 }
 
-export function useWorldNotesEditor(chatId: string, notes: ChatWorldNotesDto): WorldNotesEditor {
+export function useWorldNotesEditor(
+  chatId: string,
+  notes: ChatWorldNotesDto,
+  messages: readonly ChatMessageDto[],
+): WorldNotesEditor {
   const queryClient = useQueryClient();
+  const updates = useWorldNotesUpdates(chatId, notes, messages);
   const [draft, setDraft] = useState<WorldNotesDraft | null>(null);
 
   const adoptNotes = (session: ChatSessionDto) => {
@@ -102,5 +114,6 @@ export function useWorldNotesEditor(chatId: string, notes: ChatWorldNotesDto): W
     setPinned: (value) => edit({ pinned: value }),
     setText: (value) => edit({ text: value }),
     text: draft?.text ?? notes.text,
+    updates,
   };
 }

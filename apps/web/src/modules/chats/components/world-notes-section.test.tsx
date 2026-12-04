@@ -1,15 +1,18 @@
 import {
+  type ChatMessageDto,
   type ChatSessionDto,
   type ChatWorldNotesDto,
   WORLD_NOTES_PINNED_MAX_LENGTH,
   WORLD_NOTES_TEXT_MAX_LENGTH,
 } from '@immersion/contracts/chats';
+import type { WorldNotesUpdateStatusDto } from '@immersion/contracts/generation';
 import { useQuery } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { buildChatSession } from '../../../test-support/chat-session-fixture';
 import { createTestQueryClient } from '../../../test-support/create-test-query-client';
+import { installManualQueryIntervals } from '../../../test-support/manual-query-intervals';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { useWorldNotesEditor } from '../mutations/use-world-notes-editor';
@@ -18,7 +21,9 @@ import { WorldNotesSection } from './world-notes-section';
 
 const CHAT_ID = 'gavan';
 const NOTES_PATH = `/api/chats/${CHAT_ID}/world-notes`;
+const UPDATE_PATH = `/api/generation/world-notes/${CHAT_ID}`;
 const DRAGON = '\u{1F409}';
+const queryIntervals = installManualQueryIntervals();
 
 interface RecordedRequest {
   body: unknown;
@@ -30,10 +35,16 @@ interface FakeChat {
   failNextSave: boolean;
   notes: ChatWorldNotesDto;
   requests: RecordedRequest[];
+  update: WorldNotesUpdateStatusDto;
+}
+
+function updateOf(overrides: Partial<WorldNotesUpdateStatusDto>): WorldNotesUpdateStatusDto {
+  return { chatId: CHAT_ID, error: null, finishedAt: null, state: 'idle', ...overrides };
 }
 
 function notesOf(overrides: Partial<ChatWorldNotesDto>): ChatWorldNotesDto {
   return {
+    behindTranscript: false,
     coveredMessageCount: 2,
     enabled: true,
     pinned: '',
@@ -50,7 +61,7 @@ function sessionWith(notes: ChatWorldNotesDto): ChatSessionDto {
 }
 
 function serveChat(notes: ChatWorldNotesDto): FakeChat {
-  const chat: FakeChat = { failNextSave: false, notes, requests: [] };
+  const chat: FakeChat = { failNextSave: false, notes, requests: [], update: updateOf({}) };
   stubFetch().mockImplementation(async (input, init) => {
     const url = decodeURIComponent(String(input));
     const method = init?.method ?? 'GET';
@@ -58,6 +69,11 @@ function serveChat(notes: ChatWorldNotesDto): FakeChat {
     chat.requests.push({ body, method, url });
 
     if (url === `/api/chats/${CHAT_ID}` && method === 'GET') return Response.json(sessionWith(chat.notes));
+    if (url === UPDATE_PATH && method === 'GET') return Response.json({ status: chat.update });
+    if (url === `${UPDATE_PATH}/refresh` && method === 'POST') {
+      chat.update = updateOf({ state: 'queued' });
+      return Response.json({ status: chat.update }, { status: 202 });
+    }
     if (url.startsWith('/api/generation/')) return Response.json({}, { status: 404 });
     if (url === `${NOTES_PATH}/enabled` && method === 'PUT' && body) {
       chat.notes = { ...chat.notes, enabled: body.enabled === true };
@@ -91,15 +107,16 @@ function serveChat(notes: ChatWorldNotesDto): FakeChat {
 function Host() {
   const { data } = useQuery(chatSessionQueryOptions(CHAT_ID));
   if (!data) return null;
-  return <HostEditor notes={data.worldNotes} />;
+  return <HostEditor messages={data.messages} notes={data.worldNotes} />;
 }
 
 interface HostEditorProps {
+  messages: ChatMessageDto[];
   notes: ChatWorldNotesDto;
 }
 
-function HostEditor({ notes }: HostEditorProps) {
-  const editor = useWorldNotesEditor(CHAT_ID, notes);
+function HostEditor({ messages, notes }: HostEditorProps) {
+  const editor = useWorldNotesEditor(CHAT_ID, notes, messages);
   return <WorldNotesSection editor={editor} />;
 }
 
@@ -235,5 +252,73 @@ describe('WorldNotesSection', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Сервер недоступен.'));
     expect(notesText().value).toBe('Моя правка');
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeTruthy();
+  });
+
+  it('says the model is updating the notes and offers no refresh meanwhile', async () => {
+    const chat = serveChat(notesOf({ behindTranscript: true }));
+    chat.update = updateOf({ state: 'running' });
+    await renderSection(chat);
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Модель обновляет заметки…'));
+    expect(screen.queryByRole('button', { name: 'Обновить сейчас' })).toBeNull();
+  });
+
+  it('shows the new notes once the model finishes, without any user action', async () => {
+    const chat = serveChat(notesOf({ behindTranscript: true }));
+    chat.update = updateOf({ state: 'running' });
+    await renderSection(chat);
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Модель обновляет заметки…'));
+
+    chat.notes = notesOf({ revision: 4, text: 'Модель: маяк снова горит.' });
+    chat.update = updateOf({ finishedAt: '2026-12-03T10:00:00.000Z' });
+    fireEvent.click(screen.getByRole('button', { name: 'Показать заметки' }));
+    expect(queryIntervals.fire()).toBe(1);
+
+    await waitFor(() => expect(notesText().value).toBe('Модель: маяк снова горит.'));
+    expect(screen.getByRole('status').textContent).toMatch(/^Обновлены моделью/);
+    expect(writes(chat)).toEqual([]);
+  });
+
+  it('notices an update a continuation started, though the message count stays the same', async () => {
+    const chat = serveChat(notesOf({ behindTranscript: true }));
+    chat.update = updateOf({ error: 'Провайдер недоступен.', finishedAt: '2026-12-03T10:00:00.000Z', state: 'failed' });
+    const { queryClient } = await renderSection(chat);
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe('Не удалось обновить: Провайдер недоступен.'),
+    );
+
+    chat.update = updateOf({ state: 'running' });
+    queryClient.setQueryData(chatSessionQueryKey(CHAT_ID), {
+      ...buildChatSession(CHAT_ID, ['Привет', 'Здравствуй, путник, входи же.']),
+      worldNotes: chat.notes,
+    });
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Модель обновляет заметки…'));
+  });
+
+  it('shows why an update failed and starts another one on request', async () => {
+    const chat = serveChat(notesOf({ behindTranscript: true }));
+    chat.update = updateOf({
+      error: 'Модель не успела обновить заметки.',
+      finishedAt: '2026-12-03T10:00:00.000Z',
+      state: 'failed',
+    });
+    await renderSection(chat);
+
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe('Не удалось обновить: Модель не успела обновить заметки.'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Обновить сейчас' }));
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Модель обновляет заметки…'));
+    expect(writes(chat)).toEqual([{ body: {}, method: 'POST', url: `${UPDATE_PATH}/refresh` }]);
+  });
+
+  it('does not ask for the update status of a chat whose notes are off', async () => {
+    const chat = serveChat(notesOf({ enabled: false }));
+    await renderSection(chat);
+
+    expect(screen.queryByRole('button', { name: 'Обновить сейчас' })).toBeNull();
+    expect(chat.requests.some((request) => request.url === UPDATE_PATH)).toBe(false);
   });
 });
