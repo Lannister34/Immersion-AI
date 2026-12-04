@@ -3,6 +3,7 @@ const LAUNCHER_FILES = [
   /^\.husky\/[^/]+$/,
   /(?:^|\/)package\.json$/,
   /^[^/]+\.cjs$/,
+  /^scripts\/.+\.[cm]?js$/,
   /^\.github\/workflows\/[^/]+\.ya?ml$/,
 ];
 

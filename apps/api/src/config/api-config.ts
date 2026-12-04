@@ -41,6 +41,12 @@ export function parseApiConfig(env: ApiEnvironment, projectRoot: string): ApiCon
   const environment = parsed.data;
   const webPort = environment.IMMERSION_WEB_PORT;
 
+  if (webPort === environment.IMMERSION_API_PORT) {
+    throw new ApiConfigError([
+      `IMMERSION_WEB_PORT: ${webPort} is the API port too; give the web client a port of its own`,
+    ]);
+  }
+
   return {
     host: environment.IMMERSION_API_HOST,
     port: environment.IMMERSION_API_PORT,

@@ -132,6 +132,26 @@ describe('parseApiConfig', () => {
     });
   });
 
+  it('rejects a web port that is the API port, set or default', () => {
+    expect(issuesOf({ IMMERSION_WEB_PORT: '4787' })).toEqual([
+      'IMMERSION_WEB_PORT: 4787 is the API port too; give the web client a port of its own',
+    ]);
+    expect(issuesOf({ IMMERSION_API_PORT: '4808', IMMERSION_WEB_PORT: '4808' })).toEqual([
+      'IMMERSION_WEB_PORT: 4808 is the API port too; give the web client a port of its own',
+    ]);
+    expect(issuesOf({ IMMERSION_API_PORT: '4788' })).toEqual([
+      'IMMERSION_WEB_PORT: 4788 is the API port too; give the web client a port of its own',
+    ]);
+  });
+
+  it('serves a second instance on the port pair its environment sets', () => {
+    expect(parseApiConfig({ IMMERSION_API_PORT: '4807', IMMERSION_WEB_PORT: '4808' }, projectRoot)).toMatchObject({
+      port: 4807,
+      webPort: 4808,
+      webOrigins: ['http://localhost:4808', 'http://127.0.0.1:4808'],
+    });
+  });
+
   it('derives the default web origins from IMMERSION_WEB_PORT', () => {
     expect(parseApiConfig({ IMMERSION_WEB_PORT: '4173' }, projectRoot)).toMatchObject({
       webPort: 4173,
