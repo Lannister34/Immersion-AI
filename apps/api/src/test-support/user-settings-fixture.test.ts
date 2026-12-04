@@ -6,6 +6,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { z } from 'zod';
 
 import { storedSamplerPreset } from './stored-sampler-preset.js';
+import { textBytes, UTF8_BYTE_ORDER_MARK } from './text-bytes.js';
 import { createUserSettingsFixtureFile } from './user-settings-fixture.js';
 
 async function temporaryDataRoot() {
@@ -16,6 +17,16 @@ async function temporaryDataRoot() {
 }
 
 describe('the user-settings fixture file', () => {
+  it('writes raw bytes unchanged, creating the data root', async () => {
+    const dataRoot = path.join(await temporaryDataRoot(), 'nested');
+    const settings = createUserSettingsFixtureFile(dataRoot);
+    const bytes = textBytes(UTF8_BYTE_ORDER_MARK, '{ "userName": "Тестер", "trunc');
+
+    await settings.writeRaw(bytes);
+
+    expect(new Uint8Array(await fs.readFile(settings.path))).toEqual(bytes);
+  });
+
   it('writes the stored shape it is given and reads it back, Cyrillic included', async () => {
     const settings = createUserSettingsFixtureFile(await temporaryDataRoot());
 

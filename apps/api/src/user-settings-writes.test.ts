@@ -2,7 +2,28 @@ import fs from 'node:fs/promises';
 
 import { describe, expect, it } from 'vitest';
 
+import { textBytes, UTF8_BYTE_ORDER_MARK } from './test-support/text-bytes.js';
 import { useTestApi } from './test-support/use-test-api.js';
+
+const PROFILE_COMMAND = {
+  userName: 'Новое имя',
+  userPersona: '',
+  systemPromptTemplate: '',
+  responseLanguage: 'ru',
+  streamingEnabled: true,
+  thinkingEnabled: false,
+  messageFormatting: { actionsItalic: true, quotesHighlighted: false },
+} as const;
+
+const SETTINGS_WRITES = [
+  { method: 'PUT', url: '/api/settings/profile', payload: PROFILE_COMMAND },
+  {
+    method: 'PATCH',
+    url: '/api/providers/settings',
+    payload: { mode: 'external', activeProvider: 'custom', config: { url: 'http://127.0.0.1:9999' } },
+  },
+  { method: 'PUT', url: '/api/runtime/config', payload: { port: 5010 } },
+] as const;
 
 describe('user-settings.json writes', () => {
   const api = useTestApi();
@@ -96,5 +117,54 @@ describe('user-settings.json writes', () => {
 
     const readinessResponse = await app.inject({ method: 'GET', url: '/api/generation/readiness' });
     expect(readinessResponse.statusCode).toBe(200);
+  });
+
+  it.each(
+    SETTINGS_WRITES,
+  )('answers 409 user_settings_unreadable to $method $url over a malformed file and leaves it byte-identical', async (write) => {
+    const { app, settings } = api();
+    await settings.writeRaw(textBytes('{ "userName": "Миша", "trunc'));
+    const before = await fs.readFile(settings.path);
+
+    const response = await app.inject(write);
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ code: 'user_settings_unreadable' });
+    expect(response.json<{ message: string }>().message).toMatch(/user-settings\.json/);
+    expect(await fs.readFile(settings.path)).toEqual(before);
+  });
+
+  it('answers 503 user_settings_unavailable when the settings path cannot be read', async () => {
+    const { app, settings } = api();
+    await fs.mkdir(settings.path, { recursive: true });
+
+    const response = await app.inject({ method: 'PUT', url: '/api/settings/profile', payload: PROFILE_COMMAND });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toMatchObject({ code: 'user_settings_unavailable' });
+    expect((await fs.stat(settings.path)).isDirectory()).toBe(true);
+  });
+
+  it('shows the stored profile of a BOM-prefixed file in the overview', async () => {
+    const { app, settings } = api();
+    await settings.writeRaw(textBytes(UTF8_BYTE_ORDER_MARK, '{"userName":"Миша"}'));
+
+    const response = await app.inject({ method: 'GET', url: '/api/settings/overview' });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ profile: { userName: 'Миша' } });
+  });
+
+  it('keeps keys no module owns when a settings write rewrites the file', async () => {
+    const { app, settings } = api();
+    await settings.writeRaw(textBytes(JSON.stringify({ userName: 'Миша', futureModule: { flag: true } })));
+
+    const response = await app.inject({ method: 'PUT', url: '/api/settings/profile', payload: PROFILE_COMMAND });
+
+    expect(response.statusCode).toBe(200);
+    expect(JSON.parse(await fs.readFile(settings.path, 'utf8'))).toMatchObject({
+      futureModule: { flag: true },
+      userName: 'Новое имя',
+    });
   });
 });

@@ -18,6 +18,7 @@ export interface UserSettingsFixtureFile {
   readonly path: string;
   read(): Promise<StoredUserSettingsFixture>;
   write(settings: StoredUserSettingsFixture): Promise<void>;
+  writeRaw(content: Uint8Array): Promise<void>;
   patch(changes: StoredUserSettingsFixture): Promise<StoredUserSettingsFixture>;
   useExternalProvider(provider: ExternalProviderFixture): Promise<StoredUserSettingsFixture>;
   samplerPreset(id: string): Promise<StoredSamplerPresetFixture>;
@@ -47,6 +48,11 @@ export function createUserSettingsFixtureFile(dataRoot: string): UserSettingsFix
     await fs.writeFile(filePath, `${JSON.stringify(settings, null, 2)}\n`, 'utf8');
   }
 
+  async function writeRaw(content: Uint8Array): Promise<void> {
+    await fs.mkdir(dataRoot, { recursive: true });
+    await fs.writeFile(filePath, content);
+  }
+
   async function patch(changes: StoredUserSettingsFixture): Promise<StoredUserSettingsFixture> {
     const current = await readOrEmpty();
     const next: StoredUserSettingsFixture = { ...current, ...changes };
@@ -64,6 +70,7 @@ export function createUserSettingsFixtureFile(dataRoot: string): UserSettingsFix
     path: filePath,
     read,
     write,
+    writeRaw,
     patch,
     useExternalProvider({ url, model = 'smoke-model', apiKey = 'secret-token' }) {
       return patch({
