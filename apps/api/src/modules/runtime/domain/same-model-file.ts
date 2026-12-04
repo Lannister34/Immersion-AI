@@ -11,10 +11,14 @@ function foldWindowsFileNameCase(filePath: string): string {
     .join('');
 }
 
-export function isSameModelFile(left: string, right: string, platform: NodeJS.Platform): boolean {
+export function modelFileIdentity(filePath: string, platform: NodeJS.Platform): string {
   if (platform === 'win32') {
-    return foldWindowsFileNameCase(path.win32.resolve(left)) === foldWindowsFileNameCase(path.win32.resolve(right));
+    return foldWindowsFileNameCase(path.win32.resolve(filePath));
   }
 
-  return path.posix.resolve(left) === path.posix.resolve(right);
+  return path.posix.resolve(filePath);
+}
+
+export function isSameModelFile(left: string, right: string, platform: NodeJS.Platform): boolean {
+  return modelFileIdentity(left, platform) === modelFileIdentity(right, platform);
 }

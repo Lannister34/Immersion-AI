@@ -92,7 +92,7 @@ describe('createApiDependencies', () => {
     const scenarioStore = createFileScenarioStore({ directory: path.join(projectRoot, 'сценарии'), logger });
     const userSettings = createInMemoryUserSettings();
     const runtimeProcess = new FakeRuntimeProcess({ defaultModelsDir: path.join(projectRoot, 'models') });
-    const modelScanner = new ModelDirectoryScanner({ clock });
+    const modelScanner = new ModelDirectoryScanner({ clock, logger });
 
     const dependencies = createApiDependencies(parseApiConfig({}, projectRoot), {
       characterStore,

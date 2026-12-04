@@ -86,7 +86,7 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
   const runtimeProcess =
     overrides.runtimeProcess ??
     new LlmProcessManager({ dataRoot: config.dataRoot, httpFetch, logger, projectRoot: config.projectRoot });
-  const modelScanner = overrides.modelScanner ?? new ModelDirectoryScanner({ clock });
+  const modelScanner = overrides.modelScanner ?? new ModelDirectoryScanner({ clock, logger });
   const runtimeEndpoint = {
     dataRoot: config.dataRoot,
     modelScanner,
