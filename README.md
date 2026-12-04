@@ -32,6 +32,7 @@ npm run dev:web
 The web client runs at http://localhost:4788 and talks to the API at http://localhost:4787.
 
 **Windows:** run `start.bat` — it installs dependencies and opens the app for you.
+`setup-llama.bat` installs llama-server into `bin/`; run it again to update it.
 
 ## Configuration
 
@@ -220,6 +221,7 @@ npm run dev:web
 Клиент открывается на http://localhost:4788 и работает с API на http://localhost:4787.
 
 **Windows:** запустите `start.bat` — он поставит зависимости и откроет приложение.
+`setup-llama.bat` ставит llama-server в `bin/`; повторный запуск обновляет его.
 
 ## Настройка
 

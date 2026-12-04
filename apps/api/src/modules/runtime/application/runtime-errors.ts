@@ -19,13 +19,6 @@ export class RuntimeBinaryMissingError extends Error {
   }
 }
 
-export class RuntimeInstallError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options);
-    this.name = 'RuntimeInstallError';
-  }
-}
-
 export class RuntimeNotRunningError extends Error {
   constructor() {
     super('Модель не запущена: применять контекст некуда. Запустите модель на странице сервера.');

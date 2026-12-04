@@ -31,11 +31,3 @@ export type PickRuntimeDirectoryResponse = z.infer<typeof PickRuntimeDirectoryRe
 
 export const RuntimeStopCommandSchema = z.object({});
 export type RuntimeStopCommand = z.infer<typeof RuntimeStopCommandSchema>;
-
-export const RuntimeInstallVariantSchema = z.enum(['cpu', 'cuda-12.4', 'cuda-13.4', 'vulkan']);
-export type RuntimeInstallVariant = z.infer<typeof RuntimeInstallVariantSchema>;
-
-export const RuntimeInstallCommandSchema = z.object({
-  variant: RuntimeInstallVariantSchema,
-});
-export type RuntimeInstallCommand = z.infer<typeof RuntimeInstallCommandSchema>;
