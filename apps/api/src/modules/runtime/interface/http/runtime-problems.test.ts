@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   RuntimeBinaryMissingError,
-  RuntimeInstallError,
   RuntimeModelNotFoundError,
   RuntimeProjectorNotFoundError,
 } from '../../application/runtime-errors.js';
@@ -35,17 +34,6 @@ describe('runtimeProblems', () => {
         code: 'runtime_unavailable',
         message: 'llama-server не найден. Проверьте bin/ в основном рабочем дереве.',
       },
-    });
-  });
-
-  it("answers a failed install step with 502 runtime_install_failed and the step's own message, not its cause's", () => {
-    const error = new RuntimeInstallError('Не удалось скачать llama-b8766-bin-win-cpu-x64.zip.', {
-      cause: new TypeError('fetch failed'),
-    });
-
-    expect(runtimeProblems.map(error)).toEqual({
-      statusCode: 502,
-      body: { code: 'runtime_install_failed', message: 'Не удалось скачать llama-b8766-bin-win-cpu-x64.zip.' },
     });
   });
 

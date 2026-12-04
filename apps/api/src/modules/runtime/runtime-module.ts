@@ -3,12 +3,14 @@ import type { FastifyPluginAsync } from 'fastify';
 
 import { createSerialQueue } from '../../platform/concurrency/serial-queue.js';
 import type { LogPort } from '../../platform/logging/log-port.js';
-import type { HttpFetch } from '../../platform/outbound-http/http-fetch.js';
 import type { UserSettingsDocument } from '../settings/index.js';
 import { getRunningRuntimeEndpoint, type RunningRuntimeEndpoint } from './application/get-running-runtime-endpoint.js';
 import { getRuntimeOverview } from './application/get-runtime-overview.js';
 import type { ModelScanner } from './application/model-scanner.js';
-import { reconnectDetachedRuntime } from './application/reconnect-detached-runtime.js';
+import {
+  type ReconnectDetachedRuntimeDependencies,
+  reconnectDetachedRuntime,
+} from './application/reconnect-detached-runtime.js';
 import { RuntimeConfigRepository } from './application/runtime-config-repository.js';
 import type { GenerationActivity, LaunchContextSource } from './application/runtime-ports.js';
 import type { RuntimeProcess } from './application/runtime-process.js';
@@ -17,11 +19,9 @@ import { createRuntimeRoutes, type RuntimeRoutesDependencies } from './interface
 export interface RuntimeModuleDependencies {
   readonly dataRoot: string;
   readonly generationActivity: GenerationActivity;
-  readonly httpFetch: HttpFetch;
   readonly launchContext: LaunchContextSource;
   readonly logger: LogPort;
   readonly modelScanner: ModelScanner;
-  readonly projectRoot: string;
   readonly runtimeProcess: RuntimeProcess;
   readonly settingsDocument: UserSettingsDocument;
 }
@@ -35,7 +35,7 @@ export interface RuntimeModule {
 }
 
 export function createRuntimeModule({ settingsDocument, ...rest }: RuntimeModuleDependencies): RuntimeModule {
-  const dependencies: RuntimeRoutesDependencies = {
+  const dependencies: RuntimeRoutesDependencies & ReconnectDetachedRuntimeDependencies = {
     ...rest,
     lifecycle: createSerialQueue(),
     runtimeConfig: new RuntimeConfigRepository({ document: settingsDocument, runtimeProcess: rest.runtimeProcess }),

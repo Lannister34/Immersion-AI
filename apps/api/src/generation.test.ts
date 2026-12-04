@@ -2293,3 +2293,21 @@ describe('generation routes', () => {
     expect(api().http.requestLines()).toEqual([]);
   });
 });
+
+describe('generation readiness on the real llama-server manager, in a project without bin/', () => {
+  const api = useTestApi({ runtime: 'real' });
+
+  it('blocks a built-in backend without llama-server and says where to put it, not an install page that does not exist', async () => {
+    await api().settings.patch({ backendMode: 'builtin' });
+
+    const response = await api().app.inject({ method: 'GET', url: '/api/generation/readiness' });
+    const payload = GenerationReadinessResponseSchema.parse(response.json());
+
+    expect(response.statusCode).toBe(200);
+    expect(payload.status).toBe('blocked');
+    expect(payload.issue).toEqual({
+      code: 'builtin_runtime_not_installed',
+      message: 'llama-server не найден. Положите его в bin/ (на Windows запустите setup-llama.bat).',
+    });
+  });
+});

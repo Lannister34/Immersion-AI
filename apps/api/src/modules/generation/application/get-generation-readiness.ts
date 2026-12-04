@@ -117,7 +117,7 @@ async function getBuiltinReadiness(
       settings,
       {
         code: 'builtin_runtime_not_installed',
-        message: 'llama-server не установлен. Установите runtime на странице API.',
+        message: 'llama-server не найден. Положите его в bin/ (на Windows запустите setup-llama.bat).',
       },
       runtime,
     );

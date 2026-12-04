@@ -59,13 +59,11 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     generationActivity: {
       hasActiveGeneration: () => trackedCompletions.hasInFlightCompletion() || generationJobs.hasActiveJob(),
     },
-    httpFetch,
     launchContext: {
       contextSizeForModel: (modelName) => settings.resolveSamplerPresetForModel(modelName).maxContextLength,
     },
     logger,
     modelScanner,
-    projectRoot: config.projectRoot,
     runtimeProcess,
     settingsDocument: userSettings,
   });

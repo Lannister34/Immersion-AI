@@ -8,11 +8,7 @@ import {
 } from '@immersion/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
-import { llamaCppAsset, llamaCppBuildRelease, llamaCppNightlyTagRelease } from './test-support/llama-cpp-releases.js';
 import { useTestApi } from './test-support/use-test-api.js';
-
-const LLAMA_CPP_RELEASES_URL = 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30';
-const B11912_DOWNLOADS = 'https://github.com/ggml-org/llama.cpp/releases/download/b11912';
 
 const RUNTIME_CONFIG = { port: 5001, gpuLayers: 0, contextSize: 8192, flashAttention: false, threads: 0 };
 
@@ -398,6 +394,17 @@ describe('runtime control routes', () => {
     expect(response.statusCode).toBe(200);
     expect(overview.serverStatus.status).toBe('idle');
   });
+
+  it('no longer serves POST /api/runtime/install, since setup-llama.bat is the only installer', async () => {
+    const response = await api().app.inject({
+      method: 'POST',
+      url: '/api/runtime/install',
+      payload: { variant: 'cpu' },
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ code: 'route_not_found' });
+  });
 });
 
 describe('runtime control routes on the real llama-server manager, in a project without bin/', () => {
@@ -437,223 +444,5 @@ describe('runtime control routes on the real llama-server manager, in a project 
     expect(response.statusCode).toBe(409);
     expect(response.json()).toMatchObject({ code: 'runtime_unavailable' });
     await expect(fs.stat(path.join(dataRoot, '.llm-server.json'))).rejects.toMatchObject({ code: 'ENOENT' });
-  });
-});
-
-describe('runtime install failures', () => {
-  const api = useTestApi();
-
-  it('reports a failed asset download as 502 runtime_install_failed and leaves no install directory behind', async () => {
-    const { app, http, projectRoot } = api();
-    const assetUrl = `${B11912_DOWNLOADS}/llama-b11912-bin-win-cpu-x64.zip`;
-    http.on('GET', LLAMA_CPP_RELEASES_URL, () => Response.json([llamaCppBuildRelease('b11912')]));
-    http.on('GET', assetUrl, () => new Response('not found', { status: 404 }));
-
-    const response = await app.inject({ method: 'POST', url: '/api/runtime/install', payload: { variant: 'cpu' } });
-
-    expect(response.statusCode).toBe(502);
-    expect(response.json()).toEqual({
-      code: 'runtime_install_failed',
-      message: 'Не удалось скачать llama-b11912-bin-win-cpu-x64.zip: HTTP 404.',
-    });
-    expect(http.requestLines()).toEqual([`GET ${LLAMA_CPP_RELEASES_URL}`, `GET ${assetUrl}`]);
-    expect((await fs.readdir(projectRoot)).filter((entry) => entry !== 'data')).toEqual([]);
-  });
-
-  it('answers a failed release lookup with 502 runtime_install_failed', async () => {
-    const { app, http } = api();
-    http.on('GET', LLAMA_CPP_RELEASES_URL, () => new Response('upstream down', { status: 500 }));
-
-    const response = await app.inject({ method: 'POST', url: '/api/runtime/install', payload: { variant: 'cpu' } });
-
-    expect(response.statusCode).toBe(502);
-    expect(response.json()).toEqual({
-      code: 'runtime_install_failed',
-      message: 'Не удалось получить список релизов llama.cpp: HTTP 500.',
-    });
-    expect(http.requestLines()).toEqual([`GET ${LLAMA_CPP_RELEASES_URL}`]);
-  });
-
-  it('answers an unreachable release server with 502 runtime_install_failed and a message of its own, not the network error', async () => {
-    const { app, http } = api();
-
-    const response = await app.inject({ method: 'POST', url: '/api/runtime/install', payload: { variant: 'cpu' } });
-
-    expect(response.statusCode).toBe(502);
-    expect(response.json()).toEqual({
-      code: 'runtime_install_failed',
-      message: 'Не удалось получить список релизов llama.cpp.',
-    });
-    expect(http.requestLines()).toEqual([`GET ${LLAMA_CPP_RELEASES_URL}`]);
-  });
-
-  it("answers builds without the variant's asset with 502 runtime_install_failed before anything is downloaded", async () => {
-    const { app, http } = api();
-    http.on('GET', LLAMA_CPP_RELEASES_URL, () =>
-      Response.json([
-        llamaCppNightlyTagRelease(),
-        llamaCppBuildRelease('b8766', [llamaCppAsset('b8766', 'llama-b8766-bin-win-cpu-x64.zip')]),
-      ]),
-    );
-
-    const response = await app.inject({ method: 'POST', url: '/api/runtime/install', payload: { variant: 'vulkan' } });
-
-    expect(response.statusCode).toBe(502);
-    expect(response.json()).toEqual({
-      code: 'runtime_install_failed',
-      message: 'В последних сборках llama.cpp (до b8766) не найден asset llama-b8766-bin-win-vulkan-x64.zip.',
-    });
-    expect(http.requestLines()).toEqual([`GET ${LLAMA_CPP_RELEASES_URL}`]);
-  });
-
-  it('answers a release list body GitHub would never send with 502 runtime_install_failed before anything is downloaded', async () => {
-    const { app, http } = api();
-    http.on('GET', LLAMA_CPP_RELEASES_URL, () => Response.json({ message: 'Moved Permanently' }));
-
-    const response = await app.inject({ method: 'POST', url: '/api/runtime/install', payload: { variant: 'cpu' } });
-
-    expect(response.statusCode).toBe(502);
-    expect(response.json()).toEqual({
-      code: 'runtime_install_failed',
-      message: 'Ответ GitHub со списком релизов llama.cpp не распознан.',
-    });
-    expect(http.requestLines()).toEqual([`GET ${LLAMA_CPP_RELEASES_URL}`]);
-  });
-
-  it('refuses a release whose asset would download over plain HTTP before anything is downloaded', async () => {
-    const { app, http } = api();
-    const plainHttpAsset = {
-      ...llamaCppAsset('b8766', 'llama-b8766-bin-win-cpu-x64.zip'),
-      browser_download_url: 'http://example.test/cpu.zip',
-    };
-    http.on('GET', LLAMA_CPP_RELEASES_URL, () => Response.json([llamaCppBuildRelease('b8766', [plainHttpAsset])]));
-
-    const response = await app.inject({ method: 'POST', url: '/api/runtime/install', payload: { variant: 'cpu' } });
-
-    expect(response.statusCode).toBe(502);
-    expect(response.json()).toEqual({
-      code: 'runtime_install_failed',
-      message: 'Ответ GitHub со списком релизов llama.cpp не распознан.',
-    });
-    expect(http.requestLines()).toEqual([`GET ${LLAMA_CPP_RELEASES_URL}`]);
-  });
-
-  it('downloads the newest build behind a semver latest release and refuses an archive whose sha256 differs from its digest', async () => {
-    const { app, http } = api();
-    const assetUrl = `${B11912_DOWNLOADS}/llama-b11912-bin-win-cuda-13.4-x64.zip`;
-    http.on('GET', LLAMA_CPP_RELEASES_URL, () =>
-      Response.json([llamaCppNightlyTagRelease(), llamaCppBuildRelease('b11912'), llamaCppBuildRelease('b11910')]),
-    );
-    http.on('GET', assetUrl, () => new Response('not the archive the digest names'));
-
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/runtime/install',
-      payload: { variant: 'cuda-13.4' },
-    });
-
-    expect(response.statusCode).toBe(502);
-    expect(response.json()).toEqual({
-      code: 'runtime_install_failed',
-      message: 'Контрольная сумма llama-b11912-bin-win-cuda-13.4-x64.zip не совпадает с указанной в релизе llama.cpp.',
-    });
-    expect(http.requestLines()).toEqual([`GET ${LLAMA_CPP_RELEASES_URL}`, `GET ${assetUrl}`]);
-  });
-
-  it('downloads and checks every asset of the variant before it unpacks any of them', async () => {
-    const { app, http } = api();
-    const runtimeUrl = `${B11912_DOWNLOADS}/llama-b11912-bin-win-cuda-13.4-x64.zip`;
-    const cudartUrl = `${B11912_DOWNLOADS}/cudart-llama-bin-win-cuda-13.4-x64.zip`;
-    http.on('GET', LLAMA_CPP_RELEASES_URL, () => Response.json([llamaCppBuildRelease('b11912')]));
-    http.on('GET', runtimeUrl, () => new Response('llama-b11912-bin-win-cuda-13.4-x64.zip'));
-    http.on('GET', cudartUrl, () => new Response('not the archive the digest names'));
-
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/runtime/install',
-      payload: { variant: 'cuda-13.4' },
-    });
-
-    expect(response.statusCode).toBe(502);
-    expect(response.json()).toEqual({
-      code: 'runtime_install_failed',
-      message: 'Контрольная сумма cudart-llama-bin-win-cuda-13.4-x64.zip не совпадает с указанной в релизе llama.cpp.',
-    });
-    expect(http.requestLines()).toEqual([`GET ${LLAMA_CPP_RELEASES_URL}`, `GET ${runtimeUrl}`, `GET ${cudartUrl}`]);
-  });
-
-  it('downloads an asset GitHub gives no digest for without checking it', async () => {
-    const { app, http } = api();
-    const runtimeUrl = `${B11912_DOWNLOADS}/llama-b11912-bin-win-cuda-13.4-x64.zip`;
-    const cudartUrl = `${B11912_DOWNLOADS}/cudart-llama-bin-win-cuda-13.4-x64.zip`;
-    const undigestedRuntime = llamaCppAsset('b11912', 'llama-b11912-bin-win-cuda-13.4-x64.zip', null);
-    const cudart = llamaCppAsset('b11912', 'cudart-llama-bin-win-cuda-13.4-x64.zip');
-    http.on('GET', LLAMA_CPP_RELEASES_URL, () =>
-      Response.json([llamaCppBuildRelease('b11912', [undigestedRuntime, cudart])]),
-    );
-    http.on('GET', runtimeUrl, () => new Response('any bytes at all'));
-    http.on('GET', cudartUrl, () => new Response('not the archive the digest names'));
-
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/runtime/install',
-      payload: { variant: 'cuda-13.4' },
-    });
-
-    expect(response.statusCode).toBe(502);
-    expect(response.json()).toEqual({
-      code: 'runtime_install_failed',
-      message: 'Контрольная сумма cudart-llama-bin-win-cuda-13.4-x64.zip не совпадает с указанной в релизе llama.cpp.',
-    });
-    expect(http.requestLines()).toEqual([`GET ${LLAMA_CPP_RELEASES_URL}`, `GET ${runtimeUrl}`, `GET ${cudartUrl}`]);
-  });
-
-  it('refuses a variant whose second asset has a digest that is not a sha256 before anything is downloaded', async () => {
-    const { app, http } = api();
-    const runtime = llamaCppAsset('b11912', 'llama-b11912-bin-win-cuda-13.4-x64.zip');
-    const md5Cudart = llamaCppAsset('b11912', 'cudart-llama-bin-win-cuda-13.4-x64.zip', 'md5:0123456789abcdef');
-    http.on('GET', LLAMA_CPP_RELEASES_URL, () => Response.json([llamaCppBuildRelease('b11912', [runtime, md5Cudart])]));
-
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/runtime/install',
-      payload: { variant: 'cuda-13.4' },
-    });
-
-    expect(response.statusCode).toBe(502);
-    expect(response.json()).toEqual({
-      code: 'runtime_install_failed',
-      message:
-        'Контрольная сумма cudart-llama-bin-win-cuda-13.4-x64.zip в релизе llama.cpp указана в неизвестном формате.',
-    });
-    expect(http.requestLines()).toEqual([`GET ${LLAMA_CPP_RELEASES_URL}`]);
-  });
-
-  it('refuses an asset whose digest is not a sha256 before anything is downloaded', async () => {
-    const { app, http } = api();
-    const md5Asset = llamaCppAsset('b11912', 'llama-b11912-bin-win-cpu-x64.zip', 'md5:0123456789abcdef');
-    http.on('GET', LLAMA_CPP_RELEASES_URL, () => Response.json([llamaCppBuildRelease('b11912', [md5Asset])]));
-
-    const response = await app.inject({ method: 'POST', url: '/api/runtime/install', payload: { variant: 'cpu' } });
-
-    expect(response.statusCode).toBe(502);
-    expect(response.json()).toEqual({
-      code: 'runtime_install_failed',
-      message: 'Контрольная сумма llama-b11912-bin-win-cpu-x64.zip в релизе llama.cpp указана в неизвестном формате.',
-    });
-    expect(http.requestLines()).toEqual([`GET ${LLAMA_CPP_RELEASES_URL}`]);
-  });
-
-  it.each([
-    'rocm',
-    'cuda-13.1',
-  ])('answers the install variant %s with 400 validation_error before the release is looked up', async (variant) => {
-    const { app, http } = api();
-
-    const response = await app.inject({ method: 'POST', url: '/api/runtime/install', payload: { variant } });
-
-    expect(response.statusCode).toBe(400);
-    expect(response.json()).toMatchObject({ code: 'validation_error' });
-    expect(http.requests).toEqual([]);
   });
 });
