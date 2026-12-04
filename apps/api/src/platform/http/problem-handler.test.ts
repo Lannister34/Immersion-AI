@@ -20,6 +20,7 @@ import { createDeferred } from '../../test-support/deferred.js';
 import { openSocketRequest } from '../../test-support/open-socket-request.js';
 import type { ApiLogger } from '../logging/api-logger.js';
 import { resolveContainedFilePath } from '../storage/contained-path.js';
+import { RenameStillLockedError } from '../storage/rename-with-retry.js';
 import { clientDisconnectSignal } from './client-disconnect-signal.js';
 import { parseRequest } from './parse-request.js';
 import { platformProblems } from './platform-problems.js';
@@ -34,6 +35,7 @@ import { createProblemTable, problemFor } from './problem-table.js';
 
 const BODY_LIMIT_BYTES = 1024;
 const UNEXPECTED = { code: 'internal_error', message: 'Unexpected error.' };
+const LOCKED_TEMP_PATH = 'C:\\Users\\Мария\\shelf\\.book.json.1234.tmp';
 
 class BookNotFoundError extends Error {}
 
@@ -77,6 +79,10 @@ function registerBookRoutes(books: FastifyInstance): void {
   books.get('/stored', async () => StoredBookSchema.parse({ title: 42 }));
   books.get('/crash', async () => {
     throw new Error('EACCES: C:\\Users\\Мария\\secret-token.json');
+  });
+  books.get('/locked', async () => {
+    const lock = Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+    throw new RenameStillLockedError(LOCKED_TEMP_PATH, 'C:\\Users\\Мария\\shelf\\book.json', 6, lock);
   });
   books.get('/thrown-string', async () => {
     throw 'строка вместо ошибки';
@@ -153,6 +159,22 @@ describe('installProblemHandler', () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({ code: 'validation_error', message: 'Invalid resource identifier.' });
+  });
+
+  it('answers a rename Windows kept locked past every retry with 503 storage_file_busy, logged with the error but without its paths in the body', async () => {
+    const { app, logs } = buildShelfApp();
+
+    const response = await app.inject({ method: 'GET', url: '/books/locked' });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toEqual({
+      code: 'storage_file_busy',
+      message: 'Файл занят другой программой, и записать его не удалось. Повторите попытку через несколько секунд.',
+    });
+    expect(response.body).not.toContain('Мария');
+    expect(linesWithCode(logs, 'storage_file_busy')).toContainEqual(
+      expect.objectContaining({ err: expect.objectContaining({ type: 'RenameStillLockedError' }), level: 'error' }),
+    );
   });
 
   it('answers a ZodError that did not come from the request with a logged 500', async () => {

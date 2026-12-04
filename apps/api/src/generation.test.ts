@@ -1061,7 +1061,7 @@ describe('generation routes', () => {
       expect(response.statusCode, request.url).toBe(404);
       expect(response.json(), request.url).toEqual({
         code: 'generation_job_not_found',
-        message: 'Generation job not found.',
+        message: 'Задача генерации не найдена.',
       });
     }
   });
@@ -1123,7 +1123,7 @@ describe('generation routes', () => {
     expect(ActiveGenerationJobProblemSchema.parse(secondResponse.json())).toEqual({
       code: 'active_generation_job_exists',
       job: expect.objectContaining({ chatId: chat.id, id: firstPayload.job.id, status: 'running' }),
-      message: 'An active generation job already exists for this chat.',
+      message: 'В этом чате уже идёт генерация.',
     });
     expect(await readTranscript(chat.id)).toEqual([
       {
@@ -2107,7 +2107,7 @@ describe('generation routes', () => {
     expect(response.statusCode).toBe(409);
     expect(response.json()).toMatchObject({
       code: 'invalid_chat_generation_settings',
-      message: 'Chat sampler preset not found: smoke-model-preset',
+      message: 'Предустановка, выбранная для чата, не найдена: smoke-model-preset',
     });
     expect(api().http.requestLines()).toEqual([]);
   });

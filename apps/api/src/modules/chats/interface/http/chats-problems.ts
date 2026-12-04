@@ -12,8 +12,8 @@ import { InvalidChatGenerationSettingsError } from '../../application/update-cha
 import { ChatWorldNotesUnreadableError } from '../../application/world-notes-errors.js';
 
 export const chatsProblems: ProblemTable = createProblemTable(
-  problemFor(ChatNotFoundError, () => problem(404, 'chat_not_found', 'Chat session not found.')),
-  problemFor(ChatMessageNotFoundError, () => problem(404, 'chat_message_not_found', 'Chat message not found.')),
+  problemFor(ChatNotFoundError, () => problem(404, 'chat_not_found', 'Чат не найден.')),
+  problemFor(ChatMessageNotFoundError, () => problem(404, 'chat_message_not_found', 'Сообщение чата не найдено.')),
   problemFor(InvalidChatGenerationSettingsError, (error) =>
     problem(400, 'invalid_chat_generation_settings', error.message),
   ),
@@ -24,7 +24,7 @@ export const chatsProblems: ProblemTable = createProblemTable(
   problemFor(InvalidChatFileError, (error) => problem(400, 'invalid_chat_file', error.message)),
   problemFor(ChatFileTooLargeError, (error) => problem(413, 'chat_file_too_large', error.message)),
   problemFor(ChatTitleConflictError, () =>
-    problem(409, 'chat_title_conflict', 'Chat was renamed while the title was being generated.'),
+    problem(409, 'chat_title_conflict', 'Чат переименовали, пока генерировалось название.'),
   ),
   problemFor(ChatWorldNotesConflictError, () =>
     problem(409, 'world_notes_conflict', 'Заметки мира изменились, пока вы их правили.'),

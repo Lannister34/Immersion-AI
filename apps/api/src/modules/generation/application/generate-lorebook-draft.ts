@@ -136,16 +136,16 @@ export async function generateLorebookDraft(
     serverExtensions: SKIP_THINKING_SERVER_EXTENSIONS,
     signal: options.signal,
   });
-  const record = asJsonRecord(extractJsonFromModelOutput(completion.content), 'a lorebook draft');
+  const record = asJsonRecord(extractJsonFromModelOutput(completion.content), 'черновика лорбука');
   const entries = normalizeLorebookEntries(record);
   const name = normalizeDraftText(record.name, 200);
 
   if (name.length === 0) {
-    throw new ProviderGenerationError('Provider returned a lorebook draft without a name. Try again.');
+    throw new ProviderGenerationError('Модель вернула черновик лорбука без названия. Попробуйте ещё раз.');
   }
 
   if (entries.length === 0) {
-    throw new ProviderGenerationError('Provider returned a lorebook draft without usable entries. Try again.');
+    throw new ProviderGenerationError('Модель вернула черновик лорбука без пригодных записей. Попробуйте ещё раз.');
   }
 
   return GenerateLorebookDraftResponseSchema.parse({

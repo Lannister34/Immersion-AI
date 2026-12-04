@@ -9,21 +9,24 @@ import { PathPickerUnsupportedError } from '../../infrastructure/directory-picke
 import { runtimeProblems } from './runtime-problems.js';
 
 describe('runtimeProblems', () => {
-  it('answers a missing model with 400 validation_error naming the path, which the ComfyUI node shows', () => {
+  it('answers a missing model with 400 runtime_model_not_found naming the path, which the web and the ComfyUI node show', () => {
     const modelPath = 'D:/Модели/Удалённая-модель-Q4_K_M.gguf';
 
     expect(runtimeProblems.map(new RuntimeModelNotFoundError(modelPath))).toEqual({
       statusCode: 400,
-      body: { code: 'validation_error', message: `Model not found: ${modelPath}` },
+      body: { code: 'runtime_model_not_found', message: `Файл модели не найден: ${modelPath}` },
     });
   });
 
-  it('answers a missing multimodal projector with 400 validation_error naming the path', () => {
+  it('answers a missing multimodal projector with 400 runtime_projector_not_found naming the path', () => {
     const projectorPath = 'D:/Модели/mmproj-F16.gguf';
 
     expect(runtimeProblems.map(new RuntimeProjectorNotFoundError(projectorPath))).toEqual({
       statusCode: 400,
-      body: { code: 'validation_error', message: `Multimodal projector not found: ${projectorPath}` },
+      body: {
+        code: 'runtime_projector_not_found',
+        message: `Файл мультимодального проектора (mmproj) не найден: ${projectorPath}`,
+      },
     });
   });
 
@@ -49,6 +52,6 @@ describe('runtimeProblems', () => {
 
   it('leaves an error whose message only looks like a runtime one to the unexpected-error path', () => {
     expect(runtimeProblems.map(new Error('llama-server не найден.'))).toBeNull();
-    expect(runtimeProblems.map(new Error('Model not found: D:/model.gguf'))).toBeNull();
+    expect(runtimeProblems.map(new Error('Файл модели не найден: D:/model.gguf'))).toBeNull();
   });
 });

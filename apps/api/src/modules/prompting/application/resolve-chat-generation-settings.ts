@@ -48,7 +48,7 @@ export interface ResolvedChatGenerationSettings {
 
 export class InvalidChatGenerationSettingsResolutionError extends Error {
   constructor(readonly samplerPresetId: string) {
-    super(`Chat sampler preset not found: ${samplerPresetId}`);
+    super(`Предустановка, выбранная для чата, не найдена: ${samplerPresetId}`);
     this.name = 'InvalidChatGenerationSettingsResolutionError';
   }
 }

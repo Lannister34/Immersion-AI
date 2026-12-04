@@ -53,11 +53,11 @@ export async function generateCharacterAvatarPrompt(
     serverExtensions: SKIP_THINKING_SERVER_EXTENSIONS,
     signal: options.signal,
   });
-  const record = asJsonRecord(extractJsonFromModelOutput(completion.content), 'an avatar prompt');
+  const record = asJsonRecord(extractJsonFromModelOutput(completion.content), 'промпта для аватара');
   const prompt = normalizeDraftText(record.prompt ?? record.positive, AVATAR_PROMPT_MAX_LENGTH);
 
   if (prompt.length === 0) {
-    throw new ProviderGenerationError('Provider returned an empty avatar prompt. Try again.');
+    throw new ProviderGenerationError('Модель вернула пустой промпт для аватара. Попробуйте ещё раз.');
   }
 
   return GenerateCharacterAvatarPromptResponseSchema.parse({ prompt });

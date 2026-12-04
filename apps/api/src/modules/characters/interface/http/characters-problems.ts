@@ -5,7 +5,7 @@ import { CharacterAvatarNotFoundError, CharacterNotFoundError } from '../../appl
 import { InvalidAvatarImageError } from '../../application/upload-character-avatar.js';
 
 export const charactersProblems: ProblemTable = createProblemTable(
-  problemFor(CharacterNotFoundError, () => problem(404, 'character_not_found', 'Character not found.')),
+  problemFor(CharacterNotFoundError, () => problem(404, 'character_not_found', 'Персонаж не найден.')),
   problemFor(CharacterAvatarNotFoundError, () =>
     problem(404, 'avatar_not_found', 'У персонажа нет загруженного аватара.'),
   ),

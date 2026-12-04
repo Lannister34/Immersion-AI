@@ -96,7 +96,7 @@ function normalizeCharacterDraft(
   parsed: unknown,
   fields: CharacterDraftFields | undefined,
 ): GenerateCharacterDraftResponse {
-  const record = asJsonRecord(parsed, 'a character draft');
+  const record = asJsonRecord(parsed, 'черновика персонажа');
   const draft = {
     description: normalizeDraftText(record.description, 20_000),
     exampleDialogue: normalizeDraftText(record.exampleDialogue ?? record.mes_example, 20_000),
@@ -114,7 +114,7 @@ function normalizeCharacterDraft(
   }
 
   if (draft.name.trim().length === 0) {
-    throw new ProviderGenerationError('Provider returned a character draft without a name. Try again.');
+    throw new ProviderGenerationError('Модель вернула черновик персонажа без имени. Попробуйте ещё раз.');
   }
 
   return GenerateCharacterDraftResponseSchema.parse(draft);

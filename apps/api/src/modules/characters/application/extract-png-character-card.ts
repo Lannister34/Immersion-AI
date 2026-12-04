@@ -21,7 +21,7 @@ interface PngChunkSpan {
 
 function readChunkSpans(buffer: Buffer): PngChunkSpan[] {
   if (buffer.length < 8 || !buffer.subarray(0, 8).equals(PNG_SIGNATURE)) {
-    throw new InvalidCharacterCardError('File is not a valid PNG.');
+    throw new InvalidCharacterCardError('Файл не является корректным PNG.');
   }
 
   const spans: PngChunkSpan[] = [];
@@ -140,12 +140,12 @@ function decodeCharaJson(text: string): CharacterCardV2 | CharacterCardData {
   try {
     decoded = Buffer.from(text, 'base64').toString('utf8');
   } catch {
-    throw new InvalidCharacterCardError('Character card payload is not valid base64.');
+    throw new InvalidCharacterCardError('Данные карточки персонажа повреждены: это не base64.');
   }
   try {
     return JSON.parse(decoded) as CharacterCardV2 | CharacterCardData;
   } catch {
-    throw new InvalidCharacterCardError('Character card payload is not valid JSON.');
+    throw new InvalidCharacterCardError('Данные карточки персонажа повреждены: это не JSON.');
   }
 }
 
@@ -199,9 +199,7 @@ export function extractPngCharacterCard(pngBuffer: Buffer): ExtractedCharacterCa
   const candidate =
     chunks.find((chunk) => chunk.keyword === 'ccv3') ?? chunks.find((chunk) => chunk.keyword === 'chara');
   if (!candidate) {
-    throw new InvalidCharacterCardError(
-      'PNG does not contain a SillyTavern character card (chara / ccv3 chunk missing).',
-    );
+    throw new InvalidCharacterCardError('В PNG нет карточки персонажа SillyTavern: не найден блок chara или ccv3.');
   }
   return projectCardData(extractDataObject(decodeCharaJson(candidate.text)));
 }

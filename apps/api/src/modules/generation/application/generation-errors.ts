@@ -51,14 +51,14 @@ export class PromptExceedsContextError extends Error {
 
 export class ChatTranscriptEmptyError extends Error {
   constructor(readonly chatId: string) {
-    super('Chat has no messages to derive a title from.');
+    super('В чате нет сообщений, по которым можно придумать название.');
     this.name = 'ChatTranscriptEmptyError';
   }
 }
 
 export class ChatNotEmptyError extends Error {
   constructor(readonly chatId: string) {
-    super('Chat already has messages; a first message can only be generated for an empty chat.');
+    super('В чате уже есть сообщения: первое сообщение генерируется только для пустого чата.');
     this.name = 'ChatNotEmptyError';
   }
 }

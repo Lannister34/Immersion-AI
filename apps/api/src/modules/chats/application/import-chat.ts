@@ -14,14 +14,14 @@ const DEFAULT_IMPORTED_CHAT_TITLE = 'Импортированный чат';
 
 export class InvalidChatFileError extends Error {
   constructor() {
-    super('No valid chat messages found in the uploaded file.');
+    super('В загруженном файле не нашлось ни одного сообщения чата.');
     this.name = 'InvalidChatFileError';
   }
 }
 
 export class ChatFileTooLargeError extends Error {
   constructor() {
-    super(`Uploaded chat file exceeds the ${CHAT_IMPORT_MAX_MEGABYTES} MB limit.`);
+    super(`Файл чата больше ${CHAT_IMPORT_MAX_MEGABYTES} МБ.`);
     this.name = 'ChatFileTooLargeError';
   }
 }

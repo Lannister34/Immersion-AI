@@ -115,7 +115,7 @@ export async function generateChatTitle(
   const title = sanitizeGeneratedChatTitle(completion.content);
 
   if (title.length === 0) {
-    throw new ProviderGenerationError('Provider returned an unusable chat title.');
+    throw new ProviderGenerationError('Модель вернула непригодное название чата. Попробуйте ещё раз.');
   }
 
   const chat = await dependencies.chats.updateChatTitle({

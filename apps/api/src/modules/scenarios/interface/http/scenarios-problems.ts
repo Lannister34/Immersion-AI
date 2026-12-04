@@ -3,5 +3,5 @@ import { createProblemTable, type ProblemTable, problemFor } from '../../../../p
 import { ScenarioNotFoundError } from '../../application/get-scenario.js';
 
 export const scenariosProblems: ProblemTable = createProblemTable(
-  problemFor(ScenarioNotFoundError, () => problem(404, 'scenario_not_found', 'Scenario not found.')),
+  problemFor(ScenarioNotFoundError, () => problem(404, 'scenario_not_found', 'Сценарий не найден.')),
 );

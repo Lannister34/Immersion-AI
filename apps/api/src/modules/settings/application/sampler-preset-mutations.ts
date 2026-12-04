@@ -19,14 +19,14 @@ export interface SamplerPresetMutationDependencies {
 
 export class SamplerPresetNotFoundError extends Error {
   constructor(presetId: string) {
-    super(`Sampler preset not found: ${presetId}`);
+    super(`Предустановка не найдена: ${presetId}`);
     this.name = 'SamplerPresetNotFoundError';
   }
 }
 
 export class LastSamplerPresetError extends Error {
   constructor() {
-    super('Cannot delete the last sampler preset.');
+    super('Нельзя удалить последнюю предустановку.');
     this.name = 'LastSamplerPresetError';
   }
 }

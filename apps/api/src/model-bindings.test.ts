@@ -87,7 +87,7 @@ describe('model binding routes', () => {
     expect(response.statusCode).toBe(404);
     expect(response.json()).toEqual({
       code: 'model_binding_not_found',
-      message: 'Model binding not found: never-bound.gguf',
+      message: 'Привязка предустановки к модели не найдена: never-bound.gguf',
     });
     expect(api().logs.lines).toContainEqual(
       expect.objectContaining({ code: 'model_binding_not_found', level: 'info', statusCode: 404 }),

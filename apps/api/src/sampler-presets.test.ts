@@ -206,7 +206,10 @@ describe('sampler preset routes', () => {
     const response = await app.inject({ method: 'DELETE', url: '/api/settings/sampler/presets/only' });
 
     expect(response.statusCode).toBe(409);
-    expect(response.json()).toEqual({ code: 'last_sampler_preset', message: 'Cannot delete the last sampler preset.' });
+    expect(response.json()).toEqual({
+      code: 'last_sampler_preset',
+      message: 'Нельзя удалить последнюю предустановку.',
+    });
     expect(logs.lines).toContainEqual(
       expect.objectContaining({ code: 'last_sampler_preset', level: 'info', statusCode: 409 }),
     );
@@ -232,7 +235,10 @@ describe('sampler preset routes', () => {
       payload: { presetId: 'nope' },
     });
     expect(response.statusCode).toBe(404);
-    expect(response.json()).toEqual({ code: 'sampler_preset_not_found', message: 'Sampler preset not found: nope' });
+    expect(response.json()).toEqual({
+      code: 'sampler_preset_not_found',
+      message: 'Предустановка не найдена: nope',
+    });
   });
 
   it('PUT /sampler/active-preset rejects a non-string preset id with 400 validation_error', async () => {

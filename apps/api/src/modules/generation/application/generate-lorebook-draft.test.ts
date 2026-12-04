@@ -131,7 +131,7 @@ describe('generateLorebookDraft', () => {
       ProviderGenerationError,
     );
     await expect(generateLorebookDraft({ concept: 'Мир', entryCount: 3 }, dependencies)).rejects.toThrow(
-      new ProviderGenerationError('Provider returned a lorebook draft without usable entries. Try again.'),
+      new ProviderGenerationError('Модель вернула черновик лорбука без пригодных записей. Попробуйте ещё раз.'),
     );
   });
 });
