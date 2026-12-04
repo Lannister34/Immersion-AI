@@ -1,8 +1,11 @@
 import { splitReply } from '@immersion/domain/generation';
 import type { ChatCompletionResponse } from '../../../application/chat-completion-client.js';
 import { ProviderGenerationError } from '../../../application/generation-errors.js';
+import { parseStreamFrame } from '../parse-stream-frame.js';
 import type { ProviderStreamSink } from '../reply-reader.js';
+import type { ServerSentEvent } from '../sse-event-reader.js';
 import {
+  LlamaServerStreamErrorFieldSchema,
   type OpenAiChatCompletionReply,
   OpenAiChatCompletionReplySchema,
   OpenAiStreamChunkSchema,
@@ -10,20 +13,49 @@ import {
 } from './response-wire.js';
 
 const OPENAI_TOKEN_LIMIT_FINISH_REASON = 'length';
+const OPENAI_STREAM_END = '[DONE]';
+const LLAMA_SERVER_ERROR_FIELD = 'error';
+const STREAM_ERROR_FALLBACK_MESSAGE = 'Provider stream reported an error.';
 
-export function readOpenAiStreamData(data: string, sink: ProviderStreamSink) {
-  if (data === '[DONE]') {
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function llamaServerErrorMessage(fieldValue: string): string {
+  const parsed = LlamaServerStreamErrorFieldSchema.safeParse(parseJson(fieldValue));
+  const message = parsed.success ? parsed.data.message : fieldValue;
+
+  return message.trim() || STREAM_ERROR_FALLBACK_MESSAGE;
+}
+
+export function readOpenAiStreamEvent(event: ServerSentEvent, sink: ProviderStreamSink): void {
+  const llamaServerError = event.fields.get(LLAMA_SERVER_ERROR_FIELD);
+
+  if (llamaServerError !== undefined) {
+    throw new ProviderGenerationError(llamaServerErrorMessage(llamaServerError));
+  }
+
+  if (event.data === '') {
     return;
   }
 
-  const chunk: unknown = JSON.parse(data);
+  if (event.data.trim() === OPENAI_STREAM_END) {
+    sink.completed();
+    return;
+  }
+
+  const chunk = parseStreamFrame(event.data);
   const streamError = OpenAiStreamErrorSchema.safeParse(chunk);
 
   if (streamError.success) {
     const { error } = streamError.data;
 
     throw new ProviderGenerationError(
-      (typeof error === 'string' ? error : error.message) || 'Provider stream reported an error.',
+      (typeof error === 'string' ? error : error.message) || STREAM_ERROR_FALLBACK_MESSAGE,
     );
   }
 
@@ -49,6 +81,10 @@ export function readOpenAiStreamData(data: string, sink: ProviderStreamSink) {
 
   if (choice?.finish_reason === OPENAI_TOKEN_LIMIT_FINISH_REASON) {
     sink.stoppedAtTokenLimit();
+  }
+
+  if (choice?.finish_reason !== null && choice?.finish_reason !== undefined) {
+    sink.completed();
   }
 }
 

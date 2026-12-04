@@ -20,8 +20,26 @@ export function eventStream(frames: readonly string[]): Response {
   return eventStreamResponse(frames.map((frame) => `data: ${frame}\n\n`).join(''));
 }
 
-export function openAiChatStream(deltas: readonly OpenAiStreamDelta[]): Response {
-  return eventStream([...deltas.map((delta) => JSON.stringify({ choices: [{ delta }] })), '[DONE]']);
+export type OpenAiStreamTerminal = 'done' | 'finish-reason' | 'none';
+
+export interface OpenAiChatStreamOptions {
+  readonly terminal?: OpenAiStreamTerminal;
+}
+
+const OPENAI_STREAM_TERMINAL_FRAMES: Readonly<Record<OpenAiStreamTerminal, readonly string[]>> = {
+  done: ['[DONE]'],
+  'finish-reason': [JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })],
+  none: [],
+};
+
+export function openAiChatStream(
+  deltas: readonly OpenAiStreamDelta[],
+  options: OpenAiChatStreamOptions = {},
+): Response {
+  return eventStream([
+    ...deltas.map((delta) => JSON.stringify({ choices: [{ delta }] })),
+    ...OPENAI_STREAM_TERMINAL_FRAMES[options.terminal ?? 'done'],
+  ]);
 }
 
 export type OpenAiFinishReason = 'length' | 'stop';

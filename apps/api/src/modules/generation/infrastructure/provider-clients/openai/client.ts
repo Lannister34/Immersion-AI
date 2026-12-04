@@ -11,7 +11,7 @@ import { buildRequestSignal, isAbortError, readProviderErrorText } from '../http
 import type { ProviderClientDependencies } from '../provider-client-dependencies.js';
 import { providerRequestFailure } from '../provider-request-failure.js';
 import { readProviderReply } from '../reply-reader.js';
-import { readOpenAiJsonReply, readOpenAiStreamData } from './reply.js';
+import { readOpenAiJsonReply, readOpenAiStreamEvent } from './reply.js';
 import { buildOpenAiBody, buildOpenAiHeaders } from './request.js';
 
 export class OpenAiClient implements ChatCompletionClient {
@@ -47,7 +47,7 @@ export class OpenAiClient implements ChatCompletionClient {
 
     return readProviderReply(response, request, {
       readJson: readOpenAiJsonReply,
-      readStreamData: readOpenAiStreamData,
+      readStreamEvent: readOpenAiStreamEvent,
     });
   }
 }

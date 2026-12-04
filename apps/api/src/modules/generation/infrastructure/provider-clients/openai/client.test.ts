@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { chunkedByteStream } from '../../../../../test-support/chunked-byte-stream.js';
 import { createDeferred } from '../../../../../test-support/deferred.js';
 import { createHttpStub } from '../../../../../test-support/http-stub.js';
 import { readProviderChatRequest } from '../../../../../test-support/provider-chat-request.js';
@@ -11,7 +12,12 @@ import {
   openAiChatStream,
 } from '../../../../../test-support/provider-responses.js';
 import type { ChatCompletionRequest } from '../../../application/chat-completion-client.js';
-import { ProviderGenerationError, ProviderReplyTruncatedError } from '../../../application/generation-errors.js';
+import {
+  ProviderGenerationError,
+  ProviderReplyTruncatedError,
+  ProviderStreamIncompleteError,
+  ProviderStreamMalformedError,
+} from '../../../application/generation-errors.js';
 import { OpenAiClient } from './client.js';
 
 const COMPLETIONS_URL = 'http://127.0.0.1:5001/v1/chat/completions';
@@ -406,6 +412,161 @@ describe('OpenAiClient streaming', () => {
     await expect(
       new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined }),
     ).rejects.toThrow(/upstream closed the connection/u);
+  });
+
+  it('fails on the error line llama-server writes when generation breaks mid-stream', async () => {
+    const http = createHttpStub();
+    http.on('POST', COMPLETIONS_URL, () =>
+      eventStreamResponse(
+        `data: ${JSON.stringify({ choices: [{ delta: { content: 'Нача' } }] })}\n\n` +
+          `error: ${JSON.stringify({ code: 500, message: 'Context size has been exceeded.', type: 'server_error' })}\n\n`,
+      ),
+    );
+
+    const completion = new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+      ...BASE_REQUEST,
+      onDelta: () => undefined,
+    });
+
+    await expect(completion).rejects.toBeInstanceOf(ProviderGenerationError);
+    await expect(completion).rejects.toThrow(/^Context size has been exceeded\.$/u);
+  });
+
+  it('reports the raw text of a llama-server error line that is not JSON', async () => {
+    const http = createHttpStub();
+    http.on('POST', COMPLETIONS_URL, () => eventStreamResponse('error: slot unavailable\n\n'));
+
+    await expect(
+      new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined }),
+    ).rejects.toThrow(/^slot unavailable$/u);
+  });
+
+  it('treats a stream with neither [DONE] nor finish_reason as truncated', async () => {
+    const http = createHttpStub();
+    http.on('POST', COMPLETIONS_URL, () =>
+      openAiChatStream([{ content: 'Оборванный ' }, { content: 'отв' }], { terminal: 'none' }),
+    );
+    const deltas: string[] = [];
+
+    const completion = new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+      ...BASE_REQUEST,
+      onDelta: (delta) => deltas.push(delta),
+    });
+
+    await expect(completion).rejects.toBeInstanceOf(ProviderStreamIncompleteError);
+    await expect(completion).rejects.toThrow('Модель прервала ответ до его завершения. Попробуйте ещё раз.');
+    expect(deltas).toEqual(['Оборванный ', 'отв']);
+  });
+
+  it('treats an empty event stream as truncated', async () => {
+    const http = createHttpStub();
+    http.on('POST', COMPLETIONS_URL, () => eventStreamResponse(''));
+
+    await expect(
+      new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined }),
+    ).rejects.toBeInstanceOf(ProviderStreamIncompleteError);
+  });
+
+  it('accepts a stream that ends with finish_reason but no [DONE]', async () => {
+    const http = createHttpStub();
+    http.on('POST', COMPLETIONS_URL, () =>
+      openAiChatStream([{ content: 'Целый ' }, { content: 'ответ.' }], { terminal: 'finish-reason' }),
+    );
+
+    const response = await new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+      ...BASE_REQUEST,
+      onDelta: () => undefined,
+    });
+
+    expect(response).toEqual({ content: 'Целый ответ.', reasoning: '', stoppedAtTokenLimit: false });
+  });
+
+  it('accepts a final [DONE] frame that has no trailing blank line', async () => {
+    const http = createHttpStub();
+    http.on('POST', COMPLETIONS_URL, () =>
+      eventStreamResponse(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Готово.' } }] })}\n\ndata: [DONE]`),
+    );
+
+    const response = await new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+      ...BASE_REQUEST,
+      onDelta: () => undefined,
+    });
+
+    expect(response.content).toBe('Готово.');
+  });
+
+  it('keeps reading after finish_reason until [DONE], so a later error frame still fails the reply', async () => {
+    const http = createHttpStub();
+    http.on('POST', COMPLETIONS_URL, () =>
+      eventStream([
+        JSON.stringify({ choices: [{ delta: { content: 'Ответ.' }, finish_reason: 'stop' }] }),
+        JSON.stringify({ choices: [], usage: { completion_tokens: 2, prompt_tokens: 5 } }),
+        JSON.stringify({ error: { message: 'stream aborted after stop' } }),
+        '[DONE]',
+      ]),
+    );
+
+    await expect(
+      new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined }),
+    ).rejects.toThrow(/^stream aborted after stop$/u);
+  });
+
+  it('skips a usage chunk with no choices after finish_reason', async () => {
+    const http = createHttpStub();
+    http.on('POST', COMPLETIONS_URL, () =>
+      eventStream([
+        JSON.stringify({ choices: [{ delta: { content: 'Ответ.' }, finish_reason: 'stop' }] }),
+        JSON.stringify({ choices: [], usage: { completion_tokens: 2, prompt_tokens: 5 } }),
+        '[DONE]',
+      ]),
+    );
+
+    const response = await new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+      ...BASE_REQUEST,
+      onDelta: () => undefined,
+    });
+
+    expect(response.content).toBe('Ответ.');
+  });
+
+  it('a malformed frame cancels the upstream body', async () => {
+    let cancelled = false;
+    const http = createHttpStub();
+    http.on('POST', COMPLETIONS_URL, () =>
+      eventStreamResponse(
+        chunkedByteStream(
+          [`data: ${JSON.stringify({ choices: [{ delta: { content: 'Нача' } }] })}\n\n`, 'data: {oops\n\n'],
+          {
+            ending: 'hold',
+            onCancel: () => {
+              cancelled = true;
+            },
+          },
+        ),
+      ),
+    );
+
+    const completion = new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+      ...BASE_REQUEST,
+      onDelta: () => undefined,
+    });
+
+    await expect(completion).rejects.toBeInstanceOf(ProviderStreamMalformedError);
+    await expect(completion).rejects.toThrow('Модель прислала повреждённый фрагмент ответа. Попробуйте ещё раз.');
+    expect(cancelled).toBe(true);
+  });
+
+  it('fails a stream that ends inside a frame as malformed, not as a reply', async () => {
+    const http = createHttpStub();
+    http.on('POST', COMPLETIONS_URL, () =>
+      eventStreamResponse(
+        `data: ${JSON.stringify({ choices: [{ delta: { content: 'Нача' } }] })}\n\ndata: {"choices":[{"delta":`,
+      ),
+    );
+
+    await expect(
+      new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined }),
+    ).rejects.toBeInstanceOf(ProviderStreamMalformedError);
   });
 
   it('streams the separate reasoning fields of DeepSeek-style servers straight to the reasoning channel', async () => {

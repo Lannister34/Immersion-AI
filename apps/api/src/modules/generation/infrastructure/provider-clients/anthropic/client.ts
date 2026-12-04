@@ -12,7 +12,7 @@ import type { ProviderClientDependencies } from '../provider-client-dependencies
 import { providerRequestFailure } from '../provider-request-failure.js';
 import { readProviderReply } from '../reply-reader.js';
 import { AnthropicModelOutputLimits } from './model-output-limit.js';
-import { readAnthropicJsonReply, readAnthropicStreamData } from './reply.js';
+import { readAnthropicJsonReply, readAnthropicStreamEvent } from './reply.js';
 import { buildAnthropicBody, buildAnthropicHeaders } from './request.js';
 
 export class AnthropicClient implements ChatCompletionClient {
@@ -51,7 +51,7 @@ export class AnthropicClient implements ChatCompletionClient {
 
     return readProviderReply(response, request, {
       readJson: readAnthropicJsonReply,
-      readStreamData: readAnthropicStreamData,
+      readStreamEvent: readAnthropicStreamEvent,
     });
   }
 }

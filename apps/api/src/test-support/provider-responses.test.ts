@@ -31,6 +31,17 @@ describe('provider responses', () => {
     ]);
   });
 
+  it('ends an OpenAI stream with a finish_reason chunk instead of [DONE], or with neither, when asked', async () => {
+    const finished = openAiChatStream([{ content: 'При' }], { terminal: 'finish-reason' });
+    const cut = openAiChatStream([{ content: 'При' }], { terminal: 'none' });
+
+    expect(await eventDataOf(finished)).toEqual([
+      '{"choices":[{"delta":{"content":"При"}}]}',
+      '{"choices":[{"delta":{},"finish_reason":"stop"}]}',
+    ]);
+    expect(await eventDataOf(cut)).toEqual(['{"choices":[{"delta":{"content":"При"}}]}']);
+  });
+
   it('frames raw event data as given, a malformed frame included', async () => {
     expect(await eventDataOf(eventStream(['{"choices":[]}', '{oops']))).toEqual(['{"choices":[]}', '{oops']);
   });

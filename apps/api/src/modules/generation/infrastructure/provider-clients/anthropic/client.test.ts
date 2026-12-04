@@ -8,8 +8,10 @@ import {
   anthropicMessage,
   anthropicMessageStream,
   bodyHeldUntilAborted,
+  eventStreamResponse,
 } from '../../../../../test-support/provider-responses.js';
 import type { ChatCompletionRequest } from '../../../application/chat-completion-client.js';
+import { ProviderStreamIncompleteError, ProviderStreamMalformedError } from '../../../application/generation-errors.js';
 import { AnthropicClient } from './client.js';
 import {
   ANTHROPIC_FALLBACK_MAX_OUTPUT_TOKENS,
@@ -284,6 +286,59 @@ describe('AnthropicClient', () => {
         onDelta: () => undefined,
       }),
     ).rejects.toThrow(/overloaded_error/u);
+  });
+
+  it('a stream without message_stop is truncated', async () => {
+    const http = createHttpStub();
+    http.on('POST', MESSAGES_URL, () =>
+      anthropicMessageStream([
+        { type: 'message_start' },
+        { delta: { text: 'Оборв', type: 'text_delta' }, type: 'content_block_delta' },
+        { delta: { stop_reason: 'end_turn' }, type: 'message_delta' },
+      ]),
+    );
+
+    await expect(
+      new AnthropicClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }).completeChat({
+        ...BASE_REQUEST,
+        onDelta: () => undefined,
+      }),
+    ).rejects.toBeInstanceOf(ProviderStreamIncompleteError);
+  });
+
+  it('fails on a malformed stream frame instead of skipping it', async () => {
+    const http = createHttpStub();
+    http.on('POST', MESSAGES_URL, () =>
+      eventStreamResponse(
+        'event: content_block_delta\ndata: {oops\n\nevent: message_stop\ndata: {"type":"message_stop"}\n\n',
+      ),
+    );
+
+    await expect(
+      new AnthropicClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }).completeChat({
+        ...BASE_REQUEST,
+        onDelta: () => undefined,
+      }),
+    ).rejects.toBeInstanceOf(ProviderStreamMalformedError);
+  });
+
+  it('skips ping events, which carry no reply text', async () => {
+    const http = createHttpStub();
+    http.on('POST', MESSAGES_URL, () =>
+      anthropicMessageStream([
+        { type: 'ping' },
+        { delta: { text: 'Ответ.', type: 'text_delta' }, type: 'content_block_delta' },
+        { type: 'ping' },
+        { type: 'message_stop' },
+      ]),
+    );
+
+    const response = await new AnthropicClient({
+      httpFetch: http.fetch,
+      logger: createCapturingLogger().logger,
+    }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined });
+
+    expect(response.content).toBe('Ответ.');
   });
 
   it('hands the caller signal to the HTTP port, so cancelling a generation stops the provider request', async () => {
