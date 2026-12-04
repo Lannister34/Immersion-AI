@@ -3,13 +3,16 @@ import type { ReplyChannel } from '@immersion/domain/generation';
 import type { ChatCompletionResponse } from '../../../application/chat-completion-client.js';
 import { ProviderGenerationError } from '../../../application/generation-errors.js';
 import { isAbortError } from '../http.js';
+import { parseStreamFrame } from '../parse-stream-frame.js';
 import type { ProviderStreamSink } from '../reply-reader.js';
+import type { ServerSentEvent } from '../sse-event-reader.js';
 import {
   type AnthropicMessageResponse,
   AnthropicMessageResponseSchema,
   AnthropicStreamEventSchema,
 } from './response-wire.js';
 
+const ANTHROPIC_STREAM_END = 'message_stop';
 const ANTHROPIC_TOKEN_LIMIT_STOP_REASONS: ReadonlySet<string> = new Set([
   'max_tokens',
   'model_context_window_exceeded',
@@ -39,8 +42,12 @@ function readResponseBlocks(payload: AnthropicMessageResponse): ChatCompletionRe
   };
 }
 
-export function readAnthropicStreamData(data: string, sink: ProviderStreamSink) {
-  const parsed = AnthropicStreamEventSchema.safeParse(JSON.parse(data));
+export function readAnthropicStreamEvent(frame: ServerSentEvent, sink: ProviderStreamSink): void {
+  if (frame.data === '') {
+    return;
+  }
+
+  const parsed = AnthropicStreamEventSchema.safeParse(parseStreamFrame(frame.data));
 
   if (!parsed.success) {
     return;
@@ -50,6 +57,11 @@ export function readAnthropicStreamData(data: string, sink: ProviderStreamSink) 
 
   if (event.type === 'error') {
     throw new ProviderGenerationError(event.error?.message ?? 'Provider stream reported an error.');
+  }
+
+  if (event.type === ANTHROPIC_STREAM_END) {
+    sink.completed();
+    return;
   }
 
   if (event.type === 'message_delta' && isTokenLimitStop(event.delta?.stop_reason)) {

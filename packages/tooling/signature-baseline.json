@@ -1,8 +1,6 @@
 {
-  "apps/api/src/modules/generation/infrastructure/provider-clients/anthropic/reply.ts": "explicit-return-type:1",
   "apps/api/src/modules/generation/infrastructure/provider-clients/anthropic/request.ts": "explicit-return-type:2",
   "apps/api/src/modules/generation/infrastructure/provider-clients/http.ts": "explicit-return-type:2",
-  "apps/api/src/modules/generation/infrastructure/provider-clients/openai/reply.ts": "explicit-return-type:1",
   "apps/api/src/modules/generation/infrastructure/provider-clients/openai/request.ts": "explicit-return-type:2",
   "apps/api/src/modules/providers/application/generation-provider.ts": "explicit-return-type:3",
   "apps/web/src/modules/characters/mutations/use-delete-character.ts": "explicit-return-type:1",

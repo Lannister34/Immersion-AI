@@ -21,6 +21,8 @@ export const OpenAiStreamErrorSchema = z.object({
   error: z.union([z.string(), z.object({ message: z.string().optional() })]),
 });
 
+export const LlamaServerStreamErrorFieldSchema = z.object({ message: z.string() });
+
 export const OpenAiChatCompletionReplySchema = z.object({
   choices: z
     .array(

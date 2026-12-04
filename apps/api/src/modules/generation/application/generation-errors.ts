@@ -15,6 +15,20 @@ export class ProviderReplyTruncatedError extends ProviderGenerationError {
   }
 }
 
+export class ProviderStreamIncompleteError extends ProviderGenerationError {
+  constructor() {
+    super('Модель прервала ответ до его завершения. Попробуйте ещё раз.');
+    this.name = 'ProviderStreamIncompleteError';
+  }
+}
+
+export class ProviderStreamMalformedError extends ProviderGenerationError {
+  constructor() {
+    super('Модель прислала повреждённый фрагмент ответа. Попробуйте ещё раз.');
+    this.name = 'ProviderStreamMalformedError';
+  }
+}
+
 export interface PromptExceedsContextDetails {
   readonly contextWindow: number;
   readonly fixedPromptTokens: number;
