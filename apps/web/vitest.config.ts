@@ -7,6 +7,7 @@ export default mergeConfig(
   defineConfig({
     test: {
       env: { TZ: 'Europe/Berlin' },
+      maxWorkers: '50%',
       restoreMocks: true,
       unstubEnvs: true,
       unstubGlobals: true,
