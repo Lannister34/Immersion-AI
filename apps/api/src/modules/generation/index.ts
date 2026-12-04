@@ -16,6 +16,10 @@ export type {
   ChatSessionPort,
   ChatTitleUpdate,
 } from './application/generation-ports.js';
+export type {
+  WorldNotesUpdateStatusFeed,
+  WorldNotesUpdateStatusListener,
+} from './application/world-notes-updater.js';
 export {
   createGenerationModule,
   type GenerationModule,

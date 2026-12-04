@@ -5,6 +5,7 @@ import type { ChatCompletionClient } from './application/chat-completion-client.
 import type { ForegroundCompletionSource } from './application/foreground-completion-listener.js';
 import { updateWorldNotesFromModel } from './application/update-world-notes-from-model.js';
 import { worldNotesUpdateFailureMessage } from './application/world-notes-update-failure.js';
+import type { WorldNotesUpdateStatusFeed } from './application/world-notes-updater.js';
 import {
   InMemoryWorldNotesUpdater,
   type WorldNotesUpdateTiming,
@@ -22,6 +23,7 @@ export interface GenerationModuleDependencies extends Omit<GenerationRoutesDepen
 
 export interface GenerationModule {
   readonly routes: FastifyPluginAsync;
+  readonly worldNotesUpdates: WorldNotesUpdateStatusFeed;
   close(): Promise<void>;
 }
 
@@ -38,6 +40,7 @@ export function createGenerationModule(dependencies: GenerationModuleDependencie
 
   return {
     routes: createGenerationRoutes({ ...dependencies, worldNotes }),
+    worldNotesUpdates: worldNotes,
     close(): Promise<void> {
       unsubscribeForeground();
       worldNotes.close();

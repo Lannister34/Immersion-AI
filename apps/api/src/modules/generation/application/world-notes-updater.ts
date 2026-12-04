@@ -23,3 +23,10 @@ export interface WorldNotesUpdater {
   getStatus(chatId: string): WorldNotesUpdateStatusDto;
   scheduleUpdate(chatId: string, options?: WorldNotesScheduleOptions): void;
 }
+
+export type WorldNotesUpdateStatusListener = (status: WorldNotesUpdateStatusDto) => void;
+
+export interface WorldNotesUpdateStatusFeed {
+  getStatus(chatId: string): WorldNotesUpdateStatusDto;
+  subscribe(listener: WorldNotesUpdateStatusListener): () => void;
+}
