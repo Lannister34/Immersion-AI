@@ -32,7 +32,7 @@ interface RecordedRequest {
 }
 
 interface FakeChat {
-  failNextSave: boolean;
+  nextSaveFailure: { code: string; message: string } | null;
   notes: ChatWorldNotesDto;
   requests: RecordedRequest[];
   update: WorldNotesUpdateStatusDto;
@@ -61,7 +61,7 @@ function sessionWith(notes: ChatWorldNotesDto): ChatSessionDto {
 }
 
 function serveChat(notes: ChatWorldNotesDto): FakeChat {
-  const chat: FakeChat = { failNextSave: false, notes, requests: [], update: updateOf({}) };
+  const chat: FakeChat = { nextSaveFailure: null, notes, requests: [], update: updateOf({}) };
   stubFetch().mockImplementation(async (input, init) => {
     const url = decodeURIComponent(String(input));
     const method = init?.method ?? 'GET';
@@ -80,9 +80,10 @@ function serveChat(notes: ChatWorldNotesDto): FakeChat {
       return Response.json(sessionWith(chat.notes));
     }
     if (url === NOTES_PATH && method === 'PUT' && body) {
-      if (chat.failNextSave) {
-        chat.failNextSave = false;
-        return Response.json({ code: 'internal_error', message: 'Сервер недоступен.' }, { status: 500 });
+      if (chat.nextSaveFailure) {
+        const failure = chat.nextSaveFailure;
+        chat.nextSaveFailure = null;
+        return Response.json(failure, { status: 500 });
       }
       if (body.expectedRevision !== chat.notes.revision) {
         return Response.json(
@@ -242,16 +243,29 @@ describe('WorldNotesSection', () => {
 
   it('keeps the edit and shows the reason when a save fails', async () => {
     const chat = serveChat(notesOf({}));
-    chat.failNextSave = true;
+    chat.nextSaveFailure = { code: 'world_notes_unreadable', message: 'Заметки мира в файле чата повреждены.' };
     await renderSection(chat);
 
     fireEvent.click(screen.getByRole('button', { name: 'Показать заметки' }));
     fireEvent.change(notesText(), { target: { value: 'Моя правка' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Сервер недоступен.'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Заметки мира в файле чата повреждены.'));
     expect(notesText().value).toBe('Моя правка');
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeTruthy();
+  });
+
+  it('shows its own message, not the server text, when a save fails unexpectedly', async () => {
+    const chat = serveChat(notesOf({}));
+    chat.nextSaveFailure = { code: 'internal_error', message: 'Unexpected error.' };
+    await renderSection(chat);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Показать заметки' }));
+    fireEvent.change(notesText(), { target: { value: 'Моя правка' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Не удалось сохранить заметки.'));
+    expect(notesText().value).toBe('Моя правка');
   });
 
   it('says the model is updating the notes and offers no refresh meanwhile', async () => {

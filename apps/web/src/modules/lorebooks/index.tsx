@@ -4,6 +4,8 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 
 import { Topbar } from '../../app/layout/topbar';
+import { ApiError } from '../../shared/api/api-error';
+import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
 import { pluralRu } from '../../shared/lib/plural';
 import { PlusIcon, SearchIcon, UploadIcon } from '../../shared/ui/icons';
 import { createLorebook } from './api/save-lorebook';
@@ -65,7 +67,7 @@ function normalizeLorebookEntry(raw: unknown) {
 function parseLorebookImportFile(raw: string): SaveLorebookCommand {
   const parsed = JSON.parse(raw) as unknown;
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('Файл лорбука должен содержать JSON-объект.');
+    throw new Error('The lorebook file must hold a JSON object.');
   }
   const record = parsed as Record<string, unknown>;
   let entriesRaw: unknown[] = [];
@@ -112,7 +114,11 @@ export function LorebooksScreen() {
     setImportError(null);
     importMutation.mutate(file, {
       onError: (error) => {
-        setImportError(error instanceof Error ? error.message : 'Не удалось импортировать лорбук.');
+        setImportError(
+          error instanceof ApiError
+            ? getApiErrorMessage(error, 'Не удалось импортировать лорбук.')
+            : 'Не удалось прочитать файл лорбука: нужен JSON-объект лорбука.',
+        );
       },
     });
   };

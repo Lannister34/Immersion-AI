@@ -1,4 +1,4 @@
-import type { ProviderMode } from '@immersion/contracts/providers';
+import type { PatchProviderSettingsCommand, ProviderMode } from '@immersion/contracts/providers';
 import type { RuntimeOverviewResponse, RuntimeStartCommand } from '@immersion/contracts/runtime';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
@@ -79,7 +79,7 @@ export function ServerControlScreen() {
   });
 
   const saveProviderMutation = useMutation({
-    mutationFn: saveProviderSettings,
+    mutationFn: (command: PatchProviderSettingsCommand) => saveProviderSettings(command),
     onSuccess: async (snapshot) => {
       queryClient.setQueryData(providerSettingsQueryKey, snapshot);
       await queryClient.invalidateQueries({ queryKey: ['providers', 'overview'] });
@@ -87,7 +87,7 @@ export function ServerControlScreen() {
   });
 
   const startRuntimeMutation = useMutation({
-    mutationFn: startRuntime,
+    mutationFn: (command: RuntimeStartCommand) => startRuntime(command),
     mutationKey: startRuntimeMutationKey,
     onSuccess: (overview: RuntimeOverviewResponse) => {
       queryClient.setQueryData(runtimeOverviewQueryKey, overview);
@@ -95,7 +95,7 @@ export function ServerControlScreen() {
   });
 
   const stopRuntimeMutation = useMutation({
-    mutationFn: stopRuntime,
+    mutationFn: () => stopRuntime(),
     onSuccess: (overview: RuntimeOverviewResponse) => {
       queryClient.setQueryData(runtimeOverviewQueryKey, overview);
     },

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { createApiUrl } from '../api/client';
+import { apiClient } from '../api/app-api-client';
 import { avatarColor, avatarInitial } from '../lib/avatar';
 
 export interface AvatarProps {
@@ -30,7 +30,7 @@ export function Avatar({ name, size, url }: AvatarProps) {
         <img
           alt=""
           onError={() => setFailedUrl(url)}
-          src={createApiUrl(url)}
+          src={apiClient.url(url)}
           style={{ height: '100%', objectFit: 'cover', width: '100%' }}
         />
       ) : (

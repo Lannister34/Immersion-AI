@@ -7,7 +7,7 @@ export const generationReadinessQueryKey = ['generation', 'readiness'] as const;
 export function generationReadinessQueryOptions() {
   return queryOptions({
     queryKey: generationReadinessQueryKey,
-    queryFn: getGenerationReadiness,
+    queryFn: ({ signal }) => getGenerationReadiness({ signal }),
     refetchInterval: 2500,
   });
 }

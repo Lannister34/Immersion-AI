@@ -13,40 +13,56 @@ import {
   UpdateSamplerPresetCommandSchema,
 } from '@immersion/contracts/settings';
 
-import { apiDelete, apiPost, apiPut } from '../../../shared/api/client';
+import type { ApiRequestOptions } from '../../../shared/api/api-client';
+import { apiClient } from '../../../shared/api/app-api-client';
 
-export function createSamplerPreset(command: CreateSamplerPresetCommand): Promise<SamplerPresetMutationResponse> {
-  return apiPost(
+export function createSamplerPreset(
+  command: CreateSamplerPresetCommand,
+  options?: ApiRequestOptions,
+): Promise<SamplerPresetMutationResponse> {
+  return apiClient.post(
     '/api/settings/sampler/presets',
     command,
     CreateSamplerPresetCommandSchema,
     SamplerPresetMutationResponseSchema,
+    options,
   );
 }
 
 export function updateSamplerPreset(
   presetId: string,
   command: UpdateSamplerPresetCommand,
+  options?: ApiRequestOptions,
 ): Promise<SamplerPresetMutationResponse> {
-  return apiPut(
+  return apiClient.put(
     `/api/settings/sampler/presets/${encodeURIComponent(presetId)}`,
     command,
     UpdateSamplerPresetCommandSchema,
     SamplerPresetMutationResponseSchema,
+    options,
   );
 }
 
-export function deleteSamplerPreset(presetId: string): Promise<DeleteSamplerPresetResponse> {
-  return apiDelete(`/api/settings/sampler/presets/${encodeURIComponent(presetId)}`, DeleteSamplerPresetResponseSchema);
+export function deleteSamplerPreset(
+  presetId: string,
+  options?: ApiRequestOptions,
+): Promise<DeleteSamplerPresetResponse> {
+  return apiClient.delete(
+    `/api/settings/sampler/presets/${encodeURIComponent(presetId)}`,
+    DeleteSamplerPresetResponseSchema,
+    options,
+  );
 }
 
 export function setActiveSamplerPreset(
   command: SetActiveSamplerPresetCommand,
+  options?: ApiRequestOptions,
 ): Promise<SetActiveSamplerPresetResponse> {
-  return apiPut(
+  return apiClient.put(
     '/api/settings/sampler/active-preset',
     command,
     SetActiveSamplerPresetCommandSchema,
     SetActiveSamplerPresetResponseSchema,
+    options,
   );
 }

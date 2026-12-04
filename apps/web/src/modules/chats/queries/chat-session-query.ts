@@ -9,6 +9,6 @@ export function chatSessionQueryKey(chatId: string) {
 export function chatSessionQueryOptions(chatId: string) {
   return queryOptions({
     queryKey: chatSessionQueryKey(chatId),
-    queryFn: () => getChatSession(chatId),
+    queryFn: ({ signal }) => getChatSession(chatId, { signal }),
   });
 }

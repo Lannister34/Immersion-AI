@@ -5,13 +5,19 @@ import {
   UpdateChatTitleResponseSchema,
 } from '@immersion/contracts/chats';
 
-import { apiPatch } from '../../../shared/api/client';
+import type { ApiRequestOptions } from '../../../shared/api/api-client';
+import { apiClient } from '../../../shared/api/app-api-client';
 
-export function updateChatTitle(chatId: string, command: UpdateChatTitleCommand): Promise<UpdateChatTitleResponse> {
-  return apiPatch(
+export function updateChatTitle(
+  chatId: string,
+  command: UpdateChatTitleCommand,
+  options?: ApiRequestOptions,
+): Promise<UpdateChatTitleResponse> {
+  return apiClient.patch(
     `/api/chats/${encodeURIComponent(chatId)}/title`,
     command,
     UpdateChatTitleCommandSchema,
     UpdateChatTitleResponseSchema,
+    options,
   );
 }

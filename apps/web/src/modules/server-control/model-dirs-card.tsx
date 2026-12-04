@@ -1,4 +1,5 @@
 import type {
+  RuntimeConfigCommand,
   RuntimeConfigSnapshot,
   RuntimeModelsDirStatus,
   RuntimeOverviewResponse,
@@ -25,7 +26,7 @@ export function ModelDirsCard({ dirsStatus, serverConfig }: ModelDirsCardProps) 
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const saveMutation = useMutation({
-    mutationFn: saveRuntimeConfig,
+    mutationFn: (command: RuntimeConfigCommand) => saveRuntimeConfig(command),
     onSuccess: async (overview: RuntimeOverviewResponse) => {
       queryClient.setQueryData(runtimeOverviewQueryKey, overview);
       await queryClient.invalidateQueries({ queryKey: runtimeOverviewQueryKey });

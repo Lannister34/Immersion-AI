@@ -7,6 +7,6 @@ export const scenarioListQueryKey = ['scenarios', 'list'] as const;
 export function scenarioListQueryOptions() {
   return queryOptions({
     queryKey: scenarioListQueryKey,
-    queryFn: listScenarios,
+    queryFn: ({ signal }) => listScenarios({ signal }),
   });
 }

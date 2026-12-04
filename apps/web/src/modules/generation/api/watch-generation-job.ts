@@ -1,13 +1,17 @@
-import { GenerationJobEventSchema, GenerationJobIdSchema } from '@immersion/contracts/generation';
+import {
+  type GenerationJobEvent,
+  GenerationJobEventSchema,
+  GenerationJobIdSchema,
+} from '@immersion/contracts/generation';
 
-import { createApiUrl } from '../../../shared/api/client';
+import { apiClient } from '../../../shared/api/app-api-client';
 
-export function openGenerationJobEventSource(jobId: string) {
+export function openGenerationJobEventSource(jobId: string): EventSource {
   const parsedJobId = GenerationJobIdSchema.parse(jobId);
 
-  return new EventSource(createApiUrl(`/api/generation/jobs/${encodeURIComponent(parsedJobId)}/events`));
+  return new EventSource(apiClient.url(`/api/generation/jobs/${encodeURIComponent(parsedJobId)}/events`));
 }
 
-export function parseGenerationJobEvent(message: MessageEvent) {
+export function parseGenerationJobEvent(message: MessageEvent): GenerationJobEvent {
   return GenerationJobEventSchema.parse(JSON.parse(String(message.data)));
 }

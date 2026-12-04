@@ -1,7 +1,7 @@
 import type { ChatMessageAttachmentDto } from '@immersion/contracts/chats';
 import { type ChangeEvent, type ClipboardEvent, type FormEvent, type KeyboardEvent, useRef, useState } from 'react';
 
-import { createApiUrl } from '../../../shared/api/client';
+import { apiClient } from '../../../shared/api/app-api-client';
 import {
   BookIcon,
   PaperclipIcon,
@@ -64,7 +64,7 @@ function ComposerThumb({ attachment, onRemove }: ComposerThumbProps) {
           нет файла
         </span>
       ) : (
-        <img alt="" onError={() => setIsMissing(true)} src={createApiUrl(attachment.url)} />
+        <img alt="" onError={() => setIsMissing(true)} src={apiClient.url(attachment.url)} />
       )}
       <button className="composer-thumb__remove" onClick={onRemove} title="Убрать изображение" type="button">
         <XIcon size={10} />

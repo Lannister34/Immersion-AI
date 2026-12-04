@@ -7,6 +7,6 @@ export const runtimeOverviewQueryKey = ['runtime', 'overview'] as const;
 export function runtimeOverviewQueryOptions() {
   return queryOptions({
     queryKey: runtimeOverviewQueryKey,
-    queryFn: getRuntimeOverview,
+    queryFn: ({ signal }) => getRuntimeOverview({ signal }),
   });
 }

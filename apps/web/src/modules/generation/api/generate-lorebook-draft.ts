@@ -4,15 +4,19 @@ import {
   GenerateLorebookDraftResponseSchema,
 } from '@immersion/contracts/generation';
 
-import { apiPost } from '../../../shared/api/client';
+import type { ApiRequestOptions } from '../../../shared/api/api-client';
+import { apiClient } from '../../../shared/api/app-api-client';
+import { GENERATION_REQUEST_TIMEOUT_MS } from '../../../shared/api/request-timeouts';
 
-const DEFAULT_LOREBOOK_DRAFT_ENTRY_COUNT = 8;
-
-export function generateLorebookDraft(concept: string): Promise<GenerateLorebookDraftResponse> {
-  return apiPost(
+export function generateLorebookDraft(
+  concept: string,
+  options?: ApiRequestOptions,
+): Promise<GenerateLorebookDraftResponse> {
+  return apiClient.post(
     '/api/generation/lorebook',
-    { concept, entryCount: DEFAULT_LOREBOOK_DRAFT_ENTRY_COUNT },
+    { concept },
     GenerateLorebookDraftCommandSchema,
     GenerateLorebookDraftResponseSchema,
+    { timeoutMs: GENERATION_REQUEST_TIMEOUT_MS, ...options },
   );
 }

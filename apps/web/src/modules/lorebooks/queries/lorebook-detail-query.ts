@@ -7,6 +7,6 @@ export const lorebookDetailQueryKey = (lorebookId: string) => ['lorebooks', 'det
 export function lorebookDetailQueryOptions(lorebookId: string) {
   return queryOptions({
     queryKey: lorebookDetailQueryKey(lorebookId),
-    queryFn: () => getLorebook(lorebookId),
+    queryFn: ({ signal }) => getLorebook(lorebookId, { signal }),
   });
 }

@@ -37,7 +37,7 @@ export function worldNotesUpdateStatusQueryOptions(
       lastMessageLength,
       behindTranscript,
     ] as const,
-    queryFn: () => getWorldNotesUpdateStatus(chatId),
+    queryFn: ({ signal }) => getWorldNotesUpdateStatus(chatId, { signal }),
     refetchInterval: (query) => {
       const state = query.state.data?.status.state;
       return state === 'queued' || state === 'running' ? POLL_INTERVAL_MS : false;

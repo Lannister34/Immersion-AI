@@ -1,5 +1,6 @@
-import { apiDeleteNoContent } from '../../../shared/api/client';
+import type { ApiRequestOptions } from '../../../shared/api/api-client';
+import { apiClient } from '../../../shared/api/app-api-client';
 
-export function deleteScenario(scenarioId: string): Promise<void> {
-  return apiDeleteNoContent(`/api/scenarios/${encodeURIComponent(scenarioId)}`);
+export function deleteScenario(scenarioId: string, options?: ApiRequestOptions): Promise<void> {
+  return apiClient.deleteWithoutContent(`/api/scenarios/${encodeURIComponent(scenarioId)}`, options);
 }

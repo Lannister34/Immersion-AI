@@ -11,10 +11,7 @@ export function chatGenerationJobsQueryKey(chatId: string) {
 export function chatGenerationJobsQueryOptions(chatId: string) {
   return queryOptions({
     queryKey: chatGenerationJobsQueryKey(chatId),
-    queryFn: () =>
-      listGenerationJobs({
-        chatId,
-      }),
+    queryFn: ({ signal }) => listGenerationJobs({ chatId }, { signal }),
     refetchInterval: 5000,
   });
 }

@@ -3,7 +3,7 @@ import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/c
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from 'react';
 
-import { createApiUrl } from '../../shared/api/client';
+import { apiClient } from '../../shared/api/app-api-client';
 import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
 import { readFileAsBase64 } from '../../shared/lib/read-file-as-base64';
 import { TrashIcon } from '../../shared/ui/icons';
@@ -133,7 +133,7 @@ export function CharacterAvatarUploader({
     if (file) submitFile(file);
   };
 
-  const savedAvatarSrc = detail?.avatarUrl ? createApiUrl(detail.avatarUrl) : null;
+  const savedAvatarSrc = detail?.avatarUrl ? apiClient.url(detail.avatarUrl) : null;
   const avatarSrc = isUnsaved ? previewUrl : savedAvatarSrc;
 
   const uploadError = uploadMutation.error

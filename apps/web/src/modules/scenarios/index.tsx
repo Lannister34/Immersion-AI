@@ -4,6 +4,8 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 
 import { Topbar } from '../../app/layout/topbar';
+import { ApiError } from '../../shared/api/api-error';
+import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
 import { pluralRu } from '../../shared/lib/plural';
 import { PlusIcon, SearchIcon, UploadIcon } from '../../shared/ui/icons';
 import { createScenario } from './api/save-scenario';
@@ -19,7 +21,7 @@ function scenarioCountLabel(count: number): string {
 function parseScenarioImportFile(raw: string): SaveScenarioCommand {
   const parsed = JSON.parse(raw) as unknown;
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('Файл сценария должен содержать JSON-объект.');
+    throw new Error('The scenario file must hold a JSON object.');
   }
   const record = parsed as Record<string, unknown>;
   return SaveScenarioCommandSchema.parse({
@@ -72,7 +74,11 @@ export function ScenariosScreen() {
     setImportError(null);
     importMutation.mutate(file, {
       onError: (error) => {
-        setImportError(error instanceof Error ? error.message : 'Не удалось импортировать сценарий.');
+        setImportError(
+          error instanceof ApiError
+            ? getApiErrorMessage(error, 'Не удалось импортировать сценарий.')
+            : 'Не удалось прочитать файл сценария: нужен JSON-объект сценария.',
+        );
       },
     });
   };
