@@ -16,6 +16,7 @@ import { formatContextEstimate } from '../view-models/context-estimate';
 import type { ContextStats } from '../view-models/context-stats';
 import { planImageDrop } from '../view-models/image-drop';
 import { isImageFile } from '../view-models/is-image-file';
+import { useAutoGrowTextarea } from './use-auto-grow-textarea';
 
 export interface ComposerProps {
   attachments: readonly ChatMessageAttachmentDto[];
@@ -23,6 +24,7 @@ export interface ComposerProps {
   attachmentsError: string | null;
   attachmentsNotice: string | null;
   attachmentsUnavailableReason: string;
+  autoGrow: boolean;
   blockReason?: string | undefined;
   canAttachImages: boolean;
   isUploadingAttachment: boolean;
@@ -79,6 +81,7 @@ export function Composer({
   attachmentsHint,
   attachmentsNotice,
   attachmentsUnavailableReason,
+  autoGrow,
   blockReason,
   canAttachImages,
   isUploadingAttachment,
@@ -102,6 +105,8 @@ export function Composer({
   value,
 }: ComposerProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  useAutoGrowTextarea(textareaRef, value, autoGrow);
 
   const handleFiles = (files: FileList | null) => {
     const picked = Array.from(files ?? []);
@@ -130,7 +135,7 @@ export function Composer({
   return (
     <form className="card composer" onSubmit={onSubmit}>
       {attachments.length > 0 ? (
-        <div className="row gap-6" style={{ flexWrap: 'wrap' }}>
+        <div className="row gap-6 composer__thumbs">
           {attachments.map((attachment) => (
             <ComposerThumb
               attachment={attachment}
@@ -147,18 +152,29 @@ export function Composer({
         onKeyDown={onKeyDown}
         onPaste={attachPastedImages}
         placeholder={blockReason ?? 'Напишите сообщение…'}
+        ref={textareaRef}
         value={value}
       />
       <div className="between composer__footer">
         <div className="row gap-4 composer__tools">
-          <button className="btn btn--icon" onClick={onOpenContext} title="Контекст чата" type="button">
+          <button
+            className="btn btn--icon composer__panel-button"
+            onClick={onOpenContext}
+            title="Контекст чата"
+            type="button"
+          >
             <BookIcon size={14} />
           </button>
-          <button className="btn btn--icon" onClick={onOpenSettings} title="Параметры модели" type="button">
+          <button
+            className="btn btn--icon composer__panel-button"
+            onClick={onOpenSettings}
+            title="Параметры модели"
+            type="button"
+          >
             <SlidersIcon size={14} />
           </button>
           <button
-            className="btn btn--icon"
+            className="btn btn--icon composer__attach"
             disabled={!canAttachImages || isUploadingAttachment}
             onClick={() => fileInputRef.current?.click()}
             title={attachmentsHint}
@@ -199,7 +215,7 @@ export function Composer({
           </span>
           {isStreaming ? (
             <button className="btn btn--ghost-bordered" onClick={onCancel} type="button">
-              <StopIcon size={14} /> Остановить
+              <StopIcon size={14} /> <span className="btn__label">Остановить</span>
             </button>
           ) : (
             <>

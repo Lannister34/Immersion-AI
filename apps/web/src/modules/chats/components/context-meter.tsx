@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ChevronDownIcon } from '../../../shared/ui/icons';
 import { formatContextEstimate } from '../view-models/context-estimate';
+import { toContextGauge } from '../view-models/context-gauge';
 import type { ContextStats } from '../view-models/context-stats';
 
 export interface ContextMeterProps {
@@ -82,8 +83,7 @@ export function ContextMeter({ stats }: ContextMeterProps) {
     };
   }, [isOpen]);
 
-  const ratio = stats.contextWindow > 0 ? Math.min(1, stats.totalTokens / stats.contextWindow) : 0;
-  const percent = Math.round(ratio * 100);
+  const { isWarning, percent } = toContextGauge(stats);
   const isApproximate = stats.tokenCountMethod === 'approximate';
   const rows: [string, string][] = [
     ['системный промпт', formatNumber(stats.systemTokens)],
@@ -128,11 +128,7 @@ export function ContextMeter({ stats }: ContextMeterProps) {
           </span>
           <span className="tokenbar__track" style={{ display: 'block', marginTop: 4 }}>
             <span
-              className={
-                ratio >= 0.8 || stats.onlyLastMessageFits || stats.promptExceedsBudget
-                  ? 'tokenbar__fill tokenbar__fill--warn'
-                  : 'tokenbar__fill'
-              }
+              className={isWarning ? 'tokenbar__fill tokenbar__fill--warn' : 'tokenbar__fill'}
               style={{ display: 'block', width: `${percent}%` }}
             />
           </span>

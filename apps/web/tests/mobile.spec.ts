@@ -69,6 +69,15 @@ function menuButton(page: Page) {
   return page.getByRole('button', { name: 'Открыть меню' });
 }
 
+function chatActionsMenuButton(page: Page) {
+  return page.getByRole('button', { name: 'Действия с чатом' });
+}
+
+async function pickChatAction(page: Page, name: string): Promise<void> {
+  await chatActionsMenuButton(page).click();
+  await page.getByRole('button', { name, exact: true }).click();
+}
+
 function drawerLink(page: Page, name: string) {
   return page.getByRole('complementary').getByRole('link', { name: new RegExp(`^${name}`) });
 }
@@ -142,7 +151,7 @@ test('opens the chat settings as a full-screen sheet and closes it', async ({ pa
   const panelTitle = page.getByText('Настройки чата', { exact: true });
   await expect(panelTitle).toBeHidden();
 
-  await page.getByRole('button', { name: 'Параметры модели' }).click();
+  await pickChatAction(page, 'Параметры модели');
   await expect(panelTitle).toBeVisible();
   const sheet = page.getByRole('complementary').filter({ has: panelTitle });
   expect(await sheet.boundingBox()).toEqual({ height: PHONE_HEIGHT, width: PHONE_WIDTH, x: 0, y: 0 });
@@ -153,7 +162,7 @@ test('opens the chat settings as a full-screen sheet and closes it', async ({ pa
   await page.getByRole('button', { name: 'Скрыть панель' }).click();
   await expect(panelTitle).toBeHidden();
 
-  await page.getByRole('button', { name: 'Контекст чата' }).click();
+  await pickChatAction(page, 'Контекст чата');
   await expect(page.getByText('Дополнительные инструкции')).toBeVisible();
   expect(await phoneLayoutProblems(page), 'context tab').toEqual([]);
   await page.getByLabel('Системный промпт').selectOption({ label: 'Гейм-мастер по картинке' });
@@ -167,6 +176,41 @@ test('opens the chat settings as a full-screen sheet and closes it', async ({ pa
   expect(await phoneLayoutProblems(page), 'context tab with a library prompt').toEqual([]);
   await page.keyboard.press('Escape');
   await expect(panelTitle).toBeHidden();
+});
+
+test('gives the conversation all but one bar and one composer row, and grows the composer with the draft', async ({
+  page,
+}) => {
+  const chatId = await createChat(page);
+  await page.goto(`/chat/${chatId}`);
+  const composer = page.getByPlaceholder('Напишите сообщение…');
+  await expect(composer).toBeVisible();
+
+  const heightOf = (selector: string) =>
+    page.locator(selector).evaluate((element) => element.getBoundingClientRect().height);
+  expect(await page.locator('.chat-header').count()).toBe(0);
+  expect(await heightOf('.topbar')).toBeLessThanOrEqual(56);
+  expect(await heightOf('.chat-screen__dock')).toBeLessThanOrEqual(72);
+  expect(await heightOf('.chat-screen__transcript')).toBeGreaterThanOrEqual(PHONE_HEIGHT * 0.8);
+
+  const oneLine = await composer.evaluate((element) => element.getBoundingClientRect().height);
+  await composer.fill('Строка черновика.\n'.repeat(4));
+  await expect
+    .poll(() => composer.evaluate((element) => element.getBoundingClientRect().height))
+    .toBeGreaterThan(oneLine);
+  await composer.fill('Строка черновика.\n'.repeat(40));
+  const dockBox = await page.locator('.chat-screen__dock').boundingBox();
+  expect(dockBox?.height ?? PHONE_HEIGHT).toBeLessThan(PHONE_HEIGHT * 0.35);
+  expect(await phoneLayoutProblems(page)).toEqual([]);
+
+  await chatActionsMenuButton(page).click();
+  await expect(page.getByRole('link', { name: 'Экспорт' })).toBeVisible();
+  expect(await phoneLayoutProblems(page), 'chat actions menu').toEqual([]);
+  await page.getByRole('button', { name: 'Переименовать', exact: true }).click();
+  const titleField = page.getByRole('textbox', { name: 'Название чата' });
+  await titleField.fill('Чат с телефона');
+  await page.getByRole('button', { name: 'Готово' }).click();
+  await expect(page.getByRole('heading', { name: 'Чат с телефона' })).toBeVisible();
 });
 
 test('opens the character editor from the drawer and the list', async ({ page }) => {
@@ -239,8 +283,8 @@ test('keeps every screen within the phone width', async ({ page }) => {
   }
 
   await page.goto(`/chat/${chatId}`);
-  await page.getByTitle('Удалить чат').click();
-  await expect(page.getByText('удалить весь чат?')).toBeVisible();
+  await pickChatAction(page, 'Удалить чат');
+  await expect(page.getByText('Удалить весь чат?')).toBeVisible();
   expect(await phoneLayoutProblems(page), 'chat delete confirmation').toEqual([]);
 
   await page.goto('/chat');

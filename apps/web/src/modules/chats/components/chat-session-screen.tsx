@@ -47,7 +47,10 @@ import { DEFAULT_MESSAGE_FORMATTING } from '../view-models/message-content';
 import type { MessageEditTarget } from '../view-models/message-edit-target';
 import { toPendingRuntimeContext } from '../view-models/pending-runtime-context';
 import { BubbleMessage } from './bubble-message';
+import { ChatActionsMenu } from './chat-actions-menu';
 import { ChatHeader } from './chat-header';
+import { ChatPhoneTitle } from './chat-phone-title';
+import { ChatTitleEditor } from './chat-title-editor';
 import { Composer } from './composer';
 import { ImageDropZone } from './image-drop-zone';
 import { RightPanel } from './right-panel';
@@ -133,6 +136,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
     },
   });
   const [confirmDeleteChat, setConfirmDeleteChat] = useState(false);
+  const [isEditingPhoneTitle, setIsEditingPhoneTitle] = useState(false);
   const renameChatMutation = useUpdateChatTitle(chatId);
   const chatReplyGeneration = useChatReplyGeneration(chatId);
   const generateTitleMutation = useGenerateChatTitle(chatId);
@@ -288,6 +292,14 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const hasDraftEstimate = draftMessage.trim().length > 0 && debouncedDraftMessage.trim().length > 0;
   const draftTokenStats = hasDraftEstimate ? toContextStats(draftPromptPreviewQuery.data) : undefined;
   const assembledPrompt = promptPreviewQuery.data?.diagnostics.systemPromptText ?? undefined;
+  const exportUrl = apiClient.url(`/api/chats/${encodeURIComponent(chatId)}/export`);
+  const canGenerateTitle = !isStreaming && !generationAvailability.isBlocked && messageCount > 0;
+  const generateTitle = () => {
+    if (!generateTitleMutation.isPending) {
+      generateTitleMutation.mutate();
+    }
+  };
+  const renameChat = (title: string) => renameChatMutation.mutate({ title });
 
   const renderTranscriptMessages = () => {
     const baseTitle = session.chat.title.trim();
@@ -346,45 +358,78 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
             { label: 'Чаты', to: '/chat' },
             { label: characterDisplay, strong: true },
           ]}
+          heading={
+            isNarrowViewport ? (
+              <ChatPhoneTitle
+                avatarUrl={session.characterAvatarUrl}
+                characterName={characterDisplay}
+                draftStats={draftTokenStats}
+                editor={
+                  isEditingPhoneTitle ? (
+                    <ChatTitleEditor
+                      canGenerateTitle={canGenerateTitle}
+                      isGeneratingTitle={generateTitleMutation.isPending}
+                      isRenaming={renameChatMutation.isPending}
+                      onClose={() => setIsEditingPhoneTitle(false)}
+                      onGenerateTitle={generateTitle}
+                      onRename={renameChat}
+                      title={session.chat.title}
+                    />
+                  ) : null
+                }
+                errorMessage={renameChatErrorMessage ?? generateTitleErrorMessage ?? deleteChatErrorMessage}
+                messageCount={messageCount}
+                stats={tokenStats}
+                title={session.chat.title}
+              />
+            ) : undefined
+          }
           actions={
-            <>
-              {deleteChatErrorMessage ? (
-                <span style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)' }}>{deleteChatErrorMessage}</span>
-              ) : null}
-              <a
-                className="btn"
-                download
-                href={apiClient.url(`/api/chats/${encodeURIComponent(chatId)}/export`)}
-                title="Скачать JSONL-снимок чата"
-              >
-                <DownloadIcon size={14} /> <span className="btn__label">Экспорт</span>
-              </a>
-              {confirmDeleteChat ? (
-                <>
-                  <span className="muted topbar__note">удалить весь чат?</span>
-                  <button
-                    className="btn btn--danger"
-                    disabled={deleteChatMutation.isPending}
-                    onClick={() => deleteChatMutation.mutate()}
-                    type="button"
-                  >
-                    Да, удалить
+            isNarrowViewport ? (
+              <ChatActionsMenu
+                exportUrl={exportUrl}
+                isDeleting={deleteChatMutation.isPending}
+                onDelete={() => deleteChatMutation.mutate()}
+                onOpenContext={() => openPanelTab('context')}
+                onOpenSettings={() => openPanelTab('model')}
+                onRename={() => setIsEditingPhoneTitle(true)}
+                stats={tokenStats}
+              />
+            ) : (
+              <>
+                {deleteChatErrorMessage ? (
+                  <span style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)' }}>{deleteChatErrorMessage}</span>
+                ) : null}
+                <a className="btn" download href={exportUrl} title="Скачать JSONL-снимок чата">
+                  <DownloadIcon size={14} /> <span className="btn__label">Экспорт</span>
+                </a>
+                {confirmDeleteChat ? (
+                  <>
+                    <span className="muted topbar__note">удалить весь чат?</span>
+                    <button
+                      className="btn btn--danger"
+                      disabled={deleteChatMutation.isPending}
+                      onClick={() => deleteChatMutation.mutate()}
+                      type="button"
+                    >
+                      Да, удалить
+                    </button>
+                    <button
+                      className="btn"
+                      disabled={deleteChatMutation.isPending}
+                      onClick={() => setConfirmDeleteChat(false)}
+                      type="button"
+                    >
+                      Отменить
+                    </button>
+                  </>
+                ) : (
+                  <button className="btn" onClick={() => setConfirmDeleteChat(true)} title="Удалить чат" type="button">
+                    <TrashIcon size={14} /> <span className="btn__label">Удалить</span>
                   </button>
-                  <button
-                    className="btn"
-                    disabled={deleteChatMutation.isPending}
-                    onClick={() => setConfirmDeleteChat(false)}
-                    type="button"
-                  >
-                    Отменить
-                  </button>
-                </>
-              ) : (
-                <button className="btn" onClick={() => setConfirmDeleteChat(true)} title="Удалить чат" type="button">
-                  <TrashIcon size={14} /> <span className="btn__label">Удалить</span>
-                </button>
-              )}
-            </>
+                )}
+              </>
+            )
           }
         />
         <ImageDropZone
@@ -394,24 +439,22 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
           onNotice={setDropNotice}
           unavailableReason={attachmentsUnavailableReason}
         >
-          <ChatHeader
-            avatarUrl={session.characterAvatarUrl}
-            canGenerateTitle={!isStreaming && !generationAvailability.isBlocked && messageCount > 0}
-            characterName={characterDisplay}
-            errorMessage={renameChatErrorMessage ?? generateTitleErrorMessage}
-            isGeneratingTitle={generateTitleMutation.isPending}
-            isRenaming={renameChatMutation.isPending}
-            messageCount={messageCount}
-            onGenerateTitle={() => {
-              if (!generateTitleMutation.isPending) {
-                generateTitleMutation.mutate();
-              }
-            }}
-            onRename={(title) => renameChatMutation.mutate({ title })}
-            stats={tokenStats}
-            title={session.chat.title}
-            updatedAt={lastUpdated}
-          />
+          {isNarrowViewport ? null : (
+            <ChatHeader
+              avatarUrl={session.characterAvatarUrl}
+              canGenerateTitle={canGenerateTitle}
+              characterName={characterDisplay}
+              errorMessage={renameChatErrorMessage ?? generateTitleErrorMessage}
+              isGeneratingTitle={generateTitleMutation.isPending}
+              isRenaming={renameChatMutation.isPending}
+              messageCount={messageCount}
+              onGenerateTitle={generateTitle}
+              onRename={renameChat}
+              stats={tokenStats}
+              title={session.chat.title}
+              updatedAt={lastUpdated}
+            />
+          )}
           <div className="chat-screen__transcript" onScroll={handleTranscriptScroll} ref={transcriptRef}>
             <div className="chat-screen__transcript-column">
               {session.messages.length === 0 ? (
@@ -494,6 +537,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
                 attachmentsHint={vision.hint}
                 attachmentsNotice={dropNotice}
                 attachmentsUnavailableReason={attachmentsUnavailableReason}
+                autoGrow={isNarrowViewport}
                 blockReason={blockReason}
                 canAttachImages={canAttachImages}
                 isUploadingAttachment={draft.uploadingCount > 0}

@@ -31,6 +31,7 @@ async function renderComposer(props: Partial<ComposerProps> = {}) {
       attachmentsHint="Прикрепить изображение"
       attachmentsNotice={null}
       attachmentsUnavailableReason="Загруженная модель работает только с текстом."
+      autoGrow={false}
       canAnswer={false}
       canAttachImages
       canContinue={false}

@@ -36,11 +36,6 @@
 }
 
 @media (max-width: 767px) {
-  .chat-header .context-meter {
-    flex: 1 1 100%;
-    position: relative;
-  }
-
   .tokenbtn {
     grid-template-columns: minmax(0, 1fr) auto;
     width: 100%;

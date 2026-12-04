@@ -34,7 +34,10 @@
 @import "./styles/reasoning.css";
 @import "./styles/chat-screen.css";
 @import "./styles/chat-header.css";
+@import "./styles/chat-title-editor.css";
 @import "./styles/composer.css";
+@import "./styles/chat-phone-title.css";
+@import "./styles/chat-actions-menu.css";
 @import "./styles/chat-row.css";
 @import "./styles/new-chat-prompt-select.css";
 @import "./styles/editor-columns.css";

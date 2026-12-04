@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { pluralRu } from '../../../shared/lib/plural';
 import { Avatar } from '../../../shared/ui/avatar';
-import { EditIcon, SparkleIcon } from '../../../shared/ui/icons';
+import { EditIcon } from '../../../shared/ui/icons';
 import type { ContextStats } from '../view-models/context-stats';
+import { ChatTitleEditor } from './chat-title-editor';
 import { ContextMeter } from './context-meter';
 
 export interface ChatHeaderProps {
@@ -35,85 +36,35 @@ export function ChatHeader({
   title,
   updatedAt,
 }: ChatHeaderProps) {
-  const [draftTitle, setDraftTitle] = useState<string | null>(null);
-
-  const commit = () => {
-    if (draftTitle === null || isRenaming) {
-      return;
-    }
-    const value = draftTitle.trim();
-    if (value.length > 0 && value !== title) {
-      onRename(value);
-    }
-    setDraftTitle(null);
-  };
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
 
   return (
     <div className="row gap-12 chat-header">
       <Avatar name={characterName} size={36} url={avatarUrl} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        {draftTitle === null ? (
+        {isEditingTitle ? (
+          <ChatTitleEditor
+            canGenerateTitle={canGenerateTitle}
+            isGeneratingTitle={isGeneratingTitle}
+            isRenaming={isRenaming}
+            onClose={() => setIsEditingTitle(false)}
+            onGenerateTitle={onGenerateTitle}
+            onRename={onRename}
+            title={title}
+          />
+        ) : (
           <div className="row gap-6" style={{ alignItems: 'center' }}>
             <h1 className="truncate" style={{ fontSize: 'var(--fz-md)', fontWeight: 600, margin: 0 }}>
               {title}
             </h1>
             <button
               className="chat-header__rename"
-              onClick={() => setDraftTitle(title)}
+              onClick={() => setIsEditingTitle(true)}
               title="Переименовать чат"
               type="button"
             >
               <EditIcon size={12} />
             </button>
-          </div>
-        ) : (
-          <div className="row gap-8" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            <input
-              autoComplete="off"
-              autoFocus
-              className="input chat-header__title-input"
-              disabled={isRenaming}
-              onBlur={commit}
-              onChange={(event) => {
-                const { value } = event.currentTarget;
-                setDraftTitle(value);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  commit();
-                } else if (event.key === 'Escape') {
-                  event.preventDefault();
-                  setDraftTitle(null);
-                }
-              }}
-              value={draftTitle}
-            />
-            <button
-              className="btn btn--xs btn--primary"
-              onClick={commit}
-              onMouseDown={(event) => event.preventDefault()}
-              type="button"
-            >
-              Готово
-            </button>
-            {canGenerateTitle ? (
-              <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-                или{' '}
-                <button
-                  disabled={isGeneratingTitle}
-                  onClick={() => {
-                    setDraftTitle(null);
-                    onGenerateTitle();
-                  }}
-                  onMouseDown={(event) => event.preventDefault()}
-                  style={{ color: 'var(--accent)' }}
-                  type="button"
-                >
-                  <SparkleIcon size={11} /> {isGeneratingTitle ? 'генерируем…' : 'сгенерировать по переписке'}
-                </button>
-              </span>
-            ) : null}
           </div>
         )}
         <div className="muted row gap-6" style={{ alignItems: 'center', fontSize: 'var(--fz-xs)' }}>
