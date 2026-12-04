@@ -1,6 +1,6 @@
 import type { ZodType, z } from 'zod';
 
-import { ApiError } from './api-error';
+import { ApiError, type ApiMethod } from './api-error';
 import { decodeResponseBody, encodeRequestBody, readProblem } from './api-payload';
 
 export interface ApiRequestOptions {
@@ -43,8 +43,6 @@ export interface ApiClient {
   url(path: string): string;
 }
 
-type Method = 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT';
-
 interface Reply {
   ok: boolean;
   status: number;
@@ -57,11 +55,16 @@ export function createApiClient(clientOptions: ApiClientOptions): ApiClient {
   const url = (path: string): string =>
     clientOptions.apiOrigin === null ? path : new URL(path, clientOptions.apiOrigin).toString();
 
-  function failureOf(label: string, reply: Reply): ApiError {
+  function failureOf(method: ApiMethod, path: string, reply: Reply): ApiError {
+    const label = `${method} ${path}`;
     const problem = readProblem(reply.text);
 
     if (problem === null) {
-      return new ApiError(`${label} answered HTTP ${reply.status}.`, { kind: 'http', statusCode: reply.status });
+      return new ApiError(`${label} answered HTTP ${reply.status}.`, {
+        kind: 'http',
+        method,
+        statusCode: reply.status,
+      });
     }
 
     if (reply.status === 401 && problem.code === SESSION_ENDED_CODE) {
@@ -70,17 +73,27 @@ export function createApiClient(clientOptions: ApiClientOptions): ApiClient {
 
     return new ApiError(`${label} answered ${reply.status} ${problem.code}: ${problem.message}`, {
       kind: 'problem',
+      method,
       problem,
       statusCode: reply.status,
     });
   }
 
-  async function send(method: Method, path: string, body: string | null, options: ApiRequestOptions): Promise<Reply> {
+  async function send(
+    method: ApiMethod,
+    path: string,
+    body: string | null,
+    options: ApiRequestOptions,
+  ): Promise<Reply> {
     const label = `${method} ${path}`;
     const callerSignal = options.signal;
 
     if (callerSignal?.aborted) {
-      throw new ApiError(`${label} was aborted before it was sent.`, { cause: callerSignal.reason, kind: 'aborted' });
+      throw new ApiError(`${label} was aborted before it was sent.`, {
+        cause: callerSignal.reason,
+        kind: 'aborted',
+        method,
+      });
     }
 
     const timeoutMs = options.timeoutMs ?? clientOptions.defaultTimeoutMs;
@@ -108,12 +121,12 @@ export function createApiClient(clientOptions: ApiClientOptions): ApiClient {
       return { ok: response.ok, status: response.status, text };
     } catch (error) {
       if (callerSignal?.aborted) {
-        throw new ApiError(`${label} was aborted.`, { cause: error, kind: 'aborted' });
+        throw new ApiError(`${label} was aborted.`, { cause: error, kind: 'aborted', method });
       }
       if (timedOut) {
-        throw new ApiError(`${label} timed out after ${timeoutMs} ms.`, { cause: error, kind: 'timeout' });
+        throw new ApiError(`${label} timed out after ${timeoutMs} ms.`, { cause: error, kind: 'timeout', method });
       }
-      throw new ApiError(`${label} could not reach the server.`, { cause: error, kind: 'network' });
+      throw new ApiError(`${label} could not reach the server.`, { cause: error, kind: 'network', method });
     } finally {
       clearTimeout(timer);
       callerSignal?.removeEventListener('abort', abortWithCaller);
@@ -121,7 +134,7 @@ export function createApiClient(clientOptions: ApiClientOptions): ApiClient {
   }
 
   async function exchange<T>(
-    method: Method,
+    method: ApiMethod,
     path: string,
     body: string | null,
     response: ZodType<T>,
@@ -130,14 +143,14 @@ export function createApiClient(clientOptions: ApiClientOptions): ApiClient {
     const reply = await send(method, path, body, options);
 
     if (!reply.ok) {
-      throw failureOf(`${method} ${path}`, reply);
+      throw failureOf(method, path, reply);
     }
 
     return decodeResponseBody(`${method} ${path}`, reply.status, reply.text, response);
   }
 
   async function exchangeWithBody<S extends ZodType, T>(
-    method: Method,
+    method: ApiMethod,
     path: string,
     body: z.input<S>,
     request: S,
@@ -153,7 +166,7 @@ export function createApiClient(clientOptions: ApiClientOptions): ApiClient {
       const reply = await send('DELETE', path, null, options);
 
       if (!reply.ok) {
-        throw failureOf(`DELETE ${path}`, reply);
+        throw failureOf('DELETE', path, reply);
       }
     },
     get: (path, response, options) => exchange('GET', path, null, response, options),

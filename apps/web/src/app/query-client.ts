@@ -1,10 +1,15 @@
 import { QueryClient } from '@tanstack/react-query';
 
-export function createAppQueryClient() {
+import { shouldRetryRequest } from '../shared/api/request-retry';
+
+export function createAppQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
+      mutations: {
+        retry: false,
+      },
       queries: {
-        retry: 1,
+        retry: shouldRetryRequest,
         staleTime: 30_000,
       },
     },

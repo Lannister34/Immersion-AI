@@ -2,9 +2,6 @@ import type { LibraryPromptDetailResponse, LibraryPromptListResponse } from '@im
 import type { QueryFunctionContext } from '@tanstack/react-query';
 
 import { getLibraryPrompt, listLibraryPrompts } from '../api/library-prompt-requests';
-import { isLibraryPromptMissing } from '../lib/library-prompt-errors';
-
-const MAX_RETRIES = 1;
 
 export const libraryPromptListQueryKey = ['prompt-library', 'list'] as const;
 
@@ -20,7 +17,6 @@ export interface LibraryPromptListQueryOptions {
 export interface LibraryPromptDetailQueryOptions {
   queryFn: (context: QueryFunctionContext) => Promise<LibraryPromptDetailResponse>;
   queryKey: ReturnType<typeof libraryPromptDetailQueryKey>;
-  retry: (failureCount: number, error: unknown) => boolean;
 }
 
 export function libraryPromptListQueryOptions(): LibraryPromptListQueryOptions {
@@ -31,6 +27,5 @@ export function libraryPromptDetailQueryOptions(promptId: string): LibraryPrompt
   return {
     queryFn: ({ signal }) => getLibraryPrompt(promptId, { signal }),
     queryKey: libraryPromptDetailQueryKey(promptId),
-    retry: (failureCount, error) => !isLibraryPromptMissing(error) && failureCount < MAX_RETRIES,
   };
 }

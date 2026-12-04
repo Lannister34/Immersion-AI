@@ -6,6 +6,7 @@ import { type ChangeEvent, type ReactNode, useDeferredValue, useMemo, useRef, us
 
 import { Topbar } from '../../../app/layout/topbar';
 import { isApiProblem } from '../../../shared/api/api-error';
+import { unconfirmedWriteMessage } from '../../../shared/api/unconfirmed-write-message';
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { pluralRu } from '../../../shared/lib/plural';
 import { readFileAsBase64 } from '../../../shared/lib/read-file-as-base64';
@@ -15,6 +16,8 @@ import { importChat } from '../api/import-chat';
 import { chatListQueryKey, chatListQueryOptions } from '../queries/chat-list-query';
 import { ChatListRow } from './chat-list-row';
 import { NewChatPromptSelect } from './new-chat-prompt-select';
+
+const CREATE_CHAT_FAILED_MESSAGE = 'Не удалось создать чат. Проверьте rewrite API и попробуйте ещё раз.';
 
 class ImportFileTooLargeError extends Error {
   constructor() {
@@ -39,7 +42,7 @@ function getImportErrorMessage(error: unknown): string {
   if (isApiProblem(error, 'chat_file_too_large')) {
     return `Файл слишком большой: лимит импорта — ${CHAT_IMPORT_MAX_MEGABYTES} МБ.`;
   }
-  return 'Не удалось импортировать чат. Проверьте файл и повторите попытку.';
+  return unconfirmedWriteMessage(error) ?? 'Не удалось импортировать чат. Проверьте файл и повторите попытку.';
 }
 
 const CHAT_SKELETON_ROW_COUNT = 4;
@@ -348,7 +351,7 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
           {body}
           {createMutation.isError ? (
             <div className="empty" style={{ marginTop: 16 }}>
-              <p>Не удалось создать чат. Проверьте rewrite API и попробуйте ещё раз.</p>
+              <p>{unconfirmedWriteMessage(createMutation.error) ?? CREATE_CHAT_FAILED_MESSAGE}</p>
             </div>
           ) : null}
         </div>

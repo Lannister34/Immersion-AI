@@ -1,9 +1,10 @@
 import type { WorldNotesUpdateStatusResponse } from '@immersion/contracts/generation';
 import { type DataTag, queryOptions, type UnusedSkipTokenOptions } from '@tanstack/react-query';
 
+import { pollingInterval } from '../../../shared/api/poll-backoff';
 import { getWorldNotesUpdateStatus } from '../api/get-world-notes-update-status';
 
-const POLL_INTERVAL_MS = 1_000;
+const pollWhileUpdating = pollingInterval(1_000);
 
 export interface WorldNotesTranscriptMark {
   behindTranscript: boolean;
@@ -40,7 +41,7 @@ export function worldNotesUpdateStatusQueryOptions(
     queryFn: ({ signal }) => getWorldNotesUpdateStatus(chatId, { signal }),
     refetchInterval: (query) => {
       const state = query.state.data?.status.state;
-      return state === 'queued' || state === 'running' ? POLL_INTERVAL_MS : false;
+      return state === 'queued' || state === 'running' ? pollWhileUpdating(query) : false;
     },
   });
 }
