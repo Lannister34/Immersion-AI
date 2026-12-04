@@ -1,13 +1,20 @@
 import {
   type ChatGenerationSettingsDto,
   type ChatSummaryDto,
+  type ChatWorldNotesDto,
   type GetChatSessionResponse,
   GetChatSessionResponseSchema,
 } from '@immersion/contracts/chats';
 
 import { toChatMessageAttachmentDto } from './chat-attachments.js';
-import type { ChatGenerationSettingsRecord, ChatSessionRecord, ChatSummaryRecord } from './chat-records.js';
+import type {
+  ChatGenerationSettingsRecord,
+  ChatSessionRecord,
+  ChatSummaryRecord,
+  ChatWorldNotesRecord,
+} from './chat-records.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
+import { isWorldNotesBehindTranscript } from './world-notes-coverage.js';
 
 function buildCharacterAvatarUrl(characterId: string | null): string | null {
   if (!characterId) return null;
@@ -52,6 +59,19 @@ function toChatGenerationSettingsDto(settings: ChatGenerationSettingsRecord): Ch
   };
 }
 
+function toChatWorldNotesDto(notes: ChatWorldNotesRecord, messages: ChatSessionRecord['messages']): ChatWorldNotesDto {
+  return {
+    behindTranscript: isWorldNotesBehindTranscript(notes, messages),
+    coveredMessageCount: notes.coverage?.messageCount ?? null,
+    enabled: notes.enabled,
+    pinned: notes.pinned,
+    revision: notes.revision,
+    text: notes.text,
+    updatedAt: notes.updatedAt,
+    updatedBy: notes.updatedBy,
+  };
+}
+
 export function toChatSessionResponse(
   session: ChatSessionRecord,
   profile: ProfileUserNameSource,
@@ -71,5 +91,6 @@ export function toChatSessionResponse(
       attachments: message.attachments.map((attachment) => toChatMessageAttachmentDto(session.chat.id, attachment)),
     })),
     userName: session.userName ?? profile.getProfileUserName(),
+    worldNotes: toChatWorldNotesDto(session.worldNotes, session.messages),
   });
 }

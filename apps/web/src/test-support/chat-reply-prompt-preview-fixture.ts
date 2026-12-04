@@ -15,6 +15,7 @@ export interface ChatReplyPromptPreviewFixture {
   transcriptMessageCount: number;
   trimmedMessageCount: number;
   finalTotal?: number;
+  worldNotesTokens?: number;
 }
 
 export function buildChatReplyPromptPreview(fixture: ChatReplyPromptPreviewFixture): ChatReplyPromptPreviewResponse {
@@ -56,6 +57,7 @@ export function buildChatReplyPromptPreview(fixture: ChatReplyPromptPreviewFixtu
       },
       systemMessageCount: 1,
       systemPromptIncluded: true,
+      systemPromptText: 'Ты ведущий ночной гавани.',
       tokenCountMethod: 'exact',
       tokenEstimate: {
         finalTotal: fixture.finalTotal ?? 120,
@@ -64,6 +66,7 @@ export function buildChatReplyPromptPreview(fixture: ChatReplyPromptPreviewFixtu
         system: 80,
         transcriptAfterTrim: 40,
         transcriptBeforeTrim: 4000,
+        worldNotes: fixture.worldNotesTokens ?? 0,
       },
       transcriptMessageCount: fixture.transcriptMessageCount,
       trimmedMessageCount: fixture.trimmedMessageCount,

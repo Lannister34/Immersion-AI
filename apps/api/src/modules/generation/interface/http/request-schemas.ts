@@ -9,3 +9,7 @@ export const GenerationJobRouteParamsSchema = z.object({
 export const GenerationJobsQuerySchema = z.object({
   chatId: ChatIdSchema.optional(),
 });
+
+export const WorldNotesRouteParamsSchema = z.object({
+  chatId: ChatIdSchema,
+});

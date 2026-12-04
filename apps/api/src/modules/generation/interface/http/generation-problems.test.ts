@@ -1,7 +1,7 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 import type { GenerationJobDto } from '@immersion/contracts/generation';
 import { describe, expect, it } from 'vitest';
-
+import { disabledWorldNotes } from '../../../../test-support/world-notes-fixture.js';
 import {
   ChatNotEmptyError,
   ChatReplyGenerationFailedError,
@@ -81,6 +81,7 @@ const SESSION: ChatSessionDto = {
   scenarioId: null,
   scenarioName: null,
   userName: 'Миша',
+  worldNotes: disabledWorldNotes(),
 };
 
 describe('generationProblems', () => {

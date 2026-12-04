@@ -298,6 +298,36 @@ describe('prompt library routes', () => {
     });
   });
 
+  it('keeps the world notes flag: off by default, kept when an update leaves it out, changed when it names it', async () => {
+    const plain = await createPrompt('Простой');
+    const created = await api().app.inject({
+      method: 'POST',
+      url: '/api/prompt-library',
+      payload: { keepWorldNotes: true, name: 'Летописец', text: 'Помни мир.' },
+    });
+    const keeper = LibraryPromptDetailResponseSchema.parse(created.json()).prompt;
+
+    const renamed = await updatePrompt(keeper.id, { expectedRevision: keeper.revision, text: 'Помни мир всегда.' });
+    const afterRename = await readPrompt(keeper.id);
+    const switchedOff = await updatePrompt(keeper.id, {
+      expectedRevision: afterRename.revision,
+      keepWorldNotes: false,
+      text: afterRename.text,
+    });
+
+    expect(plain.keepWorldNotes).toBe(false);
+    expect(keeper.keepWorldNotes).toBe(true);
+    expect(renamed.statusCode).toBe(200);
+    expect(afterRename.keepWorldNotes).toBe(true);
+    expect(switchedOff.statusCode).toBe(200);
+    expect(await readPromptFile(keeper.id)).not.toHaveProperty('keepWorldNotes');
+    expect((await listPrompts()).map((item) => [item.name, item.keepWorldNotes])).toEqual([
+      ['Гейм-мастер по картинке', true],
+      ['Летописец', false],
+      ['Простой', false],
+    ]);
+  });
+
   it('notices a text changed by hand on disk as a new revision', async () => {
     const created = await createPrompt('Ведущий', 'Из приложения.');
     await writePromptFile('Ведущий.json', JSON.stringify({ name: 'Ведущий', text: 'Изменено в файле.' }));

@@ -1,6 +1,7 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 import type { SamplerPresetSummary, SettingsOverviewResponse } from '@immersion/contracts/settings';
 import { describe, expect, it } from 'vitest';
+import { disabledWorldNotes } from '../../test-support/world-notes-fixture.js';
 import { buildChatReplyPromptBundleWithTokenCounter } from './application/build-chat-reply-prompt.js';
 import type { TokenCounter } from './application/token-counter.js';
 
@@ -79,6 +80,7 @@ function buildSession(messages: ChatSessionDto['messages'], systemPrompt: string
     },
     messages,
     userName: 'Tester',
+    worldNotes: disabledWorldNotes(),
   };
 }
 

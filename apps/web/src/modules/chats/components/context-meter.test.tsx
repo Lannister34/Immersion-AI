@@ -23,6 +23,31 @@ function rowText(label: string): string | null {
 }
 
 describe('ContextMeter', () => {
+  it('shows the world notes share of the system prompt only when the chat sends notes', async () => {
+    const { unmount } = await renderMeter({
+      budgetStatus: 'fits',
+      maxContextLength: 8192,
+      maxTokens: 600,
+      transcriptMessageCount: 4,
+      trimmedMessageCount: 0,
+      worldNotesTokens: 1_250,
+    });
+
+    fireEvent.click(screen.getByTitle('Подробности о контексте'));
+    expect(rowText('из них заметки мира')).toBe(`из них заметки мира${(1_250).toLocaleString('ru-RU')}`);
+    unmount();
+
+    await renderMeter({
+      budgetStatus: 'fits',
+      maxContextLength: 8192,
+      maxTokens: 600,
+      transcriptMessageCount: 4,
+      trimmedMessageCount: 0,
+    });
+    fireEvent.click(screen.getByTitle('Подробности о контексте'));
+    expect(screen.queryByText('из них заметки мира')).toBeNull();
+  });
+
   it('shows without opening that only the last message fits when the reply limit reaches the context', async () => {
     await renderMeter({
       budgetStatus: 'reply-exceeds-context',

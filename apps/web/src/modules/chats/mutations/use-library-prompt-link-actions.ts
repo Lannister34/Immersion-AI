@@ -24,11 +24,17 @@ export type LibraryPromptLinkCommand =
       readonly text: string;
     }
   | {
+      readonly keepWorldNotes: boolean;
       readonly kind: 'save-as-new';
       readonly name: string;
       readonly startedFrom: SystemPromptDraft;
       readonly text: string;
     };
+
+export interface WorldNotesLink {
+  enabled: boolean;
+  setEnabled: (enabled: boolean) => void;
+}
 
 export interface LibraryPromptLinkActions {
   error: unknown;
@@ -44,7 +50,10 @@ function originOf(prompt: LibraryPromptDetailDto): ChatSystemPromptOriginDto {
   return { baselineRevision: prompt.revision, baselineText: prompt.text, promptId: prompt.id };
 }
 
-export function useLibraryPromptLinkActions(form: AutoSavedGenerationSettings): LibraryPromptLinkActions {
+export function useLibraryPromptLinkActions(
+  form: AutoSavedGenerationSettings,
+  worldNotes: WorldNotesLink,
+): LibraryPromptLinkActions {
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: async (command: LibraryPromptLinkCommand): Promise<LibraryPromptDetailResponse> => {
@@ -60,7 +69,11 @@ export function useLibraryPromptLinkActions(form: AutoSavedGenerationSettings): 
           });
         }
         case 'save-as-new':
-          return createLibraryPrompt({ name: command.name, text: command.text });
+          return createLibraryPrompt({
+            keepWorldNotes: command.keepWorldNotes,
+            name: command.name,
+            text: command.text,
+          });
       }
     },
     onError: async (error, command) => {
@@ -78,8 +91,12 @@ export function useLibraryPromptLinkActions(form: AutoSavedGenerationSettings): 
     mutation.mutate(command, {
       onSuccess: (response) => {
         const origin = originOf(response.prompt);
-        if (command.kind === 'pick') form.replaceSystemPrompt(response.prompt.text, origin, command.startedFrom);
-        else form.relinkSystemPrompt(origin, command.startedFrom);
+        if (command.kind !== 'pick') {
+          form.relinkSystemPrompt(origin, command.startedFrom);
+          return;
+        }
+        form.replaceSystemPrompt(response.prompt.text, origin, command.startedFrom);
+        if (response.prompt.keepWorldNotes && !worldNotes.enabled) worldNotes.setEnabled(true);
       },
     });
 
@@ -95,7 +112,13 @@ export function useLibraryPromptLinkActions(form: AutoSavedGenerationSettings): 
     pickLibraryPrompt: (promptId) => run({ kind: 'pick', promptId, startedFrom: currentPrompt() }),
     resetError: mutation.reset,
     saveAsNew: (name) =>
-      run({ kind: 'save-as-new', name, startedFrom: currentPrompt(), text: form.draft.systemPrompt }),
+      run({
+        keepWorldNotes: worldNotes.enabled,
+        kind: 'save-as-new',
+        name,
+        startedFrom: currentPrompt(),
+        text: form.draft.systemPrompt,
+      }),
     saveToSource: ({ overwrite }) => {
       const origin = form.draft.systemPromptOrigin;
       if (origin === null) return;

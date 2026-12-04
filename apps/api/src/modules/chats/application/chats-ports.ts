@@ -16,7 +16,10 @@ export interface ChatCharacterReader {
   getCharacter(characterId: string): Promise<ChatCharacterRecord>;
 }
 
-export type ChatLibraryPromptRecord = Pick<LibraryPromptDetailDto, 'id' | 'name' | 'revision' | 'text'>;
+export type ChatLibraryPromptRecord = Pick<
+  LibraryPromptDetailDto,
+  'id' | 'keepWorldNotes' | 'name' | 'revision' | 'text'
+>;
 
 export interface ChatLibraryPromptReader {
   getLibraryPrompt(promptId: string): Promise<ChatLibraryPromptRecord>;

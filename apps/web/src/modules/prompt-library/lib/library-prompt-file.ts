@@ -1,6 +1,7 @@
 import { type CreateLibraryPromptCommand, CreateLibraryPromptCommandSchema } from '@immersion/contracts/prompt-library';
 
 export interface LibraryPromptFile {
+  keepWorldNotes: boolean;
   name: string;
   text: string;
 }
@@ -41,13 +42,16 @@ function fieldsFromJson(raw: string, fileName: string): LibraryPromptFile {
   }
   const record = parsed as Record<string, unknown>;
   return {
+    keepWorldNotes: record.keepWorldNotes === true,
     name: typeof record.name === 'string' && record.name.trim().length > 0 ? record.name : baseNameOf(fileName),
     text: typeof record.text === 'string' ? record.text : '',
   };
 }
 
 export function parseLibraryPromptFile(raw: string, fileName: string): CreateLibraryPromptCommand {
-  const fields = isJsonFile(fileName) ? fieldsFromJson(raw, fileName) : { name: baseNameOf(fileName), text: raw };
+  const fields = isJsonFile(fileName)
+    ? fieldsFromJson(raw, fileName)
+    : { keepWorldNotes: false, name: baseNameOf(fileName), text: raw };
   const parsed = CreateLibraryPromptCommandSchema.safeParse(fields);
   if (!parsed.success) {
     throw new LibraryPromptFileError(
@@ -60,7 +64,8 @@ export function parseLibraryPromptFile(raw: string, fileName: string): CreateLib
 }
 
 export function serializeLibraryPromptFile(prompt: LibraryPromptFile): string {
-  return `${JSON.stringify({ name: prompt.name, text: prompt.text }, null, 2)}\n`;
+  const fields = { name: prompt.name, text: prompt.text, ...(prompt.keepWorldNotes ? { keepWorldNotes: true } : {}) };
+  return `${JSON.stringify(fields, null, 2)}\n`;
 }
 
 export function libraryPromptFileName(name: string): string {

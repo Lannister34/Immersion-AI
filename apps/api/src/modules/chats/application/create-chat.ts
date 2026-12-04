@@ -7,7 +7,9 @@ import { renderChatGreeting } from './chat-greeting.js';
 import {
   type AppendChatMessageInput,
   type ChatGenerationSettingsRecord,
+  type ChatWorldNotesRecord,
   createDefaultChatGenerationSettings,
+  createDefaultChatWorldNotes,
 } from './chat-records.js';
 import type { ChatRepository } from './chat-repository.js';
 import { toChatSummaryDto } from './chat-session-response.js';
@@ -43,6 +45,7 @@ export async function createChat(
   let scenarioContent: string | null = null;
   const seedMessages: AppendChatMessageInput[] = [];
   let generationSettings: ChatGenerationSettingsRecord = createDefaultChatGenerationSettings();
+  let worldNotes: ChatWorldNotesRecord = createDefaultChatWorldNotes();
 
   if (command.systemPromptId) {
     const prompt = await libraryPrompts.getLibraryPrompt(command.systemPromptId);
@@ -51,6 +54,7 @@ export async function createChat(
       systemPrompt: prompt.text,
       systemPromptOrigin: { baselineRevision: prompt.revision, baselineText: prompt.text, promptId: prompt.id },
     };
+    worldNotes = { ...worldNotes, enabled: prompt.keepWorldNotes };
     if (!command.title?.trim()) {
       title = prompt.name;
     }
@@ -110,6 +114,7 @@ export async function createChat(
     seedMessages,
     title,
     userName,
+    worldNotes,
   });
 
   return CreateChatResponseSchema.parse({

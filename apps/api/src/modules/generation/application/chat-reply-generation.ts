@@ -31,6 +31,7 @@ import type {
   PromptPlanPort,
   ProviderEndpointResolver,
 } from './generation-ports.js';
+import type { WorldNotesUpdater } from './world-notes-updater.js';
 
 export interface ChatReplyGenerationDependencies {
   readonly chatCompletionClient: ChatCompletionClient;
@@ -43,6 +44,15 @@ export interface ChatReplyGenerationDependencies {
     | 'resolveChatAttachments'
   >;
   readonly clock: Clock;
+  readonly prompting: Pick<PromptPlanPort, 'loadChatPromptContext' | 'resolveChatReplyGenerationPlan'>;
+  readonly providers: ProviderEndpointResolver;
+  readonly settings: GenerationSettingsSource;
+  readonly tokenCounter: TokenCounter;
+  readonly worldNotes: Pick<WorldNotesUpdater, 'scheduleUpdate'>;
+}
+
+export interface FittingChatReplyDependencies {
+  readonly chats: Pick<ChatSessionPort, 'readChatAttachmentDataUrl'>;
   readonly prompting: Pick<PromptPlanPort, 'loadChatPromptContext' | 'resolveChatReplyGenerationPlan'>;
   readonly providers: ProviderEndpointResolver;
   readonly settings: GenerationSettingsSource;
@@ -91,15 +101,15 @@ function mapChatReplyGenerationError(error: unknown, session: ChatSessionDto): u
   return error;
 }
 
-interface FittingChatReplyPlan {
+export interface FittingChatReplyPlan {
   endpoint: ChatCompletionEndpoint;
   generationPlan: ChatReplyGenerationPlan;
   settings: SettingsOverviewResponse;
 }
 
-async function planFittingChatReply(
+export async function planFittingChatReply(
   session: ChatSessionDto,
-  dependencies: ChatReplyGenerationDependencies,
+  dependencies: FittingChatReplyDependencies,
   buildTrailingInstruction?: (settings: SettingsOverviewResponse) => string,
 ): Promise<FittingChatReplyPlan> {
   const endpoint = await dependencies.providers.resolveGenerationProviderEndpoint();
@@ -215,6 +225,15 @@ async function loadMessageImages(
   return images;
 }
 
+function scheduleWorldNotesUpdate(
+  session: ChatSessionDto,
+  dependencies: Pick<ChatReplyGenerationDependencies, 'worldNotes'>,
+): void {
+  if (session.worldNotes.enabled && session.worldNotes.behindTranscript) {
+    dependencies.worldNotes.scheduleUpdate(session.chat.id);
+  }
+}
+
 export async function appendUserMessageForChatReply(
   command: StartChatReplyCommand,
   dependencies: Pick<ChatReplyGenerationDependencies, 'chats' | 'clock'>,
@@ -247,6 +266,7 @@ export async function completeChatReplyForSession(
       stoppedAtTokenLimit: content.stoppedAtTokenLimit,
     },
   ]);
+  scheduleWorldNotesUpdate(sessionAfterGeneratedExchange, dependencies);
 
   return {
     session: sessionAfterGeneratedExchange,
@@ -298,6 +318,7 @@ export async function completeChatReplyContinuationForSession(
       stoppedAtTokenLimit: continuationResponse.stoppedAtTokenLimit,
       updatedAt: dependencies.clock.now().toISOString(),
     });
+    scheduleWorldNotesUpdate(sessionAfterContinuation, dependencies);
 
     return {
       session: sessionAfterContinuation,

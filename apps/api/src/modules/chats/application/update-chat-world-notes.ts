@@ -1,0 +1,55 @@
+import type { ChatSessionDto, UpdateChatWorldNotesCommand } from '@immersion/contracts/chats';
+
+import type { Clock } from '../../../platform/clock/clock.js';
+import { ChatNotFoundError } from './append-chat-messages.js';
+import { ChatWorldNotesConflictError } from './chat-conflicts.js';
+import type { ChatRepository } from './chat-repository.js';
+import { toChatSessionResponse } from './chat-session-response.js';
+import type { ProfileUserNameSource } from './chats-ports.js';
+
+export interface UpdateChatWorldNotesInput {
+  chatId: string;
+  command: UpdateChatWorldNotesCommand;
+}
+
+export interface UpdateChatWorldNotesDependencies {
+  readonly chatRepository: Pick<ChatRepository, 'updateGenericChatWorldNotes'>;
+  readonly clock: Clock;
+  readonly profile: ProfileUserNameSource;
+}
+
+export async function updateChatWorldNotes(
+  { chatId, command }: UpdateChatWorldNotesInput,
+  { chatRepository, clock, profile }: UpdateChatWorldNotesDependencies,
+): Promise<ChatSessionDto> {
+  const updatedAt = clock.now().toISOString();
+  const session = await chatRepository.updateGenericChatWorldNotes(
+    chatId,
+    (current) => {
+      if (current.text === command.text && current.pinned === command.pinned) {
+        return current;
+      }
+
+      if (current.revision !== command.expectedRevision) {
+        throw new ChatWorldNotesConflictError(chatId, command.expectedRevision, current.revision);
+      }
+
+      return {
+        ...current,
+        pinned: command.pinned,
+        previous: null,
+        revision: current.revision + 1,
+        text: command.text,
+        updatedAt,
+        updatedBy: 'user',
+      };
+    },
+    updatedAt,
+  );
+
+  if (!session) {
+    throw new ChatNotFoundError(chatId);
+  }
+
+  return toChatSessionResponse(session, profile);
+}

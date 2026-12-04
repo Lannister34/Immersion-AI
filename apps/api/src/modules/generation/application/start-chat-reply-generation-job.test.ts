@@ -85,6 +85,7 @@ function createInMemoryPorts(chatCompletionClient: ChatCompletionClient): InMemo
       providers: { resolveGenerationProviderEndpoint: () => Promise.resolve(CONFIGURED_ENDPOINT) },
       settings,
       tokenCounter: heuristicTokenCounter,
+      worldNotes: { scheduleUpdate: () => undefined },
     },
   };
 }

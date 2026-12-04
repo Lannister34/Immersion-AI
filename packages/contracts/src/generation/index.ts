@@ -198,6 +198,7 @@ export const ChatReplyPromptPreviewTokenEstimateSchema = z.object({
   system: z.number().int().nonnegative(),
   transcriptAfterTrim: z.number().int().nonnegative(),
   transcriptBeforeTrim: z.number().int().nonnegative(),
+  worldNotes: z.number().int().nonnegative(),
 });
 export type ChatReplyPromptPreviewTokenEstimate = z.infer<typeof ChatReplyPromptPreviewTokenEstimateSchema>;
 
@@ -210,6 +211,7 @@ export const ChatReplyPromptPreviewResponseSchema = z.object({
     promptSource: ChatReplyPromptPreviewSourceSchema,
     renderer: ChatReplyPromptPreviewRendererDiagnosticsSchema,
     systemPromptIncluded: z.boolean(),
+    systemPromptText: z.string().nullable(),
     systemMessageCount: z.number().int().nonnegative(),
     tokenCountMethod: TokenCountMethodSchema,
     tokenEstimate: ChatReplyPromptPreviewTokenEstimateSchema,
@@ -434,3 +436,19 @@ export const GenerationJobEventSchema = z.discriminatedUnion('type', [
   }),
 ]);
 export type GenerationJobEvent = z.infer<typeof GenerationJobEventSchema>;
+
+export const WorldNotesUpdateStateSchema = z.enum(['idle', 'queued', 'running', 'failed']);
+export type WorldNotesUpdateState = z.infer<typeof WorldNotesUpdateStateSchema>;
+
+export const WorldNotesUpdateStatusDtoSchema = z.object({
+  chatId: ChatIdSchema,
+  error: z.string().min(1).nullable(),
+  finishedAt: z.string().min(1).nullable(),
+  state: WorldNotesUpdateStateSchema,
+});
+export type WorldNotesUpdateStatusDto = z.infer<typeof WorldNotesUpdateStatusDtoSchema>;
+
+export const WorldNotesUpdateStatusResponseSchema = z.object({
+  status: WorldNotesUpdateStatusDtoSchema,
+});
+export type WorldNotesUpdateStatusResponse = z.infer<typeof WorldNotesUpdateStatusResponseSchema>;

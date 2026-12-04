@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { type ChatSessionRecord, createDefaultChatGenerationSettings } from './chat-records.js';
+import {
+  type ChatSessionRecord,
+  createDefaultChatGenerationSettings,
+  createDefaultChatWorldNotes,
+} from './chat-records.js';
 import { toChatSessionResponse } from './chat-session-response.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
 
@@ -29,6 +33,7 @@ function storedSession(userName: string | null): ChatSessionRecord {
     scenarioId: null,
     scenarioName: null,
     userName,
+    worldNotes: createDefaultChatWorldNotes(),
   };
 }
 

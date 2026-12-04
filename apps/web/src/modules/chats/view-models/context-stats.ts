@@ -14,6 +14,7 @@ export interface ContextStats {
   promptExceedsBudget: boolean;
   systemTokens: number;
   transcriptTokens: number;
+  worldNotesTokens: number;
   tokenCountMethod: TokenCountMethod;
   presetName?: string;
   modelName?: string | null;
@@ -36,6 +37,7 @@ export function toContextStats(preview: ChatReplyPromptPreviewResponse | undefin
     promptExceedsBudget: budgetStatus === 'system-exceeds-budget',
     systemTokens: tokenEstimate.system,
     transcriptTokens: tokenEstimate.transcriptAfterTrim,
+    worldNotesTokens: tokenEstimate.worldNotes,
     tokenCountMethod,
     presetName: preview.effectiveSettings.samplerPresetName,
     modelName: preview.effectiveSettings.modelName,

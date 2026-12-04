@@ -3,6 +3,7 @@ import { LIBRARY_PROMPT_TEXT_MAX_LENGTH } from '@immersion/contracts/prompt-libr
 export interface StoredLibraryPrompt {
   readonly createdAt: string | null;
   readonly extraFields: Readonly<Record<string, unknown>>;
+  readonly keepWorldNotes: boolean;
   readonly name: string | null;
   readonly text: string;
   readonly updatedAt: string | null;
@@ -10,12 +11,13 @@ export interface StoredLibraryPrompt {
 
 export interface StoredLibraryPromptFields {
   readonly createdAt: string;
+  readonly keepWorldNotes: boolean;
   readonly name: string;
   readonly text: string;
   readonly updatedAt: string;
 }
 
-const OWN_FIELDS = new Set(['createdAt', 'name', 'text', 'updatedAt']);
+const OWN_FIELDS = new Set(['createdAt', 'keepWorldNotes', 'name', 'text', 'updatedAt']);
 
 function nonBlankString(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value : null;
@@ -45,6 +47,7 @@ export function parseStoredLibraryPrompt(raw: string): StoredLibraryPrompt | nul
   return {
     createdAt: nonBlankString(record.createdAt),
     extraFields: Object.fromEntries(Object.entries(record).filter(([key]) => !OWN_FIELDS.has(key))),
+    keepWorldNotes: record.keepWorldNotes === true,
     name: nonBlankString(record.name),
     text,
     updatedAt: nonBlankString(record.updatedAt),
@@ -59,6 +62,7 @@ export function toStoredLibraryPromptPayload(
     ...extraFields,
     name: fields.name,
     text: fields.text,
+    ...(fields.keepWorldNotes ? { keepWorldNotes: true } : {}),
     createdAt: fields.createdAt,
     updatedAt: fields.updatedAt,
   };

@@ -5,6 +5,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { ChatRightPanelTab } from '../../../app/store/ui-shell';
 import { XIcon } from '../../../shared/ui/icons';
 import { useAutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
+import type { WorldNotesEditor } from '../mutations/use-world-notes-editor';
 import { isContextDraftSaved } from '../view-models/context-draft-saved';
 import type { PendingRuntimeContext } from '../view-models/pending-runtime-context';
 import type { InheritedSampling } from '../view-models/sampling-overrides';
@@ -30,6 +31,7 @@ export interface RightPanelProps {
   scenarioName: string | null;
   settingsOverview?: SettingsOverviewResponse | undefined;
   tab: ChatRightPanelTab;
+  worldNotes: WorldNotesEditor;
 }
 
 const TABS: { id: ChatRightPanelTab; label: string }[] = [
@@ -54,6 +56,7 @@ export function RightPanel({
   scenarioName,
   settingsOverview,
   tab,
+  worldNotes,
 }: RightPanelProps) {
   const form = useAutoSavedGenerationSettings(chatId, generationSettings);
   const hasContextOverride =
@@ -111,6 +114,7 @@ export function RightPanel({
             form={form}
             lorebookIds={lorebookIds}
             scenarioName={scenarioName}
+            worldNotes={worldNotes}
           />
         )}
       </div>

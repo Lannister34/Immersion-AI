@@ -15,7 +15,11 @@ export function useDuplicateLibraryPrompt(
   return useMutation({
     mutationFn: async () => {
       const { prompt } = await getLibraryPrompt(promptId);
-      return createLibraryPrompt({ name: libraryPromptCopyName(prompt.name), text: prompt.text });
+      return createLibraryPrompt({
+        keepWorldNotes: prompt.keepWorldNotes,
+        name: libraryPromptCopyName(prompt.name),
+        text: prompt.text,
+      });
     },
     onSuccess: async (response) => {
       queryClient.setQueryData(libraryPromptDetailQueryKey(response.prompt.id), response);

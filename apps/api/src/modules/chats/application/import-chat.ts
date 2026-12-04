@@ -58,6 +58,7 @@ export async function importChat(
     seedMessages: transcript.messages,
     title: command.title?.trim() || transcript.header?.title || DEFAULT_IMPORTED_CHAT_TITLE,
     userName: transcript.header?.userName ?? profile.getProfileUserName(),
+    ...(transcript.header ? { worldNotes: transcript.header.worldNotes } : {}),
   });
 
   return ImportChatResponseSchema.parse({

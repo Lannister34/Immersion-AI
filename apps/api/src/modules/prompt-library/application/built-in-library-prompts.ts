@@ -4,12 +4,14 @@ import { libraryPromptRevision } from './library-prompt-revision.js';
 
 interface BuiltInLibraryPromptDefinition {
   readonly id: string;
+  readonly keepWorldNotes: boolean;
   readonly name: string;
   readonly text: string;
 }
 
 const GAME_MASTER_BY_IMAGE: BuiltInLibraryPromptDefinition = {
   id: 'builtin-game-master-by-image',
+  keepWorldNotes: true,
   name: 'Гейм-мастер по картинке',
   text: `Ты — ведущий (гейм-мастер) текстовой ролевой игры. Игрок — {{user}}. Ты создаёшь мир, рассказываешь историю и играешь за всех персонажей, кроме героя игрока.
 
@@ -58,6 +60,7 @@ function toDetail(definition: BuiltInLibraryPromptDefinition): LibraryPromptDeta
     builtIn: true,
     createdAt: null,
     id: definition.id,
+    keepWorldNotes: definition.keepWorldNotes,
     name: definition.name,
     revision: libraryPromptRevision(definition.text),
     text: definition.text,

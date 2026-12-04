@@ -22,6 +22,7 @@ export const LibraryPromptSummaryDtoSchema = z.object({
   builtIn: z.boolean(),
   id: LibraryPromptIdSchema,
   name: z.string().min(1),
+  keepWorldNotes: z.boolean(),
   preview: z.string(),
   revision: LibraryPromptRevisionSchema,
   updatedAt: z.string().min(1).nullable(),
@@ -37,6 +38,7 @@ export const LibraryPromptDetailDtoSchema = z.object({
   builtIn: z.boolean(),
   createdAt: z.string().min(1).nullable(),
   id: LibraryPromptIdSchema,
+  keepWorldNotes: z.boolean(),
   name: z.string().min(1),
   revision: LibraryPromptRevisionSchema,
   text: z.string().max(LIBRARY_PROMPT_TEXT_MAX_LENGTH),
@@ -50,6 +52,7 @@ export const LibraryPromptDetailResponseSchema = z.object({
 export type LibraryPromptDetailResponse = z.infer<typeof LibraryPromptDetailResponseSchema>;
 
 export const CreateLibraryPromptCommandSchema = z.object({
+  keepWorldNotes: z.boolean().default(false),
   name: LibraryPromptNameSchema,
   text: LibraryPromptTextSchema,
 });
@@ -57,6 +60,7 @@ export type CreateLibraryPromptCommand = z.infer<typeof CreateLibraryPromptComma
 
 export const UpdateLibraryPromptCommandSchema = z.object({
   expectedRevision: LibraryPromptRevisionSchema,
+  keepWorldNotes: z.boolean().optional(),
   name: LibraryPromptNameSchema.optional(),
   text: LibraryPromptTextSchema,
 });

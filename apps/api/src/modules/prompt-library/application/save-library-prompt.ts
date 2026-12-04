@@ -22,7 +22,10 @@ export async function createLibraryPrompt(
   command: CreateLibraryPromptCommand,
   { clock, libraryPromptStore }: SaveLibraryPromptDependencies,
 ): Promise<LibraryPromptDetailDto> {
-  return libraryPromptStore.createLibraryPrompt({ name: command.name, text: command.text }, clock.now().toISOString());
+  return libraryPromptStore.createLibraryPrompt(
+    { keepWorldNotes: command.keepWorldNotes, name: command.name, text: command.text },
+    clock.now().toISOString(),
+  );
 }
 
 export async function updateLibraryPrompt(
@@ -37,7 +40,11 @@ export async function updateLibraryPrompt(
   const { expectedRevision } = command;
   const updated = await libraryPromptStore.updateLibraryPrompt(
     id,
-    { text: command.text, ...(command.name === undefined ? {} : { name: command.name }) },
+    {
+      text: command.text,
+      ...(command.name === undefined ? {} : { name: command.name }),
+      ...(command.keepWorldNotes === undefined ? {} : { keepWorldNotes: command.keepWorldNotes }),
+    },
     clock.now().toISOString(),
     {
       assertWritable: (current) => {

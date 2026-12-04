@@ -49,6 +49,8 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     tokenCounter,
     userSettings,
     visionProbe,
+    worldNotesTimers,
+    worldNotesUpdateTiming,
   } = dependencies;
   const trackedCompletions = new InFlightChatCompletionClient(dependencies.chatCompletionClient);
   const settings = createSettingsModule({ userSettings });
@@ -106,16 +108,21 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     prompting,
     chats,
     generation: createGenerationModule({
+      backgroundChatCompletionClient: dependencies.chatCompletionClient,
       chatCompletionClient: trackedCompletions,
       chats,
       clock,
+      foregroundCompletions: trackedCompletions,
       generationJobs,
+      logger,
       tokenCounter,
       visionProbe,
       prompting,
       providers,
       runtime,
       settings,
+      worldNotesTimers,
+      worldNotesUpdateTiming,
     }),
     openAiCompat: createOpenAiCompatModule({
       chatCompletionClient: trackedCompletions,

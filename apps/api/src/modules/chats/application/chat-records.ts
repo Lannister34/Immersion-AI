@@ -33,6 +33,29 @@ export interface ChatSummaryRecord {
   updatedAt: string;
 }
 
+export type WorldNotesAuthorRecord = 'model' | 'user';
+
+export interface WorldNotesCoverageRecord {
+  lastMessageHash: string;
+  messageCount: number;
+}
+
+export interface WorldNotesPreviousRecord {
+  coverage: WorldNotesCoverageRecord | null;
+  text: string;
+}
+
+export interface ChatWorldNotesRecord {
+  coverage: WorldNotesCoverageRecord | null;
+  enabled: boolean;
+  pinned: string;
+  previous: WorldNotesPreviousRecord | null;
+  revision: number;
+  text: string;
+  updatedAt: string | null;
+  updatedBy: WorldNotesAuthorRecord | null;
+}
+
 export interface ChatSessionRecord {
   characterId: string | null;
   characterName: string | null;
@@ -43,6 +66,7 @@ export interface ChatSessionRecord {
   generationSettings: ChatGenerationSettingsRecord;
   messages: ChatMessageRecord[];
   userName: string | null;
+  worldNotes: ChatWorldNotesRecord;
 }
 
 export interface CreateGenericChatInput {
@@ -57,6 +81,7 @@ export interface CreateGenericChatInput {
   seedMessages?: AppendChatMessageInput[];
   title: string;
   userName: string;
+  worldNotes?: ChatWorldNotesRecord;
 }
 
 export interface AppendChatMessageInput {
@@ -119,5 +144,18 @@ export function createDefaultChatGenerationSettings(): ChatGenerationSettingsRec
     sampling: createDefaultChatSamplingOverrides(),
     systemPrompt: null,
     systemPromptOrigin: null,
+  };
+}
+
+export function createDefaultChatWorldNotes(): ChatWorldNotesRecord {
+  return {
+    coverage: null,
+    enabled: false,
+    pinned: '',
+    previous: null,
+    revision: 0,
+    text: '',
+    updatedAt: null,
+    updatedBy: null,
   };
 }

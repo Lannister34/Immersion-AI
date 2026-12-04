@@ -9,6 +9,7 @@ const ITEMS = [
   {
     builtIn: true,
     id: 'builtin-game-master-by-image',
+    keepWorldNotes: false,
     name: 'Гейм-мастер по картинке',
     preview: 'Встроенный текст.',
     revision: '2222222222222222',

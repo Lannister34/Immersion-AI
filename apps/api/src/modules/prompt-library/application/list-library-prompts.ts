@@ -18,6 +18,7 @@ function toSummary(prompt: LibraryPromptDetailDto): LibraryPromptSummaryDto {
   return {
     builtIn: prompt.builtIn,
     id: prompt.id,
+    keepWorldNotes: prompt.keepWorldNotes,
     name: prompt.name,
     preview: Array.from(prompt.text.replace(/\s+/gu, ' ').trim()).slice(0, PREVIEW_MAX_LENGTH).join(''),
     revision: prompt.revision,

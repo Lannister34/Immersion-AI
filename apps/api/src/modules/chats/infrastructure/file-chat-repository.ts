@@ -26,11 +26,13 @@ import type {
   ChatMessageRoleRecord,
   ChatSessionRecord,
   ChatSummaryRecord,
+  ChatWorldNotesRecord,
   CreateGenericChatInput,
 } from '../application/chat-records.js';
 import {
   createDefaultChatGenerationSettings,
   createDefaultChatSamplingOverrides,
+  createDefaultChatWorldNotes,
 } from '../application/chat-records.js';
 import type {
   AppendContinuationToLastAssistantMessageInput,
@@ -43,10 +45,14 @@ import type {
   TruncateGenericChatMessagesOptions,
   UpdateGenericChatGenerationSettingsOptions,
   UpdateGenericChatTitleOptions,
+  WorldNotesTransform,
 } from '../application/chat-repository.js';
 import { joinContinuationContent } from '../application/continuation-content.js';
 import { deriveLastMessagePreview } from '../application/last-message-preview.js';
+import { reconcileWorldNotesWithTranscript } from '../application/world-notes-coverage.js';
+import { ChatWorldNotesUnreadableError } from '../application/world-notes-errors.js';
 import { parseStoredSystemPromptOrigin, serializeSystemPromptOrigin } from './stored-system-prompt-origin.js';
+import { parseStoredWorldNotes, serializeWorldNotes } from './stored-world-notes.js';
 
 const DEFAULT_CHAT_TITLE_PREFIX = 'Новый чат';
 
@@ -65,6 +71,7 @@ interface StoredChatHeader {
   lorebook_ids?: string[];
   generation_settings?: StoredChatGenerationSettings;
   user_name?: string;
+  world_notes?: unknown;
 }
 
 interface StoredChatSamplingOverrides {
@@ -138,6 +145,8 @@ function parseJsonRecord(line: string, filePath: string, lineNumber: number) {
 }
 
 function ignoreMalformedPromptOrigin(): void {}
+
+function ignoreMalformedWorldNotes(): void {}
 
 function parseStoredGenerationSettings(
   value: unknown,
@@ -254,6 +263,7 @@ function parseStoredHeader(
     lorebook_ids: storedLorebookIds,
     generation_settings: serializeGenerationSettings(generationSettings),
     user_name: getString(parsed.user_name),
+    world_notes: parsed.world_notes,
   } satisfies StoredChatHeader;
 }
 
@@ -436,6 +446,7 @@ function updateHeaderRecord(
   session: ChatSessionRecord,
   updatedAt: string,
   generationSettings = session.generationSettings,
+  worldNotes: ChatWorldNotesRecord | null = null,
 ) {
   const header = existingHeader ?? {};
   const metadata = getRecord(header.chat_metadata);
@@ -455,7 +466,18 @@ function updateHeaderRecord(
     lorebook_ids: Array.isArray(header.lorebook_ids) ? header.lorebook_ids : (session.lorebookIds ?? []),
     generation_settings: serializeGenerationSettings(generationSettings),
     user_name: getString(header.user_name, session.userName ?? ''),
+    ...(worldNotes ? { world_notes: serializeWorldNotes(worldNotes) } : {}),
   } satisfies StoredChatHeader;
+}
+
+function changedWorldNotes(
+  session: ChatSessionRecord,
+  messages: readonly ChatMessageRecord[],
+  updatedAt: string,
+): ChatWorldNotesRecord | null {
+  const reconciled = reconcileWorldNotesWithTranscript(session.worldNotes, messages, updatedAt);
+
+  return reconciled === session.worldNotes ? null : reconciled;
 }
 
 function getFallbackTitle(chatId: string, messages: ChatMessageRecord[]) {
@@ -486,6 +508,7 @@ export interface ParsedChatTranscriptHeader {
   scenarioName: string | null;
   title: string | null;
   userName: string | null;
+  worldNotes: ChatWorldNotesRecord;
 }
 
 export interface ParsedChatTranscript {
@@ -511,6 +534,7 @@ function parseTranscriptHeaderOrNull(line: string, source: string): ParsedChatTr
       scenarioName: trimmedOrNull(storedHeader.scenario_name ?? ''),
       title: trimmedOrNull(storedHeader.chat_metadata?.title ?? ''),
       userName: trimmedOrNull(storedHeader.user_name ?? ''),
+      worldNotes: parseStoredWorldNotes(storedHeader.world_notes, ignoreMalformedWorldNotes),
     };
   } catch {
     return null;
@@ -555,11 +579,16 @@ export function parseChatTranscriptLeniently(
   return { header, messages, skippedLines };
 }
 
+interface MalformedHeaderListeners {
+  readonly onMalformedPromptOrigin: () => void;
+  readonly onMalformedWorldNotes: () => void;
+}
+
 async function readChatFile(
   filePath: string,
   chatId: string,
   onSkippedAttachment: SkippedAttachmentListener,
-  onMalformedPromptOrigin: () => void,
+  { onMalformedPromptOrigin, onMalformedWorldNotes }: MalformedHeaderListeners,
 ): Promise<ChatSessionRecord | null> {
   let rawContent: string;
   let stats: Awaited<ReturnType<typeof fs.stat>>;
@@ -635,6 +664,9 @@ async function readChatFile(
       ? parseStoredGenerationSettings(header.generation_settings, filePath)
       : createDefaultChatGenerationSettings(),
     messages,
+    worldNotes: header
+      ? parseStoredWorldNotes(header.world_notes, onMalformedWorldNotes)
+      : createDefaultChatWorldNotes(),
   };
 }
 
@@ -650,6 +682,7 @@ export class FileChatRepository implements ChatRepository {
   private readonly writeQueue: KeyedSerialQueue<string>;
   private readonly warnedAttachments = new Set<string>();
   private readonly warnedPromptOrigins = new Set<string>();
+  private readonly warnedWorldNotes = new Set<string>();
 
   constructor({ chatsDirectory, logger, writeQueue }: FileChatRepositoryDependencies) {
     this.chatsDirectory = chatsDirectory;
@@ -786,6 +819,13 @@ export class FileChatRepository implements ChatRepository {
         lorebook_ids: sourceSession.lorebookIds ?? [],
         generation_settings: serializeGenerationSettings(sourceSession.generationSettings),
         user_name: sourceSession.userName ?? '',
+        world_notes: serializeWorldNotes(
+          reconcileWorldNotesWithTranscript(
+            sourceSession.worldNotes,
+            sourceSession.messages.slice(0, input.throughIndex),
+            input.createdAt,
+          ),
+        ),
       };
       const nextLines = [JSON.stringify(newHeader), ...keptMessageLines];
       const newFilePath = this.chatFilePath(input.newChatId);
@@ -846,6 +886,7 @@ export class FileChatRepository implements ChatRepository {
       scenario_id: input.scenarioId ?? '',
       scenario_name: input.scenarioName ?? '',
       lorebook_ids: input.lorebookIds ?? [],
+      ...(input.worldNotes ? { world_notes: serializeWorldNotes(input.worldNotes) } : {}),
     };
 
     await fs.mkdir(this.chatsDirectory, { recursive: true });
@@ -1022,6 +1063,60 @@ export class FileChatRepository implements ChatRepository {
       const existingMessageLines = existingHeader ? lines.slice(1) : lines;
       const nextLines = [
         JSON.stringify(updateHeaderRecord(existingHeader, currentSession, updatedAt, settings)),
+        ...existingMessageLines,
+      ];
+
+      await writeFileAtomically(filePath, `${nextLines.join('\n')}\n`);
+
+      return this.readChat(chatId);
+    });
+  }
+
+  async updateGenericChatWorldNotes(
+    chatId: string,
+    transform: WorldNotesTransform,
+    chatUpdatedAt: string | null,
+  ): Promise<ChatSessionRecord | null> {
+    return this.writeQueue.run(chatId, async () => {
+      const currentSession = await this.readChat(chatId);
+
+      if (!currentSession) {
+        return null;
+      }
+
+      const filePath = this.chatFilePath(chatId);
+      const rawContent = await fs.readFile(filePath, 'utf8');
+      const lines = rawContent
+        .split(/\r?\n/u)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
+      const existingHeader = lines[0] ? parseStoredHeaderRecord(lines[0], filePath) : null;
+
+      let storedNotesUnreadable = false;
+      parseStoredWorldNotes(existingHeader?.world_notes, () => {
+        storedNotesUnreadable = true;
+      });
+
+      if (storedNotesUnreadable) {
+        throw new ChatWorldNotesUnreadableError(chatId);
+      }
+
+      const nextNotes = transform(currentSession.worldNotes, currentSession.messages);
+
+      if (nextNotes === currentSession.worldNotes) {
+        return currentSession;
+      }
+      const existingMessageLines = existingHeader ? lines.slice(1) : lines;
+      const nextLines = [
+        JSON.stringify(
+          updateHeaderRecord(
+            existingHeader,
+            currentSession,
+            chatUpdatedAt ?? currentSession.chat.updatedAt,
+            currentSession.generationSettings,
+            nextNotes,
+          ),
+        ),
         ...existingMessageLines,
       ];
 
@@ -1218,8 +1313,19 @@ export class FileChatRepository implements ChatRepository {
         mes: content,
       };
       existingMessageLines[targetIndex] = JSON.stringify(updatedLine);
+      const nextMessages = currentSession.messages.map((message, index) =>
+        index === targetIndex ? { ...message, content } : message,
+      );
       const nextLines = [
-        JSON.stringify(updateHeaderRecord(existingHeader, currentSession, updatedAt)),
+        JSON.stringify(
+          updateHeaderRecord(
+            existingHeader,
+            currentSession,
+            updatedAt,
+            currentSession.generationSettings,
+            changedWorldNotes(currentSession, nextMessages, updatedAt),
+          ),
+        ),
         ...existingMessageLines,
       ];
 
@@ -1257,8 +1363,17 @@ export class FileChatRepository implements ChatRepository {
         ...existingMessageLines.slice(0, messageIndex - 1),
         ...existingMessageLines.slice(messageIndex),
       ];
+      const nextMessages = currentSession.messages.filter((_, index) => index !== messageIndex - 1);
       const nextLines = [
-        JSON.stringify(updateHeaderRecord(existingHeader, currentSession, updatedAt)),
+        JSON.stringify(
+          updateHeaderRecord(
+            existingHeader,
+            currentSession,
+            updatedAt,
+            currentSession.generationSettings,
+            changedWorldNotes(currentSession, nextMessages, updatedAt),
+          ),
+        ),
         ...keptMessageLines,
       ];
 
@@ -1310,7 +1425,15 @@ export class FileChatRepository implements ChatRepository {
       const existingMessageLines = existingHeader ? lines.slice(1) : lines;
       const keptMessageLines = existingMessageLines.slice(0, fromIndex - 1);
       const nextLines = [
-        JSON.stringify(updateHeaderRecord(existingHeader, currentSession, updatedAt)),
+        JSON.stringify(
+          updateHeaderRecord(
+            existingHeader,
+            currentSession,
+            updatedAt,
+            currentSession.generationSettings,
+            changedWorldNotes(currentSession, currentSession.messages.slice(0, fromIndex - 1), updatedAt),
+          ),
+        ),
         ...keptMessageLines,
       ];
 
@@ -1393,11 +1516,19 @@ export class FileChatRepository implements ChatRepository {
   }
 
   private readChat(chatId: string): Promise<ChatSessionRecord | null> {
-    return readChatFile(
-      this.chatFilePath(chatId),
-      chatId,
-      (fileName) => this.warnSkippedAttachment(chatId, fileName),
-      () => this.warnMalformedPromptOrigin(chatId),
+    return readChatFile(this.chatFilePath(chatId), chatId, (fileName) => this.warnSkippedAttachment(chatId, fileName), {
+      onMalformedPromptOrigin: () => this.warnMalformedPromptOrigin(chatId),
+      onMalformedWorldNotes: () => this.warnMalformedWorldNotes(chatId),
+    });
+  }
+
+  private warnMalformedWorldNotes(chatId: string): void {
+    if (this.warnedWorldNotes.has(chatId)) return;
+
+    this.warnedWorldNotes.add(chatId);
+    this.logger.warn(
+      { chatId },
+      'Chat read: stored world notes do not match their schema; they read as empty and disabled, and notes writes are refused',
     );
   }
 
