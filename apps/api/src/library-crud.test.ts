@@ -174,7 +174,7 @@ describe('library CRUD routes', () => {
       });
 
       expect(response.statusCode).toBe(404);
-      expect(response.json()).toEqual({ code: 'character_not_found', message: 'Character not found.' });
+      expect(response.json()).toEqual({ code: 'character_not_found', message: 'Персонаж не найден.' });
       expect(logs.lines).toContainEqual(
         expect.objectContaining({ code: 'character_not_found', level: 'info', statusCode: 404 }),
       );
@@ -317,7 +317,10 @@ describe('library CRUD routes', () => {
         },
       });
       expect(response.statusCode).toBe(400);
-      expect(response.json()).toMatchObject({ code: 'invalid_character_card' });
+      expect(response.json()).toEqual({
+        code: 'invalid_character_card',
+        message: 'Импортировать можно только карточки персонажей в формате PNG.',
+      });
     });
 
     it('migrates a legacy PNG card to a JSON card named from the card, not the file, and keeps the image as its avatar', async () => {

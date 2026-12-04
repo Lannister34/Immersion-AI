@@ -2,6 +2,7 @@ import type { ChatSessionDto } from '@immersion/contracts/chats';
 import type { GenerationJobDto, GenerationJobEvent } from '@immersion/contracts/generation';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { RenameStillLockedError } from '../../../platform/storage/rename-with-retry.js';
 import { InMemoryChatSessions } from '../../../test-support/in-memory-chat-sessions.js';
 import { createManualClock } from '../../../test-support/manual-clock.js';
 import { InMemoryGenerationJobRegistry } from './in-memory-generation-job-registry.js';
@@ -101,6 +102,32 @@ describe('InMemoryGenerationJobRegistry activity', () => {
     registry.cancel(second.id);
 
     expect(registry.hasActiveJob()).toBe(false);
+  });
+});
+
+describe('InMemoryGenerationJobRegistry failures', () => {
+  it('reports a chat save that Windows kept locked as the platform storage_file_busy problem, without its paths', () => {
+    const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
+    const job = registry.createChatReplyJob({
+      chatId: 'chat-locked',
+      command: { chatId: 'chat-locked', message: 'привет', mode: 'reply' },
+    });
+    const lock = Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+
+    const failed = registry.fail(
+      job.id,
+      new RenameStillLockedError(
+        'D:/Данные/chats/.chat-locked.jsonl.1.tmp',
+        'D:/Данные/chats/chat-locked.jsonl',
+        6,
+        lock,
+      ),
+    );
+
+    expect(failed?.error).toEqual({
+      code: 'storage_file_busy',
+      message: 'Файл занят другой программой, и записать его не удалось. Повторите попытку через несколько секунд.',
+    });
   });
 });
 

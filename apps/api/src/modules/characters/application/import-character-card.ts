@@ -25,12 +25,12 @@ export async function importCharacterCard(
 ): Promise<CharacterDetailDto> {
   const lower = input.fileName.toLowerCase();
   if (!lower.endsWith('.png')) {
-    throw new InvalidCharacterCardError('Only PNG character cards can be imported in this slice.');
+    throw new InvalidCharacterCardError('Импортировать можно только карточки персонажей в формате PNG.');
   }
 
   const pngBuffer = Buffer.from(input.contentBase64, 'base64');
   if (pngBuffer.length === 0) {
-    throw new InvalidCharacterCardError('Uploaded file is empty.');
+    throw new InvalidCharacterCardError('Загруженный файл пуст.');
   }
 
   const card = extractPngCharacterCard(pngBuffer);

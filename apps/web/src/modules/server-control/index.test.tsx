@@ -1,3 +1,4 @@
+import type { ApiProblem } from '@immersion/contracts/common';
 import type { GenerationReadinessResponse } from '@immersion/contracts/generation';
 import type { ProviderSettingsSnapshot } from '@immersion/contracts/providers';
 import {
@@ -100,6 +101,7 @@ interface RuntimeApiRequest {
 interface FakeRuntimeApi {
   overview: RuntimeOverviewResponse;
   requests: RuntimeApiRequest[];
+  startRefusal: ApiProblem | null;
 }
 
 function json(body: unknown): Response {
@@ -117,7 +119,7 @@ function startingOverview(body: unknown): RuntimeOverviewResponse {
 }
 
 function arrangeRuntimeApi(initialOverview: RuntimeOverviewResponse): FakeRuntimeApi {
-  const api: FakeRuntimeApi = { overview: initialOverview, requests: [] };
+  const api: FakeRuntimeApi = { overview: initialOverview, requests: [], startRefusal: null };
 
   stubFetch().mockImplementation(async (input, init) => {
     const url = String(input);
@@ -135,6 +137,12 @@ function arrangeRuntimeApi(initialOverview: RuntimeOverviewResponse): FakeRuntim
       case 'GET /api/runtime/logs':
         return json(LOGS);
       case 'POST /api/runtime/start':
+        if (api.startRefusal !== null) {
+          return new Response(JSON.stringify(api.startRefusal), {
+            headers: { 'Content-Type': 'application/json' },
+            status: 400,
+          });
+        }
         api.overview = startingOverview(body);
         return json(api.overview);
       case 'POST /api/runtime/stop':
@@ -193,6 +201,17 @@ describe('ServerControlScreen', () => {
       }),
     );
     expect(await within(modelRow('mistral/secondary.gguf')).findByText('запускается')).toBeDefined();
+  });
+
+  it('shows the server naming the model file it could not find when a start is refused', async () => {
+    const { api } = await renderServerPage(IDLE);
+    const refusal = `Файл модели не найден: ${NESTED.path}`;
+    api.startRefusal = { code: 'runtime_model_not_found', message: refusal };
+
+    fireEvent.click(within(modelRow('mistral/secondary.gguf')).getByRole('button', { name: /Запустить/ }));
+
+    expect(await screen.findByText(refusal)).toBeDefined();
+    expect(screen.queryByText('Не удалось запустить модель.')).toBeNull();
   });
 
   it('stops the runtime from the error state', async () => {

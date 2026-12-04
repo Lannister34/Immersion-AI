@@ -705,7 +705,7 @@ describe('chat routes', () => {
     });
 
     expect(response.statusCode).toBe(404);
-    expect(response.json()).toEqual({ code: 'chat_not_found', message: 'Chat session not found.' });
+    expect(response.json()).toEqual({ code: 'chat_not_found', message: 'Чат не найден.' });
     expect(logs.lines).toContainEqual(
       expect.objectContaining({ code: 'chat_not_found', level: 'info', statusCode: 404 }),
     );

@@ -109,7 +109,7 @@ export async function generateScenarioDraft(
     serverExtensions: SKIP_THINKING_SERVER_EXTENSIONS,
     signal: options.signal,
   });
-  const record = asJsonRecord(extractJsonFromModelOutput(completion.content), 'a scenario draft');
+  const record = asJsonRecord(extractJsonFromModelOutput(completion.content), 'черновика сценария');
   const content = replaceNamesWithPlaceholders(normalizeDraftText(record.content, 20_000), null, context.userName);
   const firstMessage = replaceNamesWithPlaceholders(
     normalizeDraftText(record.firstMessage ?? record.first_mes, 20_000),
@@ -119,11 +119,11 @@ export async function generateScenarioDraft(
   const name = command.name ?? normalizeDraftText(record.name, 200);
 
   if (name.length === 0) {
-    throw new ProviderGenerationError('Provider returned a scenario draft without a name. Try again.');
+    throw new ProviderGenerationError('Модель вернула черновик сценария без названия. Попробуйте ещё раз.');
   }
 
   if (content.length === 0) {
-    throw new ProviderGenerationError('Provider returned a scenario draft without content. Try again.');
+    throw new ProviderGenerationError('Модель вернула черновик сценария без текста. Попробуйте ещё раз.');
   }
 
   return GenerateScenarioDraftResponseSchema.parse({

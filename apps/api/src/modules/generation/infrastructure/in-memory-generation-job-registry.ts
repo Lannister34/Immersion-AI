@@ -8,6 +8,7 @@ import type {
   GenerationJobStatus,
 } from '@immersion/contracts/generation';
 import type { Clock } from '../../../platform/clock/clock.js';
+import { platformProblems } from '../../../platform/http/platform-problems.js';
 import { ChatReplyGenerationFailedError, ProviderGenerationError } from '../application/generation-errors.js';
 import {
   ActiveGenerationJobExistsError,
@@ -57,6 +58,12 @@ function toProblem(error: unknown) {
       code: 'provider_generation_failed',
       message: error.message,
     });
+  }
+
+  const platformProblem = platformProblems.map(error);
+
+  if (platformProblem !== null) {
+    return platformProblem.body;
   }
 
   if (error instanceof Error) {

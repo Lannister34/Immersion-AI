@@ -1,13 +1,13 @@
 export class RuntimeModelNotFoundError extends Error {
   constructor(readonly modelPath: string) {
-    super(`Model not found: ${modelPath}`);
+    super(`Файл модели не найден: ${modelPath}`);
     this.name = 'RuntimeModelNotFoundError';
   }
 }
 
 export class RuntimeProjectorNotFoundError extends Error {
   constructor(readonly projectorPath: string) {
-    super(`Multimodal projector not found: ${projectorPath}`);
+    super(`Файл мультимодального проектора (mmproj) не найден: ${projectorPath}`);
     this.name = 'RuntimeProjectorNotFoundError';
   }
 }

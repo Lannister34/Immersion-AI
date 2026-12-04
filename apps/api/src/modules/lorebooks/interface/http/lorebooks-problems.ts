@@ -3,5 +3,5 @@ import { createProblemTable, type ProblemTable, problemFor } from '../../../../p
 import { LorebookNotFoundError } from '../../application/get-lorebook.js';
 
 export const lorebooksProblems: ProblemTable = createProblemTable(
-  problemFor(LorebookNotFoundError, () => problem(404, 'lorebook_not_found', 'Lorebook not found.')),
+  problemFor(LorebookNotFoundError, () => problem(404, 'lorebook_not_found', 'Лорбук не найден.')),
 );

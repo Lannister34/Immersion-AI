@@ -31,7 +31,7 @@ function findChatSamplerPreset(
   const preset = samplerPresets.findSamplerPreset(presetId);
 
   if (!preset) {
-    throw new InvalidChatGenerationSettingsError(`Sampler preset not found: ${presetId}`);
+    throw new InvalidChatGenerationSettingsError(`Предустановка не найдена: ${presetId}`);
   }
 
   return preset;

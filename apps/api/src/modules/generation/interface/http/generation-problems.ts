@@ -45,7 +45,7 @@ export const generationProblems: ProblemTable = createProblemTable(
   problemFor(ActiveGenerationJobExistsError, (error) =>
     contractProblem(409, ActiveGenerationJobProblemSchema, {
       code: 'active_generation_job_exists',
-      message: 'An active generation job already exists for this chat.',
+      message: 'В этом чате уже идёт генерация.',
       job: error.job,
     }),
   ),
@@ -58,5 +58,7 @@ export const generationProblems: ProblemTable = createProblemTable(
   ),
   problemFor(PromptExceedsContextError, (error) => problem(409, 'prompt_exceeds_context', error.message)),
   problemFor(ProviderGenerationError, (error) => problem(502, 'provider_generation_failed', error.message)),
-  problemFor(GenerationJobNotFoundError, () => problem(404, 'generation_job_not_found', 'Generation job not found.')),
+  problemFor(GenerationJobNotFoundError, () =>
+    problem(404, 'generation_job_not_found', 'Задача генерации не найдена.'),
+  ),
 );

@@ -12,8 +12,8 @@ import {
 import { PathPickerUnsupportedError } from '../../infrastructure/directory-picker-invocation.js';
 
 export const runtimeProblems: ProblemTable = createProblemTable(
-  problemFor(RuntimeModelNotFoundError, (error) => problem(400, 'validation_error', error.message)),
-  problemFor(RuntimeProjectorNotFoundError, (error) => problem(400, 'validation_error', error.message)),
+  problemFor(RuntimeModelNotFoundError, (error) => problem(400, 'runtime_model_not_found', error.message)),
+  problemFor(RuntimeProjectorNotFoundError, (error) => problem(400, 'runtime_projector_not_found', error.message)),
   problemFor(RuntimeBinaryMissingError, (error) => problem(409, 'runtime_unavailable', error.message)),
   problemFor(RuntimeNotRunningError, (error) => problem(409, 'runtime_not_running', error.message)),
   problemFor(RuntimeLaunchUnknownError, (error) => problem(409, 'runtime_launch_unknown', error.message)),

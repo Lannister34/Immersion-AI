@@ -282,7 +282,7 @@ describe('runtime control routes', () => {
     expect(overview.modelsDirsStatus).toEqual([]);
   });
 
-  it('answers a start with a missing model file with 400 validation_error', async () => {
+  it('answers a start with a missing model file with 400 runtime_model_not_found, naming the file in Russian', async () => {
     const { app, dataRoot } = api();
     const modelPath = path.join(dataRoot, 'Удалённая-модель.gguf');
     const response = await app.inject({
@@ -300,8 +300,8 @@ describe('runtime control routes', () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({
-      code: 'validation_error',
-      message: `Model not found: ${modelPath}`,
+      code: 'runtime_model_not_found',
+      message: `Файл модели не найден: ${modelPath}`,
     });
   });
 
@@ -344,8 +344,8 @@ describe('runtime control routes', () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({
-      code: 'validation_error',
-      message: `Multimodal projector not found: ${path.join(dataRoot, 'missing-mmproj.gguf')}`,
+      code: 'runtime_projector_not_found',
+      message: `Файл мультимодального проектора (mmproj) не найден: ${path.join(dataRoot, 'missing-mmproj.gguf')}`,
     });
   });
 

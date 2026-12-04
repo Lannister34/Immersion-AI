@@ -10,7 +10,7 @@ export interface ModelBindingMutationDependencies {
 
 export class ModelBindingNotFoundError extends Error {
   constructor(modelName: string) {
-    super(`Model binding not found: ${modelName}`);
+    super(`Привязка предустановки к модели не найдена: ${modelName}`);
     this.name = 'ModelBindingNotFoundError';
   }
 }

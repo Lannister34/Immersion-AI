@@ -92,7 +92,7 @@ export async function generateScenarioFirstMessage(
   );
 
   if (value.length === 0) {
-    throw new ProviderGenerationError('Provider returned an empty scenario first message. Try again.');
+    throw new ProviderGenerationError('Модель вернула пустое первое сообщение сценария. Попробуйте ещё раз.');
   }
 
   return GenerateScenarioFirstMessageResponseSchema.parse({ value });

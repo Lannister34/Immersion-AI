@@ -73,7 +73,7 @@ export function extractJsonFromModelOutput(text: string): unknown {
   const lastBrace = Math.max(source.lastIndexOf('}'), source.lastIndexOf(']'));
 
   if (firstBrace === -1 || lastBrace === -1 || lastBrace <= firstBrace) {
-    throw new ProviderGenerationError('Provider returned output without a JSON object. Try again.');
+    throw new ProviderGenerationError('Модель вернула ответ без JSON-объекта. Попробуйте ещё раз.');
   }
 
   const raw = source.slice(firstBrace, lastBrace + 1);
@@ -84,14 +84,14 @@ export function extractJsonFromModelOutput(text: string): unknown {
     try {
       return JSON.parse(repairModelJson(raw));
     } catch {
-      throw new ProviderGenerationError('Provider returned malformed JSON output. Try again.');
+      throw new ProviderGenerationError('Модель вернула некорректный JSON. Попробуйте ещё раз.');
     }
   }
 }
 
 export function asJsonRecord(value: unknown, subject: string): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new ProviderGenerationError(`Provider returned unexpected JSON shape for ${subject}. Try again.`);
+    throw new ProviderGenerationError(`Модель вернула JSON неожиданной формы вместо ${subject}. Попробуйте ещё раз.`);
   }
 
   return value as Record<string, unknown>;

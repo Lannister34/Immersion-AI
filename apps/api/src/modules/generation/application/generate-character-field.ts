@@ -150,7 +150,7 @@ export async function generateCharacterField(
   const value = normalizeDraftText(completion.content, FIELD_MAX_LENGTHS[command.field]);
 
   if (value.length === 0) {
-    throw new ProviderGenerationError('Provider returned an empty character field value. Try again.');
+    throw new ProviderGenerationError('Модель вернула пустое значение поля персонажа. Попробуйте ещё раз.');
   }
 
   return GenerateCharacterFieldResponseSchema.parse({ value });

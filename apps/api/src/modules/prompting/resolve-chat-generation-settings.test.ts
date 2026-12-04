@@ -128,7 +128,7 @@ describe('resolveChatGenerationSettings', () => {
         ...emptyChatSettings,
         samplerPresetId: 'missing',
       }),
-    ).toThrowError('Chat sampler preset not found: missing');
+    ).toThrowError('Предустановка, выбранная для чата, не найдена: missing');
   });
 
   it('applies chat sampling overrides field by field over the selected preset', () => {

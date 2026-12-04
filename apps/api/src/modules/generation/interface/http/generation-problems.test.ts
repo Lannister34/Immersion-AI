@@ -109,13 +109,13 @@ describe('generationProblems', () => {
     });
     expect(generationProblems.map(new ChatTranscriptEmptyError(CHAT_ID))).toEqual({
       statusCode: 409,
-      body: { code: 'chat_empty', message: 'Chat has no messages to derive a title from.' },
+      body: { code: 'chat_empty', message: 'В чате нет сообщений, по которым можно придумать название.' },
     });
     expect(generationProblems.map(new ChatNotEmptyError(CHAT_ID))).toEqual({
       statusCode: 409,
       body: {
         code: 'chat_not_empty',
-        message: 'Chat already has messages; a first message can only be generated for an empty chat.',
+        message: 'В чате уже есть сообщения: первое сообщение генерируется только для пустого чата.',
       },
     });
   });
@@ -126,7 +126,7 @@ describe('generationProblems', () => {
       body: {
         code: 'active_generation_job_exists',
         job: ACTIVE_JOB,
-        message: 'An active generation job already exists for this chat.',
+        message: 'В этом чате уже идёт генерация.',
       },
     });
   });
@@ -169,12 +169,12 @@ describe('generationProblems', () => {
   it('answers an unknown job with 404 generation_job_not_found without echoing the id', () => {
     expect(generationProblems.map(new GenerationJobNotFoundError(ACTIVE_JOB.id))).toEqual({
       statusCode: 404,
-      body: { code: 'generation_job_not_found', message: 'Generation job not found.' },
+      body: { code: 'generation_job_not_found', message: 'Задача генерации не найдена.' },
     });
   });
 
   it('leaves an error whose message only looks like a generation one to the unexpected-error path', () => {
-    expect(generationProblems.map(new Error('Generation job not found.'))).toBeNull();
-    expect(generationProblems.map(new Error('An active generation job already exists for this chat.'))).toBeNull();
+    expect(generationProblems.map(new Error('Задача генерации не найдена.'))).toBeNull();
+    expect(generationProblems.map(new Error('В этом чате уже идёт генерация.'))).toBeNull();
   });
 });
