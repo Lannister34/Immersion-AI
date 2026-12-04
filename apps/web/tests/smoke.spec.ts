@@ -155,6 +155,26 @@ test('renders editable profile and sampler sections on /settings', async ({ page
   await expect(page.getByRole('heading', { name: 'Model Bindings' })).toBeVisible();
 });
 
+test('saves the Default preset with values off the old step grid', async ({ page }) => {
+  await page.goto('/settings');
+  await page.getByRole('button', { exact: true, name: 'Default' }).click();
+
+  await page.getByLabel('Temperature', { exact: true }).fill('0,73');
+  await page.getByLabel('Max Length', { exact: true }).fill('600');
+
+  const saveResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/settings/sampler/presets/default') && response.request().method() === 'PUT',
+  );
+  await page.getByRole('button', { name: 'Сохранить preset' }).click();
+  expect((await saveResponse).status()).toBe(200);
+
+  await page.reload();
+  await page.getByRole('button', { exact: true, name: 'Default' }).click();
+  await expect(page.getByLabel('Temperature', { exact: true })).toHaveValue('0.73');
+  await expect(page.getByLabel('Max Length', { exact: true })).toHaveValue('600');
+});
+
 test('shows a route-level not-found screen for unknown paths', async ({ page }) => {
   await page.goto('/missing-route');
 
