@@ -1,6 +1,7 @@
 import {
   type PatchProviderSettingsCommand,
   ProviderApiKeyInputSchema,
+  type ProviderModelsProbeCommand,
   type ProviderSettingsSnapshot,
   type ProviderType,
   ProviderTypeSchema,
@@ -8,6 +9,7 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 
+import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { pluralRu } from '../../../shared/lib/plural';
 import { ErrorBanner } from '../../../shared/ui/error-banner';
 import { probeProviderModels } from '../api/probe-provider-models';
@@ -48,7 +50,7 @@ export function ExternalProviderForm({ isSaving, onSave, snapshot }: ExternalPro
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const modelsMutation = useMutation({
-    mutationFn: probeProviderModels,
+    mutationFn: (command: ProviderModelsProbeCommand) => probeProviderModels(command),
     onSuccess: (response) => {
       if (response.status === 'error') {
         setErrorMessage(response.issue?.message ?? 'Не удалось получить список моделей.');
@@ -101,7 +103,7 @@ export function ExternalProviderForm({ isSaving, onSave, snapshot }: ExternalPro
       setForm((current) => ({ ...current, clearApiKey: false, newApiKey: '' }));
       setSavedAt(Date.now());
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Не удалось сохранить настройки внешнего API.');
+      setErrorMessage(getApiErrorMessage(error, 'Не удалось сохранить настройки внешнего API.'));
     }
   };
 

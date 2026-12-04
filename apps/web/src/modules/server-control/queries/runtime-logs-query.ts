@@ -7,6 +7,6 @@ export const runtimeLogsQueryKey = ['runtime', 'logs'] as const;
 export function runtimeLogsQueryOptions() {
   return queryOptions({
     queryKey: runtimeLogsQueryKey,
-    queryFn: getRuntimeLogs,
+    queryFn: ({ signal }) => getRuntimeLogs({ signal }),
   });
 }

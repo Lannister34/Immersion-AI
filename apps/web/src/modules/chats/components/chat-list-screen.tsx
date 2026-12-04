@@ -1,10 +1,11 @@
+import type { CreateChatCommand } from '@immersion/contracts/chats';
 import { CHAT_IMPORT_MAX_BYTES, CHAT_IMPORT_MAX_MEGABYTES } from '@immersion/contracts/common';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ChangeEvent, type ReactNode, useDeferredValue, useMemo, useRef, useState } from 'react';
 
 import { Topbar } from '../../../app/layout/topbar';
-import { ApiError } from '../../../shared/api/client';
+import { isApiProblem } from '../../../shared/api/api-error';
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { pluralRu } from '../../../shared/lib/plural';
 import { readFileAsBase64 } from '../../../shared/lib/read-file-as-base64';
@@ -32,13 +33,11 @@ function getImportErrorMessage(error: unknown): string {
   if (error instanceof ImportFileTooLargeError) {
     return `Файл больше ${CHAT_IMPORT_MAX_MEGABYTES} МБ — импорт невозможен.`;
   }
-  if (error instanceof ApiError) {
-    if (error.code === 'invalid_chat_file') {
-      return 'Файл не похож на экспорт чата: в нём не нашлось ни одного сообщения.';
-    }
-    if (error.code === 'chat_file_too_large') {
-      return `Файл слишком большой: лимит импорта — ${CHAT_IMPORT_MAX_MEGABYTES} МБ.`;
-    }
+  if (isApiProblem(error, 'invalid_chat_file')) {
+    return 'Файл не похож на экспорт чата: в нём не нашлось ни одного сообщения.';
+  }
+  if (isApiProblem(error, 'chat_file_too_large')) {
+    return `Файл слишком большой: лимит импорта — ${CHAT_IMPORT_MAX_MEGABYTES} МБ.`;
   }
   return 'Не удалось импортировать чат. Проверьте файл и повторите попытку.';
 }
@@ -101,7 +100,7 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
   const deferredSearch = useDeferredValue(search);
   const chatListQuery = useQuery(chatListQueryOptions(deferredSearch));
   const createMutation = useMutation({
-    mutationFn: createChat,
+    mutationFn: (command: CreateChatCommand) => createChat(command),
     onSuccess: async (response) => {
       await queryClient.invalidateQueries({ queryKey: chatListQueryKey });
       await navigate({ to: '/chat/$chatId', params: { chatId: response.chat.id } });

@@ -12,7 +12,8 @@ import {
 
 import { Topbar } from '../../../app/layout/topbar';
 import { useUiShellStore } from '../../../app/store/ui-shell';
-import { ApiError, createApiUrl } from '../../../shared/api/client';
+import { isApiProblem } from '../../../shared/api/api-error';
+import { apiClient } from '../../../shared/api/app-api-client';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { NARROW_VIEWPORT_QUERY, TOUCH_ONLY_QUERY } from '../../../shared/lib/media-queries';
 import { useDebouncedValue } from '../../../shared/lib/use-debounced-value';
@@ -69,7 +70,7 @@ function describeGenerateTitleError(error: unknown): string | null {
   if (!error) {
     return null;
   }
-  if (error instanceof ApiError && error.code === 'chat_title_conflict') {
+  if (isApiProblem(error, 'chat_title_conflict')) {
     return 'Чат уже переименовали вручную — оставили ваш вариант.';
   }
   return getApiErrorMessage(error, 'Не удалось сгенерировать название.');
@@ -353,7 +354,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
               <a
                 className="btn"
                 download
-                href={createApiUrl(`/api/chats/${encodeURIComponent(chatId)}/export`)}
+                href={apiClient.url(`/api/chats/${encodeURIComponent(chatId)}/export`)}
                 title="Скачать JSONL-снимок чата"
               >
                 <DownloadIcon size={14} /> <span className="btn__label">Экспорт</span>

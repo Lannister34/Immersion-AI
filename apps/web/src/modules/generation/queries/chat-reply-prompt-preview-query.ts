@@ -41,13 +41,21 @@ export function chatReplyPromptPreviewQueryOptions(
 ): ChatReplyPromptPreviewQueryOptions {
   const normalizedDraftUserMessage = draftUserMessage.trim();
 
-  return queryOptions({
+  return queryOptions<
+    ChatReplyPromptPreviewResponse,
+    Error,
+    ChatReplyPromptPreviewResponse,
+    ChatReplyPromptPreviewQueryKey
+  >({
     queryKey: chatReplyPromptPreviewQueryKey(chatId, normalizedDraftUserMessage),
-    queryFn: () =>
-      previewChatReplyPrompt({
-        chatId,
-        ...(normalizedDraftUserMessage ? { draftUserMessage: normalizedDraftUserMessage } : {}),
-      }),
+    queryFn: ({ signal }) =>
+      previewChatReplyPrompt(
+        {
+          chatId,
+          ...(normalizedDraftUserMessage ? { draftUserMessage: normalizedDraftUserMessage } : {}),
+        },
+        { signal },
+      ),
     gcTime: 30_000,
     placeholderData: keepPreviousEstimateUnlessDraftLess,
   });

@@ -1,14 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { createApiUrl } from '../api/client';
+import { apiClient } from '../api/app-api-client';
 import { Avatar } from './avatar';
 
 describe('Avatar', () => {
   it('shows the image while it loads', () => {
     render(<Avatar name="Мария Иванова" size={40} url="/api/characters/maria/avatar" />);
 
-    expect(screen.getByRole('presentation').getAttribute('src')).toBe(createApiUrl('/api/characters/maria/avatar'));
+    expect(screen.getByRole('presentation').getAttribute('src')).toBe(apiClient.url('/api/characters/maria/avatar'));
     expect(screen.queryByText('МИ')).toBeNull();
   });
 
@@ -34,6 +34,8 @@ describe('Avatar', () => {
 
     rerender(<Avatar name="Мария" size={40} url="/api/characters/maria/avatar?v=2" />);
 
-    expect(screen.getByRole('presentation').getAttribute('src')).toBe(createApiUrl('/api/characters/maria/avatar?v=2'));
+    expect(screen.getByRole('presentation').getAttribute('src')).toBe(
+      apiClient.url('/api/characters/maria/avatar?v=2'),
+    );
   });
 });

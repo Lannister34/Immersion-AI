@@ -1,17 +1,12 @@
 import {
   type RuntimeOverviewResponse,
   RuntimeOverviewResponseSchema,
-  type RuntimeStopCommand,
   RuntimeStopCommandSchema,
 } from '@immersion/contracts/runtime';
 
-import { apiPost } from '../../../shared/api/client';
+import type { ApiRequestOptions } from '../../../shared/api/api-client';
+import { apiClient } from '../../../shared/api/app-api-client';
 
-export function stopRuntime() {
-  return apiPost<RuntimeStopCommand, RuntimeOverviewResponse>(
-    '/api/runtime/stop',
-    {},
-    RuntimeStopCommandSchema,
-    RuntimeOverviewResponseSchema,
-  );
+export function stopRuntime(options?: ApiRequestOptions): Promise<RuntimeOverviewResponse> {
+  return apiClient.post('/api/runtime/stop', {}, RuntimeStopCommandSchema, RuntimeOverviewResponseSchema, options);
 }

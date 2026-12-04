@@ -2,7 +2,7 @@ import type { ChatSessionDto } from '@immersion/contracts/chats';
 import type { GenerateChatTitleResponse } from '@immersion/contracts/generation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { ApiError } from '../../../shared/api/client';
+import { isApiProblem } from '../../../shared/api/api-error';
 import { chatListQueryKey } from '../../chats/queries/chat-list-query';
 import { chatSessionQueryKey } from '../../chats/queries/chat-session-query';
 import { generateChatTitle } from '../api/generate-chat-title';
@@ -24,7 +24,7 @@ export function useGenerateChatTitle(chatId: string) {
       ]);
     },
     onError: async (error) => {
-      if (error instanceof ApiError && error.code === 'chat_title_conflict') {
+      if (isApiProblem(error, 'chat_title_conflict')) {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: sessionKey }),
           queryClient.invalidateQueries({ queryKey: chatListQueryKey }),

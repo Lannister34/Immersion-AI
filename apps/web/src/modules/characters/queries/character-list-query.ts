@@ -7,6 +7,6 @@ export const characterListQueryKey = ['characters', 'list'] as const;
 export function characterListQueryOptions() {
   return queryOptions({
     queryKey: characterListQueryKey,
-    queryFn: listCharacters,
+    queryFn: ({ signal }) => listCharacters({ signal }),
   });
 }

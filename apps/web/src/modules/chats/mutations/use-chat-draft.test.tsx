@@ -3,7 +3,7 @@ import { CHAT_MESSAGE_MAX_ATTACHMENTS } from '@immersion/contracts/common';
 import { act, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ApiError } from '../../../shared/api/client';
+import { apiProblemError } from '../../../test-support/api-problem-error';
 import { renderHookWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { type ChatDraftStore, createChatDraftStore } from '../drafts/chat-draft-store';
@@ -202,7 +202,7 @@ describe('useChatDraft', () => {
     act(() => second.result.current.setText('Второе'));
 
     await act(async () => {
-      send.fail(new ApiError('Встроенный сервер не запущен.', 409, 'generation_provider_unavailable'));
+      send.fail(apiProblemError(409, 'generation_provider_unavailable', 'Встроенный сервер не запущен.'));
       await sending;
     });
 
@@ -227,7 +227,9 @@ describe('useChatDraft', () => {
       sending = result.current.send(send.sendMessage);
     });
     await act(async () => {
-      send.fail(new ApiError('Вложение не найдено — загрузите изображение заново.', 404, 'chat_attachment_not_found'));
+      send.fail(
+        apiProblemError(404, 'chat_attachment_not_found', 'Вложение не найдено — загрузите изображение заново.'),
+      );
       await sending;
     });
     expect(result.current.sendError).toBe('Вложение не найдено — загрузите изображение заново.');

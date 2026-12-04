@@ -1,7 +1,7 @@
 import type { ChatMessageAttachmentDto } from '@immersion/contracts/chats';
 import type { MessageFormatting } from '@immersion/contracts/settings';
 import { useState } from 'react';
-import { createApiUrl } from '../../../shared/api/client';
+import { apiClient } from '../../../shared/api/app-api-client';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { avatarInitial } from '../../../shared/lib/avatar';
 import { Avatar } from '../../../shared/ui/avatar';
@@ -230,10 +230,10 @@ export function BubbleMessage({
                       aria-label="Открыть вложение"
                       className="bubble__image-button"
                       key={attachment.id}
-                      onClick={() => setViewedAttachmentUrl(createApiUrl(attachment.url))}
+                      onClick={() => setViewedAttachmentUrl(apiClient.url(attachment.url))}
                       type="button"
                     >
-                      <img alt="Вложение сообщения" className="bubble__image" src={createApiUrl(attachment.url)} />
+                      <img alt="Вложение сообщения" className="bubble__image" src={apiClient.url(attachment.url)} />
                     </button>
                   ))}
                 </div>

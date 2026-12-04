@@ -1,7 +1,7 @@
 import type { CharacterSummaryDto } from '@immersion/contracts/characters';
 import { Link } from '@tanstack/react-router';
 
-import { createApiUrl } from '../../../shared/api/client';
+import { apiClient } from '../../../shared/api/app-api-client';
 import { avatarColor, avatarInitial } from '../../../shared/lib/avatar';
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { ChatIcon } from '../../../shared/ui/icons';
@@ -34,7 +34,7 @@ export function CharacterListRow({ character }: CharacterListRowProps) {
               borderRadius: 8,
               flexShrink: 0,
               background: character.avatarUrl
-                ? `center / cover no-repeat url("${createApiUrl(character.avatarUrl)}"), ${color}`
+                ? `center / cover no-repeat url("${apiClient.url(character.avatarUrl)}"), ${color}`
                 : color,
               display: 'grid',
               placeItems: 'center',

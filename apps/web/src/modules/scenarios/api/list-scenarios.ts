@@ -1,7 +1,8 @@
-import { ScenarioListResponseSchema } from '@immersion/contracts/scenarios';
+import { type ScenarioListResponse, ScenarioListResponseSchema } from '@immersion/contracts/scenarios';
 
-import { apiGet } from '../../../shared/api/client';
+import type { ApiRequestOptions } from '../../../shared/api/api-client';
+import { apiClient } from '../../../shared/api/app-api-client';
 
-export function listScenarios() {
-  return apiGet('/api/scenarios', ScenarioListResponseSchema);
+export function listScenarios(options?: ApiRequestOptions): Promise<ScenarioListResponse> {
+  return apiClient.get('/api/scenarios', ScenarioListResponseSchema, options);
 }

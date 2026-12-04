@@ -1,7 +1,8 @@
-import { SettingsOverviewResponseSchema } from '@immersion/contracts/settings';
+import { type SettingsOverviewResponse, SettingsOverviewResponseSchema } from '@immersion/contracts/settings';
 
-import { apiGet } from '../../../shared/api/client';
+import type { ApiRequestOptions } from '../../../shared/api/api-client';
+import { apiClient } from '../../../shared/api/app-api-client';
 
-export function getSettingsOverview() {
-  return apiGet('/api/settings/overview', SettingsOverviewResponseSchema);
+export function getSettingsOverview(options?: ApiRequestOptions): Promise<SettingsOverviewResponse> {
+  return apiClient.get('/api/settings/overview', SettingsOverviewResponseSchema, options);
 }

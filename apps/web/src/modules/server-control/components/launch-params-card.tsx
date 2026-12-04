@@ -1,4 +1,9 @@
-import type { RuntimeLaunchConfig, RuntimeOverviewResponse } from '@immersion/contracts/runtime';
+import type {
+  RuntimeConfigCommand,
+  RuntimeLaunchConfig,
+  RuntimeOverviewResponse,
+  RuntimeStartCommand,
+} from '@immersion/contracts/runtime';
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useMemo } from 'react';
 
@@ -66,9 +71,12 @@ export function LaunchParamsCard({ overview }: LaunchParamsCardProps) {
   const setOverview = (next: RuntimeOverviewResponse) => {
     queryClient.setQueryData(runtimeOverviewQueryKey, next);
   };
-  const saveMutation = useMutation({ mutationFn: saveRuntimeConfig, onSuccess: setOverview });
+  const saveMutation = useMutation({
+    mutationFn: (command: RuntimeConfigCommand) => saveRuntimeConfig(command),
+    onSuccess: setOverview,
+  });
   const restartMutation = useMutation({
-    mutationFn: startRuntime,
+    mutationFn: (command: RuntimeStartCommand) => startRuntime(command),
     mutationKey: startRuntimeMutationKey,
     onSuccess: setOverview,
   });

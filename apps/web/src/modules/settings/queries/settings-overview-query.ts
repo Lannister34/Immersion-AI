@@ -7,6 +7,6 @@ export const settingsOverviewQueryKey = ['settings', 'overview'] as const;
 export function settingsOverviewQueryOptions() {
   return queryOptions({
     queryKey: settingsOverviewQueryKey,
-    queryFn: getSettingsOverview,
+    queryFn: ({ signal }) => getSettingsOverview({ signal }),
   });
 }

@@ -13,7 +13,7 @@ export function chatListQueryOptions(searchText = '') {
   const normalized = searchText.trim();
   return queryOptions({
     queryKey: chatListQueryKeyForSearch(normalized),
-    queryFn: () => listChats(normalized ? { searchText: normalized } : {}),
+    queryFn: ({ signal }) => listChats(normalized ? { searchText: normalized } : {}, { signal }),
     placeholderData: keepPreviousData,
   });
 }

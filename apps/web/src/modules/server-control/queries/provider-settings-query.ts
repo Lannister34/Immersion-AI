@@ -7,6 +7,6 @@ export const providerSettingsQueryKey = ['providers', 'settings'] as const;
 export function providerSettingsQueryOptions() {
   return queryOptions({
     queryKey: providerSettingsQueryKey,
-    queryFn: getProviderSettings,
+    queryFn: ({ signal }) => getProviderSettings({ signal }),
   });
 }

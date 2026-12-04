@@ -2,8 +2,8 @@ import type { LibraryPromptSummaryDto } from '@immersion/contracts/prompt-librar
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ApiError } from '../../../shared/api/client';
 import { createEditorDraftStore } from '../../../shared/drafts/editor-draft-store';
+import { apiProblemError } from '../../../test-support/api-problem-error';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import type { LibraryPromptChatStarter } from '../library-prompt-chat-starter';
@@ -124,7 +124,7 @@ describe('LibraryPromptRow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Начать чат' }));
     expect(start).toHaveBeenCalledWith(PROMPT.id);
 
-    const error = new ApiError('gone', 404, 'library_prompt_not_found');
+    const error = apiProblemError(404, 'library_prompt_not_found', 'gone');
     rerender(<LibraryPromptRow chatStarter={idleStarter({ error, failedPromptId: 'другой.json' })} prompt={PROMPT} />);
     expect(screen.queryByRole('alert')).toBeNull();
 

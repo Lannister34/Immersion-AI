@@ -2,6 +2,7 @@ import type { PatchProviderSettingsCommand, ProviderSettingsSnapshot } from '@im
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '../../../shared/api/api-error';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { ExternalProviderForm } from './external-provider-form';
@@ -45,6 +46,21 @@ function changeModel(value: string) {
 }
 
 describe('ExternalProviderForm', () => {
+  it('shows its own message instead of the details of a save that never reached the server', async () => {
+    const { onSave } = await renderForm(OPENAI_WITH_SAVED_KEY);
+    onSave.mockRejectedValue(
+      new ApiError('PATCH /api/providers/settings was not sent: its body breaks the request contract.', {
+        issues: [{ message: 'Invalid url', path: 'config.url' }],
+        kind: 'invalid-request',
+      }),
+    );
+
+    changeModel('gpt-4.1');
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    expect(await screen.findByText('Не удалось сохранить настройки внешнего API.')).toBeDefined();
+  });
+
   it('shows a saved key as saved and leaves the input empty', async () => {
     const { keyInput } = await renderForm(OPENAI_WITH_SAVED_KEY);
 

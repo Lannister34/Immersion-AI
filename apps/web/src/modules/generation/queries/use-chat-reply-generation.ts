@@ -6,6 +6,7 @@ import { chatListQueryKey } from '../../chats/queries/chat-list-query';
 import { chatSessionQueryKey } from '../../chats/queries/chat-session-query';
 import { appendOptimisticUserMessage } from '../../chats/view-models/optimistic-chat-session';
 import { cancelGenerationJob } from '../api/cancel-generation-job';
+import type { CancelGenerationJobCommand } from '../api/cancel-generation-job-command';
 import { regenerateChatReply } from '../api/regenerate-chat-reply';
 import { startChatReplyGenerationJob } from '../api/start-chat-reply-generation-job';
 import {
@@ -116,7 +117,7 @@ export function useChatReplyGeneration(chatId: string) {
     onSuccess: applyStartedJob,
   });
   const cancelGenerationMutation = useMutation({
-    mutationFn: cancelGenerationJob,
+    mutationFn: (command: CancelGenerationJobCommand) => cancelGenerationJob(command),
     onSuccess: async (response) => {
       queryClient.setQueryData<ListGenerationJobsResponse>(chatGenerationJobsQueryKey(chatId), (current) => ({
         items: upsertGenerationJob(current?.items ?? [], response.job),

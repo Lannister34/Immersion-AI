@@ -1,4 +1,5 @@
 import type { LibraryPromptDetailResponse, LibraryPromptListResponse } from '@immersion/contracts/prompt-library';
+import type { QueryFunctionContext } from '@tanstack/react-query';
 
 import { getLibraryPrompt, listLibraryPrompts } from '../api/library-prompt-requests';
 import { isLibraryPromptMissing } from '../lib/library-prompt-errors';
@@ -12,23 +13,23 @@ export function libraryPromptDetailQueryKey(promptId: string): readonly ['prompt
 }
 
 export interface LibraryPromptListQueryOptions {
-  queryFn: () => Promise<LibraryPromptListResponse>;
+  queryFn: (context: QueryFunctionContext) => Promise<LibraryPromptListResponse>;
   queryKey: typeof libraryPromptListQueryKey;
 }
 
 export interface LibraryPromptDetailQueryOptions {
-  queryFn: () => Promise<LibraryPromptDetailResponse>;
+  queryFn: (context: QueryFunctionContext) => Promise<LibraryPromptDetailResponse>;
   queryKey: ReturnType<typeof libraryPromptDetailQueryKey>;
   retry: (failureCount: number, error: unknown) => boolean;
 }
 
 export function libraryPromptListQueryOptions(): LibraryPromptListQueryOptions {
-  return { queryFn: listLibraryPrompts, queryKey: libraryPromptListQueryKey };
+  return { queryFn: ({ signal }) => listLibraryPrompts({ signal }), queryKey: libraryPromptListQueryKey };
 }
 
 export function libraryPromptDetailQueryOptions(promptId: string): LibraryPromptDetailQueryOptions {
   return {
-    queryFn: () => getLibraryPrompt(promptId),
+    queryFn: ({ signal }) => getLibraryPrompt(promptId, { signal }),
     queryKey: libraryPromptDetailQueryKey(promptId),
     retry: (failureCount, error) => !isLibraryPromptMissing(error) && failureCount < MAX_RETRIES,
   };

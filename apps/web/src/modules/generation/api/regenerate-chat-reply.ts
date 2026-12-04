@@ -5,13 +5,18 @@ import {
   StartChatReplyGenerationJobResponseSchema,
 } from '@immersion/contracts/generation';
 
-import { apiPost } from '../../../shared/api/client';
+import type { ApiRequestOptions } from '../../../shared/api/api-client';
+import { apiClient } from '../../../shared/api/app-api-client';
 
-export function regenerateChatReply(command: RegenerateChatReplyCommand): Promise<StartChatReplyGenerationJobResponse> {
-  return apiPost(
+export function regenerateChatReply(
+  command: RegenerateChatReplyCommand,
+  options?: ApiRequestOptions,
+): Promise<StartChatReplyGenerationJobResponse> {
+  return apiClient.post(
     '/api/generation/chat-reply-jobs/regenerate',
     command,
     RegenerateChatReplyCommandSchema,
     StartChatReplyGenerationJobResponseSchema,
+    options,
   );
 }

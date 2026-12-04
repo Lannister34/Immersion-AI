@@ -1,4 +1,8 @@
-import type { SettingsOverviewResponse, UpdateSettingsProfileResponse } from '@immersion/contracts/settings';
+import type {
+  SettingsOverviewResponse,
+  UpdateSettingsProfileCommand,
+  UpdateSettingsProfileResponse,
+} from '@immersion/contracts/settings';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { chatReplyPromptPreviewQueryRootKey } from '../../generation';
@@ -13,7 +17,7 @@ export function useUpdateSettingsProfile(options: UseUpdateSettingsProfileOption
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: updateSettingsProfile,
+    mutationFn: (command: UpdateSettingsProfileCommand) => updateSettingsProfile(command),
     onSuccess: async (response) => {
       const cached = queryClient.getQueryData<SettingsOverviewResponse>(settingsOverviewQueryKey);
       if (cached) {

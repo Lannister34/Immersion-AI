@@ -1,5 +1,5 @@
-import { ApiError } from '../../../shared/api/client';
+import { isApiProblem } from '../../../shared/api/api-error';
 
 export function isWorldNotesConflict(error: unknown): boolean {
-  return error instanceof ApiError && error.code === 'world_notes_conflict';
+  return isApiProblem(error, 'world_notes_conflict');
 }

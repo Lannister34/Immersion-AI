@@ -1,13 +1,17 @@
 import { ChatIdSchema } from '@immersion/contracts/chats';
-import { ListGenerationJobsResponseSchema } from '@immersion/contracts/generation';
+import { type ListGenerationJobsResponse, ListGenerationJobsResponseSchema } from '@immersion/contracts/generation';
 
-import { apiGet } from '../../../shared/api/client';
+import type { ApiRequestOptions } from '../../../shared/api/api-client';
+import { apiClient } from '../../../shared/api/app-api-client';
 
 interface ListGenerationJobsQuery {
   chatId?: string;
 }
 
-export function listGenerationJobs(query: ListGenerationJobsQuery = {}) {
+export function listGenerationJobs(
+  query: ListGenerationJobsQuery = {},
+  options?: ApiRequestOptions,
+): Promise<ListGenerationJobsResponse> {
   const searchParams = new URLSearchParams();
 
   if (query.chatId) {
@@ -16,5 +20,9 @@ export function listGenerationJobs(query: ListGenerationJobsQuery = {}) {
 
   const queryString = searchParams.toString();
 
-  return apiGet(`/api/generation/jobs${queryString ? `?${queryString}` : ''}`, ListGenerationJobsResponseSchema);
+  return apiClient.get(
+    `/api/generation/jobs${queryString ? `?${queryString}` : ''}`,
+    ListGenerationJobsResponseSchema,
+    options,
+  );
 }
