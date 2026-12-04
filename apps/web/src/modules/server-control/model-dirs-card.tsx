@@ -81,7 +81,7 @@ export function ModelDirsCard({ dirsStatus, serverConfig }: ModelDirsCardProps) 
       <div className="between">
         <h2 style={{ margin: 0, fontSize: 'var(--fz-md)', fontWeight: 600 }}>Параметры</h2>
         <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-          Каталоги сканируются на файлы .gguf
+          Каталоги сканируются на файлы .gguf вместе с вложенными папками
         </span>
       </div>
       <div className="col gap-8">
