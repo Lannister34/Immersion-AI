@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { numberLimitsOf } from './schema-limits';
+import { maxLengthOf, numberLimitsOf } from './schema-limits';
+
+describe('maxLengthOf', () => {
+  it('reads the max length through optional, nullable and default', () => {
+    expect(maxLengthOf(z.string().trim().min(1).max(120))).toBe(120);
+    expect(maxLengthOf(z.string().max(40).nullable().optional().default('x'))).toBe(40);
+  });
+
+  it('a string without a max length has none', () => {
+    expect(maxLengthOf(z.string().min(1))).toBeNull();
+  });
+
+  it('refuses a schema that is not one string', () => {
+    expect(() => maxLengthOf(z.union([z.string().max(1), z.string().min(5)]))).toThrow(TypeError);
+  });
+});
 
 describe('numberLimitsOf', () => {
   it('an integer with an exclusive minimum of 0 starts at 1', () => {
