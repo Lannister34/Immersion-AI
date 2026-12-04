@@ -42,9 +42,10 @@ function MenuGlyph() {
 interface TopbarProps {
   crumbs: TopbarCrumb[];
   actions?: ReactNode;
+  heading?: ReactNode;
 }
 
-export function Topbar({ crumbs, actions }: TopbarProps) {
+export function Topbar({ crumbs, actions, heading }: TopbarProps) {
   const openMobileNav = useMobileNavStore((state) => state.open);
   const isMobileNavOpen = useMobileNavStore((state) => state.isOpen);
 
@@ -59,18 +60,22 @@ export function Topbar({ crumbs, actions }: TopbarProps) {
       >
         <MenuGlyph />
       </button>
-      <div className="topbar__crumbs">
-        {crumbs.map((c, i) => (
-          <span className="topbar__crumb" key={`${c.label}-${i}`}>
-            {i > 0 ? (
-              <span className="sep">
-                <ChevronRightIcon size={12} />
-              </span>
-            ) : null}
-            <Crumb crumb={c} />
-          </span>
-        ))}
-      </div>
+      {heading ? (
+        <div className="topbar__heading">{heading}</div>
+      ) : (
+        <div className="topbar__crumbs">
+          {crumbs.map((c, i) => (
+            <span className="topbar__crumb" key={`${c.label}-${i}`}>
+              {i > 0 ? (
+                <span className="sep">
+                  <ChevronRightIcon size={12} />
+                </span>
+              ) : null}
+              <Crumb crumb={c} />
+            </span>
+          ))}
+        </div>
+      )}
       <div className="topbar__actions">{actions}</div>
     </div>
   );

@@ -13,6 +13,10 @@
   resize: none;
 }
 
+.composer__thumbs {
+  flex-wrap: wrap;
+}
+
 .composer__counter {
   font-size: var(--fz-xs);
   white-space: nowrap;
@@ -24,25 +28,63 @@
 
 @media (max-width: 767px) {
   .composer {
-    padding: 8px 10px;
-    gap: 6px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 4px;
+    padding: 4px;
   }
 
-  .composer__footer {
-    flex-wrap: wrap;
-    row-gap: 6px;
+  .composer > * {
+    grid-column: 1 / -1;
+    order: 4;
   }
 
-  .composer__tools,
+  .composer__thumbs {
+    order: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 2px 2px 0;
+  }
+
+  .composer__thumbs > * {
+    flex: none;
+  }
+
+  .composer__footer,
+  .composer__tools {
+    display: contents;
+  }
+
+  .composer__attach {
+    grid-column: 1;
+    order: 1;
+  }
+
+  .composer__input {
+    grid-column: 2;
+    order: 2;
+    height: 40px;
+    min-height: 40px;
+    max-height: 160px;
+    max-height: min(160px, 30dvh);
+    padding: 8px 4px;
+    line-height: 1.45;
+  }
+
   .composer__actions {
+    grid-column: 3;
+    order: 3;
     gap: 4px;
   }
 
-  .composer__actions {
-    margin-left: auto;
+  .composer__actions .btn {
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
   }
 
-  .composer__counter--chars,
+  .composer__panel-button,
+  .composer__counter,
   .composer__hint {
     display: none;
   }

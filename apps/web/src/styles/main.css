@@ -26,6 +26,11 @@
   min-width: 0;
 }
 
+.topbar__heading {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 .topbar__crumbs strong {
   color: var(--text);
   font-weight: 600;
