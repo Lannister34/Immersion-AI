@@ -11,6 +11,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    maxWorkers: '50%',
     restoreMocks: true,
     setupFiles: ['src/test-support/vitest-setup.ts'],
     unstubEnvs: true,
