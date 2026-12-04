@@ -5,10 +5,9 @@ import { globalHttpFetch } from '../../platform/outbound-http/global-http-fetch.
 import { createHttpStub } from '../../test-support/http-stub.js';
 import { startRedirectingServers } from '../../test-support/redirecting-servers.js';
 import { probeProviderModels } from './application/probe-provider-models.js';
-import { createDefaultProviderSettings } from './domain/provider-settings.js';
-import type { ProviderConfigs } from './domain/provider-settings-schema.js';
+import { createDefaultProviderSettings, type ProviderConnectionConfigs } from './domain/provider-settings.js';
 
-function storedProviderSettings(providerConfigs: ProviderConfigs = {}) {
+function storedProviderSettings(providerConfigs: Partial<ProviderConnectionConfigs> = {}) {
   const defaults = createDefaultProviderSettings();
 
   return { read: () => ({ ...defaults, providerConfigs: { ...defaults.providerConfigs, ...providerConfigs } }) };
@@ -75,7 +74,9 @@ describe('probeProviderModels', () => {
       { provider: 'openai', url: 'https://api.openai.com/v1' },
       {
         httpFetch: http.fetch,
-        providerSettings: storedProviderSettings({ openai: { apiKey: 'sk-stored', url: 'https://api.openai.com' } }),
+        providerSettings: storedProviderSettings({
+          openai: { apiKey: 'sk-stored', model: null, url: 'https://api.openai.com' },
+        }),
       },
     );
 
@@ -90,7 +91,9 @@ describe('probeProviderModels', () => {
       { provider: 'custom', url: 'http://192.168.1.50:5001' },
       {
         httpFetch: http.fetch,
-        providerSettings: storedProviderSettings({ custom: { apiKey: 'sk-stored', url: 'http://127.0.0.1:5001' } }),
+        providerSettings: storedProviderSettings({
+          custom: { apiKey: 'sk-stored', model: null, url: 'http://127.0.0.1:5001' },
+        }),
       },
     );
 
@@ -106,7 +109,9 @@ describe('probeProviderModels', () => {
       { apiKey: '', provider: 'custom', url: 'http://127.0.0.1:5001' },
       {
         httpFetch: http.fetch,
-        providerSettings: storedProviderSettings({ custom: { apiKey: 'sk-stored', url: 'http://127.0.0.1:5001' } }),
+        providerSettings: storedProviderSettings({
+          custom: { apiKey: 'sk-stored', model: null, url: 'http://127.0.0.1:5001' },
+        }),
       },
     );
 
@@ -152,7 +157,7 @@ describe('probeProviderModels', () => {
       {
         httpFetch: globalHttpFetch,
         providerSettings: storedProviderSettings({
-          [provider]: { apiKey: 'sk-canary-stored', url: `${servers.redirectingOrigin}/v1` },
+          [provider]: { apiKey: 'sk-canary-stored', model: null, url: `${servers.redirectingOrigin}/v1` },
         }),
       },
     );

@@ -1,7 +1,11 @@
 import fs from 'node:fs/promises';
 
 import { ApiProblemSchema } from '@immersion/contracts/common';
-import { ProviderConnectionResponseSchema, ProviderSettingsSnapshotSchema } from '@immersion/contracts/providers';
+import {
+  ProviderConnectionResponseSchema,
+  type ProviderSettingsSnapshot,
+  ProviderSettingsSnapshotSchema,
+} from '@immersion/contracts/providers';
 import { describe, expect, it } from 'vitest';
 
 import { useTestApi } from './test-support/use-test-api.js';
@@ -650,21 +654,140 @@ describe('provider settings routes', () => {
     expect(await fs.readFile(api().settings.path, 'utf8')).toBe(before);
     expect(logs.lines.filter((line) => line.level === 'error')).toEqual([]);
   });
+});
 
-  it('a malformed stored provider config makes GET /api/providers/settings a logged 500, not a 400', async () => {
-    await fs.writeFile(
-      api().settings.path,
-      JSON.stringify({ activeProvider: 'no-such-provider', backendMode: 'external' }),
-      'utf8',
-    );
-    const { app, logs } = api();
+describe('provider settings stored in a shape the contract no longer accepts', () => {
+  const api = useTestApi();
 
-    const response = await app.inject({ method: 'GET', url: '/api/providers/settings' });
+  async function storeRaw(document: Record<string, unknown>): Promise<void> {
+    await fs.writeFile(api().settings.path, JSON.stringify(document), 'utf8');
+  }
 
-    expect(response.statusCode).toBe(500);
-    expect(response.json()).toEqual({ code: 'internal_error', message: 'Unexpected error.' });
-    expect(logs.lines).toContainEqual(
-      expect.objectContaining({ err: expect.objectContaining({ type: 'ZodError' }), level: 'error' }),
-    );
+  async function readSettings(): Promise<ProviderSettingsSnapshot> {
+    const response = await api().app.inject({ method: 'GET', url: '/api/providers/settings' });
+
+    expect(response.statusCode).toBe(200);
+
+    return ProviderSettingsSnapshotSchema.parse(response.json());
+  }
+
+  it('reads an unknown backendMode and activeProvider as the defaults and logs which fields it ignored', async () => {
+    await storeRaw({ activeProvider: 'no-such-provider', backendMode: 'cloud' });
+
+    expect(await readSettings()).toMatchObject({ activeProvider: 'custom', mode: 'builtin' });
+    await readSettings();
+
+    const warnings = api().logs.lines.filter((line) => line.level === 'warn');
+
+    expect(warnings).toEqual([
+      expect.objectContaining({ fields: ['backendMode', 'activeProvider'], msg: expect.any(String) }),
+    ]);
+    expect(api().logs.lines.filter((line) => line.level === 'error')).toEqual([]);
+  });
+
+  it('reads a stored empty apiKey as no key and reports the provider as not ready', async () => {
+    await storeRaw({
+      activeProvider: 'openai',
+      backendMode: 'external',
+      providerConfigs: { openai: { apiKey: '', model: 'gpt-4o', url: 'https://api.openai.com/v1' } },
+    });
+
+    expect((await readSettings()).providerConfigs.openai?.apiKeyConfigured).toBe(false);
+
+    const readiness = await api().app.inject({ method: 'GET', url: '/api/generation/readiness' });
+
+    expect(readiness.statusCode).toBe(200);
+    expect(readiness.json()).toMatchObject({ issue: { code: 'external_provider_api_key_missing' }, status: 'blocked' });
+    expect(api().logs.lines.filter((line) => line.level === 'warn')).toEqual([]);
+  });
+
+  it('shows a stored empty url as empty and reports it missing on the connection test', async () => {
+    await storeRaw({ activeProvider: 'custom', backendMode: 'external', providerConfigs: { custom: { url: '' } } });
+
+    expect((await readSettings()).providerConfigs.custom).toEqual({
+      apiKeyConfigured: false,
+      model: 'local-model',
+      url: '',
+    });
+
+    const connection = await api().app.inject({ method: 'GET', url: '/api/providers/connection' });
+
+    expect(connection.statusCode).toBe(200);
+    expect(connection.json()).toMatchObject({ issue: { code: 'provider_url_missing' }, status: 'error' });
+
+    const overview = await api().app.inject({ method: 'GET', url: '/api/providers/overview' });
+
+    expect(overview.statusCode).toBe(200);
+  });
+
+  it('logs a wrong-typed stored key by its path only and drops it on the next write', async () => {
+    await storeRaw({
+      activeProvider: 'openai',
+      backendMode: 'external',
+      providerConfigs: {
+        openai: { apiKey: ['sk-canary-wrong-type'], model: 'gpt-4o', url: 'https://api.openai.com/v1' },
+      },
+    });
+
+    expect((await readSettings()).providerConfigs.openai?.apiKeyConfigured).toBe(false);
+
+    const patched = await api().app.inject({
+      method: 'PATCH',
+      payload: { config: { model: 'gpt-4o-mini' } },
+      url: '/api/providers/settings',
+    });
+
+    expect(patched.statusCode).toBe(200);
+    expect(JSON.parse(await fs.readFile(api().settings.path, 'utf8')).providerConfigs.openai).toEqual({
+      model: 'gpt-4o-mini',
+      url: 'https://api.openai.com/v1',
+    });
+    expect(api().logs.lines).toContainEqual(expect.objectContaining({ fields: ['providerConfigs.openai.apiKey'] }));
+    expect(JSON.stringify(api().logs.lines)).not.toContain('sk-canary-wrong-type');
+    expect(patched.body).not.toContain('sk-canary-wrong-type');
+  });
+
+  it('returns a non-ASCII stored model name verbatim', async () => {
+    await storeRaw({
+      activeProvider: 'custom',
+      backendMode: 'external',
+      providerConfigs: { custom: { model: 'Сайга-13б 🦙', url: 'http://127.0.0.1:6001' } },
+    });
+
+    expect((await readSettings()).providerConfigs.custom?.model).toBe('Сайга-13б 🦙');
+  });
+
+  it('keeps unknown stored keys, other providers and legacy presets when a patch writes the section', async () => {
+    await storeRaw({
+      activeConnectionPresetId: 'legacy',
+      activeProvider: 'custom',
+      backendMode: 'external',
+      connectionPresets: [{ id: 'legacy', url: 'http://127.0.0.1:7001' }],
+      providerConfigs: {
+        custom: { organization: 'org-1', timeoutMs: 30_000, url: 'http://127.0.0.1:6001' },
+        ollama: { url: 'http://127.0.0.1:11434' },
+      },
+      userName: 'Misha',
+    });
+
+    const response = await api().app.inject({
+      method: 'PATCH',
+      payload: { config: { url: 'http://127.0.0.1:6002' } },
+      url: '/api/providers/settings',
+    });
+
+    expect(response.statusCode).toBe(200);
+
+    const stored = JSON.parse(await fs.readFile(api().settings.path, 'utf8'));
+
+    expect(stored).toMatchObject({
+      activeConnectionPresetId: 'legacy',
+      connectionPresets: [{ id: 'legacy', url: 'http://127.0.0.1:7001' }],
+      providerConfigs: {
+        custom: { organization: 'org-1', timeoutMs: 30_000, url: 'http://127.0.0.1:6002' },
+        ollama: { url: 'http://127.0.0.1:11434' },
+      },
+      userName: 'Misha',
+    });
   });
 });

@@ -1,38 +1,29 @@
-import {
-  type ProviderConfigView,
-  type ProviderConfigViews,
-  type ProviderSettingsSnapshot,
-  ProviderSettingsSnapshotSchema,
-  ProviderTypeSchema,
-} from '@immersion/contracts/providers';
+import type { ProviderConfigView, ProviderSettingsSnapshot } from '@immersion/contracts/providers';
 
 import { providerDefinitions } from './provider-catalog.js';
-import type { ProviderConfig, ProviderSettings } from './provider-settings-schema.js';
+import type { ProviderConnectionConfig, ProviderSettings } from './provider-settings.js';
 import { readUsableApiKey } from './usable-api-key.js';
 
-export function toProviderConfigView(config: ProviderConfig): ProviderConfigView {
+export function toProviderConfigView(config: ProviderConnectionConfig): ProviderConfigView {
   return {
     url: config.url,
-    ...(config.model ? { model: config.model } : {}),
+    ...(config.model === null ? {} : { model: config.model }),
     apiKeyConfigured: readUsableApiKey(config.apiKey) !== null,
   };
 }
 
 export function toProviderSettingsSnapshot(settings: ProviderSettings): ProviderSettingsSnapshot {
-  const providerConfigs: ProviderConfigViews = {};
+  const { koboldcpp, custom, openai, anthropic } = settings.providerConfigs;
 
-  for (const type of ProviderTypeSchema.options) {
-    const config = settings.providerConfigs[type];
-
-    if (config) {
-      providerConfigs[type] = toProviderConfigView(config);
-    }
-  }
-
-  return ProviderSettingsSnapshotSchema.parse({
+  return {
     mode: settings.mode,
     activeProvider: settings.activeProvider,
-    providerConfigs,
-    providerDefinitions,
-  });
+    providerConfigs: {
+      koboldcpp: toProviderConfigView(koboldcpp),
+      custom: toProviderConfigView(custom),
+      openai: toProviderConfigView(openai),
+      anthropic: toProviderConfigView(anthropic),
+    },
+    providerDefinitions: [...providerDefinitions],
+  };
 }

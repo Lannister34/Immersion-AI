@@ -82,7 +82,7 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
       logger,
       queue: createSerialQueue(),
     });
-  const providerSettings = new ProviderSettingsRepository({ document: userSettings });
+  const providerSettings = new ProviderSettingsRepository({ document: userSettings, logger });
   const runtimeProcess =
     overrides.runtimeProcess ??
     new LlmProcessManager({ dataRoot: config.dataRoot, httpFetch, logger, projectRoot: config.projectRoot });

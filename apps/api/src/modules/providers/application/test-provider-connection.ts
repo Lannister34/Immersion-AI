@@ -1,6 +1,6 @@
 import type { ProviderConnectionResponse } from '@immersion/contracts/providers';
 
-import type { ProviderSettings } from '../domain/provider-settings-schema.js';
+import type { ProviderSettings } from '../domain/provider-settings.js';
 import { readUsableApiKey } from '../domain/usable-api-key.js';
 import { fetchProviderModels } from './fetch-provider-models.js';
 import { resolveVersionedUrl } from './generation-provider.js';
@@ -13,10 +13,7 @@ function toSubject(settings: ProviderSettings): ConnectionSubject {
 }
 
 function getConfiguredExternalUrl(settings: ProviderSettings) {
-  const config = settings.providerConfigs[settings.activeProvider];
-  const url = config?.url;
-
-  return typeof url === 'string' ? url.trim() : '';
+  return settings.providerConfigs[settings.activeProvider].url.trim();
 }
 
 export async function testProviderConnection(
@@ -49,7 +46,7 @@ export async function testProviderConnection(
 
   return requestProviderModels(
     {
-      apiKey: readUsableApiKey(settings.providerConfigs[settings.activeProvider]?.apiKey),
+      apiKey: readUsableApiKey(settings.providerConfigs[settings.activeProvider].apiKey),
       provider: settings.activeProvider,
       url: providerUrl,
     },

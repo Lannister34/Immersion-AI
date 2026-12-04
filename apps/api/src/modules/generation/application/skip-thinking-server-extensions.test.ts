@@ -53,6 +53,7 @@ function onProviderSettings(chatCompletionClient: ChatCompletionClient): DraftGe
     chatCompletionClient,
     providers: createProvidersModule({
       httpFetch: createHttpStub().fetch,
+      logger: createCapturingLogger().logger,
       runtimeEndpoint: { getRunningEndpoint: () => Promise.resolve(null) },
       settingsDocument: storedProviderSettings,
     }),

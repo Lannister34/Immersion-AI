@@ -1,7 +1,7 @@
 import { ProviderApiKeyTextSchema } from '@immersion/contracts/providers';
 
-export function readUsableApiKey(storedKey: string | undefined): string | null {
-  if (storedKey === undefined) return null;
+export function readUsableApiKey(storedKey: string | null | undefined): string | null {
+  if (storedKey === undefined || storedKey === null) return null;
 
   const parsed = ProviderApiKeyTextSchema.safeParse(storedKey);
 

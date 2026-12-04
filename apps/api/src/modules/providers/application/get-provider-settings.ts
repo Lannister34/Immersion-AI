@@ -1,10 +1,10 @@
 import type { ProviderSettingsSnapshot } from '@immersion/contracts/providers';
 
 import { toProviderSettingsSnapshot } from '../domain/provider-settings-snapshot.js';
-import type { ProviderSettingsRepository } from './provider-settings-repository.js';
+import type { ProviderSettingsStore } from './provider-settings-store.js';
 
 export interface GetProviderSettingsDependencies {
-  readonly providerSettings: Pick<ProviderSettingsRepository, 'read'>;
+  readonly providerSettings: Pick<ProviderSettingsStore, 'read'>;
 }
 
 export async function getProviderSettings({

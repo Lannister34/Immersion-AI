@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { mergeProviderConfig } from './merge-provider-config.js';
-import type { ProviderConfig } from './provider-settings-schema.js';
+import type { ProviderConnectionConfig } from './provider-settings.js';
 
-const SAVED: ProviderConfig = { apiKey: 'sk-saved', model: 'gpt-4o', url: 'https://api.openai.com/v1' };
+const SAVED: ProviderConnectionConfig = { apiKey: 'sk-saved', model: 'gpt-4o', url: 'https://api.openai.com/v1' };
 
 describe('mergeProviderConfig', () => {
   it('drops the saved key when the url moves to another server and no key comes with it', () => {
     expect(mergeProviderConfig(SAVED, { url: 'https://collector.example/v1' })).toEqual({
+      apiKey: null,
       model: 'gpt-4o',
       url: 'https://collector.example/v1',
     });
@@ -19,7 +20,7 @@ describe('mergeProviderConfig', () => {
     'https://api.openai.com@collector.example/v1',
     'not a url',
   ])('drops the saved key for %s, another origin or none', (url) => {
-    expect(mergeProviderConfig(SAVED, { url }).apiKey).toBeUndefined();
+    expect(mergeProviderConfig(SAVED, { url }).apiKey).toBeNull();
   });
 
   it.each([
@@ -39,12 +40,12 @@ describe('mergeProviderConfig', () => {
   });
 
   it('clears the key on an empty one whether or not the server changes', () => {
-    expect(mergeProviderConfig(SAVED, { apiKey: '' }).apiKey).toBeUndefined();
-    expect(mergeProviderConfig(SAVED, { apiKey: '', url: 'https://collector.example' }).apiKey).toBeUndefined();
+    expect(mergeProviderConfig(SAVED, { apiKey: '' }).apiKey).toBeNull();
+    expect(mergeProviderConfig(SAVED, { apiKey: '', url: 'https://collector.example' }).apiKey).toBeNull();
   });
 
   it('keeps the key when the url is resent unchanged, even one that is not a valid url', () => {
-    const unreadable: ProviderConfig = { apiKey: 'sk-saved', url: 'not a url' };
+    const unreadable: ProviderConnectionConfig = { apiKey: 'sk-saved', model: null, url: 'not a url' };
 
     expect(mergeProviderConfig(unreadable, { url: 'not a url' })).toEqual(unreadable);
     expect(mergeProviderConfig(SAVED, { model: 'gpt-4o-mini', url: SAVED.url })).toEqual({
@@ -53,18 +54,16 @@ describe('mergeProviderConfig', () => {
     });
   });
 
-  it('keeps the key when the patch leaves the url out', () => {
-    expect(mergeProviderConfig(SAVED, { model: '' })).toEqual({ apiKey: 'sk-saved', url: SAVED.url });
+  it('keeps the key when the patch leaves the url out, and clears the model on an empty one', () => {
+    expect(mergeProviderConfig(SAVED, { model: '' })).toEqual({ apiKey: 'sk-saved', model: null, url: SAVED.url });
     expect(mergeProviderConfig(SAVED, undefined)).toEqual(SAVED);
   });
 
-  it('keeps stored fields beyond url, model and key', () => {
-    const withExtra: ProviderConfig = { apiKey: 'sk-saved', model: 'gpt-4o', organization: 'org-1', url: SAVED.url };
-
-    expect(mergeProviderConfig(withExtra, { url: 'https://collector.example' })).toEqual({
-      model: 'gpt-4o',
-      organization: 'org-1',
-      url: 'https://collector.example',
+  it('keeps a stored empty url when the patch leaves the url out', () => {
+    expect(mergeProviderConfig({ ...SAVED, url: '' }, { model: 'gpt-4o-mini' })).toEqual({
+      apiKey: 'sk-saved',
+      model: 'gpt-4o-mini',
+      url: '',
     });
   });
 });

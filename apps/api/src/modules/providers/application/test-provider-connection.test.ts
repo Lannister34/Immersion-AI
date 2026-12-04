@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
 import { createHttpStub } from '../../../test-support/http-stub.js';
 import { createInMemoryUserSettings } from '../../../test-support/in-memory-user-settings.js';
 import type { UserSettingsRecord } from '../../settings/index.js';
-import { ProviderSettingsRepository } from './provider-settings-repository.js';
+import { ProviderSettingsRepository } from '../infrastructure/provider-settings-repository.js';
 import type { RuntimeEndpointPort } from './runtime-endpoint-port.js';
 import { testProviderConnection } from './test-provider-connection.js';
 
@@ -20,7 +21,10 @@ const RUNNING_BUILTIN: RuntimeEndpointPort = {
 const NOTHING_RUNNING: RuntimeEndpointPort = { getRunningEndpoint: () => Promise.resolve(null) };
 
 function providerSettingsOf(stored: UserSettingsRecord): ProviderSettingsRepository {
-  return new ProviderSettingsRepository({ document: createInMemoryUserSettings(stored) });
+  return new ProviderSettingsRepository({
+    document: createInMemoryUserSettings(stored),
+    logger: createCapturingLogger().logger,
+  });
 }
 
 describe('testProviderConnection', () => {

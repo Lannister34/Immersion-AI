@@ -1,6 +1,7 @@
 import type { ProviderConnectionResponse, ProviderSettingsSnapshot } from '@immersion/contracts/providers';
 import type { FastifyPluginAsync } from 'fastify';
 
+import type { LogPort } from '../../platform/logging/log-port.js';
 import type { HttpFetch } from '../../platform/outbound-http/http-fetch.js';
 import type { UserSettingsDocument } from '../settings/index.js';
 import {
@@ -8,14 +9,15 @@ import {
   resolveGenerationProviderEndpoint,
 } from './application/generation-provider.js';
 import { getProviderSettings } from './application/get-provider-settings.js';
-import { ProviderSettingsRepository } from './application/provider-settings-repository.js';
 import type { RuntimeEndpointPort } from './application/runtime-endpoint-port.js';
 import { testProviderConnection } from './application/test-provider-connection.js';
+import { ProviderSettingsRepository } from './infrastructure/provider-settings-repository.js';
 import { createProvidersRoutes, type ProvidersRoutesDependencies } from './interface/http/routes.js';
 
 export interface ProvidersModuleDependencies {
   readonly settingsDocument: UserSettingsDocument;
   readonly httpFetch: HttpFetch;
+  readonly logger: LogPort;
   readonly runtimeEndpoint: RuntimeEndpointPort;
 }
 
@@ -28,12 +30,13 @@ export interface ProvidersModule {
 
 export function createProvidersModule({
   httpFetch,
+  logger,
   runtimeEndpoint,
   settingsDocument,
 }: ProvidersModuleDependencies): ProvidersModule {
   const dependencies: ProvidersRoutesDependencies = {
     httpFetch,
-    providerSettings: new ProviderSettingsRepository({ document: settingsDocument }),
+    providerSettings: new ProviderSettingsRepository({ document: settingsDocument, logger }),
     runtimeEndpoint,
   };
 

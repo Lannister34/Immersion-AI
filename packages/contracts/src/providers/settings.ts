@@ -37,7 +37,7 @@ export const ProviderApiKeyTextSchema = z
 export const ProviderApiKeyInputSchema = ProviderApiKeyTextSchema.max(500);
 
 export const ProviderConfigViewSchema = z.object({
-  url: z.string().min(1),
+  url: z.string(),
   model: z.string().min(1).optional(),
   apiKeyConfigured: z.boolean(),
 });

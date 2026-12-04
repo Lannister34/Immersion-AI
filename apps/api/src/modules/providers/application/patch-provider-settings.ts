@@ -1,13 +1,12 @@
 import type { PatchProviderSettingsCommand, ProviderSettingsSnapshot } from '@immersion/contracts/providers';
 
 import { mergeProviderConfig } from '../domain/merge-provider-config.js';
-import { createDefaultProviderConfig } from '../domain/provider-settings.js';
-import { ProviderSettingsSchema } from '../domain/provider-settings-schema.js';
+import { withProviderConfig } from '../domain/provider-settings.js';
 import { toProviderSettingsSnapshot } from '../domain/provider-settings-snapshot.js';
-import type { ProviderSettingsRepository } from './provider-settings-repository.js';
+import type { ProviderSettingsStore } from './provider-settings-store.js';
 
 export interface PatchProviderSettingsDependencies {
-  readonly providerSettings: Pick<ProviderSettingsRepository, 'update'>;
+  readonly providerSettings: Pick<ProviderSettingsStore, 'update'>;
 }
 
 export async function patchProviderSettings(
@@ -16,16 +15,13 @@ export async function patchProviderSettings(
 ): Promise<ProviderSettingsSnapshot> {
   const updated = await providerSettings.update((current) => {
     const activeProvider = command.activeProvider ?? current.activeProvider;
-    const currentConfig = current.providerConfigs[activeProvider] ?? createDefaultProviderConfig(activeProvider);
+    const switched = { ...current, activeProvider, mode: command.mode ?? current.mode };
 
-    return ProviderSettingsSchema.parse({
+    return withProviderConfig(
+      switched,
       activeProvider,
-      mode: command.mode ?? current.mode,
-      providerConfigs: {
-        ...current.providerConfigs,
-        [activeProvider]: mergeProviderConfig(currentConfig, command.config),
-      },
-    });
+      mergeProviderConfig(current.providerConfigs[activeProvider], command.config),
+    );
   });
 
   return toProviderSettingsSnapshot(updated);

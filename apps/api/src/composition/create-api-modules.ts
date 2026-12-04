@@ -69,6 +69,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
   });
   const providers = createProvidersModule({
     httpFetch,
+    logger,
     runtimeEndpoint: { getRunningEndpoint: () => runtime.getRunningRuntimeEndpoint() },
     settingsDocument: userSettings,
   });

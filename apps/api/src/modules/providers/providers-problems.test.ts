@@ -14,6 +14,7 @@ describe('providers problems', () => {
     const logs = createCapturingLogger();
     const providers = createProvidersModule({
       httpFetch: http.fetch,
+      logger: logs.logger,
       runtimeEndpoint: {
         getRunningEndpoint: () =>
           Promise.resolve({
