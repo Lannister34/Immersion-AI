@@ -40,6 +40,18 @@ describe('requireWebLogin', () => {
     }
   });
 
+  it('turns off the HMR socket only when a password is set', () => {
+    const configOf = (password: string | null): unknown => {
+      const hook = requireWebLogin({ password }).config;
+
+      if (typeof hook !== 'function') throw new Error('The plugin has no config hook');
+      return hook.call({} as never, {}, { command: 'serve', mode: 'development' });
+    };
+
+    expect(configOf('4821')).toEqual({ server: { ws: false } });
+    expect(configOf(null)).toEqual({});
+  });
+
   it('installs nothing without a password, as a fresh clone runs', () => {
     expect(installInto('dev', null)).toMatchObject({ middlewareCount: 0 });
     expect(installInto('dev', null).upgradeListeners).toHaveLength(1);

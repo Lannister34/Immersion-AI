@@ -213,6 +213,15 @@ test('gives the conversation all but one bar and one composer row, and grows the
   await expect(page.getByRole('heading', { name: 'Чат с телефона' })).toBeVisible();
 });
 
+test('turns off pull-to-refresh, whose reload would ask for the password again', async ({ page }) => {
+  const chatId = await createChat(page);
+  await page.goto(`/chat/${chatId}`);
+  await expect(page.getByPlaceholder('Напишите сообщение…')).toBeVisible();
+
+  await expect(page.locator('html')).toHaveCSS('overscroll-behavior-y', 'none');
+  await expect(page.locator('body')).toHaveCSS('overscroll-behavior-y', 'none');
+});
+
 test('opens the character editor from the drawer and the list', async ({ page }) => {
   await page.goto('/chat');
   await menuButton(page).click();

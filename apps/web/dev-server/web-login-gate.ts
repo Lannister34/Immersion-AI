@@ -156,11 +156,6 @@ export class WebLoginGate {
   }
 
   refuseUpgrade(request: IncomingMessage, socket: Duplex): void {
-    if (this.options.sessions.isValid(readWebSessionToken(request.headers.cookie))) {
-      stripSessionCookie(request);
-      return;
-    }
-
     delete request.headers['sec-websocket-protocol'];
     delete request.headers.upgrade;
     socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
