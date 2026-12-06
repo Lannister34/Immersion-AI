@@ -51,4 +51,11 @@ describe('decodeLocalEnvFile', () => {
       '.env.local: IMMERSION_WEB_LAM is not a dev server setting',
     ]);
   });
+
+  it('refuses the ports, which the launcher hands both apps from instance.env so that they agree', () => {
+    expect([...issuesOf(utf8('IMMERSION_WEB_PORT=4808\nIMMERSION_API_PORT=4807\n'))].sort()).toEqual([
+      '.env.local: IMMERSION_API_PORT is set for the whole instance in instance.env at the repository root, so the API gets it too',
+      '.env.local: IMMERSION_WEB_PORT is set for the whole instance in instance.env at the repository root, so the API gets it too',
+    ]);
+  });
 });

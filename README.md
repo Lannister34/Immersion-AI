@@ -91,8 +91,12 @@ it again. The variable accepts `1`, `true`, `yes`, `on`, `0`, `false`, `no` or `
 in the process environment wins over the file (a blank one meaning unset), and any other value, an
 unknown `IMMERSION_` key or a UTF-16 file stops the dev server at startup. The API stays on loopback
 and is reached through the dev server's `/api` proxy, so leave `VITE_API_BASE_URL` unset; the dev
-server also reads `IMMERSION_API_PROXY_TARGET` (default `http://127.0.0.1:4787`) from the same
-file.
+server also reads `IMMERSION_API_PROXY_TARGET` (default `http://127.0.0.1:<API port>`) from the
+same file. Its own port, `IMMERSION_WEB_PORT` (default `4788`), and the API's,
+`IMMERSION_API_PORT` (default `4787`), come only from the process environment, which `pnpm dev`
+fills from `instance.env` (see below), so that both apps get the same pair; the file refuses them.
+A web port equal to the API port, or a proxy target on this computer that names another port than
+`IMMERSION_API_PORT`, stops the dev server at startup.
 
 Only callers from loopback and the private and link-local ranges (`10.0.0.0/8`, `172.16.0.0/12`,
 `192.168.0.0/16`, `169.254.0.0/16`) are served; a connection from any other address is dropped.
@@ -104,6 +108,33 @@ stays on when a laptop joins another network, such as a café's Wi-Fi.
 The password guards the browser path only. The API on `127.0.0.1:4787`, which the ComfyUI nodes
 and other local programs call directly, asks for nothing: any program on this computer can read
 `data/` anyway.
+
+### Second instance
+
+`pnpm dev`, `pnpm stop`, `pnpm restart` and `pnpm logs` run this checkout under PM2 as
+`immersion-api` and `immersion-web`, and touch nothing when a process of that name was started from
+another checkout. They use the pm2 that `corepack pnpm install` puts in the checkout, the version
+the lockfile pins; every pm2 on the computer talks to one daemon, so keep a global `pm2` on the same
+version. To run a second checkout beside the first, for example one with test data, create
+`instance.env` (ignored by git) in its root:
+
+```
+IMMERSION_INSTANCE=dev
+IMMERSION_API_PORT=4807
+IMMERSION_WEB_PORT=4808
+```
+
+Its processes are then `immersion-dev-api` and `immersion-dev-web`, on those two ports;
+`IMMERSION_DATA_ROOT` may name another data folder. A named instance sets both ports, and an unknown
+key or an invalid name stops `pnpm dev` before PM2 starts anything. The file holds only these four
+keys: the password and LAN access stay in that checkout's `apps/web/.env.local`, because what
+`instance.env` sets shows in PM2's process list. `pnpm dev` and `pnpm restart` apply a changed
+value, but PM2 keeps a removed one, and renaming the instance leaves the old processes registered:
+first run `node scripts/instance/pm2-instance.mjs delete`, which removes this checkout's two
+processes and nothing else, then edit the file and run `pnpm dev`.
+`start.bat`, `npm run dev:api` and `npm run dev:web` ignore the file. Each checkout runs the
+llama-server from its own `bin/` on the port in its own server settings, 5001 by default: give the
+second one another port if both may run a model at once.
 
 ## Using Immersion as a backend
 
@@ -283,7 +314,11 @@ IMMERSION_WEB_LAN=1
 ключ `IMMERSION_` или файл в UTF-16 останавливают dev-сервер при запуске. API остаётся на loopback,
 и до него доходят через прокси `/api` dev-сервера, поэтому `VITE_API_BASE_URL` не задавайте; из
 того же файла dev-сервер читает и `IMMERSION_API_PROXY_TARGET` (по умолчанию
-`http://127.0.0.1:4787`).
+`http://127.0.0.1:<порт API>`). Свой порт, `IMMERSION_WEB_PORT` (по умолчанию `4788`), и порт API,
+`IMMERSION_API_PORT` (по умолчанию `4787`), он берёт только из окружения процесса, которое
+`pnpm dev` заполняет из `instance.env` (см. ниже), чтобы оба приложения получили одну и ту же пару;
+в файле они не принимаются. Порт клиента, равный порту API, или адрес прокси на этом компьютере с
+другим портом, чем в `IMMERSION_API_PORT`, останавливают dev-сервер при запуске.
 
 Обслуживаются только запросы с loopback и из частных и link-local диапазонов (`10.0.0.0/8`,
 `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`); соединение с любого другого адреса
@@ -296,6 +331,33 @@ IMMERSION_WEB_LAN=1
 Пароль защищает только путь через браузер. API на `127.0.0.1:4787`, к которому напрямую обращаются
 узлы ComfyUI и другие локальные программы, ничего не спрашивает: любая программа на этом
 компьютере и так может прочитать `data/`.
+
+### Второй экземпляр
+
+`pnpm dev`, `pnpm stop`, `pnpm restart` и `pnpm logs` запускают эту копию репозитория под PM2 как
+`immersion-api` и `immersion-web` и ничего не трогают, если процесс с таким именем запущен из
+другой копии. Они берут pm2, который `corepack pnpm install` ставит в копию, той версии, что
+закреплена в lock-файле; все pm2 на компьютере работают с одним демоном, поэтому глобальный `pm2`
+держите той же версии. Чтобы запустить вторую копию рядом с первой, например с тестовыми данными, создайте в
+её корне `instance.env` (git его игнорирует):
+
+```
+IMMERSION_INSTANCE=dev
+IMMERSION_API_PORT=4807
+IMMERSION_WEB_PORT=4808
+```
+
+Тогда её процессы называются `immersion-dev-api` и `immersion-dev-web` и слушают эти два порта;
+`IMMERSION_DATA_ROOT` может указать другую папку данных. Именованный экземпляр задаёт оба порта, а
+неизвестный ключ или недопустимое имя останавливают `pnpm dev` до того, как PM2 что-либо запустит.
+В файле только эти четыре ключа: пароль и доступ из сети остаются в `apps/web/.env.local` этой
+копии, потому что всё, что задаёт `instance.env`, видно в списке процессов PM2. `pnpm dev` и
+`pnpm restart` применяют изменённое значение, но удалённое PM2 сохраняет, а после переименования
+экземпляра старые процессы остаются зарегистрированными: сначала выполните
+`node scripts/instance/pm2-instance.mjs delete` (удаляет два процесса этой копии и больше ничего),
+затем правьте файл и запускайте `pnpm dev`. `start.bat`, `npm run dev:api` и `npm run dev:web` файл не
+читают. Каждая копия запускает llama-server из своей папки `bin/` на порту из своих настроек
+сервера, по умолчанию 5001: если модели могут работать одновременно, дайте второй другой порт.
 
 ## Immersion как бэкенд
 

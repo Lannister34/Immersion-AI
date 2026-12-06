@@ -4,7 +4,14 @@ import { DevServerConfigError } from './dev-server-config.js';
 import { DevServerEnvironmentSchema } from './dev-server-environment-schema.js';
 
 const OWNED_KEY_PREFIX = 'IMMERSION_';
+const INSTANCE_PORT_KEYS: readonly string[] = ['IMMERSION_WEB_PORT', 'IMMERSION_API_PORT'];
 const DEV_SERVER_KEYS: readonly string[] = DevServerEnvironmentSchema.keyof().options;
+
+function keyIssue(fileName: string, key: string): string {
+  return INSTANCE_PORT_KEYS.includes(key)
+    ? `${fileName}: ${key} is set for the whole instance in instance.env at the repository root, so the API gets it too`
+    : `${fileName}: ${key} is not a dev server setting`;
+}
 
 function startsWith(bytes: Uint8Array, prefix: readonly number[]): boolean {
   return prefix.every((byte, index) => bytes[index] === byte);
@@ -24,12 +31,12 @@ export function decodeLocalEnvFile(bytes: Uint8Array, fileName: string): Record<
   }
 
   const env = parseEnv(text);
-  const unknownKeys = Object.keys(env).filter(
-    (key) => key.startsWith(OWNED_KEY_PREFIX) && !DEV_SERVER_KEYS.includes(key),
+  const refusedKeys = Object.keys(env).filter(
+    (key) => key.startsWith(OWNED_KEY_PREFIX) && (!DEV_SERVER_KEYS.includes(key) || INSTANCE_PORT_KEYS.includes(key)),
   );
 
-  if (unknownKeys.length > 0) {
-    throw new DevServerConfigError(unknownKeys.map((key) => `${fileName}: ${key} is not a dev server setting`));
+  if (refusedKeys.length > 0) {
+    throw new DevServerConfigError(refusedKeys.map((key) => keyIssue(fileName, key)));
   }
 
   return Object.fromEntries(

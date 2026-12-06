@@ -29,7 +29,7 @@ export default defineConfig({
   },
   server: {
     host: devServerConfig.host,
-    port: 4788,
+    port: devServerConfig.port,
     strictPort: true,
     cors: false,
     fs: {

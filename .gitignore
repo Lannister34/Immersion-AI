@@ -28,6 +28,7 @@ models/
 # Environment & secrets
 .env
 .env.local
+/instance.env
 secrets.json
 config.yaml
 
