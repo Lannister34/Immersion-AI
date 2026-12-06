@@ -73,7 +73,8 @@ again: a reload, a new tab or a reopened browser shows the login. Opening the ap
 signs the other tabs of that browser out: each returns to the login page at its next request.
 Wrong passwords make that address wait longer after each attempt, up to 5 minutes, and after 30
 wrong passwords in 10 minutes from anywhere every login waits. To log out without reloading, open
-`/__web/logout`. With no password set, nothing asks for one.
+`/__web/logout`. With a password set, hot reload is off, since its reconnects reload the page:
+code changes show after you reload. With no password set, nothing asks for one.
 
 By default the dev server listens on `127.0.0.1` only. To use the app from a phone or another
 computer on the same network, add:
@@ -262,7 +263,9 @@ IMMERSION_WEB_PASSWORD=ваш-пароль-или-PIN
 браузера. Открытие приложения в новой вкладке выводит из системы другие вкладки этого браузера:
 каждая возвращается на страницу входа при следующем запросе. После каждого неверного пароля адрес
 ждёт дольше, вплоть до 5 минут, а после 30 неверных паролей за 10 минут с любых адресов ждут все
-входы. Чтобы выйти без обновления, откройте `/__web/logout`. Без пароля ничего не спрашивается.
+входы. Чтобы выйти без обновления, откройте `/__web/logout`. С паролем горячая перезагрузка
+выключена, потому что её переподключения перезагружают страницу: изменения кода видны после
+обновления. Без пароля ничего не спрашивается.
 
 По умолчанию dev-сервер слушает только `127.0.0.1`. Чтобы пользоваться приложением с телефона или
 другого компьютера в той же сети, добавьте:

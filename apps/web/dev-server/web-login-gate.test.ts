@@ -66,14 +66,12 @@ describe('WebLoginGate', () => {
   let server: Server;
   let port: number;
   let forwardedCookies: (string | undefined)[];
-  let upgradedCookies: (string | undefined)[];
   let arrivedRequests: EventCount;
   let readBodies: EventCount;
 
   beforeEach(async () => {
     clock = 1_000_000;
     forwardedCookies = [];
-    upgradedCookies = [];
     arrivedRequests = new EventCount();
     readBodies = new EventCount();
     const now = () => clock;
@@ -104,7 +102,6 @@ describe('WebLoginGate', () => {
     });
     server.on('upgrade', (incoming, socket) => {
       gate.refuseUpgrade(incoming, socket);
-      upgradedCookies.push(incoming.headers.cookie);
       if (!socket.writableEnded) socket.end(`HTTP/1.1 200 OK\r\nContent-Length: ${UPGRADED.length}\r\n\r\n${UPGRADED}`);
     });
     await new Promise<void>((resolve) => server.listen(0, HOST, resolve));
@@ -209,13 +206,19 @@ describe('WebLoginGate', () => {
     expect(reply.body).toContain('Вход в Immersion AI');
   });
 
-  it('refuses a websocket upgrade, such as Vite HMR, without a session', async () => {
-    const reply = await send({ headers: { Connection: 'Upgrade', Upgrade: 'websocket' }, path: '/' });
+  it('refuses every websocket upgrade, with a session or without, so Vite HMR cannot reload the page', async () => {
+    const cookie = sessionCookieOf(await logIn(PASSWORD));
+    const anonymous = await send({ headers: { Connection: 'Upgrade', Upgrade: 'websocket' }, path: '/' });
+    const signedIn = await send({
+      headers: { Connection: 'Upgrade', Cookie: cookie, Upgrade: 'websocket' },
+      path: '/',
+    });
 
-    expect(reply.status).toBe(401);
+    expect([anonymous.status, signedIn.status]).toEqual([401, 401]);
+    expect(signedIn.body).not.toBe(UPGRADED);
   });
 
-  it('lets the right password in for one page load, then serves its modules, images, API calls and websocket', async () => {
+  it('lets the right password in for one page load, then serves its modules, images and API calls', async () => {
     const login = await logIn(PASSWORD);
 
     expect(login.status).toBe(303);
@@ -229,17 +232,9 @@ describe('WebLoginGate', () => {
     const module = await send({ headers: { ...MODULE, Cookie: cookie }, path: '/src/main.tsx' });
     const image = await send({ headers: { ...IMAGE, Cookie: cookie }, path: '/api/characters/x/avatar' });
     const api = await send({ headers: { ...API_CALL, Cookie: cookie }, path: '/api/chats' });
-    const upgrade = await send({ headers: { Connection: 'Upgrade', Cookie: cookie, Upgrade: 'websocket' }, path: '/' });
 
-    expect([page.body, module.body, image.body, api.body, upgrade.body]).toEqual([
-      APP_BODY,
-      APP_BODY,
-      APP_BODY,
-      APP_BODY,
-      UPGRADED,
-    ]);
+    expect([page.body, module.body, image.body, api.body]).toEqual([APP_BODY, APP_BODY, APP_BODY, APP_BODY]);
     expect(forwardedCookies).toEqual(['theme=dark', undefined, undefined, undefined]);
-    expect(upgradedCookies).toEqual([undefined]);
   });
 
   it('asks again at the next page load, a reload or a new tab, and ends the session for every tab', async () => {

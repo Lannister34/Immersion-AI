@@ -126,6 +126,24 @@ describe('the LAN opt-in of vite.config.ts', () => {
   }, 60_000);
 });
 
+describe('the password login of vite.config.ts', () => {
+  async function resolveWithPassword(password: string): Promise<ResolvedConfig> {
+    vi.stubEnv('IMMERSION_WEB_LAN', '0');
+    vi.stubEnv('IMMERSION_WEB_PASSWORD', password);
+
+    try {
+      return await resolveConfig({ configFile, root: webRoot, logLevel: 'silent' }, 'serve');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }
+
+  it('turns off the HMR socket, whose every reconnect makes the Vite client reload the page and spend the login', async () => {
+    expect((await resolveWithPassword('boundary-test-password')).server.ws).toBe(false);
+    expect((await resolveWithPassword('')).server.ws).not.toBe(false);
+  }, 60_000);
+});
+
 describe('the dev server that vite.config.ts configures', () => {
   let cacheDir: string;
   let upstream: Server;

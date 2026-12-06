@@ -43,6 +43,9 @@ export function requireWebLogin(options: RequireWebLoginOptions): Plugin {
   return {
     name: 'immersion:require-web-login',
     enforce: 'pre',
+    config() {
+      return options.password === null ? {} : { server: { ws: false } };
+    },
     configureServer(server) {
       install(server.middlewares, server.httpServer, options);
     },
