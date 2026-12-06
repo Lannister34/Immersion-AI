@@ -41,6 +41,7 @@ export function boundWorldNotesHistory(history: readonly WorldNotesSnapshotRecor
 function snapshotOf(notes: ChatWorldNotesRecord): WorldNotesSnapshotRecord {
   return {
     anchor: notes.anchor,
+    chronicle: notes.chronicle,
     coverage: notes.coverage,
     text: notes.text,
     updatedAt: notes.updatedAt,

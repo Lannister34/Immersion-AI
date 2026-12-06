@@ -6,12 +6,18 @@ export const StoredWorldNotesCoverageSchema = z.object({
   message_count: z.number().int().nonnegative(),
 });
 
+export const StoredWorldNotesChronicleSchema = z
+  .object({ from: z.number().int().nonnegative(), to: z.number().int().nonnegative() })
+  .refine(({ from, to }) => from <= to)
+  .nullable();
+
 const StoredWorldNotesAuthorSchema = z.enum(['model', 'user']);
 
 export const StoredWorldNotesTextSchema = z.string().max(WORLD_NOTES_TEXT_MAX_LENGTH);
 
 export const StoredWorldNotesSnapshotSchema = z.object({
   anchor: StoredWorldNotesCoverageSchema.nullable(),
+  chronicle: z.unknown().optional(),
   coverage: StoredWorldNotesCoverageSchema.nullable(),
   text: z.string().min(1),
   updated_at: z.string().min(1).nullable().default(null),
@@ -30,6 +36,7 @@ export const StoredWorldNotesPreviousSchema = z.object({
 
 export const StoredWorldNotesSchema = z.object({
   anchor: StoredWorldNotesCoverageSchema.nullable().optional(),
+  chronicle: z.unknown().optional(),
   coverage: StoredWorldNotesCoverageSchema.nullable().default(null),
   enabled: z.boolean(),
   history: z.unknown().optional(),
@@ -42,6 +49,8 @@ export const StoredWorldNotesSchema = z.object({
 });
 
 export type StoredWorldNotes = z.input<typeof StoredWorldNotesSchema>;
+
+export type StoredWorldNotesChronicle = z.infer<typeof StoredWorldNotesChronicleSchema>;
 
 export type StoredWorldNotesCoverage = z.infer<typeof StoredWorldNotesCoverageSchema>;
 

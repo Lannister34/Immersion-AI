@@ -20,7 +20,7 @@ const REPLY = { content: 'Смотритель — Ингрид.', role: 'assist
 
 function snapshot(messageCount: number, text: string): WorldNotesSnapshotRecord {
   const anchor = { lastMessageHash: `hash-${messageCount}`, messageCount };
-  return { anchor, coverage: anchor, text, updatedAt: WRITTEN_AT, updatedBy: 'model' };
+  return { anchor, chronicle: { from: 0, to: 0 }, coverage: anchor, text, updatedAt: WRITTEN_AT, updatedBy: 'model' };
 }
 
 function writtenNotes(): ChatWorldNotesRecord {
@@ -53,7 +53,14 @@ describe('world notes history', () => {
     expect(recordWorldNotesSnapshot(writtenNotes(), snapshot(2, 'Правка')).history).toEqual([]);
     expect(recordWorldNotesSnapshot(empty, snapshot(2, 'Первые заметки')).history).toEqual([]);
     expect(recordWorldNotesSnapshot(handWritten, snapshot(2, 'Первые заметки')).history).toEqual([
-      { anchor: null, coverage: null, text: handWritten.text, updatedAt: null, updatedBy: null },
+      {
+        anchor: null,
+        chronicle: { from: 0, to: 0 },
+        coverage: null,
+        text: handWritten.text,
+        updatedAt: null,
+        updatedBy: null,
+      },
     ]);
   });
 

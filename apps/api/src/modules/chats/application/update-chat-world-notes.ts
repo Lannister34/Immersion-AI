@@ -41,6 +41,7 @@ export async function updateChatWorldNotes(
           ? { ...current, updatedAt, updatedBy: 'user' as const }
           : recordWorldNotesSnapshot(current, {
               anchor: worldNotesCoverageOf(messages),
+              chronicle: command.text === '' ? { from: 0, to: 0 } : current.chronicle,
               coverage: current.coverage,
               text: command.text,
               updatedAt,

@@ -110,6 +110,7 @@ export const WorldNotesRevisionSchema = z.number().int().nonnegative();
 
 export const ChatWorldNotesDtoSchema = z.object({
   behindTranscript: z.boolean(),
+  chronicle: z.object({ from: z.number().int().nonnegative(), to: z.number().int().nonnegative() }).nullable(),
   coveredMessageCount: z.number().int().nonnegative().nullable(),
   enabled: z.boolean(),
   pinned: z.string().max(WORLD_NOTES_PINNED_MAX_LENGTH),

@@ -3,6 +3,7 @@ import type { ChatWorldNotesDto } from '@immersion/contracts/chats';
 export function disabledWorldNotes(): ChatWorldNotesDto {
   return {
     behindTranscript: false,
+    chronicle: { from: 0, to: 0 },
     coveredMessageCount: null,
     enabled: false,
     pinned: '',

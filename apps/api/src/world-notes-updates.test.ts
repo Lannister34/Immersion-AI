@@ -40,6 +40,8 @@ const NOTES_REQUEST_MARK = 'You are the note keeper of this roleplay now';
 const STORY = 'Ингрид открывает дверь маяка.';
 const FIRST_NOTES = '## Персонажи\n- Ингрид — смотритель маяка. 🌫️';
 const SECOND_NOTES = `${FIRST_NOTES}\n- У Ингрид повязка на левом глазу.`;
+const FIRST_ANSWER = 'SET Персонажи\n- Ингрид — смотритель маяка. 🌫️';
+const SECOND_ANSWER = 'SET Персонажи\n- Ингрид — смотритель маяка. 🌫️\n- У Ингрид повязка на левом глазу.';
 const USER_EDIT = 'Правка игрока: Ингрид — дочь капитана.';
 const SILENCE_TIMEOUT_MS = 60_000;
 
@@ -205,7 +207,7 @@ describe('automatic world notes updates', () => {
 
   async function chatWithFirstNotes(): Promise<string> {
     const chatId = await createChat();
-    answers().push(() => completion(FIRST_NOTES));
+    answers().push(() => completion(FIRST_ANSWER));
     await sendMessage(chatId, 'Я стучу в дверь маяка.');
     await waitForUpdate(chatId);
     return chatId;
@@ -219,7 +221,7 @@ describe('automatic world notes updates', () => {
       payload: { contentBase64: buildPng().toString('base64'), mimeType: 'image/png' },
     });
     const attachment = UploadChatAttachmentResponseSchema.parse(upload.json()).attachment;
-    answers().push(() => completion(FIRST_NOTES));
+    answers().push(() => completion(FIRST_ANSWER));
 
     await sendMessage(chatId, 'Что на картинке?', [attachment.id]);
     const status = await waitForUpdate(chatId);
@@ -245,7 +247,7 @@ describe('automatic world notes updates', () => {
 
   it('updates the notes after a later reply and sends the current notes with every request', async () => {
     const chatId = await chatWithFirstNotes();
-    answers().push(() => completion(SECOND_NOTES));
+    answers().push(() => completion(SECOND_ANSWER));
 
     await sendMessage(chatId, 'Я спрашиваю про повязку.');
     await waitForUpdate(chatId);
@@ -266,7 +268,7 @@ describe('automatic world notes updates', () => {
     { mode: 'a regeneration', url: '/api/generation/chat-reply-jobs/regenerate', payload: {} },
   ])('updates the notes after $mode', async ({ payload, url }) => {
     const chatId = await chatWithFirstNotes();
-    answers().push(() => completion(SECOND_NOTES));
+    answers().push(() => completion(SECOND_ANSWER));
 
     await runReplyJob(url, { ...payload, chatId });
     const status = await waitForUpdate(chatId);
@@ -292,9 +294,15 @@ describe('automatic world notes updates', () => {
 
   it.each([
     {
-      answer: () => completion('Ж'.repeat(WORLD_NOTES_TEXT_MAX_LENGTH + 1)),
-      case: 'writes past the cap',
+      answer: () =>
+        completion(`ADD Нити\n${Array.from({ length: 7 }, (_, line) => `- ${line}${'Ж'.repeat(990)}`).join('\n')}`),
+      case: 'writes past the cap and cannot shorten its notes',
       error: `Заметки получились длиннее ${WORLD_NOTES_TEXT_MAX_LENGTH} символов`,
+    },
+    {
+      answer: () => completion('Ингрид — смотритель маяка.'),
+      case: 'answers without edit commands',
+      error: 'Модель ответила не правками заметок',
     },
     {
       answer: () => Response.json({ error: 'provider failed' }, { status: 500 }),
@@ -318,7 +326,7 @@ describe('automatic world notes updates', () => {
     const held = holdAnswer(answers());
     await sendMessage(chatId, 'Я стучу в дверь маяка.');
     await held.started;
-    answers().push(() => completion(SECOND_NOTES));
+    answers().push(() => completion(SECOND_ANSWER));
 
     await sendMessage(chatId, 'Я вхожу.');
     await held.aborted;
@@ -339,13 +347,13 @@ describe('automatic world notes updates', () => {
       payload: { expectedRevision: 0, pinned: '', text: USER_EDIT },
     });
     expect(ChatWorldNotesResponseSchema.parse(save.json()).worldNotes.revision).toBe(1);
-    answers().push(() => completion(`${USER_EDIT}\n${FIRST_NOTES}`));
+    answers().push(() => completion(FIRST_ANSWER));
 
-    held.release('Устаревшие заметки');
+    held.release('ADD Нити\n- Устаревшие заметки');
     await waitForUpdate(chatId);
 
     const notes = (await readSession(chatId)).worldNotes;
-    expect(notes).toMatchObject({ revision: 2, text: `${USER_EDIT}\n${FIRST_NOTES}`, updatedBy: 'model' });
+    expect(notes).toMatchObject({ revision: 2, text: `${USER_EDIT}\n\n${FIRST_NOTES}`, updatedBy: 'model' });
     expect(notesRequests()).toHaveLength(2);
     expect(systemText(notesRequests()[1]!)).toContain(USER_EDIT);
   });
@@ -366,13 +374,16 @@ describe('automatic world notes updates', () => {
   it('updates notes filled to their caps with its own answer room at the default context', async () => {
     const chatId = await createChat();
     await fillNotesToTheirCaps(chatId);
-    answers().push(() => completion(FIRST_NOTES));
+    answers().push(
+      () => completion(FIRST_ANSWER),
+      () => completion('REMOVE Прочее'),
+    );
 
     await sendMessage(chatId, 'Я стучу в дверь маяка.');
     const status = await waitForUpdate(chatId);
 
     expect(status).toMatchObject({ error: null, state: 'idle' });
-    expect(providerRequest(notesRequests()[0]!).max_tokens).toBe(3072);
+    expect(notesRequests().map((request) => providerRequest(request).max_tokens)).toEqual([3072, 3072]);
     expect((await readSession(chatId)).worldNotes.text).toBe(FIRST_NOTES);
   });
 
@@ -384,7 +395,10 @@ describe('automatic world notes updates', () => {
     });
     const chatId = await createChat();
     await fillNotesToTheirCaps(chatId);
-    answers().push(() => completion(FIRST_NOTES));
+    answers().push(
+      () => completion(FIRST_ANSWER),
+      () => completion('REMOVE Прочее'),
+    );
 
     await sendMessage(chatId, 'Я стучу в дверь маяка.');
     const status = await waitForUpdate(chatId);
@@ -396,7 +410,7 @@ describe('automatic world notes updates', () => {
 
   it('refreshes on request even when the notes cover the whole transcript', async () => {
     const chatId = await chatWithFirstNotes();
-    answers().push(() => completion(SECOND_NOTES));
+    answers().push(() => completion(SECOND_ANSWER));
 
     const refresh = await api().app.inject({ method: 'POST', url: `/api/generation/world-notes/${chatId}/refresh` });
     expect(refresh.statusCode).toBe(202);
@@ -464,7 +478,11 @@ const StoredHistorySchema = z.looseObject({
 });
 
 function notesAfterReply(reply: number): string {
-  return `## Мир\n- Факт, открытый в ответе ${reply}.`;
+  return `## Нити\n- Факт, открытый в ответе ${reply}.`;
+}
+
+function answerAfterReply(reply: number): string {
+  return `SET Нити\n- Факт, открытый в ответе ${reply}.`;
 }
 
 describe('world notes following the transcript', () => {
@@ -474,7 +492,7 @@ describe('world notes following the transcript', () => {
   async function chatWithNotesAfterReplies(replies: number): Promise<string> {
     const chatId = await createChat();
     for (let reply = 1; reply <= replies; reply += 1) {
-      answers().push(() => completion(notesAfterReply(reply)));
+      answers().push(() => completion(answerAfterReply(reply)));
       await sendMessage(chatId, `Мой ход ${reply}.`);
       await waitForUpdate(chatId);
     }
@@ -582,7 +600,7 @@ describe('world notes following the transcript', () => {
 
   it('rolls the notes back before the regenerated reply is written, and updates them from the new reply', async () => {
     const chatId = await chatWithNotesAfterReplies(3);
-    answers().push(() => completion(`${notesAfterReply(2)}\n- Новый ответ.`));
+    answers().push(() => completion('ADD Нити\n- Новый ответ.'));
 
     await runReplyJob('/api/generation/chat-reply-jobs/regenerate', { chatId });
     await waitForUpdate(chatId);
@@ -629,7 +647,7 @@ describe('world notes following the transcript', () => {
     await held.started;
 
     const afterDelete = await deleteMessage(chatId, 4);
-    held.release('Заметки из удалённого ответа');
+    held.release('ADD Нити\n- Заметки из удалённого ответа');
     await waitForUpdate(chatId);
 
     expect(afterDelete.worldNotes.text).toBe(notesAfterReply(1));

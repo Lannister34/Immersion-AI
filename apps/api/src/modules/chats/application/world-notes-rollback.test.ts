@@ -33,6 +33,7 @@ function modelNotesThrough(messageCount: number): ChatWorldNotesRecord {
     notes = {
       ...recordWorldNotesSnapshot(notes, {
         anchor: coverage,
+        chronicle: { from: 0, to: 0 },
         coverage,
         text: notesText(count),
         updatedAt: WRITTEN_AT,
@@ -177,6 +178,7 @@ describe('world notes following the transcript', () => {
     const edited = {
       ...recordWorldNotesSnapshot(modelNotes, {
         anchor: worldNotesCoverageOf(TRANSCRIPT.slice(0, 7)),
+        chronicle: modelNotes.chronicle,
         coverage: modelNotes.coverage,
         text: 'Правка игрока',
         updatedAt: WRITTEN_AT,
@@ -204,5 +206,77 @@ describe('world notes following the transcript', () => {
 
     expect(reconcileWorldNotesWithTranscript(notes, [])).toBe(notes);
     expect(reconcileWorldNotesWithTranscript(notes, TRANSCRIPT.slice(0, 1))).toBe(notes);
+  });
+});
+
+describe('the world notes chronicle range following the transcript', () => {
+  function chronicledNotesThrough(messageCount: number): ChatWorldNotesRecord {
+    let notes: ChatWorldNotesRecord = { ...createDefaultChatWorldNotes(), enabled: true };
+    for (let count = 2; count <= messageCount; count += 2) {
+      const coverage = worldNotesCoverageOf(TRANSCRIPT.slice(0, count));
+      notes = {
+        ...recordWorldNotesSnapshot(notes, {
+          anchor: coverage,
+          chronicle: count === 2 ? { from: 0, to: 0 } : { from: 1, to: count - 2 },
+          coverage,
+          text: notesText(count),
+          updatedAt: WRITTEN_AT,
+          updatedBy: 'model',
+        }),
+        revision: notes.revision + 1,
+      };
+    }
+    return notes;
+  }
+
+  it('moves down when a chronicled message is deleted, and stays when a later one is', () => {
+    const notes = chronicledNotesThrough(8);
+
+    const earlyDelete = reconcileWorldNotesWithTranscript(notes, withoutMessage(3), {
+      kind: 'deleted',
+      messageIndex: 3,
+    });
+    const lateDelete = reconcileWorldNotesWithTranscript(notes, withoutMessage(7), {
+      kind: 'deleted',
+      messageIndex: 7,
+    });
+
+    const firstDelete = reconcileWorldNotesWithTranscript(notes, withoutMessage(1), {
+      kind: 'deleted',
+      messageIndex: 1,
+    });
+
+    expect(earlyDelete).toMatchObject({ chronicle: { from: 1, to: 5 }, text: notesText(8) });
+    expect(earlyDelete.history.map((snapshot) => snapshot.chronicle)).toEqual([
+      { from: 0, to: 0 },
+      { from: 1, to: 2 },
+      { from: 1, to: 3 },
+    ]);
+    expect(lateDelete).toMatchObject({ chronicle: { from: 1, to: 6 }, text: notesText(8) });
+    expect(firstDelete.chronicle).toEqual({ from: 0, to: 5 });
+  });
+
+  it('rolls back to the range of the restored version when the transcript is cut below it', () => {
+    const notes = chronicledNotesThrough(8);
+
+    expect(reconcileWorldNotesWithTranscript(notes, TRANSCRIPT.slice(0, 5))).toMatchObject({
+      chronicle: { from: 1, to: 2 },
+      text: notesText(4),
+    });
+    expect(reconcileWorldNotesWithTranscript(notes, TRANSCRIPT.slice(0, 1))).toMatchObject({
+      chronicle: { from: 0, to: 0 },
+      text: '',
+    });
+  });
+
+  it('never leaves the range past the anchor of the version it belongs to', () => {
+    const notes = chronicledNotesThrough(8);
+
+    for (let length = 0; length <= TRANSCRIPT.length; length += 1) {
+      const reconciled = reconcileWorldNotesWithTranscript(notes, TRANSCRIPT.slice(0, length));
+      const { from, to } = reconciled.chronicle ?? { from: 0, to: 0 };
+      expect(from).toBeLessThanOrEqual(to);
+      expect(to).toBeLessThanOrEqual(reconciled.anchor?.messageCount ?? 0);
+    }
   });
 });

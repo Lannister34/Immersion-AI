@@ -597,6 +597,7 @@ export function parseChatTranscriptLeniently(
 }
 
 interface MalformedHeaderListeners {
+  readonly onDamagedWorldNotesChronicle: (damagedRanges: number) => void;
   readonly onDamagedWorldNotesHistory: (skippedSnapshots: number) => void;
   readonly onMalformedPromptOrigin: () => void;
   readonly onMalformedWorldNotes: () => void;
@@ -606,7 +607,12 @@ async function readChatFile(
   filePath: string,
   chatId: string,
   onSkippedAttachment: SkippedAttachmentListener,
-  { onDamagedWorldNotesHistory, onMalformedPromptOrigin, onMalformedWorldNotes }: MalformedHeaderListeners,
+  {
+    onDamagedWorldNotesChronicle,
+    onDamagedWorldNotesHistory,
+    onMalformedPromptOrigin,
+    onMalformedWorldNotes,
+  }: MalformedHeaderListeners,
 ): Promise<ChatSessionRecord | null> {
   let rawContent: string;
   let stats: Awaited<ReturnType<typeof fs.stat>>;
@@ -685,7 +691,11 @@ async function readChatFile(
     worldNotes: header
       ? parseStoredWorldNotes(
           header.world_notes,
-          { onDamagedHistory: onDamagedWorldNotesHistory, onMalformed: onMalformedWorldNotes },
+          {
+            onDamagedChronicle: onDamagedWorldNotesChronicle,
+            onDamagedHistory: onDamagedWorldNotesHistory,
+            onMalformed: onMalformedWorldNotes,
+          },
           messages,
         )
       : createDefaultChatWorldNotes(),
@@ -706,6 +716,7 @@ export class FileChatRepository implements ChatRepository {
   private readonly warnedChatFileNames = new Set<string>();
   private readonly warnedPromptOrigins = new Set<string>();
   private readonly warnedWorldNotes = new Set<string>();
+  private readonly warnedWorldNotesChronicles = new Set<string>();
   private readonly warnedWorldNotesHistories = new Set<string>();
 
   constructor({ chatsDirectory, logger, writeQueue }: FileChatRepositoryDependencies) {
@@ -1554,10 +1565,21 @@ export class FileChatRepository implements ChatRepository {
 
   private readChat(chatId: string): Promise<ChatSessionRecord | null> {
     return readChatFile(this.chatFilePath(chatId), chatId, (fileName) => this.warnSkippedAttachment(chatId, fileName), {
+      onDamagedWorldNotesChronicle: (damagedRanges) => this.warnDamagedWorldNotesChronicle(chatId, damagedRanges),
       onDamagedWorldNotesHistory: (skippedSnapshots) => this.warnDamagedWorldNotesHistory(chatId, skippedSnapshots),
       onMalformedPromptOrigin: () => this.warnMalformedPromptOrigin(chatId),
       onMalformedWorldNotes: () => this.warnMalformedWorldNotes(chatId),
     });
+  }
+
+  private warnDamagedWorldNotesChronicle(chatId: string, damagedRanges: number): void {
+    if (this.warnedWorldNotesChronicles.has(chatId)) return;
+
+    this.warnedWorldNotesChronicles.add(chatId);
+    this.logger.warn(
+      { chatId, damagedRanges },
+      'Chat read: world notes chronicle ranges do not match their schema; they restart at the current trim',
+    );
   }
 
   private warnDamagedWorldNotesHistory(chatId: string, skippedSnapshots: number): void {

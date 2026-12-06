@@ -62,6 +62,7 @@ function toChatGenerationSettingsDto(settings: ChatGenerationSettingsRecord): Ch
 function toChatWorldNotesDto(notes: ChatWorldNotesRecord, messages: ChatSessionRecord['messages']): ChatWorldNotesDto {
   return {
     behindTranscript: isWorldNotesBehindTranscript(notes, messages),
+    chronicle: notes.chronicle,
     coveredMessageCount: notes.coverage?.messageCount ?? null,
     enabled: notes.enabled,
     pinned: notes.pinned,

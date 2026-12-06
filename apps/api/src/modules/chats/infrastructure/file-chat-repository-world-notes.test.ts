@@ -40,11 +40,13 @@ const EARLY_COVERAGE = worldNotesCoverageOf([OPENING, FIRST_REPLY]);
 function modelNotesAfterSecondReply(): ChatWorldNotesRecord {
   return {
     anchor: worldNotesCoverageOf(TRANSCRIPT),
+    chronicle: { from: 0, to: 0 },
     coverage: worldNotesCoverageOf(TRANSCRIPT),
     enabled: true,
     history: [
       {
         anchor: EARLY_COVERAGE,
+        chronicle: { from: 0, to: 0 },
         coverage: EARLY_COVERAGE,
         text: EARLY_NOTES,
         updatedAt: CREATED_AT,

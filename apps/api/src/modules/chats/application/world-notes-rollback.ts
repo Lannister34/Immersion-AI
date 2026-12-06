@@ -1,6 +1,7 @@
 import type {
   ChatMessageRecord,
   ChatWorldNotesRecord,
+  WorldNotesChronicleRecord,
   WorldNotesCoverageRecord,
   WorldNotesSnapshotRecord,
 } from './chat-records.js';
@@ -52,6 +53,19 @@ function shiftPoint(
   return { changed: true, point: { ...point, lastMessageHash: worldNotesMessageHash(extended) }, removed: false };
 }
 
+function shiftChronicle(
+  chronicle: WorldNotesChronicleRecord | null,
+  change: WorldNotesTranscriptChange | null,
+): WorldNotesChronicleRecord | null {
+  if (chronicle === null || change?.kind !== 'deleted' || change.messageIndex > chronicle.to) {
+    return chronicle;
+  }
+  return {
+    from: change.messageIndex > chronicle.from ? chronicle.from : chronicle.from - 1,
+    to: chronicle.to - 1,
+  };
+}
+
 interface ShiftedSnapshot {
   readonly changed: boolean;
   readonly inPlace: boolean;
@@ -66,12 +80,14 @@ function shiftSnapshot(
   const anchor = shiftPoint(snapshot.anchor, change, messages);
   const coverage = change?.kind === 'deleted' ? shiftPoint(snapshot.coverage, change, messages) : null;
   const coverageShifted = coverage?.changed === true && !coverage.removed;
+  const chronicle = shiftChronicle(snapshot.chronicle, change);
 
   return {
-    changed: anchor.changed || coverageShifted,
+    changed: anchor.changed || coverageShifted || chronicle !== snapshot.chronicle,
     inPlace: !anchor.removed && isWorldNotesCoverageConsistent(anchor.point, messages),
     snapshot: {
       anchor: anchor.point,
+      chronicle,
       coverage: coverageShifted ? coverage.point : snapshot.coverage,
       text: snapshot.text,
       updatedAt: snapshot.updatedAt,
@@ -84,6 +100,7 @@ function emptyNotes(notes: ChatWorldNotesRecord): ChatWorldNotesRecord {
   return {
     ...notes,
     anchor: null,
+    chronicle: { from: 0, to: 0 },
     coverage: null,
     history: [],
     revision: notes.text === '' ? notes.revision : notes.revision + 1,

@@ -40,8 +40,14 @@ export interface WorldNotesCoverageRecord {
   messageCount: number;
 }
 
+export interface WorldNotesChronicleRecord {
+  from: number;
+  to: number;
+}
+
 export interface WorldNotesSnapshotRecord {
   anchor: WorldNotesCoverageRecord | null;
+  chronicle: WorldNotesChronicleRecord | null;
   coverage: WorldNotesCoverageRecord | null;
   text: string;
   updatedAt: string | null;
@@ -149,6 +155,7 @@ export function createDefaultChatGenerationSettings(): ChatGenerationSettingsRec
 export function createDefaultChatWorldNotes(): ChatWorldNotesRecord {
   return {
     anchor: null,
+    chronicle: { from: 0, to: 0 },
     coverage: null,
     enabled: false,
     history: [],

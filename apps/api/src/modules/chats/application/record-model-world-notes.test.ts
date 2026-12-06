@@ -75,10 +75,11 @@ describe('recordModelWorldNotes', () => {
     return (await repository.getGenericChatSession(CHAT_ID))?.worldNotes;
   }
 
-  function record(text: string | null, expectedRevision = 2) {
+  function record(text: string | null, expectedRevision = 2, chronicle = { from: 0, to: 0 }) {
     return recordModelWorldNotes(
       {
         chatId: CHAT_ID,
+        chronicle,
         coveredMessages: [OPENING, FIRST_REPLY, SECOND_QUESTION, SECOND_REPLY],
         expectedRevision,
         text,
@@ -98,6 +99,7 @@ describe('recordModelWorldNotes', () => {
       history: [
         {
           anchor: EARLY_COVERAGE,
+          chronicle: { from: 0, to: 0 },
           coverage: EARLY_COVERAGE,
           text: EARLY_NOTES,
           updatedAt: CREATED_AT,
@@ -178,5 +180,15 @@ describe('recordModelWorldNotes', () => {
     expect(await storedNotes()).toEqual(notesAfterFirstReply());
     expect(await record('Ж'.repeat(WORLD_NOTES_TEXT_MAX_LENGTH))).toBe('written');
     expect((await storedNotes())?.text).toHaveLength(WORLD_NOTES_TEXT_MAX_LENGTH);
+  });
+
+  it('refuses a chronicle range that is inverted or reaches past the messages the model read', async () => {
+    await createChat(notesAfterFirstReply());
+
+    await expect(record(LATE_NOTES, 2, { from: 3, to: 2 })).rejects.toThrow(RangeError);
+    await expect(record(LATE_NOTES, 2, { from: 0, to: 5 })).rejects.toThrow(RangeError);
+    expect(await storedNotes()).toEqual(notesAfterFirstReply());
+    expect(await record(LATE_NOTES, 2, { from: 1, to: 4 })).toBe('written');
+    expect((await storedNotes())?.chronicle).toEqual({ from: 1, to: 4 });
   });
 });

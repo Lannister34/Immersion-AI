@@ -5,6 +5,7 @@ import { type ChatWorldNotesRecord, createDefaultChatWorldNotes } from '../appli
 import { worldNotesCoverageOf } from '../application/world-notes-coverage.js';
 import { WORLD_NOTES_HISTORY_MAX_SNAPSHOTS } from '../application/world-notes-history.js';
 import { parseStoredWorldNotes, serializeWorldNotes } from './stored-world-notes.js';
+import { StoredWorldNotesHistorySchema } from './stored-world-notes-schema.js';
 
 const EARLY = { lastMessageHash: 'fedcba9876543210', messageCount: 2 };
 const LATE = { lastMessageHash: '0123456789abcdef', messageCount: 4 };
@@ -12,13 +13,29 @@ const EARLY_TEXT = 'Раньше: туман 🌫️';
 
 const NOTES_AT_CAP: ChatWorldNotesRecord = {
   anchor: { lastMessageHash: 'aaaaaaaaaaaaaaaa', messageCount: 5 },
+  chronicle: { from: 1, to: 3 },
   coverage: LATE,
   enabled: true,
   history: [
-    { anchor: EARLY, coverage: EARLY, text: EARLY_TEXT, updatedAt: '2026-12-03T09:00:00.000Z', updatedBy: 'model' },
-    { anchor: LATE, coverage: LATE, text: EARLY_TEXT, updatedAt: '2026-12-03T09:00:00.000Z', updatedBy: 'model' },
+    {
+      anchor: EARLY,
+      chronicle: { from: 0, to: 0 },
+      coverage: EARLY,
+      text: EARLY_TEXT,
+      updatedAt: '2026-12-03T09:00:00.000Z',
+      updatedBy: 'model',
+    },
     {
       anchor: LATE,
+      chronicle: { from: 0, to: 2 },
+      coverage: LATE,
+      text: EARLY_TEXT,
+      updatedAt: '2026-12-03T09:00:00.000Z',
+      updatedBy: 'model',
+    },
+    {
+      anchor: LATE,
+      chronicle: null,
       coverage: EARLY,
       text: 'Ж'.repeat(WORLD_NOTES_TEXT_MAX_LENGTH),
       updatedAt: null,
@@ -69,9 +86,62 @@ describe('stored world notes', () => {
       parseStoredWorldNotes({ enabled: true, revision: 0, text: 'Остров Сколл.' }, { onMalformed: vi.fn() }),
     ).toEqual({
       ...createDefaultChatWorldNotes(),
+      chronicle: null,
       enabled: true,
       text: 'Остров Сколл.',
     });
+  });
+
+  it('starts the chronicle of empty notes stored before it at the first message, and of written ones nowhere yet', () => {
+    const listeners = { onMalformed: vi.fn() };
+
+    function chronicleOf(stored: Record<string, unknown>) {
+      return parseStoredWorldNotes({ enabled: true, revision: 2, ...stored }, listeners).chronicle;
+    }
+
+    expect(chronicleOf({ text: '' })).toEqual({ from: 0, to: 0 });
+    expect(chronicleOf({ text: 'Старые' })).toBeNull();
+    expect(chronicleOf({ chronicle: { from: 2, to: 7 }, text: 'Новые' })).toEqual({ from: 2, to: 7 });
+  });
+
+  it('reads a damaged chronicle range as unknown and reports it, instead of refusing the notes', () => {
+    const listeners = { onDamagedChronicle: vi.fn(), onMalformed: vi.fn() };
+
+    for (const chronicle of [{ from: 5, to: 2 }, { from: -1, to: 2 }, 7, 'x']) {
+      expect(parseStoredWorldNotes({ chronicle, enabled: true, revision: 2, text: 'Новые' }, listeners)).toMatchObject({
+        chronicle: null,
+        text: 'Новые',
+      });
+    }
+    expect(listeners.onDamagedChronicle).toHaveBeenCalledTimes(4);
+    expect(listeners.onDamagedChronicle).toHaveBeenCalledWith(1);
+    expect(listeners.onMalformed).not.toHaveBeenCalled();
+
+    const stored = serializeWorldNotes(NOTES_AT_CAP);
+    const history = StoredWorldNotesHistorySchema.parse(stored.history);
+    const damagedHistory = {
+      ...stored,
+      history: {
+        ...history,
+        snapshots: history.snapshots.map((snapshot, index) =>
+          index === 0 ? Object.assign({}, snapshot, { chronicle: { from: 3 } }) : snapshot,
+        ),
+      },
+    };
+    const parsed = parseStoredWorldNotes(damagedHistory, listeners);
+
+    expect(parsed.history[0]?.chronicle).toBeNull();
+    expect(parsed.chronicle).toEqual(NOTES_AT_CAP.chronicle);
+    expect(listeners.onDamagedChronicle).toHaveBeenLastCalledWith(1);
+  });
+
+  it('reads valid stored chronicle ranges without a report', () => {
+    const listeners = { onDamagedChronicle: vi.fn(), onMalformed: vi.fn() };
+
+    parseStoredWorldNotes(serializeWorldNotes(NOTES_AT_CAP), listeners);
+    parseStoredWorldNotes({ chronicle: null, enabled: true, revision: 2, text: 'Новые' }, listeners);
+
+    expect(listeners.onDamagedChronicle).not.toHaveBeenCalled();
   });
 
   it('keeps fields it does not know out of the record', () => {
@@ -117,10 +187,18 @@ describe('stored world notes', () => {
   it('starts the history of a chat stored before it from the one earlier version that chat kept', () => {
     expect(parseStoredWorldNotes(legacyBlock('model'), { onMalformed: vi.fn() }, TRANSCRIPT)).toEqual({
       anchor: STORED_LATE,
+      chronicle: null,
       coverage: STORED_LATE,
       enabled: true,
       history: [
-        { anchor: STORED_EARLY, coverage: STORED_EARLY, text: EARLY_TEXT, updatedAt: null, updatedBy: 'model' },
+        {
+          anchor: STORED_EARLY,
+          chronicle: null,
+          coverage: STORED_EARLY,
+          text: EARLY_TEXT,
+          updatedAt: null,
+          updatedBy: 'model',
+        },
       ],
       pinned: '',
       revision: 3,
