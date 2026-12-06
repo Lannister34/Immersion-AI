@@ -1,8 +1,13 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
 import {
+  BranchChatResponseSchema,
   type ChatSessionDto,
   ChatWorldNotesResponseSchema,
   CreateChatResponseSchema,
   GetChatSessionResponseSchema,
+  ImportChatResponseSchema,
   UploadChatAttachmentResponseSchema,
   WORLD_NOTES_PINNED_MAX_LENGTH,
   WORLD_NOTES_TEXT_MAX_LENGTH,
@@ -88,11 +93,13 @@ function useWorldNotesApi(): {
     },
   });
   let notesAnswers: ProviderAnswer[] = [];
+  let storyReplies = 0;
 
   beforeEach(async () => {
     manualTimers = createManualTimers();
     silenceTimersArmed = 0;
     notesAnswers = [];
+    storyReplies = 0;
     await api().settings.write({
       activeProvider: 'custom',
       backendMode: 'external',
@@ -100,7 +107,10 @@ function useWorldNotesApi(): {
       userName: 'Вера',
     });
     api().http.on('POST', COMPLETIONS_URL, (request) => {
-      if (!isNotesRequest(request)) return completion(STORY);
+      if (!isNotesRequest(request)) {
+        storyReplies += 1;
+        return completion(`${STORY} Ход ${storyReplies}.`);
+      }
       const answer = notesAnswers.shift();
       return answer ? answer(request) : completion('NO_CHANGES');
     });
@@ -445,5 +455,226 @@ describe('a world notes update whose model falls silent', () => {
 
     expect(status).toMatchObject({ error: 'Модель слишком долго молчала, заметки не обновлены.', state: 'failed' });
     expect((await readSession(chatId)).worldNotes).toMatchObject({ revision: 0, text: '' });
+  });
+});
+
+const StoredHeaderSchema = z.looseObject({ world_notes: z.looseObject({}) });
+const StoredHistorySchema = z.looseObject({
+  history: z.looseObject({ snapshots: z.array(z.looseObject({ coverage: z.unknown() })) }),
+});
+
+function notesAfterReply(reply: number): string {
+  return `## Мир\n- Факт, открытый в ответе ${reply}.`;
+}
+
+describe('world notes following the transcript', () => {
+  const { answers, api } = useWorldNotesApi();
+  const { createChat, notesRequests, readSession, runReplyJob, sendMessage, waitForUpdate } = chatHelpers(api);
+
+  async function chatWithNotesAfterReplies(replies: number): Promise<string> {
+    const chatId = await createChat();
+    for (let reply = 1; reply <= replies; reply += 1) {
+      answers().push(() => completion(notesAfterReply(reply)));
+      await sendMessage(chatId, `Мой ход ${reply}.`);
+      await waitForUpdate(chatId);
+    }
+    expect((await readSession(chatId)).worldNotes.text).toBe(notesAfterReply(replies));
+    return chatId;
+  }
+
+  async function deleteMessage(chatId: string, index: number, mode?: 'from-here'): Promise<ChatSessionDto> {
+    const response = await api().app.inject({
+      method: 'DELETE',
+      url: `/api/chats/${chatId}/messages/${index}${mode ? `?mode=${mode}` : ''}`,
+    });
+    expect(response.statusCode).toBe(200);
+    return z.object({ session: GetChatSessionResponseSchema }).parse(response.json()).session;
+  }
+
+  async function editMessage(chatId: string, index: number, content: string): Promise<ChatSessionDto> {
+    const response = await api().app.inject({
+      method: 'PATCH',
+      url: `/api/chats/${chatId}/messages/${index}`,
+      payload: { content },
+    });
+    expect(response.statusCode).toBe(200);
+    return z.object({ session: GetChatSessionResponseSchema }).parse(response.json()).session;
+  }
+
+  async function saveNotes(chatId: string, text: string, pinned: string): Promise<ChatSessionDto> {
+    const { worldNotes } = await readSession(chatId);
+    const response = await api().app.inject({
+      method: 'PUT',
+      url: `/api/chats/${chatId}/world-notes`,
+      payload: { expectedRevision: worldNotes.revision, pinned, text },
+    });
+    expect(response.statusCode).toBe(200);
+    return ChatWorldNotesResponseSchema.parse(response.json());
+  }
+
+  async function branch(chatId: string, throughMessageIndex: number): Promise<ChatSessionDto> {
+    const response = await api().app.inject({
+      method: 'POST',
+      url: `/api/chats/${chatId}/branch`,
+      payload: { throughMessageIndex },
+    });
+    expect(response.statusCode).toBe(201);
+    return readSession(BranchChatResponseSchema.parse(response.json()).chat.id);
+  }
+
+  function chatFilePath(chatId: string): string {
+    return path.join(api().dataRoot, 'chats', '_no_character_', `${chatId}.jsonl`);
+  }
+
+  async function rewriteStoredNotes(
+    chatId: string,
+    rewrite: (notes: Record<string, unknown>) => Record<string, unknown>,
+  ): Promise<void> {
+    const [headerLine = '', ...messageLines] = (await fs.readFile(chatFilePath(chatId), 'utf8')).split(/\r?\n/u);
+    const header = StoredHeaderSchema.parse(JSON.parse(headerLine));
+    const nextHeader = { ...header, world_notes: rewrite(header.world_notes) };
+    await fs.writeFile(chatFilePath(chatId), [JSON.stringify(nextHeader), ...messageLines].join('\n'));
+  }
+
+  it('rolls back step by step as replies are deleted, and keeps the pinned part', async () => {
+    const chatId = await chatWithNotesAfterReplies(3);
+    await saveNotes(chatId, notesAfterReply(3), 'Игрок — археолог Вера.');
+    const revision = (await readSession(chatId)).worldNotes.revision;
+
+    const afterReplyDeleted = await deleteMessage(chatId, 6);
+    const afterQuestionDeleted = await deleteMessage(chatId, 5);
+    const afterSecondReplyDeleted = await deleteMessage(chatId, 4);
+
+    expect(afterReplyDeleted.worldNotes).toMatchObject({
+      behindTranscript: true,
+      coveredMessageCount: 4,
+      pinned: 'Игрок — археолог Вера.',
+      revision: revision + 1,
+      text: notesAfterReply(2),
+      updatedBy: 'model',
+    });
+    expect(afterQuestionDeleted.worldNotes).toMatchObject({ behindTranscript: false, revision: revision + 1 });
+    expect(afterSecondReplyDeleted.worldNotes).toMatchObject({
+      coveredMessageCount: 2,
+      pinned: 'Игрок — археолог Вера.',
+      revision: revision + 2,
+      text: notesAfterReply(1),
+    });
+    expect((await deleteMessage(chatId, 2, 'from-here')).worldNotes).toMatchObject({
+      coveredMessageCount: null,
+      pinned: 'Игрок — археолог Вера.',
+      revision: revision + 3,
+      text: '',
+      updatedBy: null,
+    });
+  });
+
+  it('keeps the notes when an early reply is edited, and never rolls back to the version written from it', async () => {
+    const chatId = await chatWithNotesAfterReplies(3);
+    const before = (await readSession(chatId)).worldNotes;
+
+    const edited = await editMessage(chatId, 2, 'Маяк давно заброшен.');
+    const cut = await deleteMessage(chatId, 4, 'from-here');
+
+    expect(edited.worldNotes).toEqual(before);
+    expect(cut.worldNotes).toMatchObject({ behindTranscript: true, text: '' });
+  });
+
+  it('rolls the notes back before the regenerated reply is written, and updates them from the new reply', async () => {
+    const chatId = await chatWithNotesAfterReplies(3);
+    answers().push(() => completion(`${notesAfterReply(2)}\n- Новый ответ.`));
+
+    await runReplyJob('/api/generation/chat-reply-jobs/regenerate', { chatId });
+    await waitForUpdate(chatId);
+
+    const replies = api().http.requests.filter((request) => !isNotesRequest(request));
+    const regenerated = replies.at(-1);
+    expect(regenerated && systemText(regenerated)).toContain(notesAfterReply(2));
+    expect(regenerated && systemText(regenerated)).not.toContain(notesAfterReply(3));
+    expect((await readSession(chatId)).worldNotes).toMatchObject({
+      behindTranscript: false,
+      text: `${notesAfterReply(2)}\n- Новый ответ.`,
+    });
+  });
+
+  it('gives a branch the notes written within its messages: none, the right earlier version, or the current ones', async () => {
+    const chatId = await chatWithNotesAfterReplies(3);
+    await saveNotes(chatId, notesAfterReply(3), 'Закреплено.');
+
+    const fromFirst = await branch(chatId, 1);
+    const fromThird = await branch(chatId, 3);
+    const fromMiddle = await branch(chatId, 4);
+    const fromEnd = await branch(chatId, 6);
+
+    expect(fromFirst.worldNotes).toMatchObject({ enabled: true, pinned: 'Закреплено.', text: '' });
+    expect(fromThird.worldNotes).toMatchObject({ coveredMessageCount: 2, text: notesAfterReply(1) });
+    expect(fromMiddle.worldNotes).toMatchObject({ coveredMessageCount: 4, text: notesAfterReply(2) });
+    expect(fromEnd.worldNotes).toMatchObject({ coveredMessageCount: 6, text: notesAfterReply(3) });
+    expect((await deleteMessage(fromEnd.chat.id, 4, 'from-here')).worldNotes.text).toBe(notesAfterReply(1));
+    expect((await readSession(chatId)).worldNotes.text).toBe(notesAfterReply(3));
+  });
+
+  it('discards a user edit of the notes once the transcript is cut before it', async () => {
+    const chatId = await chatWithNotesAfterReplies(2);
+    await saveNotes(chatId, 'Правка игрока: маяк на острове.', '');
+
+    expect((await deleteMessage(chatId, 3)).worldNotes).toMatchObject({ text: 'Правка игрока: маяк на острове.' });
+    expect((await deleteMessage(chatId, 3)).worldNotes).toMatchObject({ text: notesAfterReply(1), updatedBy: 'model' });
+  });
+
+  it('never stores model notes read from replies deleted during the update, and runs it again at once', async () => {
+    const chatId = await chatWithNotesAfterReplies(1);
+    const held = holdAnswer(answers());
+    await sendMessage(chatId, 'Я поднимаюсь по лестнице.');
+    await held.started;
+
+    const afterDelete = await deleteMessage(chatId, 4);
+    held.release('Заметки из удалённого ответа');
+    await waitForUpdate(chatId);
+
+    expect(afterDelete.worldNotes.text).toBe(notesAfterReply(1));
+    expect(notesRequests()).toHaveLength(3);
+    expect((await readSession(chatId)).worldNotes).toMatchObject({ coveredMessageCount: 3, text: notesAfterReply(1) });
+  });
+
+  it('keeps the history through an export and an import', async () => {
+    const chatId = await chatWithNotesAfterReplies(3);
+    const exported = await api().app.inject({ method: 'GET', url: `/api/chats/${chatId}/export` });
+    const imported = await api().app.inject({
+      method: 'POST',
+      url: '/api/chats/import',
+      payload: { contentBase64: Buffer.from(exported.body, 'utf8').toString('base64') },
+    });
+    const importedId = ImportChatResponseSchema.parse(imported.json()).chat.id;
+
+    expect((await readSession(importedId)).worldNotes.text).toBe(notesAfterReply(3));
+    expect((await deleteMessage(importedId, 4, 'from-here')).worldNotes.text).toBe(notesAfterReply(1));
+  });
+
+  it('reads a chat stored before the history with its one earlier version, and rolls back to it', async () => {
+    const chatId = await chatWithNotesAfterReplies(2);
+    await rewriteStoredNotes(chatId, ({ anchor: _anchor, history, ...legacy }) => {
+      const [earlier] = StoredHistorySchema.parse({ history }).history.snapshots;
+      return { ...legacy, previous: { coverage: earlier?.coverage, text: notesAfterReply(1) } };
+    });
+
+    expect((await readSession(chatId)).worldNotes).toMatchObject({ behindTranscript: false, text: notesAfterReply(2) });
+    expect((await deleteMessage(chatId, 4)).worldNotes).toMatchObject({ text: notesAfterReply(1) });
+  });
+
+  it('skips a damaged history entry with a warning and rolls back past it', async () => {
+    const chatId = await chatWithNotesAfterReplies(3);
+    await rewriteStoredNotes(chatId, (notes) => {
+      const { history } = StoredHistorySchema.parse(notes);
+      const [first, , ...rest] = history.snapshots;
+      return { ...notes, history: { ...history, snapshots: [first, { anchor: 'сломано' }, ...rest] } };
+    });
+
+    const cut = await deleteMessage(chatId, 5, 'from-here');
+
+    expect(cut.worldNotes).toMatchObject({ text: notesAfterReply(1) });
+    expect(
+      api().logs.lines.filter((line) => line.level === 'warn' && line.chatId === chatId && 'skippedSnapshots' in line),
+    ).toHaveLength(1);
   });
 });

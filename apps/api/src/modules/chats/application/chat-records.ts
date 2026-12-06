@@ -40,20 +40,19 @@ export interface WorldNotesCoverageRecord {
   messageCount: number;
 }
 
-export interface WorldNotesPreviousRecord {
+export interface WorldNotesSnapshotRecord {
+  anchor: WorldNotesCoverageRecord | null;
   coverage: WorldNotesCoverageRecord | null;
-  text: string;
-}
-
-export interface ChatWorldNotesRecord {
-  coverage: WorldNotesCoverageRecord | null;
-  enabled: boolean;
-  pinned: string;
-  previous: WorldNotesPreviousRecord | null;
-  revision: number;
   text: string;
   updatedAt: string | null;
   updatedBy: WorldNotesAuthorRecord | null;
+}
+
+export interface ChatWorldNotesRecord extends WorldNotesSnapshotRecord {
+  enabled: boolean;
+  history: WorldNotesSnapshotRecord[];
+  pinned: string;
+  revision: number;
 }
 
 export interface ChatSessionRecord {
@@ -149,10 +148,11 @@ export function createDefaultChatGenerationSettings(): ChatGenerationSettingsRec
 
 export function createDefaultChatWorldNotes(): ChatWorldNotesRecord {
   return {
+    anchor: null,
     coverage: null,
     enabled: false,
+    history: [],
     pinned: '',
-    previous: null,
     revision: 0,
     text: '',
     updatedAt: null,

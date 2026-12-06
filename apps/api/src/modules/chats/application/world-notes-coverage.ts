@@ -1,11 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import type {
-  ChatMessageRecord,
-  ChatWorldNotesRecord,
-  WorldNotesCoverageRecord,
-  WorldNotesPreviousRecord,
-} from './chat-records.js';
+import type { ChatMessageRecord, ChatWorldNotesRecord, WorldNotesCoverageRecord } from './chat-records.js';
 
 type CoveredMessage = Pick<ChatMessageRecord, 'content' | 'role'>;
 
@@ -53,37 +48,4 @@ export function isWorldNotesBehindTranscript(
   }
 
   return (notes.coverage?.messageCount ?? 0) < messages.length;
-}
-
-function canRollBack(
-  notes: ChatWorldNotesRecord,
-  messages: readonly CoveredMessage[],
-): notes is ChatWorldNotesRecord & { previous: WorldNotesPreviousRecord } {
-  return (
-    notes.updatedBy === 'model' &&
-    notes.previous !== null &&
-    !isWorldNotesCoverageConsistent(notes.coverage, messages) &&
-    isWorldNotesCoverageConsistent(notes.previous.coverage, messages)
-  );
-}
-
-export function reconcileWorldNotesWithTranscript(
-  notes: ChatWorldNotesRecord,
-  messages: readonly CoveredMessage[],
-  updatedAt: string,
-): ChatWorldNotesRecord {
-  if (!canRollBack(notes, messages)) {
-    return notes;
-  }
-
-  const textChanges = notes.previous.text !== notes.text;
-
-  return {
-    ...notes,
-    coverage: notes.previous.coverage,
-    previous: null,
-    revision: textChanges ? notes.revision + 1 : notes.revision,
-    text: notes.previous.text,
-    updatedAt: textChanges ? updatedAt : notes.updatedAt,
-  };
 }
