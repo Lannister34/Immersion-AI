@@ -57,6 +57,38 @@ describe('renderMessageContent', () => {
     ).toEqual(['text:Она шепнула ', 'span:«,уходи,»', 'text: и отвернулась']);
   });
 
+  it('highlights speech in guillemets as one span when it quotes someone in straight quotes', () => {
+    expect(
+      describeNodes('«И ты говоришь мне — "сделай это"?»', { actionsItalic: true, quotesHighlighted: true }),
+    ).toEqual(['span:«,И ты говоришь мне — "сделай это"?,»']);
+  });
+
+  it('highlights speech in straight quotes as one span when it quotes someone in guillemets', () => {
+    expect(
+      describeNodes('Он ответил "я слышал «нет» дважды" и вышел', { actionsItalic: true, quotesHighlighted: true }),
+    ).toEqual(['text:Он ответил ', 'span:«,я слышал «нет» дважды,»', 'text: и вышел']);
+  });
+
+  it('highlights guillemets nested one level inside guillemets as one span', () => {
+    expect(describeNodes('«Он сказал «нет», и ушёл»', { actionsItalic: true, quotesHighlighted: true })).toEqual([
+      'span:«,Он сказал «нет», и ушёл,»',
+    ]);
+  });
+
+  it('highlights two separate quotes in one line separately', () => {
+    expect(describeNodes('"да" или «нет»', { actionsItalic: true, quotesHighlighted: true })).toEqual([
+      'span:«,да,»',
+      'text: или ',
+      'span:«,нет,»',
+    ]);
+  });
+
+  it('does not pair a guillemet with a straight quote', () => {
+    expect(describeNodes('«привет" и всё', { actionsItalic: true, quotesHighlighted: true })).toEqual([
+      'text:«привет" и всё',
+    ]);
+  });
+
   it('does not highlight a quote that a line break interrupts', () => {
     expect(describeNodes('Он сказал "привет\nи ушёл"', { actionsItalic: true, quotesHighlighted: true })).toEqual([
       'text:Он сказал "привет\nи ушёл"',

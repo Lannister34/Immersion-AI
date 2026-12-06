@@ -27,7 +27,8 @@ function splitSegments(nodes: ReactNode[], pattern: RegExp, render: SegmentRende
         result.push(node.slice(lastIndex, match.index));
       }
 
-      result.push(render(match[1] ?? '', `${nodeIndex}-${match.index}`));
+      const inner = match.slice(1).find((group) => group !== undefined) ?? '';
+      result.push(render(inner, `${nodeIndex}-${match.index}`));
       lastIndex = matcher.lastIndex;
     }
 
