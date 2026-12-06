@@ -47,6 +47,18 @@ function inclusiveMaximum(node: JsonSchemaNode, integer: boolean): number | null
   return integer ? Math.ceil(exclusiveMaximum) - 1 : refuseFractionalExclusiveBound(exclusiveMaximum);
 }
 
+export function maxLengthOf(schema: z.ZodType<string | null | undefined>): number | null {
+  const root = z.toJSONSchema(schema);
+  const branches = (root.anyOf ?? [root]).filter((branch) => branch.type !== 'null');
+  const [node] = branches;
+
+  if (branches.length !== 1 || node?.type !== 'string') {
+    throw new TypeError('Expected one string schema, optionally wrapped in optional, nullable or default.');
+  }
+
+  return node.maxLength ?? null;
+}
+
 export function numberLimitsOf(schema: z.ZodType<number | null | undefined>): NumberLimits {
   const node = numberNodeOf(z.toJSONSchema(schema));
   const integer = node.type === 'integer';

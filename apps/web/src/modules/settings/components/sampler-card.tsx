@@ -1,63 +1,14 @@
-import type { SamplerPresetInput, SettingsOverviewResponse } from '@immersion/contracts/settings';
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
+import { useState } from 'react';
 
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { ErrorBanner } from '../../../shared/ui/error-banner';
-import { CheckIcon, PlusIcon, RefreshIcon, TrashIcon, XIcon } from '../../../shared/ui/icons';
-import {
-  useCreateSamplerPreset,
-  useDeleteSamplerPreset,
-  useSetActiveSamplerPreset,
-  useUpdateSamplerPreset,
-} from '../mutations/use-sampler-preset-mutations';
-import { DEFAULT_REPLY_TOKEN_LIMIT } from '../view-models/default-reply-token-limit';
-import { DEFAULT_SAMPLER_VALUES, resetSamplerToDefaults } from '../view-models/sampler-defaults';
-import { NumberField } from './number-field';
-import { ReplyLimitField } from './reply-limit-field';
+import { CheckIcon, PlusIcon, TrashIcon, XIcon } from '../../../shared/ui/icons';
+import { useDeleteSamplerPreset, useSetActiveSamplerPreset } from '../mutations/use-sampler-preset-mutations';
+import { SamplerPresetEditor } from './sampler-preset-editor';
 
 export interface SamplerCardProps {
   data: SettingsOverviewResponse;
-}
-
-type SamplerFormState = SamplerPresetInput;
-
-function presetToForm(preset: SettingsOverviewResponse['sampler']['presets'][number]): SamplerFormState {
-  return {
-    contextTrimStrategy: preset.contextTrimStrategy,
-    maxContextLength: preset.maxContextLength,
-    maxTokens: preset.maxTokens,
-    minP: preset.minP,
-    name: preset.name,
-    presencePenalty: preset.presencePenalty,
-    repeatPenalty: preset.repeatPenalty,
-    repeatPenaltyRange: preset.repeatPenaltyRange,
-    temperature: preset.temperature,
-    topK: preset.topK,
-    topP: preset.topP,
-  };
-}
-
-function emptyForm(): SamplerFormState {
-  return {
-    ...DEFAULT_SAMPLER_VALUES,
-    name: '',
-  };
-}
-
-function formsEqual(left: SamplerFormState, right: SamplerFormState): boolean {
-  return (
-    left.contextTrimStrategy === right.contextTrimStrategy &&
-    left.maxContextLength === right.maxContextLength &&
-    left.maxTokens === right.maxTokens &&
-    left.minP === right.minP &&
-    left.name === right.name &&
-    left.presencePenalty === right.presencePenalty &&
-    left.repeatPenalty === right.repeatPenalty &&
-    left.repeatPenaltyRange === right.repeatPenaltyRange &&
-    left.temperature === right.temperature &&
-    left.topK === right.topK &&
-    left.topP === right.topP
-  );
 }
 
 export function SamplerCard({ data }: SamplerCardProps) {
@@ -66,31 +17,13 @@ export function SamplerCard({ data }: SamplerCardProps) {
   const [isCreating, setIsCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  useEffect(() => {
-    if (isCreating) return;
-    if (selectedId && sampler.presets.some((preset) => preset.id === selectedId)) return;
-    setSelectedId(sampler.activePresetId);
-  }, [isCreating, sampler.activePresetId, sampler.presets, selectedId]);
+  const selectedPreset = isCreating
+    ? null
+    : (sampler.presets.find((preset) => preset.id === selectedId) ??
+      sampler.presets.find((preset) => preset.id === sampler.activePresetId) ??
+      sampler.presets[0] ??
+      null);
 
-  const selectedPreset = isCreating ? null : (sampler.presets.find((preset) => preset.id === selectedId) ?? null);
-  const baseline = useMemo<SamplerFormState>(
-    () => (selectedPreset ? presetToForm(selectedPreset) : emptyForm()),
-    [selectedPreset],
-  );
-  const [form, setForm] = useState<SamplerFormState>(baseline);
-
-  useEffect(() => {
-    setForm(baseline);
-    setConfirmDelete(false);
-  }, [baseline]);
-
-  const createMutation = useCreateSamplerPreset({
-    onSuccess: (response) => {
-      setIsCreating(false);
-      setSelectedId(response.preset.id);
-    },
-  });
-  const updateMutation = useUpdateSamplerPreset();
   const deleteMutation = useDeleteSamplerPreset({
     onSuccess: () => {
       setSelectedId(null);
@@ -98,26 +31,16 @@ export function SamplerCard({ data }: SamplerCardProps) {
     },
   });
   const setActiveMutation = useSetActiveSamplerPreset();
-
-  const isDirty = !formsEqual(form, baseline);
-  const canSave =
-    form.name.trim().length > 0 && (isCreating || isDirty) && !createMutation.isPending && !updateMutation.isPending;
   const onlyOnePreset = sampler.presets.length <= 1;
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!canSave) return;
-    if (isCreating) {
-      createMutation.mutate({ ...form, name: form.name.trim() });
-    } else if (selectedPreset) {
-      updateMutation.mutate({ presetId: selectedPreset.id, command: { ...form, name: form.name.trim() } });
-    }
+  const select = (presetId: string | null, creating: boolean) => {
+    setIsCreating(creating);
+    setSelectedId(presetId);
+    setConfirmDelete(false);
   };
 
-  const mutationError = createMutation.error ?? updateMutation.error ?? deleteMutation.error ?? setActiveMutation.error;
-  const mutationErrorMessage = mutationError
-    ? getApiErrorMessage(mutationError, 'Не удалось применить операцию.')
-    : null;
+  const actionError = deleteMutation.error ?? setActiveMutation.error;
+  const actionErrorMessage = actionError ? getApiErrorMessage(actionError, 'Не удалось применить операцию.') : null;
 
   let setActiveLabel = 'Сделать активным';
   if (selectedPreset && selectedPreset.id === sampler.activePresetId) {
@@ -126,10 +49,50 @@ export function SamplerCard({ data }: SamplerCardProps) {
     setActiveLabel = '…';
   }
 
-  let submitLabel = isCreating ? 'Создать preset' : 'Сохранить preset';
-  if (createMutation.isPending || updateMutation.isPending) {
-    submitLabel = 'Сохраняем…';
-  }
+  const presetActions = selectedPreset ? (
+    <>
+      <button
+        className="btn btn--ghost-bordered btn--xs"
+        disabled={selectedPreset.id === sampler.activePresetId || setActiveMutation.isPending}
+        onClick={() => setActiveMutation.mutate(selectedPreset.id)}
+        type="button"
+      >
+        {setActiveLabel}
+      </button>
+      {confirmDelete ? (
+        <>
+          <button
+            className="btn btn--danger btn--xs"
+            disabled={deleteMutation.isPending}
+            onClick={() => deleteMutation.mutate(selectedPreset.id)}
+            type="button"
+          >
+            {deleteMutation.isPending ? '…' : 'Подтвердить удаление'}
+          </button>
+          <button
+            aria-label="Не удалять"
+            className="btn btn--icon btn--xs"
+            disabled={deleteMutation.isPending}
+            onClick={() => setConfirmDelete(false)}
+            type="button"
+          >
+            <XIcon size={11} />
+          </button>
+        </>
+      ) : (
+        <button
+          aria-label="Удалить preset"
+          className="btn btn--icon btn--xs"
+          disabled={onlyOnePreset || deleteMutation.isPending}
+          onClick={() => setConfirmDelete(true)}
+          title={onlyOnePreset ? 'Нельзя удалить последний preset' : 'Удалить preset'}
+          type="button"
+        >
+          <TrashIcon size={11} />
+        </button>
+      )}
+    </>
+  ) : null;
 
   return (
     <section className="card" id="sampler" style={{ padding: 18, display: 'grid', gap: 14 }}>
@@ -138,11 +101,7 @@ export function SamplerCard({ data }: SamplerCardProps) {
         <button
           className="btn btn--ghost-bordered btn--xs"
           disabled={isCreating}
-          onClick={() => {
-            setIsCreating(true);
-            setSelectedId(null);
-            setConfirmDelete(false);
-          }}
+          onClick={() => select(null, true)}
           type="button"
         >
           <PlusIcon size={11} /> Новый preset
@@ -151,17 +110,13 @@ export function SamplerCard({ data }: SamplerCardProps) {
       <div className="row gap-8" style={{ flexWrap: 'wrap' }}>
         {sampler.presets.map((preset) => {
           const isActive = preset.id === sampler.activePresetId;
-          const isSelected = !isCreating && selectedId === preset.id;
+          const isSelected = selectedPreset?.id === preset.id;
           const className = `pill${isActive ? ' pill--accent' : ''}${isSelected ? ' pill--selected' : ''}`;
           return (
             <button
               className={className}
               key={preset.id}
-              onClick={() => {
-                setIsCreating(false);
-                setSelectedId(preset.id);
-                setConfirmDelete(false);
-              }}
+              onClick={() => select(preset.id, false)}
               style={{ cursor: 'pointer', outline: isSelected ? '1px solid var(--accent)' : 'none' }}
               type="button"
             >
@@ -176,202 +131,18 @@ export function SamplerCard({ data }: SamplerCardProps) {
           </span>
         ) : null}
       </div>
-      <form className="col gap-12" noValidate onSubmit={onSubmit}>
-        <div className="sampler-card__naming">
-          <div className="field">
-            <label htmlFor="sampler-name">Название</label>
-            <input
-              autoComplete="off"
-              className="input"
-              id="sampler-name"
-              maxLength={120}
-              onChange={(event) => {
-                const { value } = event.currentTarget;
-                setForm((current) => ({ ...current, name: value }));
-              }}
-              placeholder="Например: Roleplay long"
-              value={form.name}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="sampler-trim">Стратегия обрезки</label>
-            <select
-              autoComplete="off"
-              className="input"
-              id="sampler-trim"
-              onChange={(event) => {
-                const value = event.currentTarget.value as SamplerFormState['contextTrimStrategy'];
-                setForm((current) => ({ ...current, contextTrimStrategy: value }));
-              }}
-              value={form.contextTrimStrategy}
-            >
-              <option value="trim_middle">trim_middle</option>
-              <option value="trim_start">trim_start</option>
-            </select>
-          </div>
-        </div>
-        <div className="sampler-card__numbers">
-          <NumberField
-            id="sampler-temperature"
-            label="temperature"
-            max={10}
-            min={0}
-            onChange={(value) => setForm((current) => ({ ...current, temperature: value }))}
-            step={0.05}
-            value={form.temperature}
-          />
-          <NumberField
-            id="sampler-top-p"
-            label="top_p"
-            max={1}
-            min={0}
-            onChange={(value) => setForm((current) => ({ ...current, topP: value }))}
-            step={0.01}
-            value={form.topP}
-          />
-          <NumberField
-            id="sampler-top-k"
-            label="top_k"
-            max={10_000}
-            min={0}
-            onChange={(value) => setForm((current) => ({ ...current, topK: Math.round(value) }))}
-            step={1}
-            value={form.topK}
-          />
-          <NumberField
-            id="sampler-min-p"
-            label="min_p"
-            max={1}
-            min={0}
-            onChange={(value) => setForm((current) => ({ ...current, minP: value }))}
-            step={0.005}
-            value={form.minP}
-          />
-          <NumberField
-            id="sampler-rep-pen"
-            label="rep_pen"
-            max={10}
-            min={0}
-            onChange={(value) => setForm((current) => ({ ...current, repeatPenalty: value }))}
-            step={0.01}
-            value={form.repeatPenalty}
-          />
-          <NumberField
-            id="sampler-rep-pen-range"
-            label="rep_pen_range"
-            max={10_000_000}
-            min={0}
-            onChange={(value) => setForm((current) => ({ ...current, repeatPenaltyRange: Math.round(value) }))}
-            step={64}
-            value={form.repeatPenaltyRange}
-          />
-          <NumberField
-            id="sampler-presence"
-            label="presence_penalty"
-            max={5}
-            min={-5}
-            onChange={(value) => setForm((current) => ({ ...current, presencePenalty: value }))}
-            step={0.05}
-            value={form.presencePenalty}
-          />
-          <NumberField
-            id="sampler-context"
-            label="context"
-            max={10_000_000}
-            min={0}
-            onChange={(value) => setForm((current) => ({ ...current, maxContextLength: Math.round(value) }))}
-            step={512}
-            value={form.maxContextLength}
-          />
-        </div>
-        <ReplyLimitField
-          contextLength={form.maxContextLength}
-          key={isCreating ? 'new-preset' : (selectedPreset?.id ?? 'no-preset')}
-          id="sampler-max-length"
-          onChange={(maxTokens) => setForm((current) => ({ ...current, maxTokens }))}
-          restoredLimit={typeof baseline.maxTokens === 'number' ? baseline.maxTokens : DEFAULT_REPLY_TOKEN_LIMIT}
-          value={form.maxTokens}
+      {actionErrorMessage ? <ErrorBanner>{actionErrorMessage}</ErrorBanner> : null}
+      {isCreating || selectedPreset ? (
+        <SamplerPresetEditor
+          actions={presetActions}
+          key={selectedPreset ? `preset:${selectedPreset.id}` : 'create'}
+          onCancelCreate={() => select(null, false)}
+          onCreated={(preset) => select(preset.id, false)}
+          preset={selectedPreset}
         />
-        {mutationErrorMessage ? <ErrorBanner>{mutationErrorMessage}</ErrorBanner> : null}
-        <div
-          className="row gap-8 sampler-card__footer"
-          style={{ justifyContent: 'space-between', alignItems: 'center' }}
-        >
-          <div className="row gap-8">
-            {!isCreating && selectedPreset ? (
-              <>
-                <button
-                  className="btn btn--ghost-bordered btn--xs"
-                  disabled={selectedPreset.id === sampler.activePresetId || setActiveMutation.isPending}
-                  onClick={() => setActiveMutation.mutate(selectedPreset.id)}
-                  type="button"
-                >
-                  {setActiveLabel}
-                </button>
-                {confirmDelete ? (
-                  <>
-                    <button
-                      className="btn btn--danger btn--xs"
-                      disabled={deleteMutation.isPending}
-                      onClick={() => deleteMutation.mutate(selectedPreset.id)}
-                      type="button"
-                    >
-                      {deleteMutation.isPending ? '…' : 'Подтвердить удаление'}
-                    </button>
-                    <button
-                      className="btn btn--icon btn--xs"
-                      disabled={deleteMutation.isPending}
-                      onClick={() => setConfirmDelete(false)}
-                      type="button"
-                    >
-                      <XIcon size={11} />
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    className="btn btn--icon btn--xs"
-                    disabled={onlyOnePreset || deleteMutation.isPending}
-                    onClick={() => setConfirmDelete(true)}
-                    title={onlyOnePreset ? 'Нельзя удалить последний preset' : 'Удалить preset'}
-                    type="button"
-                  >
-                    <TrashIcon size={11} />
-                  </button>
-                )}
-              </>
-            ) : null}
-          </div>
-          <div className="row gap-8">
-            <button
-              className="btn btn--xs"
-              disabled={createMutation.isPending || updateMutation.isPending}
-              onClick={() => setForm(resetSamplerToDefaults)}
-              title="Вернуть параметры к значениям по умолчанию; название остаётся"
-              type="button"
-            >
-              <RefreshIcon size={11} /> К умолчаниям
-            </button>
-            <button
-              className="btn btn--xs"
-              disabled={(!isCreating && !isDirty) || createMutation.isPending || updateMutation.isPending}
-              onClick={() => {
-                if (isCreating) {
-                  setIsCreating(false);
-                  setSelectedId(sampler.activePresetId);
-                } else {
-                  setForm(baseline);
-                }
-              }}
-              type="button"
-            >
-              {isCreating ? 'Отменить создание' : 'Отменить'}
-            </button>
-            <button className="btn btn--primary btn--xs" disabled={!canSave} type="submit">
-              {submitLabel}
-            </button>
-          </div>
-        </div>
-      </form>
+      ) : (
+        <div className="muted">Пресетов пока нет.</div>
+      )}
       <div className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
         Привязок к моделям: <span className="mono tnum">{sampler.modelBindingCount}</span>
       </div>
