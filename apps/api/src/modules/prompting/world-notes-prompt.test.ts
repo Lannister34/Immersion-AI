@@ -119,7 +119,7 @@ describe('world notes in the chat prompt', () => {
     expect(bundle.messages[0]?.content).toBe(
       [
         'Ты — ведущий игры для Вера.',
-        'World notes: established facts of this story. Stay consistent with them.',
+        'World notes: background of this story that the messages do not show. Stay consistent with it. Let what is hidden show only through the story; never state it outright.',
         'Pinned by the user:\nВера — археолог.',
         'Notes:\nИнгрид — смотритель маяка 🌫️.',
       ].join('\n\n'),
@@ -232,7 +232,7 @@ describe('world notes in the chat prompt', () => {
     expect(buildWorldNotesSection({ enabled: false, pinned: 'a', text: 'b' })).toBeNull();
     expect(buildWorldNotesSection({ enabled: true, pinned: '', text: '  ' })).toBeNull();
     expect(buildWorldNotesSection({ enabled: true, pinned: '', text: '  Остров.  ' })).toBe(
-      'World notes: established facts of this story. Stay consistent with them.\n\nNotes:\nОстров.',
+      'World notes: background of this story that the messages do not show. Stay consistent with it. Let what is hidden show only through the story; never state it outright.\n\nNotes:\nОстров.',
     );
   });
 });

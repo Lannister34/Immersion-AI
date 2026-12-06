@@ -75,6 +75,7 @@ describe('chat world notes', () => {
 
     expect((await readSession(chatId)).worldNotes).toEqual({
       behindTranscript: false,
+      chronicle: { from: 0, to: 0 },
       coveredMessageCount: null,
       enabled: false,
       pinned: '',

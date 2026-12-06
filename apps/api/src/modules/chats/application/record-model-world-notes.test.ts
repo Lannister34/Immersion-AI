@@ -29,10 +29,14 @@ const SECOND_REPLY: AppendChatMessageInput = {
 const EARLY_NOTES = 'Ингрид — смотритель маяка.';
 const LATE_NOTES = 'Ингрид — смотритель маяка, повязка на левом глазу.';
 
+const EARLY_COVERAGE = worldNotesCoverageOf([OPENING, FIRST_REPLY]);
+const FULL_COVERAGE = worldNotesCoverageOf([OPENING, FIRST_REPLY, SECOND_QUESTION, SECOND_REPLY]);
+
 function notesAfterFirstReply(): ChatWorldNotesRecord {
   return {
     ...createDefaultChatWorldNotes(),
-    coverage: worldNotesCoverageOf([OPENING, FIRST_REPLY]),
+    anchor: EARLY_COVERAGE,
+    coverage: EARLY_COVERAGE,
     enabled: true,
     pinned: 'Игрок — археолог Вера.',
     revision: 2,
@@ -71,10 +75,11 @@ describe('recordModelWorldNotes', () => {
     return (await repository.getGenericChatSession(CHAT_ID))?.worldNotes;
   }
 
-  function record(text: string | null, expectedRevision = 2) {
+  function record(text: string | null, expectedRevision = 2, chronicle = { from: 0, to: 0 }) {
     return recordModelWorldNotes(
       {
         chatId: CHAT_ID,
+        chronicle,
         coveredMessages: [OPENING, FIRST_REPLY, SECOND_QUESTION, SECOND_REPLY],
         expectedRevision,
         text,
@@ -83,14 +88,24 @@ describe('recordModelWorldNotes', () => {
     );
   }
 
-  it('writes new notes as the model, covering the transcript it read, and keeps the old ones to roll back to', async () => {
+  it('writes new notes as the model, anchored to the transcript it read, and keeps the old ones in the history', async () => {
     await createChat(notesAfterFirstReply());
 
     expect(await record(LATE_NOTES)).toBe('written');
     expect(await storedNotes()).toEqual({
       ...notesAfterFirstReply(),
-      coverage: worldNotesCoverageOf([OPENING, FIRST_REPLY, SECOND_QUESTION, SECOND_REPLY]),
-      previous: { coverage: worldNotesCoverageOf([OPENING, FIRST_REPLY]), text: EARLY_NOTES },
+      anchor: FULL_COVERAGE,
+      coverage: FULL_COVERAGE,
+      history: [
+        {
+          anchor: EARLY_COVERAGE,
+          chronicle: { from: 0, to: 0 },
+          coverage: EARLY_COVERAGE,
+          text: EARLY_NOTES,
+          updatedAt: CREATED_AT,
+          updatedBy: 'model',
+        },
+      ],
       revision: 3,
       text: LATE_NOTES,
       updatedAt: '2026-12-03T10:00:00.000Z',
@@ -112,11 +127,20 @@ describe('recordModelWorldNotes', () => {
 
     expect(await record(null)).toBe('unchanged');
     expect(await storedNotes()).toMatchObject({
-      coverage: worldNotesCoverageOf([OPENING, FIRST_REPLY, SECOND_QUESTION, SECOND_REPLY]),
-      previous: { coverage: worldNotesCoverageOf([OPENING, FIRST_REPLY]), text: EARLY_NOTES },
+      anchor: FULL_COVERAGE,
+      coverage: FULL_COVERAGE,
+      history: [{ anchor: EARLY_COVERAGE, text: EARLY_NOTES }],
       revision: 2,
       text: EARLY_NOTES,
+      updatedAt: CREATED_AT,
     });
+  });
+
+  it('records nothing when the model confirms notes that already cover the transcript', async () => {
+    await createChat({ ...notesAfterFirstReply(), anchor: FULL_COVERAGE, coverage: FULL_COVERAGE });
+
+    expect(await record(null)).toBe('unchanged');
+    expect(await storedNotes()).toEqual({ ...notesAfterFirstReply(), anchor: FULL_COVERAGE, coverage: FULL_COVERAGE });
   });
 
   it('refuses to overwrite notes the user saved while the model was writing', async () => {
@@ -126,12 +150,16 @@ describe('recordModelWorldNotes', () => {
     expect(await storedNotes()).toMatchObject({ revision: 3, text: 'Правка игрока', updatedBy: 'user' });
   });
 
-  it('refuses notes written from a transcript that has since been edited', async () => {
+  it.each([
+    [4, 'Дверь открывает мальчик Тим.'],
+    [1, 'Картинка: замок в горах'],
+  ])('refuses notes written from a transcript whose message %i has since been edited', async (index, content) => {
     await createChat(notesAfterFirstReply());
-    await repository.updateGenericChatMessage(CHAT_ID, 4, 'Дверь открывает мальчик Тим.', CREATED_AT);
+    await repository.updateGenericChatMessage(CHAT_ID, index, content, CREATED_AT);
+    const afterEdit = await storedNotes();
 
     expect(await record(LATE_NOTES)).toBe('transcript-changed');
-    expect(await storedNotes()).toEqual(notesAfterFirstReply());
+    expect(await storedNotes()).toEqual(afterEdit);
   });
 
   it('writes nothing once the user has switched the notes off', async () => {
@@ -152,5 +180,15 @@ describe('recordModelWorldNotes', () => {
     expect(await storedNotes()).toEqual(notesAfterFirstReply());
     expect(await record('Ж'.repeat(WORLD_NOTES_TEXT_MAX_LENGTH))).toBe('written');
     expect((await storedNotes())?.text).toHaveLength(WORLD_NOTES_TEXT_MAX_LENGTH);
+  });
+
+  it('refuses a chronicle range that is inverted or reaches past the messages the model read', async () => {
+    await createChat(notesAfterFirstReply());
+
+    await expect(record(LATE_NOTES, 2, { from: 3, to: 2 })).rejects.toThrow(RangeError);
+    await expect(record(LATE_NOTES, 2, { from: 0, to: 5 })).rejects.toThrow(RangeError);
+    expect(await storedNotes()).toEqual(notesAfterFirstReply());
+    expect(await record(LATE_NOTES, 2, { from: 1, to: 4 })).toBe('written');
+    expect((await storedNotes())?.chronicle).toEqual({ from: 1, to: 4 });
   });
 });

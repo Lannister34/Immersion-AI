@@ -9,6 +9,7 @@ import { createDefaultChatGenerationSettings } from './chat-records.js';
 import type { ChatRepository } from './chat-repository.js';
 import { toChatSummaryDto } from './chat-session-response.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
+import { reconcileWorldNotesWithTranscript } from './world-notes-rollback.js';
 
 const DEFAULT_IMPORTED_CHAT_TITLE = 'Импортированный чат';
 
@@ -58,7 +59,9 @@ export async function importChat(
     seedMessages: transcript.messages,
     title: command.title?.trim() || transcript.header?.title || DEFAULT_IMPORTED_CHAT_TITLE,
     userName: transcript.header?.userName ?? profile.getProfileUserName(),
-    ...(transcript.header ? { worldNotes: transcript.header.worldNotes } : {}),
+    ...(transcript.header
+      ? { worldNotes: reconcileWorldNotesWithTranscript(transcript.header.worldNotes, transcript.messages) }
+      : {}),
   });
 
   return ImportChatResponseSchema.parse({

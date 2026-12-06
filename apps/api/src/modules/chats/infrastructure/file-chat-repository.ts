@@ -48,8 +48,11 @@ import type {
 } from '../application/chat-repository.js';
 import { joinContinuationContent } from '../application/continuation-content.js';
 import { deriveLastMessagePreview } from '../application/last-message-preview.js';
-import { reconcileWorldNotesWithTranscript } from '../application/world-notes-coverage.js';
 import { ChatWorldNotesUnreadableError } from '../application/world-notes-errors.js';
+import {
+  reconcileWorldNotesWithTranscript,
+  type WorldNotesTranscriptChange,
+} from '../application/world-notes-rollback.js';
 import {
   chatAttachmentsDirectoryName,
   chatFileName,
@@ -487,9 +490,9 @@ function updateHeaderRecord(
 function changedWorldNotes(
   session: ChatSessionRecord,
   messages: readonly ChatMessageRecord[],
-  updatedAt: string,
+  change: WorldNotesTranscriptChange | null,
 ): ChatWorldNotesRecord | null {
-  const reconciled = reconcileWorldNotesWithTranscript(session.worldNotes, messages, updatedAt);
+  const reconciled = reconcileWorldNotesWithTranscript(session.worldNotes, messages, change);
 
   return reconciled === session.worldNotes ? null : reconciled;
 }
@@ -548,7 +551,7 @@ function parseTranscriptHeaderOrNull(line: string, source: string): ParsedChatTr
       scenarioName: trimmedOrNull(storedHeader.scenario_name ?? ''),
       title: trimmedOrNull(storedHeader.chat_metadata?.title ?? ''),
       userName: trimmedOrNull(storedHeader.user_name ?? ''),
-      worldNotes: parseStoredWorldNotes(storedHeader.world_notes, ignoreMalformedWorldNotes),
+      worldNotes: parseStoredWorldNotes(storedHeader.world_notes, { onMalformed: ignoreMalformedWorldNotes }),
     };
   } catch {
     return null;
@@ -594,6 +597,8 @@ export function parseChatTranscriptLeniently(
 }
 
 interface MalformedHeaderListeners {
+  readonly onDamagedWorldNotesChronicle: (damagedRanges: number) => void;
+  readonly onDamagedWorldNotesHistory: (skippedSnapshots: number) => void;
   readonly onMalformedPromptOrigin: () => void;
   readonly onMalformedWorldNotes: () => void;
 }
@@ -602,7 +607,12 @@ async function readChatFile(
   filePath: string,
   chatId: string,
   onSkippedAttachment: SkippedAttachmentListener,
-  { onMalformedPromptOrigin, onMalformedWorldNotes }: MalformedHeaderListeners,
+  {
+    onDamagedWorldNotesChronicle,
+    onDamagedWorldNotesHistory,
+    onMalformedPromptOrigin,
+    onMalformedWorldNotes,
+  }: MalformedHeaderListeners,
 ): Promise<ChatSessionRecord | null> {
   let rawContent: string;
   let stats: Awaited<ReturnType<typeof fs.stat>>;
@@ -679,7 +689,15 @@ async function readChatFile(
       : createDefaultChatGenerationSettings(),
     messages,
     worldNotes: header
-      ? parseStoredWorldNotes(header.world_notes, onMalformedWorldNotes)
+      ? parseStoredWorldNotes(
+          header.world_notes,
+          {
+            onDamagedChronicle: onDamagedWorldNotesChronicle,
+            onDamagedHistory: onDamagedWorldNotesHistory,
+            onMalformed: onMalformedWorldNotes,
+          },
+          messages,
+        )
       : createDefaultChatWorldNotes(),
   };
 }
@@ -698,6 +716,8 @@ export class FileChatRepository implements ChatRepository {
   private readonly warnedChatFileNames = new Set<string>();
   private readonly warnedPromptOrigins = new Set<string>();
   private readonly warnedWorldNotes = new Set<string>();
+  private readonly warnedWorldNotesChronicles = new Set<string>();
+  private readonly warnedWorldNotesHistories = new Set<string>();
 
   constructor({ chatsDirectory, logger, writeQueue }: FileChatRepositoryDependencies) {
     this.chatsDirectory = chatsDirectory;
@@ -791,8 +811,23 @@ export class FileChatRepository implements ChatRepository {
         mes: joinContinuationContent(lastMessage.content, input.continuation),
       };
       existingMessageLines[targetIndex] = JSON.stringify(updatedLine);
+      const nextMessages = currentSession.messages.map((message, index) =>
+        index === targetIndex ? { ...message, content: updatedLine.mes } : message,
+      );
       const nextLines = [
-        JSON.stringify(updateHeaderRecord(existingHeader, currentSession, input.updatedAt)),
+        JSON.stringify(
+          updateHeaderRecord(
+            existingHeader,
+            currentSession,
+            input.updatedAt,
+            currentSession.generationSettings,
+            changedWorldNotes(currentSession, nextMessages, {
+              kind: 'extended',
+              messageIndex: input.expectedMessageIndex,
+              previous: lastMessage,
+            }),
+          ),
+        ),
         ...existingMessageLines,
       ];
 
@@ -838,7 +873,6 @@ export class FileChatRepository implements ChatRepository {
           reconcileWorldNotesWithTranscript(
             sourceSession.worldNotes,
             sourceSession.messages.slice(0, input.throughIndex),
-            input.createdAt,
           ),
         ),
       };
@@ -1079,8 +1113,10 @@ export class FileChatRepository implements ChatRepository {
       const existingHeader = lines[0] ? parseStoredHeaderRecord(lines[0], filePath) : null;
 
       let storedNotesUnreadable = false;
-      parseStoredWorldNotes(existingHeader?.world_notes, () => {
-        storedNotesUnreadable = true;
+      parseStoredWorldNotes(existingHeader?.world_notes, {
+        onMalformed: () => {
+          storedNotesUnreadable = true;
+        },
       });
 
       if (storedNotesUnreadable) {
@@ -1309,7 +1345,7 @@ export class FileChatRepository implements ChatRepository {
             currentSession,
             updatedAt,
             currentSession.generationSettings,
-            changedWorldNotes(currentSession, nextMessages, updatedAt),
+            changedWorldNotes(currentSession, nextMessages, null),
           ),
         ),
         ...existingMessageLines,
@@ -1357,7 +1393,7 @@ export class FileChatRepository implements ChatRepository {
             currentSession,
             updatedAt,
             currentSession.generationSettings,
-            changedWorldNotes(currentSession, nextMessages, updatedAt),
+            changedWorldNotes(currentSession, nextMessages, { kind: 'deleted', messageIndex }),
           ),
         ),
         ...keptMessageLines,
@@ -1417,7 +1453,7 @@ export class FileChatRepository implements ChatRepository {
             currentSession,
             updatedAt,
             currentSession.generationSettings,
-            changedWorldNotes(currentSession, currentSession.messages.slice(0, fromIndex - 1), updatedAt),
+            changedWorldNotes(currentSession, currentSession.messages.slice(0, fromIndex - 1), null),
           ),
         ),
         ...keptMessageLines,
@@ -1529,9 +1565,31 @@ export class FileChatRepository implements ChatRepository {
 
   private readChat(chatId: string): Promise<ChatSessionRecord | null> {
     return readChatFile(this.chatFilePath(chatId), chatId, (fileName) => this.warnSkippedAttachment(chatId, fileName), {
+      onDamagedWorldNotesChronicle: (damagedRanges) => this.warnDamagedWorldNotesChronicle(chatId, damagedRanges),
+      onDamagedWorldNotesHistory: (skippedSnapshots) => this.warnDamagedWorldNotesHistory(chatId, skippedSnapshots),
       onMalformedPromptOrigin: () => this.warnMalformedPromptOrigin(chatId),
       onMalformedWorldNotes: () => this.warnMalformedWorldNotes(chatId),
     });
+  }
+
+  private warnDamagedWorldNotesChronicle(chatId: string, damagedRanges: number): void {
+    if (this.warnedWorldNotesChronicles.has(chatId)) return;
+
+    this.warnedWorldNotesChronicles.add(chatId);
+    this.logger.warn(
+      { chatId, damagedRanges },
+      'Chat read: world notes chronicle ranges do not match their schema; they restart at the current trim',
+    );
+  }
+
+  private warnDamagedWorldNotesHistory(chatId: string, skippedSnapshots: number): void {
+    if (this.warnedWorldNotesHistories.has(chatId)) return;
+
+    this.warnedWorldNotesHistories.add(chatId);
+    this.logger.warn(
+      { chatId, skippedSnapshots },
+      'Chat read: skipped world notes history entries that do not match their schema; the next notes write drops them',
+    );
   }
 
   private warnMalformedWorldNotes(chatId: string): void {

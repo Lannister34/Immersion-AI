@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { z } from 'zod';
 
 import { createKeyedSerialQueue } from '../../../platform/concurrency/keyed-serial-queue.js';
 import { type CapturingLogger, createCapturingLogger } from '../../../test-support/capturing-logger.js';
@@ -11,7 +12,7 @@ import {
   type ChatWorldNotesRecord,
   createDefaultChatWorldNotes,
 } from '../application/chat-records.js';
-import { worldNotesCoverageOf } from '../application/world-notes-coverage.js';
+import { isWorldNotesBehindTranscript, worldNotesCoverageOf } from '../application/world-notes-coverage.js';
 import { FileChatRepository } from './file-chat-repository.js';
 
 const CREATED_AT = '2026-12-03T09:00:00.000Z';
@@ -34,12 +35,25 @@ const TRANSCRIPT = [OPENING, FIRST_REPLY, SECOND_QUESTION, SECOND_REPLY];
 const EARLY_NOTES = 'Ингрид — смотритель маяка.';
 const LATE_NOTES = 'Ингрид — смотритель маяка, повязка на левом глазу.';
 
+const EARLY_COVERAGE = worldNotesCoverageOf([OPENING, FIRST_REPLY]);
+
 function modelNotesAfterSecondReply(): ChatWorldNotesRecord {
   return {
+    anchor: worldNotesCoverageOf(TRANSCRIPT),
+    chronicle: { from: 0, to: 0 },
     coverage: worldNotesCoverageOf(TRANSCRIPT),
     enabled: true,
+    history: [
+      {
+        anchor: EARLY_COVERAGE,
+        chronicle: { from: 0, to: 0 },
+        coverage: EARLY_COVERAGE,
+        text: EARLY_NOTES,
+        updatedAt: CREATED_AT,
+        updatedBy: 'model',
+      },
+    ],
     pinned: 'Игрок — археолог Вера.',
-    previous: { coverage: worldNotesCoverageOf([OPENING, FIRST_REPLY]), text: EARLY_NOTES },
     revision: 3,
     text: LATE_NOTES,
     updatedAt: CREATED_AT,
@@ -162,11 +176,52 @@ describe('FileChatRepository world notes', () => {
 
     expect(session?.worldNotes).toEqual({
       ...modelNotesAfterSecondReply(),
-      coverage: worldNotesCoverageOf([OPENING, FIRST_REPLY]),
-      previous: null,
+      anchor: EARLY_COVERAGE,
+      coverage: EARLY_COVERAGE,
+      history: [],
       revision: 4,
       text: EARLY_NOTES,
+    });
+  });
+
+  it('keeps the notes anchored to a reply that is continued, and still calls them behind it', async () => {
+    const repository = createRepository();
+    await createChatWithNotes(repository, 'continued-chat');
+
+    const session = await repository.appendContinuationToLastAssistantMessage('continued-chat', {
+      continuation: ' Она улыбается.',
+      expectedContentPrefix: SECOND_REPLY.content,
+      expectedMessageIndex: 4,
+      stoppedAtTokenLimit: false,
       updatedAt: LATER,
+    });
+
+    expect(session?.worldNotes).toMatchObject({ coverage: worldNotesCoverageOf(TRANSCRIPT), text: LATE_NOTES });
+    expect(session?.worldNotes.anchor).toEqual(worldNotesCoverageOf(session?.messages ?? []));
+    expect(session && isWorldNotesBehindTranscript(session.worldNotes, session.messages)).toBe(true);
+  });
+
+  it('skips a damaged history entry with one warning and drops it on the next notes write', async () => {
+    const repository = createRepository();
+    await createChatWithNotes(repository, 'damaged-history');
+    const filePath = path.join(chatsDirectory, 'damaged-history.jsonl');
+    const [headerLine = '{}', ...rest] = (await fs.readFile(filePath, 'utf8')).split('\n');
+    const header = JSON.parse(headerLine) as { world_notes: { history: { snapshots: unknown[] } } };
+    header.world_notes.history.snapshots.push({ anchor: 'сломано' });
+    await fs.writeFile(filePath, [JSON.stringify(header), ...rest].join('\n'));
+
+    const first = await repository.getGenericChatSession('damaged-history');
+    await repository.getGenericChatSession('damaged-history');
+    await repository.updateGenericChatWorldNotes(
+      'damaged-history',
+      (current) => ({ ...current, revision: current.revision + 1, text: 'Новые заметки' }),
+      LATER,
+    );
+
+    expect(first?.worldNotes).toEqual(modelNotesAfterSecondReply());
+    expect(logs.lines.filter((line) => line.level === 'warn' && line.chatId === 'damaged-history')).toHaveLength(1);
+    expect(await readHeader('damaged-history')).toMatchObject({
+      world_notes: { history: { snapshots: [expect.objectContaining({ anchor: expect.any(Object) })] } },
     });
   });
 
@@ -222,5 +277,49 @@ describe('FileChatRepository world notes', () => {
     expect(first?.worldNotes).toEqual(createDefaultChatWorldNotes());
     expect(logs.lines.filter((line) => line.level === 'warn' && line.chatId === 'broken-chat')).toHaveLength(1);
     expect((await readHeader('broken-chat')).world_notes).toEqual(brokenNotes);
+  });
+
+  async function rewriteStoredNotes(chatId: string, notes: unknown): Promise<void> {
+    const filePath = path.join(chatsDirectory, `${chatId}.jsonl`);
+    const [headerLine = '{}', ...rest] = (await fs.readFile(filePath, 'utf8')).split('\n');
+    await fs.writeFile(
+      filePath,
+      [JSON.stringify({ ...JSON.parse(headerLine), world_notes: notes }), ...rest].join('\n'),
+    );
+  }
+
+  it('never empties notes stored before the history whose coverage an older build left stale', async () => {
+    const repository = createRepository();
+    await createChatWithNotes(repository, 'legacy-chat');
+    const staleCoverage = worldNotesCoverageOf([OPENING, FIRST_REPLY, SECOND_QUESTION, FIRST_REPLY]);
+    await rewriteStoredNotes('legacy-chat', {
+      coverage: { last_message_hash: staleCoverage.lastMessageHash, message_count: 4 },
+      enabled: false,
+      previous: null,
+      revision: 5,
+      text: 'Факты, записанные игроком.',
+      updated_at: CREATED_AT,
+      updated_by: 'user',
+    });
+
+    const session = await repository.updateGenericChatMessage('legacy-chat', 1, 'Картинка: замок', LATER);
+
+    expect(session?.worldNotes).toMatchObject({ anchor: null, revision: 5, text: 'Факты, записанные игроком.' });
+  });
+
+  it('keeps the stored notes byte for byte, damaged history included, through a change that touches no anchor', async () => {
+    const repository = createRepository();
+    await createChatWithNotes(repository, 'untouched-chat');
+    const header = await readHeader('untouched-chat');
+    const stored = z
+      .looseObject({ history: z.looseObject({ snapshots: z.array(z.unknown()) }) })
+      .parse(header.world_notes);
+    const damaged = { ...stored, history: { ...stored.history, snapshots: [...stored.history.snapshots, 'сломано'] } };
+    await rewriteStoredNotes('untouched-chat', damaged);
+
+    await repository.updateGenericChatMessage('untouched-chat', 3, 'Стучу громче.', LATER);
+    await repository.appendGenericChatMessages('untouched-chat', [{ content: 'Ещё', createdAt: LATER, role: 'user' }]);
+
+    expect((await readHeader('untouched-chat')).world_notes).toEqual(damaged);
   });
 });

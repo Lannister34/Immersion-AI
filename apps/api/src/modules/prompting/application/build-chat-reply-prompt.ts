@@ -39,6 +39,7 @@ export interface ChatReplyPromptDiagnostics {
   tokenCountMethod: TokenCountMethod;
   tokenEstimate: ChatReplyPromptTokenEstimate;
   trimmedMessageCount: number;
+  trimmedMessageIds: string[];
 }
 
 export interface ChatReplyPromptBundle {
@@ -293,6 +294,7 @@ function resolveDefaultSystemPromptTemplate(
 
 interface UntrimmedChatReplyPrompt {
   basePrompt: BasePromptAssemblyResult;
+  messageIds: ReadonlyMap<ChatReplyPromptMessage, string>;
   messages: ChatReplyPromptMessage[];
   systemPromptText: string | null;
   worldNotesSection: string | null;
@@ -354,6 +356,7 @@ function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): Untrim
         ]
   ).filter((section): section is string => section !== null && section.trim().length > 0);
   const messages: ChatReplyPromptMessage[] = [];
+  const messageIds = new Map<ChatReplyPromptMessage, string>();
   const systemPromptText = systemSections.length > 0 ? systemSections.join('\n\n') : null;
   const worldNotesSection = buildWorldNotesSection(input.session.worldNotes);
   const systemContent = [systemPromptText, worldNotesSection].filter((part): part is string => part !== null);
@@ -372,11 +375,13 @@ function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): Untrim
       continue;
     }
 
-    messages.push({
+    const promptMessage: ChatReplyPromptMessage = {
       role: message.role,
       content: message.content,
       ...(images.length > 0 ? { images } : {}),
-    });
+    };
+    messages.push(promptMessage);
+    messageIds.set(promptMessage, message.id);
   }
 
   const trailingUserInstruction = input.trailingUserInstruction?.trim();
@@ -388,7 +393,7 @@ function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): Untrim
     });
   }
 
-  return { basePrompt, messages, systemPromptText, worldNotesSection };
+  return { basePrompt, messageIds, messages, systemPromptText, worldNotesSection };
 }
 
 function untrimmedTokenTexts(untrimmed: UntrimmedChatReplyPrompt): string[] {
@@ -420,6 +425,11 @@ function toBudgetedBundle(
     input.samplerPreset.contextTrimStrategy,
     pinnedTailCount,
   );
+  const keptMessages = new Set(budgetedPrompt.messages);
+  const trimmedMessageIds = untrimmed.messages.flatMap((message) => {
+    const id = untrimmed.messageIds.get(message);
+    return id !== undefined && !keptMessages.has(message) ? [id] : [];
+  });
   const worldNotesIndex = untrimmed.messages.length;
   const worldNotesTokens =
     untrimmed.worldNotesSection === null ? 0 : (counts[worldNotesIndex] ?? fallbackCounts[worldNotesIndex] ?? 1);
@@ -433,6 +443,7 @@ function toBudgetedBundle(
       tokenCountMethod,
       tokenEstimate: { ...budgetedPrompt.tokenEstimate, worldNotes: worldNotesTokens },
       trimmedMessageCount: budgetedPrompt.trimmedMessageCount,
+      trimmedMessageIds,
     },
     messages: budgetedPrompt.messages,
   };

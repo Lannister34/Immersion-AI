@@ -1,6 +1,9 @@
 import type { ChatWorldNotesDto } from '@immersion/contracts/chats';
 
-const WORLD_NOTES_SECTION_HEADING = 'World notes: established facts of this story. Stay consistent with them.';
+const WORLD_NOTES_SECTION_HEADING = [
+  'World notes: background of this story that the messages do not show. Stay consistent with it.',
+  'Let what is hidden show only through the story; never state it outright.',
+].join(' ');
 const WORLD_NOTES_PINNED_HEADING = 'Pinned by the user:';
 const WORLD_NOTES_TEXT_HEADING = 'Notes:';
 

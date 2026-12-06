@@ -6,6 +6,8 @@ import { ChatWorldNotesConflictError } from './chat-conflicts.js';
 import type { ChatRepository } from './chat-repository.js';
 import { toChatSessionResponse } from './chat-session-response.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
+import { worldNotesCoverageOf } from './world-notes-coverage.js';
+import { recordWorldNotesSnapshot } from './world-notes-history.js';
 
 export interface UpdateChatWorldNotesInput {
   chatId: string;
@@ -25,7 +27,7 @@ export async function updateChatWorldNotes(
   const updatedAt = clock.now().toISOString();
   const session = await chatRepository.updateGenericChatWorldNotes(
     chatId,
-    (current) => {
+    (current, messages) => {
       if (current.text === command.text && current.pinned === command.pinned) {
         return current;
       }
@@ -34,15 +36,19 @@ export async function updateChatWorldNotes(
         throw new ChatWorldNotesConflictError(chatId, command.expectedRevision, current.revision);
       }
 
-      return {
-        ...current,
-        pinned: command.pinned,
-        previous: null,
-        revision: current.revision + 1,
-        text: command.text,
-        updatedAt,
-        updatedBy: 'user',
-      };
+      const edited =
+        current.text === command.text
+          ? { ...current, updatedAt, updatedBy: 'user' as const }
+          : recordWorldNotesSnapshot(current, {
+              anchor: worldNotesCoverageOf(messages),
+              chronicle: command.text === '' ? { from: 0, to: 0 } : current.chronicle,
+              coverage: current.coverage,
+              text: command.text,
+              updatedAt,
+              updatedBy: 'user',
+            });
+
+      return { ...edited, pinned: command.pinned, revision: current.revision + 1 };
     },
     updatedAt,
   );

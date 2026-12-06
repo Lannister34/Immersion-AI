@@ -45,6 +45,7 @@ function updateOf(overrides: Partial<WorldNotesUpdateStatusDto>): WorldNotesUpda
 function notesOf(overrides: Partial<ChatWorldNotesDto>): ChatWorldNotesDto {
   return {
     behindTranscript: false,
+    chronicle: { from: 0, to: 0 },
     coveredMessageCount: 2,
     enabled: true,
     pinned: '',
