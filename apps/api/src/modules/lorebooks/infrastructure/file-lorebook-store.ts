@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -8,7 +7,10 @@ import { hasErrnoCode } from '../../../platform/errno.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { writeJsonFileAtomically } from '../../../platform/storage/atomic-file.js';
 import { resolveContainedFilePath } from '../../../platform/storage/contained-path.js';
+import { claimFileName } from '../../../platform/storage/exclusive-file.js';
 import { fileBaseNameFrom } from '../../../platform/storage/file-base-name.js';
+import { fileNameCandidates } from '../../../platform/storage/file-name-candidates.js';
+import { jsonFileText } from '../../../platform/storage/json-file-text.js';
 import { createListedFileNameFilter } from '../../../platform/storage/listed-file-name-filter.js';
 import type { LorebookFields, LorebookStore } from '../application/lorebook-store.js';
 
@@ -54,15 +56,30 @@ function countEntries(value: unknown): number {
   return 0;
 }
 
-async function generateUniqueId(directory: string, base: string): Promise<string> {
-  const baseId = `${base}${FILE_EXTENSION}`;
-  try {
-    await fs.access(path.join(directory, baseId));
-  } catch {
-    return baseId;
-  }
-  const suffix = randomUUID().slice(0, 8);
-  return `${base}-${suffix}${FILE_EXTENSION}`;
+function toStoredLorebook(fields: LorebookFields, createdAt: string, updatedAt: string) {
+  return {
+    name: fields.name,
+    tags: fields.tags,
+    entries: fields.entries,
+    createdAt,
+    updatedAt,
+  };
+}
+
+function savedLorebookDetail(
+  id: string,
+  fields: LorebookFields,
+  createdAt: string,
+  savedAt: string,
+): LorebookDetailDto {
+  return {
+    createdAt,
+    entries: fields.entries,
+    id,
+    name: fields.name,
+    tags: fields.tags,
+    updatedAt: savedAt,
+  };
 }
 
 function readEntries(stored: StoredLorebook): LorebookEntryDto[] {
@@ -132,25 +149,11 @@ export function createFileLorebookStore({ directory, logger }: FileLorebookStore
     } catch {
       existing = null;
     }
-    const createdAt = existing && asString(existing.createdAt) ? asString(existing.createdAt) : savedAt;
+    const createdAt = asString(existing?.createdAt) ?? savedAt;
 
-    const payload = {
-      name: fields.name,
-      tags: fields.tags,
-      entries: fields.entries,
-      createdAt,
-      updatedAt: savedAt,
-    };
-    await writeJsonFileAtomically(filePath, payload);
+    await writeJsonFileAtomically(filePath, toStoredLorebook(fields, createdAt, savedAt));
 
-    return {
-      createdAt,
-      entries: fields.entries,
-      id,
-      name: fields.name,
-      tags: fields.tags,
-      updatedAt: savedAt,
-    };
+    return savedLorebookDetail(id, fields, createdAt, savedAt);
   }
 
   return {
@@ -218,9 +221,14 @@ export function createFileLorebookStore({ directory, logger }: FileLorebookStore
     },
 
     async createLorebook(fields, savedAt) {
-      await fs.mkdir(directory, { recursive: true });
-      const id = await generateUniqueId(directory, fileBaseNameFrom(fields.name, 'lorebook'));
-      return writeLorebook(id, fields, savedAt);
+      const base = fileBaseNameFrom(fields.name, 'lorebook');
+      const id = await claimFileName({
+        candidates: fileNameCandidates(base, FILE_EXTENSION),
+        content: jsonFileText(toStoredLorebook(fields, savedAt, savedAt)),
+        directory,
+        logger,
+      });
+      return savedLorebookDetail(id, fields, savedAt, savedAt);
     },
 
     writeLorebook,

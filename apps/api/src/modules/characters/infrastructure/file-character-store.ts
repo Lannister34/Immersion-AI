@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -8,7 +7,10 @@ import { hasErrnoCode } from '../../../platform/errno.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { writeFileAtomically, writeJsonFileAtomically } from '../../../platform/storage/atomic-file.js';
 import { resolveContainedFilePath } from '../../../platform/storage/contained-path.js';
+import { claimFileName, claimFreeFileName } from '../../../platform/storage/exclusive-file.js';
 import { fileBaseNameFrom } from '../../../platform/storage/file-base-name.js';
+import { fileNameCandidates } from '../../../platform/storage/file-name-candidates.js';
+import { jsonFileText } from '../../../platform/storage/json-file-text.js';
 import {
   createListedFileNameFilter,
   type ListedFileNameFilter,
@@ -86,6 +88,11 @@ async function readStoredCharacter(filePath: string): Promise<StoredCharacter | 
   }
 }
 
+function avatarSiblingsOf(candidate: string): string[] {
+  const base = baseNameOf(candidate);
+  return AVATAR_FILE_EXTENSIONS.map((extension) => `${base}${extension}`);
+}
+
 function toStoredCharacter(fields: CharacterFields, createdAt: string, updatedAt: string) {
   return {
     name: fields.name,
@@ -101,10 +108,26 @@ function toStoredCharacter(fields: CharacterFields, createdAt: string, updatedAt
   };
 }
 
+async function isCardNameTaken(directory: string, jsonEntry: string, logger: LogPort): Promise<boolean> {
+  const cardPath = resolveContainedFilePath(directory, jsonEntry);
+  try {
+    await fs.stat(cardPath);
+    return true;
+  } catch (error) {
+    if (hasErrnoCode(error, 'ENOENT')) return false;
+    logger.warn(
+      { err: error, path: cardPath },
+      'Character migration: failed to check whether a card already exists; skipping its image',
+    );
+    return true;
+  }
+}
+
 async function migrateLegacyPngCharacterCards(
   directory: string,
   entries: string[],
   isListed: ListedFileNameFilter,
+  logger: LogPort,
 ): Promise<string[]> {
   const jsonBaseNames = new Set(entries.filter(isJsonEntry).map(baseNameOf));
   const created: string[] = [];
@@ -115,6 +138,7 @@ async function migrateLegacyPngCharacterCards(
     if (jsonBaseNames.has(base)) continue;
     const jsonEntry = `${base}${JSON_EXTENSION}`;
     if (!isListed(entry, jsonEntry)) continue;
+    if (await isCardNameTaken(directory, jsonEntry, logger)) continue;
 
     const filePath = path.join(directory, entry);
     let stats: Awaited<ReturnType<typeof fs.stat>>;
@@ -137,49 +161,31 @@ async function migrateLegacyPngCharacterCards(
     }
 
     const savedAt = stats.mtime.toISOString();
-    await writeJsonFileAtomically(
-      resolveContainedFilePath(directory, jsonEntry),
-      toStoredCharacter(
-        {
-          description: card.description,
-          exampleDialogue: card.exampleDialogue,
-          firstMessage: card.firstMessage,
-          name: card.name,
-          personality: card.personality,
-          scenario: card.scenario,
-          systemPrompt: card.systemPrompt,
-          tags: [...card.tags],
-        },
-        savedAt,
-        savedAt,
+    const claimed = await claimFreeFileName({
+      candidates: [jsonEntry],
+      content: jsonFileText(
+        toStoredCharacter(
+          {
+            description: card.description,
+            exampleDialogue: card.exampleDialogue,
+            firstMessage: card.firstMessage,
+            name: card.name,
+            personality: card.personality,
+            scenario: card.scenario,
+            systemPrompt: card.systemPrompt,
+            tags: [...card.tags],
+          },
+          savedAt,
+          savedAt,
+        ),
       ),
-    );
-    created.push(jsonEntry);
+      directory,
+      logger,
+    });
+    created.push(claimed ?? jsonEntry);
   }
 
   return created;
-}
-
-async function fileExists(filePath: string): Promise<boolean> {
-  try {
-    await fs.access(filePath);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function generateUniqueId(directory: string, base: string): Promise<string> {
-  const conflicts = await Promise.all(
-    [JSON_EXTENSION, ...AVATAR_FILE_EXTENSIONS].map((extension) =>
-      fileExists(path.join(directory, `${base}${extension}`)),
-    ),
-  );
-  if (!conflicts.some(Boolean)) {
-    return `${base}${JSON_EXTENSION}`;
-  }
-  const suffix = randomUUID().slice(0, 8);
-  return `${base}-${suffix}${JSON_EXTENSION}`;
 }
 
 function detailFromStored(
@@ -260,7 +266,7 @@ export function createFileCharacterStore({ directory, logger }: FileCharacterSto
       throw error;
     }
 
-    const migrated = await migrateLegacyPngCharacterCards(directory, entries, isListed);
+    const migrated = await migrateLegacyPngCharacterCards(directory, entries, isListed, logger);
     const summaries: CharacterFileEntry[] = [];
 
     for (const entry of [...entries, ...migrated]) {
@@ -307,6 +313,15 @@ export function createFileCharacterStore({ directory, logger }: FileCharacterSto
 
     await writeJsonFileAtomically(filePath, toStoredCharacter(fields, createdAt, savedAt));
 
+    return savedCharacterDetail(id, fields, createdAt, savedAt);
+  }
+
+  async function savedCharacterDetail(
+    id: string,
+    fields: CharacterFields,
+    createdAt: string,
+    savedAt: string,
+  ): Promise<CharacterDetailDto> {
     return {
       avatarUrl: await avatarUrlFor(id),
       createdAt,
@@ -364,9 +379,15 @@ export function createFileCharacterStore({ directory, logger }: FileCharacterSto
     },
 
     async createCharacter(fields, savedAt) {
-      await fs.mkdir(directory, { recursive: true });
-      const id = await generateUniqueId(directory, fileBaseNameFrom(fields.name, 'character'));
-      return writeCharacter(id, fields, savedAt);
+      const base = fileBaseNameFrom(fields.name, 'character');
+      const id = await claimFileName({
+        candidates: fileNameCandidates(base, JSON_EXTENSION),
+        content: jsonFileText(toStoredCharacter(fields, savedAt, savedAt)),
+        directory,
+        logger,
+        reservedSiblings: avatarSiblingsOf,
+      });
+      return savedCharacterDetail(id, fields, savedAt, savedAt);
     },
 
     writeCharacter,
