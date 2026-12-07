@@ -16,7 +16,7 @@
     "stop": "node scripts/instance/pm2-instance.mjs stop",
     "restart": "node scripts/instance/pm2-instance.mjs restart",
     "logs": "node scripts/instance/pm2-instance.mjs logs",
-    "lint": "biome check --error-on-warnings . && devkit-comments && node packages/tooling/src/file-roles/check-file-roles.mjs && node packages/tooling/src/launchers/check-launchers.mjs && node packages/tooling/src/signatures/check-signatures.mjs",
+    "lint": "biome check --error-on-warnings . && devkit-comments && node packages/tooling/src/file-roles/check-file-roles.mjs && node packages/tooling/src/launchers/check-launchers.mjs && node packages/tooling/src/signatures/check-signatures.mjs && node packages/tooling/src/boundaries/check-boundaries.mjs",
     "lint:fix": "biome check --write .",
     "format": "biome format --write .",
     "typecheck": "corepack pnpm -r typecheck",
