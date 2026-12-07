@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import type { RmOptions } from 'node:fs';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 
 import { ChatGenerationSettingsDtoSchema } from '@immersion/contracts/chats';
 import { isPlainFileName } from '@immersion/contracts/common';
@@ -8,10 +11,18 @@ import { hasErrnoCode } from '../../../platform/errno.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { writeFileAtomically } from '../../../platform/storage/atomic-file.js';
 import { resolveContainedFilePath, UnsafeRepositoryFileIdError } from '../../../platform/storage/contained-path.js';
+import { claimFileName } from '../../../platform/storage/exclusive-file.js';
 import { linkOrCopyFile } from '../../../platform/storage/link-or-copy-file.js';
+import {
+  type RenameDependencies,
+  RenameStillLockedError,
+  renameRefusingTransientLock,
+} from '../../../platform/storage/rename-with-retry.js';
+import { SYSTEM_RENAME_RETRY } from '../../../platform/storage/system-rename-retry.js';
 import { readStoredReplyTokenLimit } from '../../settings/index.js';
 import type { ChatAttachmentStore } from '../application/chat-attachment-store.js';
 import { ChatAttachmentNotFoundError } from '../application/chat-attachments.js';
+import { ChatAttachmentsBusyError } from '../application/chat-attachments-busy-error.js';
 import {
   ChatLastMessageChangedError,
   ChatTitleConflictError,
@@ -59,6 +70,8 @@ import {
   chatAttachmentsDirectoryName,
   chatFileName,
   chatIdFromFileName,
+  deletedChatAttachmentsDirectoryName,
+  deletedChatFileName,
   hasChatFileExtension,
   isStorableChatId,
 } from './chat-file-names.js';
@@ -385,8 +398,20 @@ async function isStoredFile(filePath: string): Promise<boolean> {
   }
 }
 
-const UNUSABLE_FILE_NAME_CODES = ['ERR_INVALID_ARG_VALUE', 'EINVAL', 'ENAMETOOLONG'] as const;
+async function isStoredEntry(entryPath: string): Promise<boolean> {
+  try {
+    await fs.lstat(entryPath);
+    return true;
+  } catch (error) {
+    if (hasErrnoCode(error, 'ENOENT')) {
+      return false;
+    }
 
+    throw error;
+  }
+}
+
+const UNUSABLE_FILE_NAME_CODES = ['ERR_INVALID_ARG_VALUE', 'EINVAL', 'ENAMETOOLONG'] as const;
 function isUnusableFileName(error: unknown): boolean {
   return (
     error instanceof UnsafeRepositoryFileIdError || UNUSABLE_FILE_NAME_CODES.some((code) => hasErrnoCode(error, code))
@@ -716,15 +741,22 @@ async function readChatFile(
   };
 }
 
+interface AttachmentsSetAside {
+  readonly moved: boolean;
+  readonly nestedLeftoverPath: string | null;
+}
+
 export interface FileChatRepositoryDependencies {
   readonly chatsDirectory: string;
   readonly logger: LogPort;
+  readonly fileRenames?: RenameDependencies;
   readonly writeQueue: KeyedSerialQueue<string>;
 }
 
 export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
   private readonly chatsDirectory: string;
   private readonly logger: LogPort;
+  private readonly fileRenames: RenameDependencies;
   private readonly writeQueue: KeyedSerialQueue<string>;
   private readonly warnedAttachments = new Set<string>();
   private readonly warnedChatFileNames = new Set<string>();
@@ -733,9 +765,10 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
   private readonly warnedWorldNotesChronicles = new Set<string>();
   private readonly warnedWorldNotesHistories = new Set<string>();
 
-  constructor({ chatsDirectory, logger, writeQueue }: FileChatRepositoryDependencies) {
+  constructor({ chatsDirectory, fileRenames, logger, writeQueue }: FileChatRepositoryDependencies) {
     this.chatsDirectory = chatsDirectory;
     this.logger = logger;
+    this.fileRenames = fileRenames ?? SYSTEM_RENAME_RETRY;
     this.writeQueue = writeQueue;
   }
 
@@ -892,7 +925,6 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
         ),
       };
       const nextLines = [JSON.stringify(newHeader), ...keptMessageLines];
-      const newFilePath = this.chatFilePath(input.newChatId);
       const attachmentIds = collectStoredAttachmentIds(
         keptMessageLines,
         sourceFilePath,
@@ -904,7 +936,7 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       await this.linkBranchAttachments(input.sourceChatId, input.newChatId, attachmentIds);
 
       try {
-        await writeFileAtomically(newFilePath, `${nextLines.join('\n')}\n`);
+        await this.createChatFile(input.newChatId, `${nextLines.join('\n')}\n`);
       } catch (error) {
         if (attachmentIds.length > 0) {
           await this.removeUnclaimedBranchAttachments(input.newChatId);
@@ -919,18 +951,33 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
 
   async deleteGenericChat(chatId: string): Promise<boolean> {
     return this.writeQueue.run(chatId, async () => {
-      const filePath = this.chatFilePath(chatId);
+      if (!(await isStoredFile(this.chatFilePath(chatId)))) {
+        return false;
+      }
+
+      const setAside = await this.setAttachmentsAside(chatId);
+
       try {
-        await fs.unlink(filePath);
-        await fs.rm(this.chatAttachmentsDirectory(chatId), { force: true, recursive: true });
-        return true;
+        await renameRefusingTransientLock(
+          this.chatFilePath(chatId),
+          this.deletedChatFilePath(chatId),
+          this.fileRenames,
+        );
       } catch (error) {
-        const candidate = error as NodeJS.ErrnoException;
-        if (candidate.code === 'ENOENT') {
+        await this.restoreAttachmentsSetAside(chatId, setAside);
+        if (hasErrnoCode(error, 'ENOENT')) {
           return false;
         }
         throw error;
       }
+
+      await this.removeDeletedChatEntry(chatId, this.deletedChatAttachmentsDirectory(chatId), {
+        maxRetries: 5,
+        recursive: true,
+        retryDelay: 100,
+      });
+      await this.removeDeletedChatEntry(chatId, this.deletedChatFilePath(chatId), {});
+      return true;
     });
   }
 
@@ -953,13 +1000,12 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       ...(input.worldNotes ? { world_notes: serializeWorldNotes(input.worldNotes) } : {}),
     };
 
-    await fs.mkdir(this.chatsDirectory, { recursive: true });
     const seedMessages = input.seedMessages ?? [];
     const lines = [
       JSON.stringify(header),
       ...seedMessages.map((message) => JSON.stringify(createStoredChatLine(message))),
     ];
-    await fs.writeFile(this.chatFilePath(input.id), `${lines.join('\n')}\n`, 'utf8');
+    await this.createChatFile(input.id, `${lines.join('\n')}\n`);
 
     const lastSeed = seedMessages.at(-1);
 
@@ -1497,6 +1543,122 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
 
   private chatAttachmentsDirectory(chatId: string): string {
     return resolveContainedFilePath(this.chatsDirectory, chatAttachmentsDirectoryName(storableChatId(chatId)));
+  }
+
+  private deletedChatFilePath(chatId: string): string {
+    return resolveContainedFilePath(this.chatsDirectory, deletedChatFileName(storableChatId(chatId)));
+  }
+
+  private deletedChatAttachmentsDirectory(chatId: string): string {
+    return resolveContainedFilePath(this.chatsDirectory, deletedChatAttachmentsDirectoryName(storableChatId(chatId)));
+  }
+
+  private async createChatFile(chatId: string, content: string): Promise<void> {
+    await claimFileName({
+      candidates: [chatFileName(storableChatId(chatId))],
+      content,
+      directory: this.chatsDirectory,
+      logger: this.logger,
+    });
+  }
+
+  private async setAttachmentsAside(chatId: string): Promise<AttachmentsSetAside> {
+    const nestedLeftoverPath = await this.foldSetAsideAttachmentsBack(chatId);
+
+    try {
+      const moved = await this.moveAttachments(
+        chatId,
+        this.chatAttachmentsDirectory(chatId),
+        this.deletedChatAttachmentsDirectory(chatId),
+      );
+      return { moved, nestedLeftoverPath };
+    } catch (error) {
+      if (nestedLeftoverPath) {
+        await this.unnestLeftoverAttachments(chatId, nestedLeftoverPath);
+      }
+      throw error;
+    }
+  }
+
+  private async foldSetAsideAttachmentsBack(chatId: string): Promise<string | null> {
+    const setAsidePath = this.deletedChatAttachmentsDirectory(chatId);
+    if (!(await isStoredEntry(setAsidePath))) {
+      return null;
+    }
+
+    const livePath = this.chatAttachmentsDirectory(chatId);
+    if (!(await isStoredEntry(livePath))) {
+      await this.moveAttachments(chatId, setAsidePath, livePath);
+      return null;
+    }
+
+    const nestedPath = path.join(livePath, deletedChatAttachmentsDirectoryName(randomUUID()));
+    return (await this.moveAttachments(chatId, setAsidePath, nestedPath)) ? nestedPath : null;
+  }
+
+  private async unnestLeftoverAttachments(chatId: string, nestedPath: string): Promise<void> {
+    try {
+      await renameRefusingTransientLock(nestedPath, this.deletedChatAttachmentsDirectory(chatId), this.fileRenames);
+    } catch (error) {
+      this.logger.warn(
+        { chatId, err: error },
+        'Chat delete failed and the images set aside by an earlier delete could not be moved back out of its image folder',
+      );
+    }
+  }
+
+  private async moveAttachments(chatId: string, fromPath: string, toPath: string): Promise<boolean> {
+    try {
+      await renameRefusingTransientLock(fromPath, toPath, this.fileRenames);
+      return true;
+    } catch (error) {
+      if (hasErrnoCode(error, 'ENOENT')) {
+        return false;
+      }
+      if (error instanceof RenameStillLockedError) {
+        throw new ChatAttachmentsBusyError(chatId, error);
+      }
+      throw error;
+    }
+  }
+
+  private async restoreAttachmentsSetAside(chatId: string, setAside: AttachmentsSetAside): Promise<void> {
+    if (!setAside.moved) {
+      return;
+    }
+
+    try {
+      await renameRefusingTransientLock(
+        this.deletedChatAttachmentsDirectory(chatId),
+        this.chatAttachmentsDirectory(chatId),
+        this.fileRenames,
+      );
+    } catch (error) {
+      this.logger.warn(
+        { chatId, err: error },
+        'Chat delete failed and its image folder could not be moved back; the images stay in the set-aside folder',
+      );
+      return;
+    }
+
+    if (setAside.nestedLeftoverPath) {
+      await this.unnestLeftoverAttachments(chatId, setAside.nestedLeftoverPath);
+    }
+  }
+
+  private async removeDeletedChatEntry(
+    chatId: string,
+    entryPath: string,
+    options: Pick<RmOptions, 'maxRetries' | 'recursive' | 'retryDelay'>,
+  ): Promise<void> {
+    try {
+      await fs.rm(entryPath, { ...options, force: true });
+    } catch (error) {
+      this.logger.warn(
+        { chatId, entry: path.basename(entryPath), err: error },
+        'Chat deleted, but a leftover of its files could not be removed; it stays until it is removed by hand',
+      );
+    }
   }
 
   private async listStoredChatIds(): Promise<string[]> {

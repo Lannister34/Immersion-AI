@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { RENAME_RETRY_DELAYS_MS, RenameStillLockedError, renameWithTransientLockRetry } from './rename-with-retry.js';
+import {
+  RENAME_RETRY_DELAYS_MS,
+  RenameStillLockedError,
+  renameRefusingTransientLock,
+  renameWithTransientLockRetry,
+} from './rename-with-retry.js';
 
 const FROM = '.Мой чат 🐉.jsonl.4242.uuid.tmp';
 const TO = 'Мой чат 🐉.jsonl';
@@ -103,5 +108,59 @@ describe('renameWithTransientLockRetry', () => {
     await expect(rename.run('linux')).rejects.toBe(failure);
     expect(rename.attempts).toHaveLength(1);
     expect(rename.waits).toEqual([]);
+  });
+});
+
+describe('renameRefusingTransientLock', () => {
+  function onceScripted(outcome: Error | 'ok') {
+    const attempts: (readonly [string, string])[] = [];
+    return {
+      attempts,
+      run: (platform: NodeJS.Platform) =>
+        renameRefusingTransientLock(FROM, TO, {
+          platform,
+          rename: async (from, to) => {
+            attempts.push([from, to]);
+            if (outcome !== 'ok') {
+              throw outcome;
+            }
+          },
+        }),
+    };
+  }
+
+  it('renames once when nothing holds the file', async () => {
+    const rename = onceScripted('ok');
+
+    await rename.run('win32');
+
+    expect(rename.attempts).toEqual([[FROM, TO]]);
+  });
+
+  it.each([
+    'EPERM',
+    'EACCES',
+    'EBUSY',
+  ])('refuses a rename that Windows refuses with %s at the first attempt, with the typed lock error', async (code) => {
+    const failure = errnoError(code);
+    const rename = onceScripted(failure);
+
+    const error = await rename.run('win32').catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(RenameStillLockedError);
+    expect(error).toMatchObject({ from: FROM, to: TO, attempts: 1, cause: failure });
+    expect(rename.attempts).toHaveLength(1);
+  });
+
+  it.each(['ENOENT', 'EIO'])('rethrows %s on Windows as it is', async (code) => {
+    const failure = errnoError(code);
+
+    await expect(onceScripted(failure).run('win32')).rejects.toBe(failure);
+  });
+
+  it('rethrows EPERM off Windows as it is, since there it means a permission failure', async () => {
+    const failure = errnoError('EPERM');
+
+    await expect(onceScripted(failure).run('linux')).rejects.toBe(failure);
   });
 });

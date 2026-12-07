@@ -2,6 +2,7 @@ import { problem } from '../../../../platform/http/problem.js';
 import { createProblemTable, type ProblemTable, problemFor } from '../../../../platform/http/problem-table.js';
 import { ChatMessageNotFoundError, ChatNotFoundError } from '../../application/append-chat-messages.js';
 import { ChatAttachmentNotFoundError, InvalidChatAttachmentError } from '../../application/chat-attachments.js';
+import { ChatAttachmentsBusyError } from '../../application/chat-attachments-busy-error.js';
 import {
   ChatTitleConflictError,
   ChatTranscriptChangedError,
@@ -38,5 +39,12 @@ export const chatsProblems: ProblemTable = createProblemTable(
   ),
   problemFor(ChatTranscriptChangedError, () =>
     problem(409, 'chat_transcript_changed', 'Чат изменился во время запроса — ничего не удалено. Повторите попытку.'),
+  ),
+  problemFor(ChatAttachmentsBusyError, () =>
+    problem(
+      503,
+      'chat_attachments_busy',
+      'Не удалось удалить чат: папка с изображениями занята другой программой. Закройте её и повторите.',
+    ),
   ),
 );

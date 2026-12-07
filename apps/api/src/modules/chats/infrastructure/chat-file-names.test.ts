@@ -1,9 +1,12 @@
+import { isPlainFileName } from '@immersion/contracts/common';
 import { describe, expect, it } from 'vitest';
 
 import {
   chatAttachmentsDirectoryName,
   chatFileName,
   chatIdFromFileName,
+  deletedChatAttachmentsDirectoryName,
+  deletedChatFileName,
   hasChatFileExtension,
   isStorableChatId,
 } from './chat-file-names.js';
@@ -57,5 +60,28 @@ describe('hasChatFileExtension', () => {
 describe('chatAttachmentsDirectoryName', () => {
   it('names the attachment folder after the chat id', () => {
     expect(chatAttachmentsDirectoryName('abc')).toBe('abc.files');
+  });
+});
+
+describe('deleted chat names', () => {
+  it.each(
+    ACCEPTED_CHAT_IDS,
+  )('keep the names a delete moves %s to plain file names that no chat list reads', (chatId) => {
+    for (const name of [deletedChatFileName(chatId), deletedChatAttachmentsDirectoryName(chatId)]) {
+      expect(isPlainFileName(name)).toBe(true);
+      expect(hasChatFileExtension(name)).toBe(false);
+      expect(chatIdFromFileName(name)).toBeNull();
+    }
+  });
+
+  it('name the moved transcript and the moved attachment folder apart from the live ones', () => {
+    expect(
+      new Set([
+        chatFileName('abc'),
+        chatAttachmentsDirectoryName('abc'),
+        deletedChatFileName('abc'),
+        deletedChatAttachmentsDirectoryName('abc'),
+      ]).size,
+    ).toBe(4);
   });
 });

@@ -1,0 +1,18 @@
+{
+  "transitional": [
+    {
+      "file": "apps/api/src/modules/runtime/infrastructure/runtime-process-record-file.ts",
+      "call": "writeFileSync",
+      "count": 1,
+      "reason": "The llama-server PID record is still written in place; RT-08 writes the launch record through platform/storage and removes this entry."
+    }
+  ],
+  "permanent": [
+    {
+      "file": "apps/api/src/modules/runtime/infrastructure/runtime-log-file.ts",
+      "call": "createWriteStream",
+      "count": 1,
+      "reason": "The llama-server output log is an append-only stream, not a document, so a temporary file and a rename do not apply; RT-10 removes this entry if it moves the log."
+    }
+  ]
+}
