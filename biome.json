@@ -239,24 +239,6 @@
           }
         }
       }
-    },
-    {
-      "includes": [
-        "packages/contracts/src/index.ts",
-        "packages/contracts/src/common/index.ts",
-        "packages/contracts/src/providers/index.ts",
-        "packages/contracts/src/runtime/index.ts",
-        "packages/contracts/src/settings/index.ts",
-        "packages/domain/src/index.ts",
-        "packages/domain/src/common/index.ts"
-      ],
-      "linter": {
-        "rules": {
-          "performance": {
-            "noReExportAll": "off"
-          }
-        }
-      }
     }
   ]
 }

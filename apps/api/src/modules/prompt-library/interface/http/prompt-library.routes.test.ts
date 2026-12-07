@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { ApiProblemSchema } from '@immersion/contracts/common';
+import { ApiProblemSchema } from '@immersion/contracts/problems';
 import {
   type LibraryPromptDetailDto,
   LibraryPromptDetailResponseSchema,

@@ -1,4 +1,4 @@
-import type { ApiProblem } from '@immersion/contracts/common';
+import type { ApiProblem } from '@immersion/contracts/problems';
 
 export type ApiErrorKind =
   | 'aborted'

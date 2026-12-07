@@ -2,7 +2,7 @@ import {
   CHAT_MESSAGE_MAX_ATTACHMENTS,
   IMAGE_UPLOAD_MAX_BYTES,
   IMAGE_UPLOAD_MAX_MEGABYTES,
-} from '@immersion/contracts/common';
+} from '@immersion/contracts/fields';
 import { describe, expect, it } from 'vitest';
 
 import { findAttachmentRefusal } from './attachment-refusal';

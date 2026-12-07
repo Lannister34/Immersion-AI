@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { PLAIN_FILE_NAME_MAX_LENGTH } from '@immersion/contracts/common';
+import { PLAIN_FILE_NAME_MAX_LENGTH } from '@immersion/contracts/file-names';
 import { describe, expect, it } from 'vitest';
 
 import { atomicWriteTempName, isAtomicWriteTempName } from './atomic-write-temp-name.js';

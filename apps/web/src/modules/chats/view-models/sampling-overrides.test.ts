@@ -3,7 +3,7 @@ import {
   type ChatSamplingOverridesDto,
   ChatSamplingOverridesDtoSchema,
 } from '@immersion/contracts/chats';
-import { ReplyTokenLimitSchema } from '@immersion/contracts/common';
+import { ReplyTokenLimitSchema } from '@immersion/contracts/fields';
 import { describe, expect, it } from 'vitest';
 
 import { numberLimitsOf } from '../../../shared/lib/schema-limits';

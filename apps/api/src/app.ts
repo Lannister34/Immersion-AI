@@ -1,5 +1,5 @@
 import cors from '@fastify/cors';
-import { PLAIN_FILE_NAME_MAX_LENGTH } from '@immersion/contracts/common';
+import { PLAIN_FILE_NAME_MAX_LENGTH } from '@immersion/contracts/file-names';
 import Fastify, {
   type FastifyInstance,
   type RawReplyDefaultExpression,

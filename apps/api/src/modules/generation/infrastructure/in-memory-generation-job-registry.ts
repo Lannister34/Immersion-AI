@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { ChatSessionDto } from '@immersion/contracts/chats';
-import { ApiProblemSchema } from '@immersion/contracts/common';
 import type {
   GenerationJobDto,
   GenerationJobEvent,
   GenerationJobId,
   GenerationJobStatus,
 } from '@immersion/contracts/generation';
+import { ApiProblemSchema } from '@immersion/contracts/problems';
 import type { Clock } from '../../../platform/clock/clock.js';
 import { platformProblems } from '../../../platform/http/platform-problems.js';
 import { ChatReplyGenerationFailedError, ProviderGenerationError } from '../application/generation-errors.js';

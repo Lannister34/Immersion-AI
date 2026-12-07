@@ -1,4 +1,4 @@
-import type { ReplyTokenLimit } from '@immersion/contracts/common';
+import type { ReplyTokenLimit } from '@immersion/contracts/fields';
 
 export interface ReplyBudgetHint {
   text: string;

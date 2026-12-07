@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 
 import { type ImportChatCommand, type ImportChatResponse, ImportChatResponseSchema } from '@immersion/contracts/chats';
-import { CHAT_IMPORT_MAX_BYTES, CHAT_IMPORT_MAX_MEGABYTES } from '@immersion/contracts/common';
+import { CHAT_IMPORT_MAX_BYTES, CHAT_IMPORT_MAX_MEGABYTES } from '@immersion/contracts/fields';
 
 import type { Clock } from '../../../platform/clock/clock.js';
 import { parseChatTranscriptLeniently } from '../infrastructure/file-chat-repository.js';

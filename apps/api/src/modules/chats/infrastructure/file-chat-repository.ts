@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import { ChatGenerationSettingsDtoSchema } from '@immersion/contracts/chats';
-import { isPlainFileName } from '@immersion/contracts/common';
+import { isPlainFileName } from '@immersion/contracts/file-names';
 
 import type { KeyedSerialQueue } from '../../../platform/concurrency/keyed-serial-queue.js';
 import { hasErrnoCode } from '../../../platform/errno.js';

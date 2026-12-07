@@ -1,4 +1,4 @@
-import { isForbiddenFileNameCharacter } from '@immersion/contracts/common';
+import { isForbiddenFileNameCharacter } from '@immersion/contracts/file-names';
 
 export const FILE_BASE_NAME_MAX_CODE_POINTS = 80;
 export const FILE_BASE_NAME_MAX_UTF8_BYTES = 200;

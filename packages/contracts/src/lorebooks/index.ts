@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { createFileIdSchema } from '../common/file-id.js';
+import { createFileIdSchema } from '../file-ids/file-id-schema.js';
 
 export const LorebookIdSchema = createFileIdSchema('Lorebook id');
 export type LorebookId = z.infer<typeof LorebookIdSchema>;

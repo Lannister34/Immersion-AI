@@ -12,14 +12,8 @@
     "forceConsistentCasingInFileNames": true,
     "baseUrl": "../../..",
     "paths": {
-      "@immersion/contracts": [
-        "packages/contracts/src/index.ts"
-      ],
       "@immersion/contracts/*": [
         "packages/contracts/src/*"
-      ],
-      "@immersion/domain": [
-        "packages/domain/src/index.ts"
       ],
       "@immersion/domain/*": [
         "packages/domain/src/*"

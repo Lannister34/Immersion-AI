@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { createFileIdSchema } from '../common/file-id.js';
+import { createFileIdSchema } from '../file-ids/file-id-schema.js';
 
 export const LIBRARY_PROMPT_NAME_MAX_LENGTH = 200;
 export const LIBRARY_PROMPT_TEXT_MAX_LENGTH = 20_000;

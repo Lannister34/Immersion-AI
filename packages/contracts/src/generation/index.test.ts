@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CHAT_MESSAGE_MAX_ATTACHMENTS } from '../common/upload-limits.js';
+import { CHAT_MESSAGE_MAX_ATTACHMENTS } from '../fields/upload-limits.js';
 import { StartChatReplyCommandSchema, StartChatReplyGenerationCommandSchema } from './index.js';
 
 function replyWithAttachments(count: number, message = 'Что на картинках?'): unknown {

@@ -1,5 +1,5 @@
 import type { ChatGenerationSettingsDto, ChatSamplingOverridesDto } from '@immersion/contracts/chats';
-import type { ReplyTokenLimit } from '@immersion/contracts/common';
+import type { ReplyTokenLimit } from '@immersion/contracts/fields';
 import type {
   ContextTrimStrategy,
   SamplerPresetSummary,

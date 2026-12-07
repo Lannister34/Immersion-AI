@@ -1,5 +1,5 @@
 import { CharacterIdSchema } from '@immersion/contracts/characters';
-import { isForbiddenFileNameCharacter } from '@immersion/contracts/common';
+import { isForbiddenFileNameCharacter } from '@immersion/contracts/file-names';
 import { describe, expect, it } from 'vitest';
 
 import { FILE_BASE_NAME_MAX_CODE_POINTS, FILE_BASE_NAME_MAX_UTF8_BYTES, fileBaseNameFrom } from './file-base-name.js';

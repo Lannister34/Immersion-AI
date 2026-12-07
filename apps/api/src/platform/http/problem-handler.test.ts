@@ -1,7 +1,7 @@
 import { once } from 'node:events';
 import type { ServerResponse } from 'node:http';
 
-import { ApiProblemSchema } from '@immersion/contracts/common';
+import { ApiProblemSchema } from '@immersion/contracts/problems';
 import Fastify, {
   type FastifyInstance,
   type RawReplyDefaultExpression,

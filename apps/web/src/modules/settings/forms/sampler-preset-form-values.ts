@@ -1,4 +1,4 @@
-import { type ReplyTokenLimit, UNLIMITED_REPLY_TOKENS } from '@immersion/contracts/common';
+import { type ReplyTokenLimit, UNLIMITED_REPLY_TOKENS } from '@immersion/contracts/fields';
 import { DEFAULT_SAMPLING_PARAMETERS, type SamplerPresetInput } from '@immersion/contracts/settings';
 
 import { DEFAULT_REPLY_TOKEN_LIMIT } from '../view-models/default-reply-token-limit';

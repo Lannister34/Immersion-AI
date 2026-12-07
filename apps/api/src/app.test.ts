@@ -1,9 +1,9 @@
-import { HealthResponseSchema } from '@immersion/contracts';
 import { ImportChatCommandSchema } from '@immersion/contracts/chats';
-import { ApiProblemSchema } from '@immersion/contracts/common';
+import { ApiProblemSchema } from '@immersion/contracts/problems';
 import { ProvidersOverviewResponseSchema } from '@immersion/contracts/providers';
 import { RuntimeOverviewResponseSchema } from '@immersion/contracts/runtime';
 import { SettingsOverviewResponseSchema } from '@immersion/contracts/settings';
+import { HealthResponseSchema } from '@immersion/contracts/system';
 import { describe, expect, it } from 'vitest';
 
 import { createTestApi } from './test-support/test-api.js';
