@@ -1485,6 +1485,242 @@ describe('generation routes', () => {
     expect(api().http.requestLines()).toEqual([`POST ${CHAT_COMPLETIONS_URL}`]);
   });
 
+  async function startRegenerateOf(oldReply: string) {
+    const chat = await createChat();
+    await api().modules.chats.appendChatMessages(chat.id, [
+      { role: 'user', content: 'Расскажи легенду маяка.', createdAt: '2026-01-01T00:00:00.000Z' },
+      { role: 'assistant', content: oldReply, createdAt: '2026-01-01T00:00:01.000Z' },
+    ]);
+    const response = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-jobs/regenerate',
+      payload: { chatId: chat.id },
+    });
+    expect(response.statusCode).toBe(202);
+
+    return { chat, payload: StartChatReplyGenerationJobResponseSchema.parse(response.json()) };
+  }
+
+  it('answers the regenerate start with the transcript the reply will extend and keeps the old reply until it is replaced', async () => {
+    const provider = api().http.hold('POST', CHAT_COMPLETIONS_URL);
+    const { chat, payload } = await startRegenerateOf('Смотритель видел корабль-призрак.');
+    await provider.started;
+
+    expect(getMessagesByRole(payload.session.messages)).toEqual([{ role: 'user', content: 'Расскажи легенду маяка.' }]);
+    expect(payload.session.chat).toMatchObject({ lastMessagePreview: 'Расскажи легенду маяка.', messageCount: 1 });
+    expect(await readTranscript(chat.id)).toEqual([
+      { role: 'user', content: 'Расскажи легенду маяка.' },
+      { role: 'assistant', content: 'Смотритель видел корабль-призрак.' },
+    ]);
+
+    provider.release(openAiChatCompletion('Огонь маяка зажигается сам в шторм.'));
+    await waitForGenerationJob(api(), payload.job.id, 'completed');
+
+    expect(await readTranscript(chat.id)).toEqual([
+      { role: 'user', content: 'Расскажи легенду маяка.' },
+      { role: 'assistant', content: 'Огонь маяка зажигается сам в шторм.' },
+    ]);
+  });
+
+  it('keeps the old reply when the provider fails during regenerate', async () => {
+    api().http.on('POST', CHAT_COMPLETIONS_URL, () => providerFailure());
+    const { chat, payload } = await startRegenerateOf('Смотритель видел корабль-призрак.');
+
+    const failedJob = await waitForGenerationJob(api(), payload.job.id, 'failed');
+
+    expect(failedJob.error).toMatchObject({ code: 'provider_generation_failed' });
+    expect(await readTranscript(chat.id)).toEqual([
+      { role: 'user', content: 'Расскажи легенду маяка.' },
+      { role: 'assistant', content: 'Смотритель видел корабль-призрак.' },
+    ]);
+  });
+
+  it('keeps the old reply when the regenerate is canceled', async () => {
+    const provider = api().http.hold('POST', CHAT_COMPLETIONS_URL);
+    const { chat, payload } = await startRegenerateOf('Смотритель видел корабль-призрак.');
+    await provider.started;
+
+    const cancelResponse = await api().app.inject({
+      method: 'POST',
+      url: `/api/generation/jobs/${payload.job.id}/cancel`,
+    });
+    await waitForGenerationJob(api(), payload.job.id, 'canceled');
+
+    expect(cancelResponse.statusCode).toBe(200);
+    expect(await readTranscript(chat.id)).toEqual([
+      { role: 'user', content: 'Расскажи легенду маяка.' },
+      { role: 'assistant', content: 'Смотритель видел корабль-призрак.' },
+    ]);
+  });
+
+  it('keeps the old reply, as edited, when the chat is edited during regenerate', async () => {
+    const provider = api().http.hold('POST', CHAT_COMPLETIONS_URL);
+    const { chat, payload } = await startRegenerateOf('Смотритель видел корабль-призрак.');
+    await provider.started;
+
+    const editResponse = await api().app.inject({
+      method: 'PATCH',
+      url: `/api/chats/${chat.id}/messages/2`,
+      payload: { content: 'Смотритель видел два корабля-призрака.' },
+    });
+    provider.release(openAiChatCompletion('Огонь маяка зажигается сам в шторм.'));
+    const failedJob = await waitForGenerationJob(api(), payload.job.id, 'failed');
+
+    expect(editResponse.statusCode).toBe(200);
+    expect(failedJob.error).toEqual({
+      code: 'chat_changed_during_generation',
+      message: 'Чат изменился во время генерации — ответ не был сохранён.',
+    });
+    expect(await readTranscript(chat.id)).toEqual([
+      { role: 'user', content: 'Расскажи легенду маяка.' },
+      { role: 'assistant', content: 'Смотритель видел два корабля-призрака.' },
+    ]);
+  });
+
+  it('drops the reply and keeps the transcript when the user message is deleted during generation', async () => {
+    const provider = api().http.hold('POST', CHAT_COMPLETIONS_URL);
+    const chat = await createChat();
+    const startResponse = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-jobs',
+      payload: { chatId: chat.id, message: 'Где ключ от маяка?' },
+    });
+    const startPayload = StartChatReplyGenerationJobResponseSchema.parse(startResponse.json());
+    await provider.started;
+
+    const deleteResponse = await api().app.inject({ method: 'DELETE', url: `/api/chats/${chat.id}/messages/1` });
+    provider.release(openAiChatCompletion('Под ковриком у двери.'));
+    const failedJob = await waitForGenerationJob(api(), startPayload.job.id, 'failed');
+
+    expect(deleteResponse.statusCode).toBe(200);
+    expect(failedJob.error).toEqual({
+      code: 'chat_changed_during_generation',
+      message: 'Чат изменился во время генерации — ответ не был сохранён.',
+    });
+    expect(await readTranscript(chat.id)).toEqual([]);
+  });
+
+  it('drops the answer when another user message is sent during generation', async () => {
+    const provider = api().http.hold('POST', CHAT_COMPLETIONS_URL);
+    const chat = await createChat();
+    await api().modules.chats.appendChatMessages(chat.id, [
+      { role: 'user', content: 'Сколько ступеней у маяка?', createdAt: '2026-01-01T00:00:00.000Z' },
+    ]);
+    const startResponse = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-jobs',
+      payload: { chatId: chat.id, mode: 'answer' },
+    });
+    const startPayload = StartChatReplyGenerationJobResponseSchema.parse(startResponse.json());
+    await provider.started;
+
+    await api().modules.chats.appendChatMessages(chat.id, [
+      { role: 'user', content: 'И сколько окон?', createdAt: '2026-01-01T00:00:01.000Z' },
+    ]);
+    provider.release(openAiChatCompletion('Двести двенадцать.'));
+    const failedJob = await waitForGenerationJob(api(), startPayload.job.id, 'failed');
+
+    expect(failedJob.error).toMatchObject({ code: 'chat_changed_during_generation' });
+    expect(await readTranscript(chat.id)).toEqual([
+      { role: 'user', content: 'Сколько ступеней у маяка?' },
+      { role: 'user', content: 'И сколько окон?' },
+    ]);
+  });
+
+  it('saves the reply when only the chat title changes during generation', async () => {
+    const provider = api().http.hold('POST', CHAT_COMPLETIONS_URL);
+    const chat = await createChat();
+    const startResponse = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-jobs',
+      payload: { chatId: chat.id, message: 'Где ключ от маяка?' },
+    });
+    const startPayload = StartChatReplyGenerationJobResponseSchema.parse(startResponse.json());
+    await provider.started;
+
+    const renameResponse = await api().app.inject({
+      method: 'PATCH',
+      url: `/api/chats/${chat.id}/title`,
+      payload: { title: 'Ключ от маяка' },
+    });
+    provider.release(openAiChatCompletion('Под ковриком у двери.'));
+    await waitForGenerationJob(api(), startPayload.job.id, 'completed');
+
+    expect(renameResponse.statusCode).toBe(200);
+    expect(await readTranscript(chat.id)).toEqual([
+      { role: 'user', content: 'Где ключ от маяка?' },
+      { role: 'assistant', content: 'Под ковриком у двери.' },
+    ]);
+  });
+
+  it('saves an answer and then a regenerate onto messages with surrounding whitespace and line breaks', async () => {
+    api().http.once('POST', CHAT_COMPLETIONS_URL, () => openAiChatCompletion('Двести двенадцать.'));
+    api().http.once('POST', CHAT_COMPLETIONS_URL, () => openAiChatCompletion('Ровно двести двенадцать.'));
+    const chat = await createChat();
+    await api().modules.chats.appendChatMessages(chat.id, [
+      { role: 'user', content: '  Сколько ступеней\r\nу маяка?\n\n', createdAt: '2026-01-01T00:00:00.000Z' },
+    ]);
+
+    const answerResponse = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-jobs',
+      payload: { chatId: chat.id, mode: 'answer' },
+    });
+    await waitForGenerationJob(
+      api(),
+      StartChatReplyGenerationJobResponseSchema.parse(answerResponse.json()).job.id,
+      'completed',
+    );
+    const editResponse = await api().app.inject({
+      method: 'PATCH',
+      url: `/api/chats/${chat.id}/messages/2`,
+      payload: { content: '  Двести\r\nдвенадцать.\n  ' },
+    });
+    const regenerateResponse = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-jobs/regenerate',
+      payload: { chatId: chat.id },
+    });
+    await waitForGenerationJob(
+      api(),
+      StartChatReplyGenerationJobResponseSchema.parse(regenerateResponse.json()).job.id,
+      'completed',
+    );
+
+    expect(editResponse.statusCode).toBe(200);
+    expect(await readTranscript(chat.id)).toEqual([
+      { role: 'user', content: '  Сколько ступеней\r\nу маяка?\n\n' },
+      { role: 'assistant', content: 'Ровно двести двенадцать.' },
+    ]);
+  });
+
+  it('answers the synchronous reply with 409 chat_changed_during_generation and saves nothing when the chat changes', async () => {
+    const chat = await createChat();
+    api().http.on('POST', CHAT_COMPLETIONS_URL, async () => {
+      await api().modules.chats.appendChatMessages(chat.id, [
+        { role: 'user', content: 'Я успел написать раньше ответа.', createdAt: '2026-01-01T00:00:05.000Z' },
+      ]);
+
+      return openAiChatCompletion('Потерянный ответ.');
+    });
+
+    const response = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply',
+      payload: { chatId: chat.id, message: 'Расскажи про маяк.' },
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(ChatReplyGenerationErrorResponseSchema.parse(response.json())).toMatchObject({
+      code: 'chat_changed_during_generation',
+      message: 'Чат изменился во время генерации — ответ не был сохранён.',
+    });
+    expect(await readTranscript(chat.id)).toEqual([
+      { role: 'user', content: 'Расскажи про маяк.' },
+      { role: 'user', content: 'Я успел написать раньше ответа.' },
+    ]);
+  });
+
   it('continues the last assistant reply in place, sending it unchanged with a continue instruction in the profile language', async () => {
     answerWith('Это и делает её прочной.');
     const chat = await createChat();

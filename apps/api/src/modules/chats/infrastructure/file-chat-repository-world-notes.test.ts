@@ -12,6 +12,7 @@ import {
   type ChatWorldNotesRecord,
   createDefaultChatWorldNotes,
 } from '../application/chat-records.js';
+import { transcriptPreconditionOf } from '../application/transcript-precondition-of.js';
 import { isWorldNotesBehindTranscript, worldNotesCoverageOf } from '../application/world-notes-coverage.js';
 import { FileChatRepository } from './file-chat-repository.js';
 
@@ -158,6 +159,15 @@ describe('FileChatRepository world notes', () => {
     [
       'truncating the reply away',
       (repository: FileChatRepository) => repository.truncateGenericChatMessagesFromIndex('rollback-chat', 4, LATER),
+    ],
+    [
+      'replacing the reply with a regenerated one',
+      (repository: FileChatRepository) =>
+        repository.replaceTrailingGenericChatMessages('rollback-chat', {
+          expected: transcriptPreconditionOf(TRANSCRIPT),
+          replaced: [SECOND_REPLY],
+          replacement: { content: 'Дверь открывает мальчик Тим.', createdAt: LATER, role: 'assistant' },
+        }),
     ],
     [
       'deleting the reply',

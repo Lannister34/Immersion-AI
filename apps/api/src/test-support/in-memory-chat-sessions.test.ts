@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { ChatTranscriptChangedError, transcriptPreconditionOf } from '../modules/chats/index.js';
 import { InMemoryChatSessions } from './in-memory-chat-sessions.js';
 import { createManualClock } from './manual-clock.js';
 
@@ -48,16 +49,46 @@ describe('InMemoryChatSessions', () => {
     expect(await chats.getChatSession('chat-1')).toEqual(session);
   });
 
-  it('refuses an append that requires an empty transcript once the chat has messages', async () => {
+  it('refuses an append onto a transcript that changed since it was read', async () => {
     const chats = new InMemoryChatSessions();
     chats.create('chat-2', CREATED_AT);
     await chats.appendChatMessages('chat-2', [{ content: 'Первое.', createdAt: CREATED_AT, role: 'user' }]);
 
     await expect(
       chats.appendChatMessages('chat-2', [{ content: 'Второе.', createdAt: CREATED_AT, role: 'assistant' }], {
-        requireEmptyTranscript: true,
+        expected: transcriptPreconditionOf([]),
       }),
-    ).rejects.toThrow('Chat chat-2 already has messages.');
+    ).rejects.toThrow(new ChatTranscriptChangedError('chat-2'));
+    expect((await chats.getChatSession('chat-2'))?.messages).toHaveLength(1);
+  });
+
+  it('replaces the trailing replies only while they are still the ones the caller read', async () => {
+    const chats = new InMemoryChatSessions();
+    chats.create('chat-6', CREATED_AT);
+    const read = await chats.appendChatMessages('chat-6', [
+      { content: 'Расскажи сказку.', createdAt: CREATED_AT, role: 'user' },
+      { content: 'Жили-были', createdAt: CREATED_AT, role: 'assistant' },
+    ]);
+    const replacement = {
+      expected: transcriptPreconditionOf(read.messages),
+      replacedContents: ['Жили-были'],
+      reply: {
+        content: 'В тридевятом царстве',
+        createdAt: '2026-04-01T11:00:07.000Z',
+        reasoning: null,
+        stoppedAtTokenLimit: false,
+      },
+    };
+
+    const replaced = await chats.replaceTrailingAssistantMessages('chat-6', replacement);
+
+    expect(replaced.messages.map(({ content, role }) => ({ content, role }))).toEqual([
+      { content: 'Расскажи сказку.', role: 'user' },
+      { content: 'В тридевятом царстве', role: 'assistant' },
+    ]);
+    await expect(chats.replaceTrailingAssistantMessages('chat-6', replacement)).rejects.toThrow(
+      new ChatTranscriptChangedError('chat-6'),
+    );
   });
 
   it('appends a user message with the images it names', async () => {
@@ -101,7 +132,7 @@ describe('InMemoryChatSessions', () => {
         stoppedAtTokenLimit: false,
         updatedAt: '2026-04-01T11:00:06.000Z',
       }),
-    ).rejects.toThrow('The last message of chat chat-3 changed.');
+    ).rejects.toThrow(new ChatTranscriptChangedError('chat-3'));
   });
 
   it('renames a chat only while its title is still the one the caller read, stamped by its clock', async () => {

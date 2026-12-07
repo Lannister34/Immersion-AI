@@ -7,7 +7,7 @@ import {
 import type { ResponseLanguage } from '@immersion/contracts/settings';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import { ChatNotFoundError, ChatTranscriptNotEmptyError } from '../../chats/index.js';
+import { ChatNotFoundError, ChatTranscriptChangedError, transcriptPreconditionOf } from '../../chats/index.js';
 import type { TokenCounter } from '../../prompting/index.js';
 import { assertPromptFitsContext } from './assert-prompt-fits-context.js';
 import type { ChatCompletionClient } from './chat-completion-client.js';
@@ -123,10 +123,10 @@ export async function generateFirstMessage(
           stoppedAtTokenLimit: completion.stoppedAtTokenLimit,
         },
       ],
-      { requireEmptyTranscript: true },
+      { expected: transcriptPreconditionOf(session.messages) },
     );
   } catch (error) {
-    if (error instanceof ChatTranscriptNotEmptyError) {
+    if (error instanceof ChatTranscriptChangedError) {
       throw new ChatNotEmptyError(command.chatId);
     }
     throw error;

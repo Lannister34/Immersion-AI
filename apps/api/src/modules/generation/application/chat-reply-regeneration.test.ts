@@ -67,12 +67,13 @@ const transcriptsWithNothingToRegenerate: Array<{ name: string; roles: ChatMessa
 ];
 
 describe('planChatReplyRegeneration', () => {
-  it('drops the single assistant reply after the last user turn', () => {
+  it('drops the single assistant reply after the last user turn, expecting the transcript it read', () => {
     const session = buildSession(['user', 'assistant']);
 
     expect(planChatReplyRegeneration(session)).toEqual({
       droppedMessages: [session.messages[1]],
-      firstDroppedMessageIndex: 2,
+      expected: { lastMessage: { content: 'assistant 2', role: 'assistant' }, messageCount: 2 },
+      keptMessageCount: 1,
       userMessage: session.messages[0],
     });
   });
@@ -82,7 +83,8 @@ describe('planChatReplyRegeneration', () => {
 
     expect(planChatReplyRegeneration(session)).toEqual({
       droppedMessages: [session.messages[3], session.messages[4]],
-      firstDroppedMessageIndex: 4,
+      expected: { lastMessage: { content: 'assistant 5', role: 'assistant' }, messageCount: 5 },
+      keptMessageCount: 3,
       userMessage: session.messages[2],
     });
   });

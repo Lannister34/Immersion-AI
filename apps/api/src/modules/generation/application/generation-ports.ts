@@ -1,15 +1,14 @@
-import type {
-  ChatAttachmentMimeType,
-  ChatMessageDto,
-  ChatSessionDto,
-  ChatSummaryDto,
-} from '@immersion/contracts/chats';
+import type { ChatAttachmentMimeType, ChatSessionDto, ChatSummaryDto } from '@immersion/contracts/chats';
 import type { VisionSupport } from '@immersion/contracts/generation';
 import type { ProviderSettingsSnapshot, ProviderType } from '@immersion/contracts/providers';
 import type { RuntimeOverviewResponse } from '@immersion/contracts/runtime';
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 
-import type { RecordModelWorldNotesInput, RecordModelWorldNotesOutcome } from '../../chats/index.js';
+import type {
+  RecordModelWorldNotesInput,
+  RecordModelWorldNotesOutcome,
+  TranscriptPrecondition,
+} from '../../chats/index.js';
 import type {
   ChatPromptContext,
   ChatReplyGenerationPlan,
@@ -57,10 +56,26 @@ export interface AssistantMessageContinuation {
   updatedAt: string;
 }
 
-export interface ChatMessagesTruncation {
-  chatId: string;
-  expectedRemovedMessages?: ReadonlyArray<Pick<ChatMessageDto, 'content' | 'role'>>;
-  fromIndex: number;
+export interface ChatMessagesAppendOptions {
+  expected?: TranscriptPrecondition;
+}
+
+export interface AssistantReply {
+  content: string;
+  createdAt: string;
+  reasoning: string | null;
+  stoppedAtTokenLimit: boolean;
+}
+
+export interface AssistantRepliesReplacement {
+  expected: TranscriptPrecondition;
+  replacedContents: readonly string[];
+  reply: AssistantReply;
+}
+
+export interface ChatSessionPrefixRequest {
+  expected: TranscriptPrecondition;
+  keptMessageCount: number;
 }
 
 export interface ChatTitleUpdate {
@@ -74,13 +89,14 @@ export interface ChatSessionPort {
   appendChatMessages(
     chatId: string,
     messages: ChatMessageAppend[],
-    options?: { requireEmptyTranscript?: boolean },
+    options?: ChatMessagesAppendOptions,
   ): Promise<ChatSessionDto>;
   appendUserMessage(chatId: string, input: UserMessageAppend): Promise<ChatSessionDto>;
   getChatSession(chatId: string): Promise<ChatSessionDto | null>;
+  getChatSessionPrefix(chatId: string, request: ChatSessionPrefixRequest): Promise<ChatSessionDto>;
   readChatAttachmentDataUrl(chatId: string, attachmentId: string): Promise<string | null>;
   recordModelWorldNotes(input: RecordModelWorldNotesInput): Promise<RecordModelWorldNotesOutcome>;
-  truncateChatMessages(input: ChatMessagesTruncation): Promise<ChatSessionDto>;
+  replaceTrailingAssistantMessages(chatId: string, replacement: AssistantRepliesReplacement): Promise<ChatSessionDto>;
   updateChatTitle(input: ChatTitleUpdate): Promise<ChatSummaryDto>;
 }
 
