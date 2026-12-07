@@ -10,6 +10,7 @@ import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/c
 
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { ChatNotFoundError } from './append-chat-messages.js';
+import type { ChatAttachmentStore } from './chat-attachment-store.js';
 import type { ChatAttachmentMimeTypeRecord, ChatMessageAttachmentRecord } from './chat-records.js';
 import type { ChatRepository } from './chat-repository.js';
 
@@ -72,7 +73,7 @@ function detectImageMimeType(bytes: Buffer): ChatAttachmentMimeTypeRecord | null
 }
 
 export interface ChatAttachmentReaderDependencies {
-  readonly chatRepository: Pick<ChatRepository, 'readChatAttachment'>;
+  readonly chatAttachmentStore: Pick<ChatAttachmentStore, 'readAttachment'>;
 }
 
 export interface ChatAttachmentDataUrlDependencies extends ChatAttachmentReaderDependencies {
@@ -80,15 +81,11 @@ export interface ChatAttachmentDataUrlDependencies extends ChatAttachmentReaderD
 }
 
 export interface UploadChatAttachmentDependencies {
-  readonly chatRepository: Pick<ChatRepository, 'getGenericChatSession' | 'writeChatAttachment'>;
+  readonly chatAttachmentStore: Pick<ChatAttachmentStore, 'saveAttachment'>;
+  readonly chatRepository: Pick<ChatRepository, 'chatExists'>;
 }
 
 export interface UploadChatAttachmentInput extends UploadChatAttachmentCommand {
-  chatId: string;
-}
-
-export interface ChatAttachmentsResolution {
-  attachmentIds: readonly string[];
   chatId: string;
 }
 
@@ -99,9 +96,9 @@ export interface ChatAttachmentQuery {
 
 export async function uploadChatAttachment(
   { chatId, ...command }: UploadChatAttachmentInput,
-  { chatRepository }: UploadChatAttachmentDependencies,
+  { chatAttachmentStore, chatRepository }: UploadChatAttachmentDependencies,
 ): Promise<UploadChatAttachmentResponse> {
-  if (!(await chatRepository.getGenericChatSession(chatId))) {
+  if (!(await chatRepository.chatExists(chatId))) {
     throw new ChatNotFoundError(chatId);
   }
 
@@ -122,7 +119,10 @@ export async function uploadChatAttachment(
   }
 
   const attachmentId = `${randomUUID()}${EXTENSION_BY_MIME_TYPE[mimeType]}`;
-  await chatRepository.writeChatAttachment(chatId, attachmentId, bytes);
+
+  if (!(await chatAttachmentStore.saveAttachment(chatId, attachmentId, bytes))) {
+    throw new ChatNotFoundError(chatId);
+  }
 
   return UploadChatAttachmentResponseSchema.parse({
     attachment: toChatMessageAttachmentDto(chatId, { id: attachmentId, mimeType }),
@@ -142,9 +142,9 @@ function mimeTypeOfAttachmentId(attachmentId: string): ChatAttachmentMimeTypeRec
 
 export async function getChatAttachment(
   { attachmentId, chatId }: ChatAttachmentQuery,
-  { chatRepository }: ChatAttachmentReaderDependencies,
+  { chatAttachmentStore }: ChatAttachmentReaderDependencies,
 ): Promise<ChatAttachmentPayload> {
-  const bytes = await chatRepository.readChatAttachment(chatId, attachmentId);
+  const bytes = await chatAttachmentStore.readAttachment(chatId, attachmentId);
 
   if (!bytes) {
     throw new ChatAttachmentNotFoundError(attachmentId);
@@ -159,31 +159,21 @@ export async function getChatAttachment(
   return { body: bytes, contentType };
 }
 
-export async function resolveChatAttachments(
-  { attachmentIds, chatId }: ChatAttachmentsResolution,
-  { chatRepository }: ChatAttachmentReaderDependencies,
-): Promise<ChatMessageAttachmentRecord[]> {
-  const attachments: ChatMessageAttachmentRecord[] = [];
+export function attachmentRecordOf(attachmentId: string): ChatMessageAttachmentRecord {
+  const mimeType = mimeTypeOfAttachmentId(attachmentId);
 
-  for (const attachmentId of attachmentIds) {
-    const mimeType = mimeTypeOfAttachmentId(attachmentId);
-    const bytes = mimeType ? await chatRepository.readChatAttachment(chatId, attachmentId) : null;
-
-    if (!mimeType || !bytes) {
-      throw new ChatAttachmentNotFoundError(attachmentId);
-    }
-
-    attachments.push({ id: attachmentId, mimeType });
+  if (!mimeType) {
+    throw new ChatAttachmentNotFoundError(attachmentId);
   }
 
-  return attachments;
+  return { id: attachmentId, mimeType };
 }
 
 export async function readChatAttachmentDataUrl(
   { attachmentId, chatId }: ChatAttachmentQuery,
-  { chatRepository, logger }: ChatAttachmentDataUrlDependencies,
+  { chatAttachmentStore, logger }: ChatAttachmentDataUrlDependencies,
 ): Promise<string | null> {
-  const bytes = await chatRepository.readChatAttachment(chatId, attachmentId);
+  const bytes = await chatAttachmentStore.readAttachment(chatId, attachmentId);
 
   if (!bytes) {
     logger.warn({ attachmentId, chatId }, 'Chat attachment file is missing; the image is left out of the prompt');

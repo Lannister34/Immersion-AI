@@ -14,8 +14,6 @@ export interface PromptTranscriptMessage {
 
 export interface PromptChatSnapshot {
   customSystemPrompt: string | null;
-  customUserName: string | null;
-  customUserPersona: string | null;
   id: string;
   title: string | null;
   transcript: readonly PromptTranscriptMessage[];
@@ -79,8 +77,6 @@ export interface BuildPromptInputSnapshotInput {
   character?: PromptCharacterSnapshot | null;
   chat: {
     customSystemPrompt?: string | null;
-    customUserName?: string | null;
-    customUserPersona?: string | null;
     id: string;
     title?: string | null;
     transcript?: readonly PromptTranscriptMessage[];
@@ -158,8 +154,6 @@ export function buildPromptInputSnapshot(input: BuildPromptInputSnapshotInput): 
     character: input.character ? cloneCharacterSnapshot(input.character) : null,
     chat: Object.freeze({
       customSystemPrompt: input.chat.customSystemPrompt ?? null,
-      customUserName: input.chat.customUserName ?? null,
-      customUserPersona: input.chat.customUserPersona ?? null,
       id: input.chat.id,
       title: input.chat.title ?? null,
       transcript: freezeArray((input.chat.transcript ?? []).map(cloneTranscriptMessage)),

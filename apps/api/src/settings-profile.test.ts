@@ -1,3 +1,12 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
+import {
+  CreateChatResponseSchema,
+  GetChatSessionResponseSchema,
+  UpdateChatGenerationSettingsResponseSchema,
+} from '@immersion/contracts/chats';
+import { ChatReplyPromptPreviewResponseSchema } from '@immersion/contracts/generation';
 import {
   SettingsOverviewResponseSchema,
   type UpdateSettingsProfileCommand,
@@ -5,6 +14,7 @@ import {
 } from '@immersion/contracts/settings';
 import { describe, expect, it } from 'vitest';
 
+import { chatGenerationSettingsFixture } from './test-support/chat-generation-settings-fixture.js';
 import { storedSamplerPreset } from './test-support/stored-sampler-preset.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
@@ -97,5 +107,61 @@ describe('settings profile routes', () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ code: 'validation_error' });
+  });
+
+  it('renders {{user}} as User in the chat prompt for a stored profile name of spaces', async () => {
+    const { app, settings } = api();
+    await settings.patch({ userName: '   ' });
+    const created = await app.inject({ method: 'POST', url: '/api/chats', payload: { title: 'Пустое имя' } });
+    const { chat } = CreateChatResponseSchema.parse(created.json());
+
+    const updated = await app.inject({
+      method: 'PUT',
+      url: `/api/chats/${chat.id}/generation-settings`,
+      payload: chatGenerationSettingsFixture({ systemPrompt: 'Собеседник: {{user}}.' }),
+    });
+    expect(updated.statusCode).toBe(200);
+    expect(UpdateChatGenerationSettingsResponseSchema.parse(updated.json()).userName).toBe('User');
+
+    const preview = await app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-preview',
+      payload: { chatId: chat.id, draftUserMessage: 'Привет.' },
+    });
+    const payload = ChatReplyPromptPreviewResponseSchema.parse(preview.json());
+
+    expect(preview.statusCode).toBe(200);
+    expect(payload.request.messages[0]).toEqual({ role: 'system', content: 'Собеседник: User.' });
+  });
+
+  it('falls back to the profile name for a chat whose stored user name is blank', async () => {
+    const { app, dataRoot, settings } = api();
+    await settings.patch({ userName: 'Алексей 🌙' });
+    const created = await app.inject({ method: 'POST', url: '/api/chats', payload: { title: 'Старое имя' } });
+    const { chat } = CreateChatResponseSchema.parse(created.json());
+    const filePath = path.join(dataRoot, 'chats', '_no_character_', `${chat.id}.jsonl`);
+    const [headerLine = '', ...messageLines] = (await fs.readFile(filePath, 'utf8')).split('\n');
+    const header = { ...JSON.parse(headerLine), user_name: ' \t ' };
+    await fs.writeFile(filePath, [JSON.stringify(header), ...messageLines].join('\n'), 'utf8');
+
+    const updated = await app.inject({
+      method: 'PUT',
+      url: `/api/chats/${chat.id}/generation-settings`,
+      payload: chatGenerationSettingsFixture({ systemPrompt: 'Собеседник: {{user}}.' }),
+    });
+    expect(updated.statusCode).toBe(200);
+
+    const session = await app.inject({ method: 'GET', url: `/api/chats/${chat.id}` });
+    expect(GetChatSessionResponseSchema.parse(session.json()).userName).toBe('Алексей 🌙');
+
+    const preview = await app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-preview',
+      payload: { chatId: chat.id, draftUserMessage: 'Привет.' },
+    });
+    const payload = ChatReplyPromptPreviewResponseSchema.parse(preview.json());
+
+    expect(preview.statusCode).toBe(200);
+    expect(payload.request.messages[0]).toEqual({ role: 'system', content: 'Собеседник: Алексей 🌙.' });
   });
 });

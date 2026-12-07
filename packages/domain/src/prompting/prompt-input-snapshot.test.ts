@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildPromptInputSnapshot } from './application/prompt-input-snapshot.js';
+import { buildPromptInputSnapshot } from './prompt-input-snapshot.js';
 
 describe('prompt input snapshot', () => {
   it('normalizes optional fields, preserves user data, and clones mutable inputs', () => {
@@ -42,8 +42,6 @@ describe('prompt input snapshot', () => {
       character: null,
       chat: {
         customSystemPrompt: null,
-        customUserName: null,
-        customUserPersona: null,
         id: 'chat-1',
         title: null,
         transcript: [
@@ -86,8 +84,6 @@ describe('prompt input snapshot', () => {
       },
       chat: {
         customSystemPrompt: '',
-        customUserName: 'Alex',
-        customUserPersona: 'Witness',
         id: 'chat-2',
         title: 'Night Interrogation',
         transcript: [
@@ -141,8 +137,6 @@ describe('prompt input snapshot', () => {
       },
       chat: {
         customSystemPrompt: '',
-        customUserName: 'Alex',
-        customUserPersona: 'Witness',
         id: 'chat-2',
         title: 'Night Interrogation',
         transcript: [

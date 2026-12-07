@@ -4,13 +4,15 @@ import type {
   ChatReplyPromptPreviewRendererDiagnostics,
   ChatReplyPromptPreviewSource,
 } from '@immersion/contracts/generation';
-import type { ReplyTokenLimit as DomainReplyTokenLimit } from '@immersion/domain/prompting';
+import type {
+  ReplyTokenLimit as DomainReplyTokenLimit,
+  PromptTemplateDiagnostics,
+  PromptTemplateSourceKind,
+  PromptTranscriptRole,
+} from '@immersion/domain/prompting';
 import { describe, expectTypeOf, it } from 'vitest';
 
 import type { ChatReplyPromptRole } from './application/build-chat-reply-prompt.js';
-import type { PromptTranscriptRole } from './application/prompt-input-snapshot.js';
-import type { PromptTemplateSourceKind } from './application/prompt-source.js';
-import type { PromptTemplateDiagnostics } from './application/prompt-template-engine.js';
 
 describe('prompt types shared by the domain and the preview contract', () => {
   it('renderer diagnostics match the preview contract field for field', () => {

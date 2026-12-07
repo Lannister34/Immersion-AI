@@ -60,6 +60,25 @@ describe('InMemoryChatSessions', () => {
     ).rejects.toThrow('Chat chat-2 already has messages.');
   });
 
+  it('appends a user message with the images it names', async () => {
+    const chats = new InMemoryChatSessions();
+    chats.create('chat-5', CREATED_AT);
+
+    const session = await chats.appendUserMessage('chat-5', {
+      attachmentIds: ['фото.png'],
+      content: 'Что на картинке?',
+      createdAt: CREATED_AT,
+    });
+
+    expect(session.messages).toEqual([
+      expect.objectContaining({
+        attachments: [{ id: 'фото.png', mimeType: 'image/png', url: '/api/chats/chat-5/attachments/фото.png' }],
+        content: 'Что на картинке?',
+        role: 'user',
+      }),
+    ]);
+  });
+
   it('continues the last assistant message only while it is still the one the caller read', async () => {
     const chats = new InMemoryChatSessions();
     chats.create('chat-3', CREATED_AT);

@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import type { ApiConfig } from '../config/api-config.js';
 import { type CharacterStore, createFileCharacterStore } from '../modules/characters/index.js';
-import { type ChatRepository, FileChatRepository } from '../modules/chats/index.js';
+import { type ChatAttachmentStore, type ChatRepository, FileChatRepository } from '../modules/chats/index.js';
 import {
   type ChatCompletionClient,
   createChatCompletionClient,
@@ -55,7 +55,7 @@ export interface ApiDependencies {
   readonly lorebookStore: LorebookStore;
   readonly scenarioStore: ScenarioStore;
   readonly libraryPromptStore: LibraryPromptStore;
-  readonly chatRepository: ChatRepository;
+  readonly chatRepository: ChatRepository & ChatAttachmentStore;
   readonly chatIndex: ChatIndex;
   readonly generationJobs: GenerationJobRegistry;
   readonly tokenCounter: TokenCounter;

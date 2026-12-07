@@ -84,6 +84,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     settings,
   });
   const chats = createChatsModule({
+    chatAttachmentStore: chatRepository,
     chatRepository,
     clock,
     chatIndex,
