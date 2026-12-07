@@ -52,7 +52,11 @@
       "suspicious": {
         "noExplicitAny": "error",
         "noAssignInExpressions": "off",
-        "noArrayIndexKey": "off"
+        "noArrayIndexKey": "off",
+        "noImportCycles": "error"
+      },
+      "performance": {
+        "noReExportAll": "error"
       },
       "correctness": {
         "noUnusedImports": "warn",
@@ -218,6 +222,40 @@
                 ]
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/api/src/modules/chats/application/append-chat-messages.ts",
+        "apps/api/src/modules/chats/application/chat-attachments.ts",
+        "apps/api/src/modules/chats/application/chat-session-response.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noImportCycles": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/api/src/modules/prompting/index.ts",
+        "packages/contracts/src/index.ts",
+        "packages/contracts/src/common/index.ts",
+        "packages/contracts/src/providers/index.ts",
+        "packages/contracts/src/runtime/index.ts",
+        "packages/contracts/src/settings/index.ts",
+        "packages/domain/src/index.ts",
+        "packages/domain/src/common/index.ts",
+        "packages/domain/src/prompting/index.ts"
+      ],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noReExportAll": "off"
           }
         }
       }

@@ -1,5 +1,4 @@
-import { formatCounts } from '../baseline/count-baseline-format.mjs';
-import { SIGNATURE_RULES } from './signature-rules.mjs';
+import { formatCounts } from './count-baseline-format.mjs';
 
 function describeViolation(file, { line, column, rule, message }) {
   return `  ${file}:${line}:${column}: ${rule}: ${message}`;
@@ -20,9 +19,9 @@ export function describeStale({ file, counts, allowed, scanned }, baselineLabel,
   return [`${file}: ${now} where ${baselineLabel} still allows ${formatCounts(allowed)}; run ${updateCommand}`];
 }
 
-export function describeRules(ruleIds, baselineLabel) {
+export function describeRules(rules, ruleIds, baselineLabel) {
   return [
-    ...SIGNATURE_RULES.filter(({ id }) => ruleIds.has(id)).map(({ id, statement }) => `${id}: ${statement}`),
+    ...rules.filter(({ id }) => ruleIds.has(id)).map(({ id, statement }) => `${id}: ${statement}`),
     `${baselineLabel} only shrinks; the owner alone records an exception in it.`,
   ];
 }
