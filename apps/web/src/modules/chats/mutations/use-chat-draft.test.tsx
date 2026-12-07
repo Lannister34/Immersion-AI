@@ -1,5 +1,5 @@
 import type { ChatMessageAttachmentDto } from '@immersion/contracts/chats';
-import { CHAT_MESSAGE_MAX_ATTACHMENTS } from '@immersion/contracts/common';
+import { CHAT_MESSAGE_MAX_ATTACHMENTS } from '@immersion/contracts/fields';
 import { act, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 

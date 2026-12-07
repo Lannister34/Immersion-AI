@@ -1,4 +1,4 @@
-import type { ReplyTokenLimit } from '@immersion/contracts/common';
+import type { ReplyTokenLimit } from '@immersion/contracts/fields';
 import type { ChatReplyPromptPreviewResponse, TokenCountMethod } from '@immersion/contracts/generation';
 
 export interface ContextStats {

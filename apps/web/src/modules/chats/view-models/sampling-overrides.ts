@@ -1,5 +1,5 @@
 import { type ChatSamplingOverridesDto, ChatSamplingOverridesDtoSchema } from '@immersion/contracts/chats';
-import { type ReplyTokenLimit, ReplyTokenLimitSchema, UNLIMITED_REPLY_TOKENS } from '@immersion/contracts/common';
+import { type ReplyTokenLimit, ReplyTokenLimitSchema, UNLIMITED_REPLY_TOKENS } from '@immersion/contracts/fields';
 import type { ChatReplyPromptPreviewResponse } from '@immersion/contracts/generation';
 
 import { numberLimitsOf } from '../../../shared/lib/schema-limits';

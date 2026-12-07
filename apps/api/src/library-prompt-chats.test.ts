@@ -10,7 +10,7 @@ import {
   ImportChatResponseSchema,
   UploadChatAttachmentResponseSchema,
 } from '@immersion/contracts/chats';
-import { ApiProblemSchema } from '@immersion/contracts/common';
+import { ApiProblemSchema } from '@immersion/contracts/problems';
 import { type LibraryPromptDetailDto, LibraryPromptDetailResponseSchema } from '@immersion/contracts/prompt-library';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';

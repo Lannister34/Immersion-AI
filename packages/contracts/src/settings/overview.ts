@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { ReplyTokenLimitSchema } from '../common/reply-token-limit.js';
+import { ReplyTokenLimitSchema } from '../fields/reply-token-limit.js';
 
 export const ResponseLanguageSchema = z.enum(['ru', 'en', 'none']);
 export type ResponseLanguage = z.infer<typeof ResponseLanguageSchema>;

@@ -1,5 +1,5 @@
 import type { ChatMessageRole } from '@immersion/contracts/chats';
-import type { ReplyTokenLimit as ContractReplyTokenLimit } from '@immersion/contracts/common';
+import type { ReplyTokenLimit as ContractReplyTokenLimit } from '@immersion/contracts/fields';
 import type {
   ChatReplyPromptPreviewRendererDiagnostics,
   ChatReplyPromptPreviewSource,

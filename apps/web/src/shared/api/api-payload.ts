@@ -1,4 +1,4 @@
-import { type ApiProblem, ApiProblemSchema } from '@immersion/contracts/common';
+import { type ApiProblem, ApiProblemSchema } from '@immersion/contracts/problems';
 import type { ZodError, ZodType } from 'zod';
 
 import { ApiError, type ApiErrorIssue } from './api-error';

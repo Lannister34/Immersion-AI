@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 
-import { ApiProblemSchema } from '@immersion/contracts/common';
+import { ApiProblemSchema } from '@immersion/contracts/problems';
 import {
   ProviderConnectionResponseSchema,
   type ProviderSettingsSnapshot,

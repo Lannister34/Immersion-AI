@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { base64LengthFor } from '../common/base64-length.js';
-import { CHAT_IMPORT_MAX_BYTES, IMAGE_UPLOAD_MAX_BYTES } from '../common/upload-limits.js';
+import { base64LengthFor } from '../fields/base64-length.js';
+import { CHAT_IMPORT_MAX_BYTES, IMAGE_UPLOAD_MAX_BYTES } from '../fields/upload-limits.js';
 import {
   ChatGenerationSettingsDtoSchema,
   ImportChatCommandSchema,

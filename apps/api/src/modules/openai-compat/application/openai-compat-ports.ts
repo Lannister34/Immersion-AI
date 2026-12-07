@@ -1,4 +1,4 @@
-import type { ReplyTokenLimit } from '@immersion/contracts/common';
+import type { ReplyTokenLimit } from '@immersion/contracts/fields';
 import type { ProviderConnectionResponse } from '@immersion/contracts/providers';
 
 import type { ChatCompletionEndpoint, ChatCompletionSamplingOptions } from '../../generation/index.js';

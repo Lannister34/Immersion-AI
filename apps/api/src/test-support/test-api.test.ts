@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 
-import { HealthResponseSchema } from '@immersion/contracts';
+import { HealthResponseSchema } from '@immersion/contracts/system';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { findProjectRoot } from '../config/find-project-root.js';

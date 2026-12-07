@@ -7,7 +7,8 @@ import {
   ChatSessionDtoSchema,
   ChatSummaryDtoSchema,
 } from '../chats/index.js';
-import { ApiProblemSchema, CHAT_MESSAGE_MAX_ATTACHMENTS, ReplyTokenLimitSchema } from '../common/index.js';
+import { CHAT_MESSAGE_MAX_ATTACHMENTS, ReplyTokenLimitSchema } from '../fields/index.js';
+import { ApiProblemSchema } from '../problems/index.js';
 import { ProviderModeSchema, ProviderTypeSchema } from '../providers/settings.js';
 import { RuntimeContextSizeSchema, RuntimeServerStatusSchema } from '../runtime/overview.js';
 

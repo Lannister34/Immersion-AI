@@ -2,8 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import { CharacterDetailResponseSchema, CharacterListResponseSchema } from '@immersion/contracts/characters';
-import { ApiProblemSchema } from '@immersion/contracts/common';
 import { LorebookDetailResponseSchema, LorebookListResponseSchema } from '@immersion/contracts/lorebooks';
+import { ApiProblemSchema } from '@immersion/contracts/problems';
 import { ScenarioDetailResponseSchema, ScenarioListResponseSchema } from '@immersion/contracts/scenarios';
 import { describe, expect, it } from 'vitest';
 

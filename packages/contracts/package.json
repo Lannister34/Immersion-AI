@@ -4,16 +4,22 @@
   "version": "0.0.0",
   "type": "module",
   "files": ["dist"],
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
+    "./problems": {
+      "types": "./dist/problems/index.d.ts",
+      "default": "./dist/problems/index.js"
     },
-    "./common": {
-      "types": "./dist/common/index.d.ts",
-      "default": "./dist/common/index.js"
+    "./system": {
+      "types": "./dist/system/index.d.ts",
+      "default": "./dist/system/index.js"
+    },
+    "./fields": {
+      "types": "./dist/fields/index.d.ts",
+      "default": "./dist/fields/index.js"
+    },
+    "./file-names": {
+      "types": "./dist/file-names/index.d.ts",
+      "default": "./dist/file-names/index.js"
     },
     "./characters": {
       "types": "./dist/characters/index.d.ts",

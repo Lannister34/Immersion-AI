@@ -1,4 +1,4 @@
-import { isPlainFileName } from '@immersion/contracts/common';
+import { isPlainFileName } from '@immersion/contracts/file-names';
 
 import type { LogPort } from '../logging/log-port.js';
 

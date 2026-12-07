@@ -1,4 +1,4 @@
-import { MAX_REPLY_TOKEN_LIMIT, type ReplyTokenLimit, UNLIMITED_REPLY_TOKENS } from '@immersion/contracts/common';
+import { MAX_REPLY_TOKEN_LIMIT, type ReplyTokenLimit, UNLIMITED_REPLY_TOKENS } from '@immersion/contracts/fields';
 
 export function readStoredReplyTokenLimit(value: unknown): ReplyTokenLimit | null {
   if (value === UNLIMITED_REPLY_TOKENS) {

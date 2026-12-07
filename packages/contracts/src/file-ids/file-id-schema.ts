@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { isPlainFileName } from './plain-file-name.js';
+import { isPlainFileName } from '../file-names/plain-file-name.js';
 
 export function createFileIdSchema(label: string): z.ZodString {
   return z.string().refine(isPlainFileName, {

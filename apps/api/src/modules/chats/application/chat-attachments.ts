@@ -6,7 +6,7 @@ import {
   type UploadChatAttachmentResponse,
   UploadChatAttachmentResponseSchema,
 } from '@immersion/contracts/chats';
-import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/common';
+import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/fields';
 
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { ChatNotFoundError } from './append-chat-messages.js';

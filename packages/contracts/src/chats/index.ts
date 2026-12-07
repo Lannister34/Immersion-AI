@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-import { base64LengthFor } from '../common/base64-length.js';
-import { createFileIdSchema } from '../common/file-id.js';
-import { ReplyTokenLimitSchema } from '../common/reply-token-limit.js';
-import { CHAT_IMPORT_MAX_BYTES, IMAGE_UPLOAD_MAX_BYTES } from '../common/upload-limits.js';
+import { base64LengthFor } from '../fields/base64-length.js';
+import { ReplyTokenLimitSchema } from '../fields/reply-token-limit.js';
+import { CHAT_IMPORT_MAX_BYTES, IMAGE_UPLOAD_MAX_BYTES } from '../fields/upload-limits.js';
+import { createFileIdSchema } from '../file-ids/file-id-schema.js';
 import {
   LIBRARY_PROMPT_TEXT_MAX_LENGTH,
   LibraryPromptIdSchema,

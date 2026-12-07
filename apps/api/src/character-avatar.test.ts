@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import { CharacterDetailResponseSchema, CharacterListResponseSchema } from '@immersion/contracts/characters';
-import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/common';
+import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/fields';
 import { describe, expect, it } from 'vitest';
 
 import { buildCharacterCardPng } from './test-support/character-card-png.js';

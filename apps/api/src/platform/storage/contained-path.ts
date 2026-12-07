@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { isPlainFileName } from '@immersion/contracts/common';
+import { isPlainFileName } from '@immersion/contracts/file-names';
 
 export class UnsafeRepositoryFileIdError extends Error {
   constructor(fileId: string) {

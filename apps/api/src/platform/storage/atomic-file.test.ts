@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { PLAIN_FILE_NAME_MAX_LENGTH } from '@immersion/contracts/common';
+import { PLAIN_FILE_NAME_MAX_LENGTH } from '@immersion/contracts/file-names';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useInstantTimeouts } from '../../test-support/instant-timeouts.js';
 import { writeDurableTempFile, writeFileAtomically } from './atomic-file.js';

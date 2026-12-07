@@ -7,7 +7,7 @@ import {
   GetChatSessionResponseSchema,
   UploadChatAttachmentResponseSchema,
 } from '@immersion/contracts/chats';
-import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/common';
+import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/fields';
 import { StartChatReplyGenerationJobResponseSchema } from '@immersion/contracts/generation';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';

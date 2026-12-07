@@ -1,4 +1,4 @@
-import { ReplyTokenLimitSchema, UNLIMITED_REPLY_TOKENS } from '@immersion/contracts/common';
+import { ReplyTokenLimitSchema, UNLIMITED_REPLY_TOKENS } from '@immersion/contracts/fields';
 
 import { parseDecimalText } from '../../../shared/forms/decimal-text';
 import type { SamplerPresetFormValues } from '../forms/sampler-preset-form';

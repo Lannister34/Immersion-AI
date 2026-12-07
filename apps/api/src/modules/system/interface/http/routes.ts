@@ -1,4 +1,4 @@
-import { HealthResponseSchema } from '@immersion/contracts';
+import { HealthResponseSchema } from '@immersion/contracts/system';
 import type { FastifyPluginAsync } from 'fastify';
 
 import type { Clock } from '../../../../platform/clock/clock.js';

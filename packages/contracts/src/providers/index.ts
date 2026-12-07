@@ -1,3 +1,46 @@
-export * from './connection.js';
-export * from './overview.js';
-export * from './settings.js';
+export {
+  type ProviderConnectionIssue,
+  type ProviderConnectionIssueCode,
+  ProviderConnectionIssueCodeSchema,
+  ProviderConnectionIssueSchema,
+  type ProviderConnectionResponse,
+  ProviderConnectionResponseSchema,
+  type ProviderConnectionStatus,
+  ProviderConnectionStatusSchema,
+  type ProviderModelSummary,
+  ProviderModelSummarySchema,
+  type ProviderModelsProbeCommand,
+  ProviderModelsProbeCommandSchema,
+} from './connection.js';
+export {
+  type ProviderConfigFieldSnapshot,
+  ProviderConfigFieldSnapshotSchema,
+  type ProviderConfigSnapshot,
+  ProviderConfigSnapshotSchema,
+  type ProvidersOverviewResponse,
+  ProvidersOverviewResponseSchema,
+} from './overview.js';
+export {
+  type PatchProviderSettingsCommand,
+  PatchProviderSettingsCommandSchema,
+  ProviderApiKeyInputSchema,
+  ProviderApiKeyTextSchema,
+  type ProviderApiKind,
+  ProviderApiKindSchema,
+  type ProviderConfigView,
+  ProviderConfigViewSchema,
+  type ProviderConfigViews,
+  ProviderConfigViewsSchema,
+  type ProviderDefinition,
+  ProviderDefinitionSchema,
+  type ProviderField,
+  ProviderFieldSchema,
+  type ProviderFieldType,
+  ProviderFieldTypeSchema,
+  type ProviderMode,
+  ProviderModeSchema,
+  type ProviderSettingsSnapshot,
+  ProviderSettingsSnapshotSchema,
+  type ProviderType,
+  ProviderTypeSchema,
+} from './settings.js';

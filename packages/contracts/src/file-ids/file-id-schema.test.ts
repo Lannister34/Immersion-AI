@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createFileIdSchema } from './file-id.js';
+import { createFileIdSchema } from './file-id-schema.js';
 
 describe('createFileIdSchema', () => {
   const schema = createFileIdSchema('Scenario id');

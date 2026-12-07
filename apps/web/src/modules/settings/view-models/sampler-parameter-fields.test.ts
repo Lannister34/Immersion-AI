@@ -1,4 +1,4 @@
-import { ReplyTokenLimitSchema } from '@immersion/contracts/common';
+import { ReplyTokenLimitSchema } from '@immersion/contracts/fields';
 import { SamplerPresetInputSchema } from '@immersion/contracts/settings';
 import { describe, expect, it } from 'vitest';
 

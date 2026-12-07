@@ -12,7 +12,7 @@ import {
   UpdateChatGenerationSettingsResponseSchema,
   UpdateChatTitleResponseSchema,
 } from '@immersion/contracts/chats';
-import { CHAT_IMPORT_MAX_BYTES } from '@immersion/contracts/common';
+import { CHAT_IMPORT_MAX_BYTES } from '@immersion/contracts/fields';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { FileChatRepository } from './modules/chats/index.js';

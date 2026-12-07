@@ -3,7 +3,7 @@ import type { RmOptions } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { isPlainFileName } from '@immersion/contracts/common';
+import { isPlainFileName } from '@immersion/contracts/file-names';
 
 import type { KeyedSerialQueue } from '../../../platform/concurrency/keyed-serial-queue.js';
 import { hasErrnoCode } from '../../../platform/errno.js';

@@ -1,5 +1,5 @@
 import type { CharacterDetailDto, UploadCharacterAvatarCommand } from '@immersion/contracts/characters';
-import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/common';
+import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/fields';
 
 import { detectAvatarImageFormat } from './avatar-image-format.js';
 import type { CharacterStore } from './character-store.js';

@@ -1,4 +1,4 @@
-import { type ReplyTokenLimit, ReplyTokenLimitSchema, UNLIMITED_REPLY_TOKENS } from '@immersion/contracts/common';
+import { type ReplyTokenLimit, ReplyTokenLimitSchema, UNLIMITED_REPLY_TOKENS } from '@immersion/contracts/fields';
 import {
   type ContextTrimStrategy,
   ContextTrimStrategySchema,

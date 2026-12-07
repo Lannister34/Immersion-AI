@@ -1,4 +1,4 @@
-import { type ReplyTokenLimit, UNLIMITED_REPLY_TOKENS } from '@immersion/contracts/common';
+import { type ReplyTokenLimit, UNLIMITED_REPLY_TOKENS } from '@immersion/contracts/fields';
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 import { Fragment } from 'react';
 

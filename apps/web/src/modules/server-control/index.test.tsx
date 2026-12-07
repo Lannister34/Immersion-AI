@@ -1,5 +1,5 @@
-import type { ApiProblem } from '@immersion/contracts/common';
 import type { GenerationReadinessResponse } from '@immersion/contracts/generation';
+import type { ApiProblem } from '@immersion/contracts/problems';
 import type { ProviderSettingsSnapshot } from '@immersion/contracts/providers';
 import {
   type RuntimeLogsResponse,

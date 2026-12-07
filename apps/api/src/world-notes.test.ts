@@ -11,11 +11,11 @@ import {
   WORLD_NOTES_PINNED_MAX_LENGTH,
   WORLD_NOTES_TEXT_MAX_LENGTH,
 } from '@immersion/contracts/chats';
-import { ApiProblemSchema } from '@immersion/contracts/common';
 import {
   ChatReplyPromptPreviewResponseSchema,
   StartChatReplyGenerationJobResponseSchema,
 } from '@immersion/contracts/generation';
+import { ApiProblemSchema } from '@immersion/contracts/problems';
 import { LibraryPromptDetailResponseSchema } from '@immersion/contracts/prompt-library';
 import { beforeEach, describe, expect, it } from 'vitest';
 

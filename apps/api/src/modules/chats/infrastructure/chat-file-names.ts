@@ -1,5 +1,5 @@
 import { ChatIdSchema } from '@immersion/contracts/chats';
-import { isPlainFileName } from '@immersion/contracts/common';
+import { isPlainFileName } from '@immersion/contracts/file-names';
 
 const CHAT_FILE_EXTENSION = '.jsonl';
 const CHAT_ATTACHMENTS_DIRECTORY_SUFFIX = '.files';
