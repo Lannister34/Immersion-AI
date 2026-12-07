@@ -1,5 +1,3 @@
-export const generationModuleId = 'generation' as const;
-
 export type {
   ChatCompletionClient,
   ChatCompletionEndpoint,
@@ -20,11 +18,7 @@ export type {
   WorldNotesUpdateStatusFeed,
   WorldNotesUpdateStatusListener,
 } from './application/world-notes-updater.js';
-export {
-  createGenerationModule,
-  type GenerationModule,
-  type GenerationModuleDependencies,
-} from './generation-module.js';
+export { createGenerationModule, type GenerationModule } from './generation-module.js';
 export { InFlightChatCompletionClient } from './infrastructure/in-flight-chat-completion-client.js';
 export { InMemoryGenerationJobRegistry } from './infrastructure/in-memory-generation-job-registry.js';
 export type { WorldNotesUpdateTiming } from './infrastructure/in-memory-world-notes-updater.js';
