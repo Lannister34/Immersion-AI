@@ -10,6 +10,7 @@ import type { ReplyChannel } from '@immersion/domain/generation';
 export type GenerationJobEventSubscriber = (event: GenerationJobEvent) => void;
 
 export interface ChatReplyGenerationJobRunnerInput {
+  commit<T>(persist: () => Promise<T>): Promise<T>;
   publishDelta: (delta: string, channel: ReplyChannel) => void;
   signal: AbortSignal;
 }

@@ -1,15 +1,15 @@
-import type { GenerationJobDto } from '@immersion/contracts/generation';
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 import { describe, expect, it } from 'vitest';
 
+import { createDeferred } from '../../../test-support/deferred.js';
 import { FakeChatCompletionClient } from '../../../test-support/fake-chat-completion-client.js';
+import { waitForSettledGenerationJob } from '../../../test-support/generation-jobs.js';
 import { InMemoryChatSessions } from '../../../test-support/in-memory-chat-sessions.js';
 import { createManualClock } from '../../../test-support/manual-clock.js';
 import { createPromptingModule, heuristicTokenCounter } from '../../prompting/index.js';
 import { InMemoryGenerationJobRegistry } from '../infrastructure/in-memory-generation-job-registry.js';
 import type { ChatCompletionClient, ChatCompletionEndpoint } from './chat-completion-client.js';
 import { ProviderGenerationError } from './generation-errors.js';
-import type { GenerationJobRegistry } from './generation-job-registry.js';
 import {
   type StartChatReplyGenerationJobDependencies,
   startChatReplyGenerationJob,
@@ -90,18 +90,85 @@ function createInMemoryPorts(chatCompletionClient: ChatCompletionClient): InMemo
   };
 }
 
-function settledJob(registry: GenerationJobRegistry, jobId: string): Promise<GenerationJobDto> {
-  return new Promise((resolve) => {
-    const unsubscribe = registry.subscribe(jobId, (event) => {
-      if (event.type === 'generation.job.updated' && event.job.completedAt !== null) {
-        unsubscribe();
-        resolve(event.job);
-      }
-    });
-  });
+interface HeldReplyWrite {
+  readonly started: Promise<void>;
+  release(): void;
+}
+
+function holdReplyWrites(chats: InMemoryChatSessions): HeldReplyWrite {
+  const held = createDeferred();
+  const started = createDeferred();
+  const appendChatMessages = chats.appendChatMessages.bind(chats);
+  const appendAssistantMessageContinuation = chats.appendAssistantMessageContinuation.bind(chats);
+
+  chats.appendChatMessages = async (...args: Parameters<InMemoryChatSessions['appendChatMessages']>) => {
+    if (args[1].some((message) => message.role === 'assistant')) {
+      started.resolve();
+      await held.promise;
+    }
+
+    return appendChatMessages(...args);
+  };
+  chats.appendAssistantMessageContinuation = async (
+    ...args: Parameters<InMemoryChatSessions['appendAssistantMessageContinuation']>
+  ) => {
+    started.resolve();
+    await held.promise;
+
+    return appendAssistantMessageContinuation(...args);
+  };
+
+  return { release: () => held.resolve(), started: started.promise };
 }
 
 describe('startChatReplyGenerationJob', () => {
+  it('lets a reply that is being saved finish when cancel arrives', async () => {
+    const client = new FakeChatCompletionClient().reply({ content: 'Ответ уже сохраняется.' });
+    const { chats, dependencies } = createInMemoryPorts(client);
+    const write = holdReplyWrites(chats);
+
+    const started = await startChatReplyGenerationJob(
+      { chatId: CHAT_ID, message: 'Успеешь ответить?', mode: 'reply' },
+      dependencies,
+    );
+    const settled = waitForSettledGenerationJob(dependencies.generationJobs, started.job.id);
+    await write.started;
+
+    expect(dependencies.generationJobs.cancel(started.job.id)?.status).toBe('running');
+
+    write.release();
+
+    expect(await settled).toMatchObject({ error: null, status: 'completed' });
+    expect((await chats.getChatSession(CHAT_ID))?.messages.map(({ content, role }) => ({ content, role }))).toEqual([
+      { content: 'Успеешь ответить?', role: 'user' },
+      { content: 'Ответ уже сохраняется.', role: 'assistant' },
+    ]);
+  });
+
+  it('lets a continuation that is being saved finish when cancel arrives', async () => {
+    const client = new FakeChatCompletionClient().reply({ content: ' и продолжение.' });
+    const { chats, dependencies } = createInMemoryPorts(client);
+    await chats.appendChatMessages(CHAT_ID, [
+      { content: 'Продолжай.', createdAt: '2026-04-01T11:30:00.000Z', role: 'user' },
+      { content: 'Начало ответа', createdAt: '2026-04-01T11:31:00.000Z', role: 'assistant' },
+    ]);
+    const write = holdReplyWrites(chats);
+
+    const started = await startChatReplyGenerationJob({ chatId: CHAT_ID, mode: 'continue' }, dependencies);
+    const settled = waitForSettledGenerationJob(dependencies.generationJobs, started.job.id);
+    await write.started;
+
+    expect(dependencies.generationJobs.cancel(started.job.id)?.status).toBe('running');
+
+    write.release();
+
+    expect(await settled).toMatchObject({ error: null, status: 'completed' });
+    expect((await chats.getChatSession(CHAT_ID))?.messages.at(-1)).toMatchObject({
+      content: 'Начало ответа и продолжение.',
+      role: 'assistant',
+    });
+  });
+
   it('appends the reply and completes the job', async () => {
     const client = new FakeChatCompletionClient().reply({
       content: 'Добрый вечер, Алексей.',
@@ -113,7 +180,7 @@ describe('startChatReplyGenerationJob', () => {
       { chatId: CHAT_ID, message: 'Добрый вечер.', mode: 'reply' },
       dependencies,
     );
-    const job = await settledJob(dependencies.generationJobs, started.job.id);
+    const job = await waitForSettledGenerationJob(dependencies.generationJobs, started.job.id);
 
     expect(started.job.status).toBe('queued');
     expect(started.session.messages.map(({ content, role }) => ({ content, role }))).toEqual([
@@ -142,7 +209,7 @@ describe('startChatReplyGenerationJob', () => {
       { chatId: CHAT_ID, message: 'Ты здесь?', mode: 'reply' },
       dependencies,
     );
-    const job = await settledJob(dependencies.generationJobs, started.job.id);
+    const job = await waitForSettledGenerationJob(dependencies.generationJobs, started.job.id);
 
     expect(job).toMatchObject({
       error: { code: 'provider_generation_failed', message: 'Провайдер ответил 500.' },

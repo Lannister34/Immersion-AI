@@ -1,1 +1,1 @@
-export { createSystemModule, type SystemModule, type SystemModuleDependencies } from './system-module.js';
+export { createSystemModule, type SystemModule } from './system-module.js';

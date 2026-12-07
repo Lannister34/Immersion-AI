@@ -44,6 +44,7 @@ export interface ChatReplyGenerationDependencies {
     | 'readChatAttachmentDataUrl'
   >;
   readonly clock: Clock;
+  commit<T>(persist: () => Promise<T>): Promise<T>;
   readonly prompting: Pick<PromptPlanPort, 'loadChatPromptContext' | 'resolveChatReplyGenerationPlan'>;
   readonly providers: ProviderEndpointResolver;
   readonly settings: GenerationSettingsSource;
@@ -135,7 +136,7 @@ export async function planFittingChatReply(
 
 export async function assertChatReplyFitsContext(
   session: ChatSessionDto,
-  dependencies: ChatReplyGenerationDependencies,
+  dependencies: FittingChatReplyDependencies,
 ): Promise<void> {
   await planFittingChatReply(session, dependencies);
 }
@@ -143,7 +144,7 @@ export async function assertChatReplyFitsContext(
 export async function refuseNewChatReplyThatCannotFit(
   command: StartChatReplyCommand,
   session: ChatSessionDto,
-  dependencies: ChatReplyGenerationDependencies,
+  dependencies: FittingChatReplyDependencies & Pick<ChatReplyGenerationDependencies, 'clock'>,
 ): Promise<void> {
   const pendingUserMessage: ChatMessageDto = {
     attachments: [],
@@ -252,15 +253,17 @@ export async function completeChatReplyForSession(
   options: ChatReplyGenerationOptions = {},
 ): Promise<ChatReplyGenerationResponse> {
   const content = await runChatCompletionForSession(sessionAfterUserMessage, dependencies, options);
-  const sessionAfterGeneratedExchange = await dependencies.chats.appendChatMessages(command.chatId, [
-    {
-      role: 'assistant',
-      content: content.content,
-      createdAt: dependencies.clock.now().toISOString(),
-      reasoning: content.reasoning,
-      stoppedAtTokenLimit: content.stoppedAtTokenLimit,
-    },
-  ]);
+  const sessionAfterGeneratedExchange = await dependencies.commit(() =>
+    dependencies.chats.appendChatMessages(command.chatId, [
+      {
+        role: 'assistant',
+        content: content.content,
+        createdAt: dependencies.clock.now().toISOString(),
+        reasoning: content.reasoning,
+        stoppedAtTokenLimit: content.stoppedAtTokenLimit,
+      },
+    ]),
+  );
   scheduleWorldNotesUpdate(sessionAfterGeneratedExchange, dependencies);
 
   return {
@@ -306,13 +309,15 @@ export async function completeChatReplyContinuationForSession(
   );
 
   try {
-    const sessionAfterContinuation = await dependencies.chats.appendAssistantMessageContinuation(command.chatId, {
-      continuation: continuationResponse.content,
-      expectedContentPrefix: lastMessage.content,
-      expectedMessageIndex: session.messages.length,
-      stoppedAtTokenLimit: continuationResponse.stoppedAtTokenLimit,
-      updatedAt: dependencies.clock.now().toISOString(),
-    });
+    const sessionAfterContinuation = await dependencies.commit(() =>
+      dependencies.chats.appendAssistantMessageContinuation(command.chatId, {
+        continuation: continuationResponse.content,
+        expectedContentPrefix: lastMessage.content,
+        expectedMessageIndex: session.messages.length,
+        stoppedAtTokenLimit: continuationResponse.stoppedAtTokenLimit,
+        updatedAt: dependencies.clock.now().toISOString(),
+      }),
+    );
     scheduleWorldNotesUpdate(sessionAfterContinuation, dependencies);
 
     return {
