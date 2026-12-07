@@ -1,6 +1,6 @@
 import { fetchRefusingRedirects } from '../../../../../platform/outbound-http/fetch-refusing-redirects.js';
 import type { HttpFetch } from '../../../../../platform/outbound-http/http-fetch.js';
-import { resolveChatCompletionsUrl } from '../../../../providers/application/generation-provider.js';
+import { resolveChatCompletionsUrl } from '../../../../providers/index.js';
 import type {
   ChatCompletionClient,
   ChatCompletionRequest,

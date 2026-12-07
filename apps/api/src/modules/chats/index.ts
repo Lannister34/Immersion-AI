@@ -1,5 +1,3 @@
-export const chatsModuleId = 'chats' as const;
-
 export { ChatMessageNotFoundError, ChatNotFoundError } from './application/append-chat-messages.js';
 export type { ChatAttachmentStore } from './application/chat-attachment-store.js';
 export {
@@ -19,6 +17,6 @@ export type {
   RecordModelWorldNotesInput,
   RecordModelWorldNotesOutcome,
 } from './application/record-model-world-notes.js';
-export { type ChatsModule, type ChatsModuleDependencies, createChatsModule } from './chats-module.js';
+export { type ChatsModule, createChatsModule } from './chats-module.js';
 export { FileChatRepository } from './infrastructure/file-chat-repository.js';
 export { chatsProblems } from './interface/http/chats-problems.js';
