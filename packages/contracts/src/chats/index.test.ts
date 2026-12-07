@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { base64LengthFor } from '../fields/base64-length.js';
 import { CHAT_IMPORT_MAX_BYTES, IMAGE_UPLOAD_MAX_BYTES } from '../fields/upload-limits.js';
 import {
+  ChatGenerationSettingsDtoSchema,
   ImportChatCommandSchema,
+  UpdateChatGenerationSettingsCommandSchema,
   UpdateChatWorldNotesCommandSchema,
   UploadChatAttachmentCommandSchema,
   WORLD_NOTES_PINNED_MAX_LENGTH,
@@ -50,5 +52,38 @@ describe('world notes caps', () => {
     expect(UpdateChatWorldNotesCommandSchema.safeParse({ expectedRevision: -1, pinned: '', text: '' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('chat generation settings text caps', () => {
+  const settings = {
+    additionalInstructions: null,
+    samplerPresetId: null,
+    sampling: {
+      contextTrimStrategy: null,
+      maxContextLength: null,
+      maxTokens: null,
+      minP: null,
+      presencePenalty: null,
+      repeatPenalty: null,
+      repeatPenaltyRange: null,
+      temperature: null,
+      topK: null,
+      topP: null,
+    },
+    systemPrompt: null,
+    systemPromptOrigin: null,
+  };
+
+  it.each([
+    'additionalInstructions',
+    'systemPrompt',
+  ])('caps %s at 20,000 characters in the update command but not in the response', (field) => {
+    const atCap = { ...settings, [field]: 'Ж'.repeat(20_000) };
+    const overCap = { ...settings, [field]: 'Ж'.repeat(20_001) };
+
+    expect(UpdateChatGenerationSettingsCommandSchema.safeParse(atCap).success).toBe(true);
+    expect(UpdateChatGenerationSettingsCommandSchema.safeParse(overCap).success).toBe(false);
+    expect(ChatGenerationSettingsDtoSchema.safeParse(overCap).success).toBe(true);
   });
 });

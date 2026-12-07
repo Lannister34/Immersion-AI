@@ -11,11 +11,15 @@ import {
   WORLD_NOTES_PINNED_MAX_LENGTH,
   WORLD_NOTES_TEXT_MAX_LENGTH,
 } from '@immersion/contracts/chats';
-import { ChatReplyPromptPreviewResponseSchema } from '@immersion/contracts/generation';
+import {
+  ChatReplyPromptPreviewResponseSchema,
+  StartChatReplyGenerationJobResponseSchema,
+} from '@immersion/contracts/generation';
 import { ApiProblemSchema } from '@immersion/contracts/problems';
 import { LibraryPromptDetailResponseSchema } from '@immersion/contracts/prompt-library';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { waitForGenerationJob } from './test-support/generation-jobs.js';
 import { readProviderChatRequest } from './test-support/provider-chat-request.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
@@ -204,6 +208,31 @@ describe('chat world notes', () => {
     expect(system?.content).toContain(`Pinned by the user:\n${PINNED_TEXT}\n\nNotes:\n${NOTES_TEXT}`);
     expect(preview.diagnostics.systemPromptText).not.toContain('World notes');
     expect(preview.diagnostics.tokenEstimate.worldNotes).toBeGreaterThan(0);
+  });
+
+  it('builds a regenerate prompt without the notes written after the reply it replaces', async () => {
+    const chatId = await createChat();
+    const first = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply',
+      payload: { chatId, message: 'Я стучу в дверь маяка.' },
+    });
+    await writeNotes(chatId);
+
+    const regenerate = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-jobs/regenerate',
+      payload: { chatId },
+    });
+    const started = StartChatReplyGenerationJobResponseSchema.parse(regenerate.json());
+    await waitForGenerationJob(api(), started.job.id, 'completed');
+
+    expect(first.statusCode).toBe(200);
+    expect(regenerate.statusCode).toBe(202);
+    expect(started.session.worldNotes).toMatchObject({ pinned: PINNED_TEXT, text: '' });
+    const system = readProviderChatRequest(api().http, 1).messages[0];
+    expect(system?.content).toContain(PINNED_TEXT);
+    expect(system?.content).not.toContain(NOTES_TEXT);
   });
 
   it('copies the notes into a branch and through an export and import', async () => {

@@ -1,8 +1,15 @@
 import type { ChatMessageDto, ChatSessionDto, ChatSummaryDto } from '@immersion/contracts/chats';
 
+import {
+  assertTrailingMessages,
+  assertTranscriptUnchanged,
+  ChatTranscriptChangedError,
+} from '../modules/chats/index.js';
 import type {
   AssistantMessageContinuation,
+  AssistantRepliesReplacement,
   ChatMessageAppend,
+  ChatMessagesAppendOptions,
   ChatSessionPort,
   ChatTitleUpdate,
   UserMessageAppend,
@@ -18,6 +25,7 @@ type InMemoryChatSessionPort = Pick<
   | 'appendUserMessage'
   | 'getChatSession'
   | 'readChatAttachmentDataUrl'
+  | 'replaceTrailingAssistantMessages'
   | 'updateChatTitle'
 >;
 
@@ -93,12 +101,12 @@ export class InMemoryChatSessions implements InMemoryChatSessionPort {
   async appendChatMessages(
     chatId: string,
     messages: ChatMessageAppend[],
-    options: { requireEmptyTranscript?: boolean } = {},
+    options: ChatMessagesAppendOptions = {},
   ): Promise<ChatSessionDto> {
     const session = this.#require(chatId);
 
-    if (options.requireEmptyTranscript && session.messages.length > 0) {
-      throw new Error(`Chat ${chatId} already has messages.`);
+    if (options.expected) {
+      assertTranscriptUnchanged(chatId, session.messages, options.expected);
     }
 
     for (const message of messages) {
@@ -127,12 +135,30 @@ export class InMemoryChatSessions implements InMemoryChatSessionPort {
       lastMessage?.role !== 'assistant' ||
       !lastMessage.content.startsWith(input.expectedContentPrefix)
     ) {
-      throw new Error(`The last message of chat ${chatId} changed.`);
+      throw new ChatTranscriptChangedError(chatId);
     }
 
     lastMessage.content += input.continuation;
     lastMessage.stoppedAtTokenLimit = input.stoppedAtTokenLimit;
     session.chat.updatedAt = input.updatedAt;
+
+    return this.#summarize(session);
+  }
+
+  async replaceTrailingAssistantMessages(
+    chatId: string,
+    { answeredContent, expected, replacedContents, reply }: AssistantRepliesReplacement,
+  ): Promise<ChatSessionDto> {
+    const session = this.#require(chatId);
+
+    assertTranscriptUnchanged(chatId, session.messages, expected);
+    assertTrailingMessages(chatId, session.messages, [
+      { content: answeredContent, role: 'user' },
+      ...replacedContents.map((content) => ({ content, role: 'assistant' as const })),
+    ]);
+    session.messages.splice(session.messages.length - replacedContents.length);
+    session.messages.push(this.#toMessage(chatId, session.messages.length + 1, { ...reply, role: 'assistant' }));
+    session.chat.updatedAt = reply.createdAt;
 
     return this.#summarize(session);
   }
