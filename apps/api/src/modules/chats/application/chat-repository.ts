@@ -8,6 +8,7 @@ import type {
   ChatWorldNotesRecord,
   CreateGenericChatInput,
 } from './chat-records.js';
+import type { TranscriptMessageFingerprint, TranscriptPrecondition } from './transcript-precondition.js';
 
 export interface ForkGenericChatInput {
   createdAt: string;
@@ -22,7 +23,7 @@ export interface ListGenericChatsOptions {
 }
 
 export interface AppendGenericChatMessagesOptions {
-  requireEmptyTranscript?: boolean;
+  expected?: TranscriptPrecondition;
 }
 
 export interface AppendContinuationToLastAssistantMessageInput {
@@ -33,8 +34,11 @@ export interface AppendContinuationToLastAssistantMessageInput {
   updatedAt: string;
 }
 
-export interface TruncateGenericChatMessagesOptions {
-  expectedRemovedMessages?: ReadonlyArray<Pick<ChatMessageRecord, 'content' | 'role'>>;
+export interface ReplaceTrailingGenericChatMessagesInput {
+  answered: TranscriptMessageFingerprint;
+  expected: TranscriptPrecondition;
+  replaced: readonly TranscriptMessageFingerprint[];
+  replacement: AppendChatMessageInput;
 }
 
 export interface UpdateGenericChatGenerationSettingsOptions {
@@ -82,11 +86,14 @@ export interface ChatRepository {
   listGenericChats(options?: ListGenericChatsOptions): Promise<ChatSummaryRecord[]>;
   readChatExport(chatId: string): Promise<ChatExportRecord | null>;
   readChatSummaryWithSearchText(chatId: string): Promise<ChatSummaryWithSearchText | null>;
+  replaceTrailingGenericChatMessages(
+    chatId: string,
+    input: ReplaceTrailingGenericChatMessagesInput,
+  ): Promise<ChatSessionRecord | null>;
   truncateGenericChatMessagesFromIndex(
     chatId: string,
     fromIndex: number,
     updatedAt: string,
-    options?: TruncateGenericChatMessagesOptions,
   ): Promise<ChatSessionRecord | null>;
   updateGenericChatBindings(
     chatId: string,

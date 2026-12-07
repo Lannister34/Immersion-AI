@@ -20,15 +20,12 @@ import {
 } from '../../../platform/storage/rename-with-retry.js';
 import { SYSTEM_RENAME_RETRY } from '../../../platform/storage/system-rename-retry.js';
 import { readStoredReplyTokenLimit } from '../../settings/index.js';
+import { assertTrailingMessages } from '../application/assert-trailing-messages.js';
+import { assertTranscriptUnchanged } from '../application/assert-transcript-unchanged.js';
 import type { ChatAttachmentStore } from '../application/chat-attachment-store.js';
 import { ChatAttachmentNotFoundError } from '../application/chat-attachments.js';
 import { ChatAttachmentsBusyError } from '../application/chat-attachments-busy-error.js';
-import {
-  ChatLastMessageChangedError,
-  ChatTitleConflictError,
-  ChatTranscriptChangedError,
-  ChatTranscriptNotEmptyError,
-} from '../application/chat-conflicts.js';
+import { ChatTitleConflictError, ChatTranscriptChangedError } from '../application/chat-conflicts.js';
 import type { ChatFileStatRecord, ChatSummaryWithSearchText } from '../application/chat-read-model.js';
 import type {
   AppendChatMessageInput,
@@ -54,7 +51,7 @@ import type {
   ForkGenericChatInput,
   GenericChatBindingsUpdate,
   ListGenericChatsOptions,
-  TruncateGenericChatMessagesOptions,
+  ReplaceTrailingGenericChatMessagesInput,
   UpdateGenericChatGenerationSettingsOptions,
   UpdateGenericChatTitleOptions,
   WorldNotesTransform,
@@ -785,8 +782,8 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
         return null;
       }
 
-      if (options?.requireEmptyTranscript && currentSession.messages.length > 0) {
-        throw new ChatTranscriptNotEmptyError(chatId);
+      if (options?.expected) {
+        assertTranscriptUnchanged(chatId, currentSession.messages, options.expected);
       }
 
       if (messages.length === 0) {
@@ -833,7 +830,7 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
         lastMessage.content.startsWith(input.expectedContentPrefix);
 
       if (!lastMessageStillMatches) {
-        throw new ChatLastMessageChangedError(chatId);
+        throw new ChatTranscriptChangedError(chatId);
       }
 
       const filePath = this.chatFilePath(chatId);
@@ -848,7 +845,7 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       const targetLine = parseStoredChatLine(existingMessageLines[targetIndex] ?? '', filePath, targetIndex + 2);
 
       if (!targetLine) {
-        throw new ChatLastMessageChangedError(chatId);
+        throw new ChatTranscriptChangedError(chatId);
       }
 
       const { extra: _previousExtra, ...targetLineWithoutExtra } = targetLine;
@@ -1477,11 +1474,59 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
     });
   }
 
+  async replaceTrailingGenericChatMessages(
+    chatId: string,
+    { answered, expected, replaced, replacement }: ReplaceTrailingGenericChatMessagesInput,
+  ): Promise<ChatSessionRecord | null> {
+    return this.writeQueue.run(chatId, async () => {
+      await this.assertAttachmentsStored(chatId, [replacement]);
+      const currentSession = await this.readChat(chatId);
+
+      if (!currentSession) {
+        return null;
+      }
+
+      assertTranscriptUnchanged(chatId, currentSession.messages, expected);
+      assertTrailingMessages(chatId, currentSession.messages, [answered, ...replaced]);
+
+      const filePath = this.chatFilePath(chatId);
+      const rawContent = await fs.readFile(filePath, 'utf8');
+      const lines = rawContent
+        .split(/\r?\n/u)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
+      const existingHeader = lines[0] ? parseStoredHeaderRecord(lines[0], filePath) : null;
+      const existingMessageLines = existingHeader ? lines.slice(1) : lines;
+      const firstLineNumber = existingHeader ? 2 : 1;
+      const messageLineIndexes = existingMessageLines.flatMap((line, index) =>
+        parseStoredChatLine(line, filePath, firstLineNumber + index) ? [index] : [],
+      );
+      const replacedLineIndexes = new Set(messageLineIndexes.slice(messageLineIndexes.length - replaced.length));
+      const keptMessages = currentSession.messages.slice(0, currentSession.messages.length - replaced.length);
+      const nextLines = [
+        JSON.stringify(
+          updateHeaderRecord(
+            existingHeader,
+            currentSession,
+            replacement.createdAt,
+            currentSession.generationSettings,
+            changedWorldNotes(currentSession, keptMessages, null),
+          ),
+        ),
+        ...existingMessageLines.filter((_, index) => !replacedLineIndexes.has(index)),
+        JSON.stringify(createStoredChatLine(replacement)),
+      ];
+
+      await writeFileAtomically(filePath, `${nextLines.join('\n')}\n`);
+
+      return this.readChat(chatId);
+    });
+  }
+
   async truncateGenericChatMessagesFromIndex(
     chatId: string,
     fromIndex: number,
     updatedAt: string,
-    options: TruncateGenericChatMessagesOptions = {},
   ): Promise<ChatSessionRecord | null> {
     return this.writeQueue.run(chatId, async () => {
       const currentSession = await this.readChat(chatId);
@@ -1492,21 +1537,6 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
 
       if (fromIndex < 1 || fromIndex > currentSession.messages.length) {
         return null;
-      }
-
-      const { expectedRemovedMessages } = options;
-      const removedMessages = currentSession.messages.slice(fromIndex - 1);
-
-      if (
-        expectedRemovedMessages &&
-        (removedMessages.length !== expectedRemovedMessages.length ||
-          removedMessages.some(
-            (message, index) =>
-              message.role !== expectedRemovedMessages[index]?.role ||
-              message.content !== expectedRemovedMessages[index]?.content,
-          ))
-      ) {
-        throw new ChatTranscriptChangedError(chatId);
       }
 
       const filePath = this.chatFilePath(chatId);
