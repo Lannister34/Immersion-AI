@@ -1,8 +1,6 @@
-export { ChatMessageNotFoundError, ChatNotFoundError } from './application/append-chat-messages.js';
 export { assertTrailingMessages } from './application/assert-trailing-messages.js';
 export { assertTranscriptUnchanged } from './application/assert-transcript-unchanged.js';
 export type { ChatAttachmentStore } from './application/chat-attachment-store.js';
-export { ChatTranscriptChangedError } from './application/chat-conflicts.js';
 export type {
   ChatFileStatRecord,
   ChatSearchTextRecord,
@@ -18,5 +16,6 @@ export type {
 export type { TranscriptPrecondition } from './application/transcript-precondition.js';
 export { transcriptPreconditionOf } from './application/transcript-precondition-of.js';
 export { type ChatsModule, createChatsModule } from './chats-module.js';
+export { ChatMessageNotFoundError, ChatNotFoundError, ChatTranscriptChangedError } from './domain/chat-errors.js';
 export { FileChatRepository } from './infrastructure/file-chat-repository.js';
 export { chatsProblems } from './interface/http/chats-problems.js';
