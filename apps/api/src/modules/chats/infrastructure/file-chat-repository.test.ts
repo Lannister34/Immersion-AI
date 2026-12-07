@@ -89,6 +89,17 @@ const REPLACE_GUARD_CASES: readonly ReplaceGuardCase[] = [
       { role: 'assistant', content: 'продолжение' },
     ],
   },
+  {
+    name: 'the answered user message was edited since the read',
+    messagesRead: [
+      { role: 'user', content: 'вопрос' },
+      { role: 'assistant', content: 'ответ' },
+    ],
+    messagesOnDisk: [
+      { role: 'user', content: 'вопрос после правки' },
+      { role: 'assistant', content: 'ответ' },
+    ],
+  },
 ];
 
 describe('FileChatRepository', () => {
@@ -312,11 +323,13 @@ describe('FileChatRepository', () => {
       messagesOnDisk.map((message) => ({ ...message, createdAt: '2026-01-01T00:00:01.000Z' })),
     );
     const fileBefore = await fs.readFile(resolveChatFilePath(chatId), 'utf8');
+    const [answered = { role: 'user', content: '' }, ...replaced] = messagesRead;
 
     await expect(
       repository.replaceTrailingGenericChatMessages(chatId, {
+        answered,
         expected: transcriptPreconditionOf(messagesRead),
-        replaced: messagesRead.slice(1),
+        replaced,
         replacement: { role: 'assistant', content: 'новый ответ', createdAt: '2026-01-01T00:00:03.000Z' },
       }),
     ).rejects.toBeInstanceOf(ChatTranscriptChangedError);
@@ -341,6 +354,7 @@ describe('FileChatRepository', () => {
     ]);
 
     const replaced = await repository.replaceTrailingGenericChatMessages(chatId, {
+      answered: { role: 'user', content: 'вопрос' },
       expected: transcriptPreconditionOf(read?.messages ?? []),
       replaced: [
         { role: 'assistant', content: 'ответ' },
@@ -387,6 +401,7 @@ describe('FileChatRepository', () => {
     const read = await repository.getGenericChatSession(chatId);
 
     await repository.replaceTrailingGenericChatMessages(chatId, {
+      answered: { role: 'user', content: 'вопрос' },
       expected: transcriptPreconditionOf(read?.messages ?? []),
       replaced: [{ role: 'assistant', content: 'ответ' }],
       replacement: { role: 'assistant', content: 'новый ответ', createdAt: '2026-01-01T00:00:03.000Z' },
@@ -404,6 +419,7 @@ describe('FileChatRepository', () => {
   it('answers null when replacing the replies of a chat that does not exist', async () => {
     await expect(
       createRepository().replaceTrailingGenericChatMessages('missing-replace-chat', {
+        answered: { role: 'user', content: 'вопрос' },
         expected: transcriptPreconditionOf([]),
         replaced: [],
         replacement: { role: 'assistant', content: 'ответ', createdAt: '2026-01-01T00:00:01.000Z' },

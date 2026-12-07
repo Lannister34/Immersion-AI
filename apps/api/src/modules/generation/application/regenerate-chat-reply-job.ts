@@ -48,6 +48,7 @@ export async function regenerateChatReplyJob(
       startCommand,
       sessionForPrompt,
       {
+        answeredContent: regeneration.userMessage.content,
         expected: regeneration.expected,
         replacedContents: regeneration.droppedMessages.map(({ content }) => content),
       },

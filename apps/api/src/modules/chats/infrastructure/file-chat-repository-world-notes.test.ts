@@ -164,6 +164,7 @@ describe('FileChatRepository world notes', () => {
       'replacing the reply with a regenerated one',
       (repository: FileChatRepository) =>
         repository.replaceTrailingGenericChatMessages('rollback-chat', {
+          answered: SECOND_QUESTION,
           expected: transcriptPreconditionOf(TRANSCRIPT),
           replaced: [SECOND_REPLY],
           replacement: { content: 'Дверь открывает мальчик Тим.', createdAt: LATER, role: 'assistant' },

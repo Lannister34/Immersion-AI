@@ -1577,6 +1577,30 @@ describe('generation routes', () => {
     ]);
   });
 
+  it('keeps the old reply and the edited question when the answered user message is edited during regenerate', async () => {
+    const provider = api().http.hold('POST', CHAT_COMPLETIONS_URL);
+    const { chat, payload } = await startRegenerateOf('Смотритель видел корабль-призрак.');
+    await provider.started;
+
+    const editResponse = await api().app.inject({
+      method: 'PATCH',
+      url: `/api/chats/${chat.id}/messages/1`,
+      payload: { content: 'Расскажи легенду старого маяка.' },
+    });
+    provider.release(openAiChatCompletion('Огонь маяка зажигается сам в шторм.'));
+    const failedJob = await waitForGenerationJob(api(), payload.job.id, 'failed');
+
+    expect(editResponse.statusCode).toBe(200);
+    expect(failedJob.error).toEqual({
+      code: 'chat_changed_during_generation',
+      message: 'Чат изменился во время генерации — ответ не был сохранён.',
+    });
+    expect(await readTranscript(chat.id)).toEqual([
+      { role: 'user', content: 'Расскажи легенду старого маяка.' },
+      { role: 'assistant', content: 'Смотритель видел корабль-призрак.' },
+    ]);
+  });
+
   it('drops the reply and keeps the transcript when the user message is deleted during generation', async () => {
     const provider = api().http.hold('POST', CHAT_COMPLETIONS_URL);
     const chat = await createChat();

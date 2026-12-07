@@ -70,6 +70,7 @@ describe('InMemoryChatSessions', () => {
       { content: 'Жили-были', createdAt: CREATED_AT, role: 'assistant' },
     ]);
     const replacement = {
+      answeredContent: 'Расскажи сказку.',
       expected: transcriptPreconditionOf(read.messages),
       replacedContents: ['Жили-были'],
       reply: {
@@ -89,6 +90,33 @@ describe('InMemoryChatSessions', () => {
     await expect(chats.replaceTrailingAssistantMessages('chat-6', replacement)).rejects.toThrow(
       new ChatTranscriptChangedError('chat-6'),
     );
+  });
+
+  it('refuses to replace the trailing replies once the user message they answer has changed', async () => {
+    const chats = new InMemoryChatSessions();
+    chats.create('chat-7', CREATED_AT);
+    const read = await chats.appendChatMessages('chat-7', [
+      { content: 'Расскажи сказку.', createdAt: CREATED_AT, role: 'user' },
+      { content: 'Жили-были', createdAt: CREATED_AT, role: 'assistant' },
+    ]);
+
+    await expect(
+      chats.replaceTrailingAssistantMessages('chat-7', {
+        answeredContent: 'Расскажи былину.',
+        expected: transcriptPreconditionOf(read.messages),
+        replacedContents: ['Жили-были'],
+        reply: {
+          content: 'В тридевятом царстве',
+          createdAt: '2026-04-01T11:00:07.000Z',
+          reasoning: null,
+          stoppedAtTokenLimit: false,
+        },
+      }),
+    ).rejects.toThrow(new ChatTranscriptChangedError('chat-7'));
+    expect((await chats.getChatSession('chat-7'))?.messages.map(({ content }) => content)).toEqual([
+      'Расскажи сказку.',
+      'Жили-были',
+    ]);
   });
 
   it('appends a user message with the images it names', async () => {

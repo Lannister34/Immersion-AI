@@ -35,6 +35,7 @@ export interface AppendContinuationToLastAssistantMessageInput {
 }
 
 export interface ReplaceTrailingGenericChatMessagesInput {
+  answered: TranscriptMessageFingerprint;
   expected: TranscriptPrecondition;
   replaced: readonly TranscriptMessageFingerprint[];
   replacement: AppendChatMessageInput;

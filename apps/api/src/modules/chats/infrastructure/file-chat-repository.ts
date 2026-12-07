@@ -1476,7 +1476,7 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
 
   async replaceTrailingGenericChatMessages(
     chatId: string,
-    { expected, replaced, replacement }: ReplaceTrailingGenericChatMessagesInput,
+    { answered, expected, replaced, replacement }: ReplaceTrailingGenericChatMessagesInput,
   ): Promise<ChatSessionRecord | null> {
     return this.writeQueue.run(chatId, async () => {
       await this.assertAttachmentsStored(chatId, [replacement]);
@@ -1487,7 +1487,7 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       }
 
       assertTranscriptUnchanged(chatId, currentSession.messages, expected);
-      assertTrailingMessages(chatId, currentSession.messages, replaced);
+      assertTrailingMessages(chatId, currentSession.messages, [answered, ...replaced]);
 
       const filePath = this.chatFilePath(chatId);
       const rawContent = await fs.readFile(filePath, 'utf8');

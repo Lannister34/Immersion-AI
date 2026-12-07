@@ -68,6 +68,7 @@ export interface AssistantReply {
 }
 
 export interface AssistantRepliesReplacement {
+  answeredContent: string;
   expected: TranscriptPrecondition;
   replacedContents: readonly string[];
   reply: AssistantReply;

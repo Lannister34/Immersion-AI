@@ -14,6 +14,7 @@ export interface AssistantReplyInput {
 }
 
 export interface TrailingAssistantMessagesReplacement {
+  readonly answeredContent: string;
   readonly expected: TranscriptPrecondition;
   readonly replacedContents: readonly string[];
   readonly reply: AssistantReplyInput;
@@ -29,10 +30,11 @@ export interface ReplaceTrailingAssistantMessagesDependencies {
 }
 
 export async function replaceTrailingAssistantMessages(
-  { chatId, expected, replacedContents, reply }: ReplaceTrailingAssistantMessagesCommand,
+  { answeredContent, chatId, expected, replacedContents, reply }: ReplaceTrailingAssistantMessagesCommand,
   { chatRepository, profile }: ReplaceTrailingAssistantMessagesDependencies,
 ): Promise<ChatSessionDto> {
   const session = await chatRepository.replaceTrailingGenericChatMessages(chatId, {
+    answered: { content: answeredContent, role: 'user' },
     expected,
     replaced: replacedContents.map((content) => ({ content, role: 'assistant' })),
     replacement: { ...reply, role: 'assistant' },

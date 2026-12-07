@@ -147,16 +147,15 @@ export class InMemoryChatSessions implements InMemoryChatSessionPort {
 
   async replaceTrailingAssistantMessages(
     chatId: string,
-    { expected, replacedContents, reply }: AssistantRepliesReplacement,
+    { answeredContent, expected, replacedContents, reply }: AssistantRepliesReplacement,
   ): Promise<ChatSessionDto> {
     const session = this.#require(chatId);
 
     assertTranscriptUnchanged(chatId, session.messages, expected);
-    assertTrailingMessages(
-      chatId,
-      session.messages,
-      replacedContents.map((content) => ({ content, role: 'assistant' })),
-    );
+    assertTrailingMessages(chatId, session.messages, [
+      { content: answeredContent, role: 'user' },
+      ...replacedContents.map((content) => ({ content, role: 'assistant' as const })),
+    ]);
     session.messages.splice(session.messages.length - replacedContents.length);
     session.messages.push(this.#toMessage(chatId, session.messages.length + 1, { ...reply, role: 'assistant' }));
     session.chat.updatedAt = reply.createdAt;
