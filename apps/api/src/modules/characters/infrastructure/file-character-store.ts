@@ -222,8 +222,7 @@ export function createFileCharacterStore({ directory, logger }: FileCharacterSto
   }
 
   function avatarCandidatePathsOf(id: string): string[] {
-    const base = baseNameOf(id);
-    return AVATAR_FILE_EXTENSIONS.map((extension) => resolveContainedFilePath(directory, `${base}${extension}`));
+    return avatarSiblingsOf(id).map((name) => resolveContainedFilePath(directory, name));
   }
 
   async function findAvatarFilePath(id: string): Promise<string | null> {
