@@ -92,7 +92,7 @@ async function planChronicle(
     messages: session.messages,
     speakers: {
       assistant: session.characterName ?? session.chat.characterName ?? 'Narrator',
-      user: session.userName.trim() || 'User',
+      user: session.userName,
     },
     trimmedMessageIds,
   });

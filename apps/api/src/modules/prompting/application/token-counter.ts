@@ -1,4 +1,4 @@
-export type TokenCountMethod = 'approximate' | 'exact';
+import type { TokenCountMethod } from '@immersion/contracts/generation';
 
 export interface TokenCountResult {
   counts: number[];

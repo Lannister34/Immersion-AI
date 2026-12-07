@@ -1,27 +1,12 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
-import type { SamplerPresetSummary, SettingsOverviewResponse } from '@immersion/contracts/settings';
 import type { PromptCharacterSnapshot } from '@immersion/domain/prompting';
 import { describe, expect, it } from 'vitest';
-import { disabledWorldNotes } from '../../test-support/world-notes-fixture.js';
+import { chatSessionFixture } from '../../test-support/chat-session-fixture.js';
+import { samplerPresetFixture } from '../../test-support/sampler-preset-fixture.js';
+import { settingsOverviewFixture } from '../../test-support/settings-overview-fixture.js';
 import { buildChatReplyPrompt, buildChatReplyPromptBundle } from './application/build-chat-reply-prompt.js';
 
-const settings: SettingsOverviewResponse = {
-  profile: {
-    responseLanguage: 'none',
-    streamingEnabled: false,
-    systemPromptTemplate: 'Global system prompt.',
-    thinkingEnabled: true,
-    messageFormatting: { actionsItalic: true, quotesHighlighted: false },
-    userName: 'Tester',
-    userPersona: '',
-  },
-  sampler: {
-    activePresetId: 'default',
-    modelBindingCount: 0,
-    modelBindings: [],
-    presets: [],
-  },
-};
+const settings = settingsOverviewFixture({ profile: { systemPromptTemplate: 'Global system prompt.' } });
 
 const roleplayCharacter: PromptCharacterSnapshot = {
   description: 'Дракон-книжник из Виндхолла.',
@@ -31,69 +16,14 @@ const roleplayCharacter: PromptCharacterSnapshot = {
   systemPrompt: null,
 };
 
-const defaultSamplerPreset: SamplerPresetSummary = {
-  contextTrimStrategy: 'trim_middle',
-  id: 'default',
-  maxContextLength: 8192,
-  maxTokens: 600,
-  minP: 0,
-  name: 'Default',
-  presencePenalty: 0,
-  repeatPenalty: 1,
-  repeatPenaltyRange: 0,
-  temperature: 1,
-  topK: 0,
-  topP: 1,
-};
+const defaultSamplerPreset = samplerPresetFixture();
 
 function buildSession(
   messages: ChatSessionDto['messages'],
   systemPrompt: string | null = null,
   additionalInstructions: string | null = null,
 ): ChatSessionDto {
-  return {
-    characterAvatarUrl: null,
-    characterId: null,
-    characterName: null,
-    scenarioId: null,
-    scenarioName: null,
-    lorebookIds: [],
-    chat: {
-      characterAvatarUrl: null,
-      characterId: null,
-      characterName: null,
-      scenarioId: null,
-      scenarioName: null,
-      lorebookIds: [],
-      createdAt: '2026-01-01T00:00:00.000Z',
-      id: 'chat-1',
-      lastMessagePreview: null,
-      messageCount: messages.length,
-      title: 'Prompt test',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    },
-    generationSettings: {
-      additionalInstructions,
-      samplerPresetId: null,
-      sampling: {
-        contextTrimStrategy: null,
-        maxContextLength: null,
-        maxTokens: null,
-        minP: null,
-        presencePenalty: null,
-        repeatPenalty: null,
-        repeatPenaltyRange: null,
-        temperature: null,
-        topK: null,
-        topP: null,
-      },
-      systemPrompt,
-      systemPromptOrigin: null,
-    },
-    messages,
-    userName: 'Tester',
-    worldNotes: disabledWorldNotes(),
-  };
+  return chatSessionFixture({ additionalInstructions, messages, systemPrompt });
 }
 
 describe('buildChatReplyPrompt', () => {

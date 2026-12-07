@@ -678,7 +678,7 @@ async function readChatFile(
 
   return {
     chat: summary,
-    userName: getString(header?.user_name) || null,
+    userName: getString(header?.user_name).trim() || null,
     characterId: summary.characterId,
     characterName: summary.characterName,
     scenarioId: summary.scenarioId,

@@ -5,40 +5,18 @@ import {
   WORLD_NOTES_PINNED_MAX_LENGTH,
   WORLD_NOTES_TEXT_MAX_LENGTH,
 } from '@immersion/contracts/chats';
-import type { SamplerPresetSummary, SettingsOverviewResponse } from '@immersion/contracts/settings';
 import { describe, expect, it } from 'vitest';
 
+import { chatSessionFixture } from '../../test-support/chat-session-fixture.js';
+import { samplerPresetFixture } from '../../test-support/sampler-preset-fixture.js';
+import { settingsOverviewFixture } from '../../test-support/settings-overview-fixture.js';
 import { disabledWorldNotes, enabledWorldNotes } from '../../test-support/world-notes-fixture.js';
 import { buildChatReplyPromptBundle } from './application/build-chat-reply-prompt.js';
 import { buildWorldNotesSection } from './application/world-notes-section.js';
 
-const settings: SettingsOverviewResponse = {
-  profile: {
-    messageFormatting: { actionsItalic: true, quotesHighlighted: false },
-    responseLanguage: 'ru',
-    streamingEnabled: false,
-    systemPromptTemplate: '',
-    thinkingEnabled: true,
-    userName: 'Вера',
-    userPersona: '',
-  },
-  sampler: { activePresetId: 'default', modelBindingCount: 0, modelBindings: [], presets: [] },
-};
+const settings = settingsOverviewFixture({ profile: { responseLanguage: 'ru', userName: 'Вера' } });
 
-const preset: SamplerPresetSummary = {
-  contextTrimStrategy: 'trim_start',
-  id: 'default',
-  maxContextLength: 8192,
-  maxTokens: 512,
-  minP: 0,
-  name: 'Default',
-  presencePenalty: 0,
-  repeatPenalty: 1,
-  repeatPenaltyRange: 0,
-  temperature: 1,
-  topK: 0,
-  topP: 1,
-};
+const preset = samplerPresetFixture({ contextTrimStrategy: 'trim_start', maxTokens: 512 });
 
 const GAME_MASTER_PROMPT = 'Ты — ведущий игры для {{user}}.';
 
@@ -59,49 +37,7 @@ function session(
   messages: ChatMessageDto[],
   systemPrompt: string | null,
 ): ChatSessionDto {
-  return {
-    characterAvatarUrl: null,
-    characterId: null,
-    characterName: null,
-    chat: {
-      characterAvatarUrl: null,
-      characterId: null,
-      characterName: null,
-      createdAt: '2026-12-03T09:00:00.000Z',
-      id: 'chat-1',
-      lastMessagePreview: null,
-      lorebookIds: [],
-      messageCount: messages.length,
-      scenarioId: null,
-      scenarioName: null,
-      title: 'Маяк',
-      updatedAt: '2026-12-03T09:00:00.000Z',
-    },
-    generationSettings: {
-      additionalInstructions: null,
-      samplerPresetId: null,
-      sampling: {
-        contextTrimStrategy: null,
-        maxContextLength: null,
-        maxTokens: null,
-        minP: null,
-        presencePenalty: null,
-        repeatPenalty: null,
-        repeatPenaltyRange: null,
-        temperature: null,
-        topK: null,
-        topP: null,
-      },
-      systemPrompt,
-      systemPromptOrigin: null,
-    },
-    lorebookIds: [],
-    messages,
-    scenarioId: null,
-    scenarioName: null,
-    userName: 'Вера',
-    worldNotes,
-  };
+  return chatSessionFixture({ messages, systemPrompt, title: 'Маяк', userName: 'Вера', worldNotes });
 }
 
 const NOTES = enabledWorldNotes({ pinned: 'Вера — археолог.', revision: 2, text: 'Ингрид — смотритель маяка 🌫️.' });

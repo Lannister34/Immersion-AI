@@ -8,6 +8,7 @@ export interface GetProfileUserNameDependencies {
 
 export function getProfileUserName({ userSettings }: GetProfileUserNameDependencies): string {
   const candidate = userSettings.read().userName;
+  const trimmed = typeof candidate === 'string' ? candidate.trim() : '';
 
-  return typeof candidate === 'string' && candidate.length > 0 ? candidate : DEFAULT_USER_NAME;
+  return trimmed.length > 0 ? trimmed : DEFAULT_USER_NAME;
 }
