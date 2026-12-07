@@ -289,7 +289,7 @@ describe('library prompts in chats', () => {
     });
     await readSession(chatId);
     const warnings = api().logs.lines.filter(
-      (line) => line.level === 'warn' && String(line.msg).includes('system prompt origin'),
+      (line) => line.level === 'warn' && line.key === 'generation_settings.system_prompt_origin',
     );
     expect(warnings).toEqual([expect.objectContaining({ chatId })]);
   });
@@ -341,7 +341,7 @@ describe('library prompts in chats', () => {
       system_prompt_origin: null,
     });
     const warnings = api().logs.lines.filter(
-      (line) => line.level === 'warn' && String(line.msg).includes('system prompt origin'),
+      (line) => line.level === 'warn' && line.key === 'generation_settings.system_prompt_origin',
     );
     expect(warnings).toEqual([]);
   });

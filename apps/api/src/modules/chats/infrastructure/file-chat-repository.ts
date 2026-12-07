@@ -3,7 +3,6 @@ import type { RmOptions } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { ChatGenerationSettingsDtoSchema } from '@immersion/contracts/chats';
 import { isPlainFileName } from '@immersion/contracts/common';
 
 import type { KeyedSerialQueue } from '../../../platform/concurrency/keyed-serial-queue.js';
@@ -19,7 +18,6 @@ import {
   renameRefusingTransientLock,
 } from '../../../platform/storage/rename-with-retry.js';
 import { SYSTEM_RENAME_RETRY } from '../../../platform/storage/system-rename-retry.js';
-import { readStoredReplyTokenLimit } from '../../settings/index.js';
 import { assertTrailingMessages } from '../application/assert-trailing-messages.js';
 import { assertTranscriptUnchanged } from '../application/assert-transcript-unchanged.js';
 import type { ChatAttachmentStore } from '../application/chat-attachment-store.js';
@@ -38,11 +36,7 @@ import type {
   ChatWorldNotesRecord,
   CreateGenericChatInput,
 } from '../application/chat-records.js';
-import {
-  createDefaultChatGenerationSettings,
-  createDefaultChatSamplingOverrides,
-  createDefaultChatWorldNotes,
-} from '../application/chat-records.js';
+import { createDefaultChatGenerationSettings, createDefaultChatWorldNotes } from '../application/chat-records.js';
 import type {
   AppendContinuationToLastAssistantMessageInput,
   AppendGenericChatMessagesOptions,
@@ -72,7 +66,10 @@ import {
   hasChatFileExtension,
   isStorableChatId,
 } from './chat-file-names.js';
-import { parseStoredSystemPromptOrigin, serializeSystemPromptOrigin } from './stored-system-prompt-origin.js';
+import {
+  decodeStoredChatGenerationSettings,
+  encodeStoredChatGenerationSettings,
+} from './stored-chat-generation-settings.js';
 import { parseStoredWorldNotes, serializeWorldNotes } from './stored-world-notes.js';
 
 const DEFAULT_CHAT_TITLE_PREFIX = 'Новый чат';
@@ -90,30 +87,9 @@ interface StoredChatHeader {
   scenario_id?: string;
   scenario_name?: string;
   lorebook_ids?: string[];
-  generation_settings?: StoredChatGenerationSettings;
+  generation_settings?: unknown;
   user_name?: string;
   world_notes?: unknown;
-}
-
-interface StoredChatSamplingOverrides {
-  context_trim_strategy?: unknown;
-  max_context_length?: unknown;
-  max_length?: unknown;
-  min_p?: unknown;
-  presence_penalty?: unknown;
-  rep_pen?: unknown;
-  rep_pen_range?: unknown;
-  temperature?: unknown;
-  top_k?: unknown;
-  top_p?: unknown;
-}
-
-interface StoredChatGenerationSettings {
-  additional_instructions?: unknown;
-  sampler_preset_id?: unknown;
-  sampling?: StoredChatSamplingOverrides;
-  system_prompt?: unknown;
-  system_prompt_origin?: unknown;
 }
 
 interface StoredChatAttachment {
@@ -140,14 +116,6 @@ function getNullableString(value: unknown) {
   return typeof value === 'string' ? value : null;
 }
 
-function getNullableNumber(value: unknown) {
-  if (value === null || value === undefined) {
-    return null;
-  }
-
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
 function parseJsonRecord(line: string, filePath: string, lineNumber: number) {
   if (!line.trim()) {
     return null;
@@ -165,88 +133,9 @@ function parseJsonRecord(line: string, filePath: string, lineNumber: number) {
   }
 }
 
-function ignoreMalformedPromptOrigin(): void {}
-
 function ignoreMalformedWorldNotes(): void {}
 
-function parseStoredGenerationSettings(
-  value: unknown,
-  filePath: string,
-  onMalformedPromptOrigin: () => void = ignoreMalformedPromptOrigin,
-): ChatGenerationSettingsRecord {
-  if (value === null || value === undefined) {
-    return createDefaultChatGenerationSettings();
-  }
-
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(`Malformed chat generation settings: ${filePath}:1`);
-  }
-
-  const source = value as StoredChatGenerationSettings;
-  const systemPrompt = getNullableString(source.system_prompt);
-  const storedOrigin = source.system_prompt_origin;
-  const systemPromptOrigin = systemPrompt === null ? null : parseStoredSystemPromptOrigin(storedOrigin);
-  if (systemPrompt !== null && systemPromptOrigin === null && storedOrigin !== null && storedOrigin !== undefined) {
-    onMalformedPromptOrigin();
-  }
-  const samplingSource =
-    source.sampling && typeof source.sampling === 'object' && !Array.isArray(source.sampling) ? source.sampling : {};
-  const parsed = ChatGenerationSettingsDtoSchema.safeParse({
-    additionalInstructions: getNullableString(source.additional_instructions),
-    samplerPresetId: getNullableString(source.sampler_preset_id),
-    sampling: {
-      ...createDefaultChatSamplingOverrides(),
-      contextTrimStrategy:
-        samplingSource.context_trim_strategy === 'trim_start' || samplingSource.context_trim_strategy === 'trim_middle'
-          ? samplingSource.context_trim_strategy
-          : null,
-      maxContextLength: getNullableNumber(samplingSource.max_context_length),
-      maxTokens: readStoredReplyTokenLimit(samplingSource.max_length),
-      minP: getNullableNumber(samplingSource.min_p),
-      presencePenalty: getNullableNumber(samplingSource.presence_penalty),
-      repeatPenalty: getNullableNumber(samplingSource.rep_pen),
-      repeatPenaltyRange: getNullableNumber(samplingSource.rep_pen_range),
-      temperature: getNullableNumber(samplingSource.temperature),
-      topK: getNullableNumber(samplingSource.top_k),
-      topP: getNullableNumber(samplingSource.top_p),
-    },
-    systemPrompt,
-    systemPromptOrigin,
-  });
-
-  if (!parsed.success) {
-    throw new Error(`Malformed chat generation settings: ${filePath}:1`);
-  }
-
-  return parsed.data;
-}
-
-function serializeGenerationSettings(settings: ChatGenerationSettingsRecord): StoredChatGenerationSettings {
-  return {
-    additional_instructions: settings.additionalInstructions,
-    sampler_preset_id: settings.samplerPresetId,
-    sampling: {
-      context_trim_strategy: settings.sampling.contextTrimStrategy,
-      max_context_length: settings.sampling.maxContextLength,
-      max_length: settings.sampling.maxTokens,
-      min_p: settings.sampling.minP,
-      presence_penalty: settings.sampling.presencePenalty,
-      rep_pen: settings.sampling.repeatPenalty,
-      rep_pen_range: settings.sampling.repeatPenaltyRange,
-      temperature: settings.sampling.temperature,
-      top_k: settings.sampling.topK,
-      top_p: settings.sampling.topP,
-    },
-    system_prompt: settings.systemPrompt,
-    system_prompt_origin: serializeSystemPromptOrigin(settings.systemPromptOrigin),
-  };
-}
-
-function parseStoredHeader(
-  line: string,
-  filePath: string,
-  onMalformedPromptOrigin: () => void = ignoreMalformedPromptOrigin,
-) {
+function parseStoredHeader(line: string, filePath: string) {
   const parsed = parseJsonRecord(line, filePath, 1);
   if (!parsed) {
     return null;
@@ -260,12 +149,6 @@ function parseStoredHeader(
     parsed.chat_metadata && typeof parsed.chat_metadata === 'object' && !Array.isArray(parsed.chat_metadata)
       ? (parsed.chat_metadata as Record<string, unknown>)
       : {};
-
-  const generationSettings = parseStoredGenerationSettings(
-    parsed.generation_settings,
-    filePath,
-    onMalformedPromptOrigin,
-  );
 
   const storedLorebookIds = Array.isArray(parsed.lorebook_ids)
     ? parsed.lorebook_ids.filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
@@ -282,7 +165,7 @@ function parseStoredHeader(
     scenario_id: getString(parsed.scenario_id),
     scenario_name: getString(parsed.scenario_name),
     lorebook_ids: storedLorebookIds,
-    generation_settings: serializeGenerationSettings(generationSettings),
+    generation_settings: parsed.generation_settings,
     user_name: getString(parsed.user_name),
     world_notes: parsed.world_notes,
   } satisfies StoredChatHeader;
@@ -517,7 +400,7 @@ function updateHeaderRecord(
     scenario_id: getString(header.scenario_id, session.scenarioId ?? ''),
     scenario_name: getString(header.scenario_name, session.scenarioName ?? ''),
     lorebook_ids: Array.isArray(header.lorebook_ids) ? header.lorebook_ids : (session.lorebookIds ?? []),
-    generation_settings: serializeGenerationSettings(generationSettings),
+    generation_settings: encodeStoredChatGenerationSettings(generationSettings, header.generation_settings),
     user_name: getString(header.user_name, session.userName ?? ''),
     ...(worldNotes ? { world_notes: serializeWorldNotes(worldNotes) } : {}),
   } satisfies StoredChatHeader;
@@ -582,7 +465,7 @@ function parseTranscriptHeaderOrNull(line: string, source: string): ParsedChatTr
     return {
       characterName: trimmedOrNull(storedHeader.character_name ?? ''),
       createdAt: trimmedOrNull(storedHeader.chat_metadata?.createdAt ?? ''),
-      generationSettings: parseStoredGenerationSettings(storedHeader.generation_settings, source),
+      generationSettings: decodeStoredChatGenerationSettings(storedHeader.generation_settings).settings,
       lorebookIds: [...(storedHeader.lorebook_ids ?? [])],
       scenarioName: trimmedOrNull(storedHeader.scenario_name ?? ''),
       title: trimmedOrNull(storedHeader.chat_metadata?.title ?? ''),
@@ -635,7 +518,7 @@ export function parseChatTranscriptLeniently(
 interface MalformedHeaderListeners {
   readonly onDamagedWorldNotesChronicle: (damagedRanges: number) => void;
   readonly onDamagedWorldNotesHistory: (skippedSnapshots: number) => void;
-  readonly onMalformedPromptOrigin: () => void;
+  readonly onDegradedGenerationSetting: (key: string) => void;
   readonly onMalformedWorldNotes: () => void;
 }
 
@@ -646,7 +529,7 @@ async function readChatFile(
   {
     onDamagedWorldNotesChronicle,
     onDamagedWorldNotesHistory,
-    onMalformedPromptOrigin,
+    onDegradedGenerationSetting,
     onMalformedWorldNotes,
   }: MalformedHeaderListeners,
 ): Promise<ChatSessionRecord | null> {
@@ -672,7 +555,7 @@ async function readChatFile(
     throw new Error(`Empty chat file: ${filePath}`);
   }
 
-  const header = parseStoredHeader(lines[0] ?? '', filePath, onMalformedPromptOrigin);
+  const header = parseStoredHeader(lines[0] ?? '', filePath);
   const messageLines = lines.slice(header ? 1 : 0);
   const fallbackCreatedAt = stats.birthtimeMs > 0 ? stats.birthtime.toISOString() : stats.mtime.toISOString();
   const messages = messageLines.flatMap((line, index) => {
@@ -698,6 +581,8 @@ async function readChatFile(
   const createdAt = getString(header?.chat_metadata?.createdAt).trim() || fallbackCreatedAt;
   const title = getString(header?.chat_metadata?.title).trim() || getFallbackTitle(chatId, messages);
   const lorebookIds = Array.isArray(header?.lorebook_ids) ? [...header.lorebook_ids] : [];
+  const generationSettings = decodeStoredChatGenerationSettings(header?.generation_settings);
+  for (const key of generationSettings.degradedKeys) onDegradedGenerationSetting(key);
   const summary: ChatSummaryRecord = {
     id: chatId,
     title,
@@ -720,9 +605,7 @@ async function readChatFile(
     scenarioId: summary.scenarioId,
     scenarioName: summary.scenarioName,
     lorebookIds,
-    generationSettings: header?.generation_settings
-      ? parseStoredGenerationSettings(header.generation_settings, filePath)
-      : createDefaultChatGenerationSettings(),
+    generationSettings: generationSettings.settings,
     messages,
     worldNotes: header
       ? parseStoredWorldNotes(
@@ -757,7 +640,7 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
   private readonly writeQueue: KeyedSerialQueue<string>;
   private readonly warnedAttachments = new Set<string>();
   private readonly warnedChatFileNames = new Set<string>();
-  private readonly warnedPromptOrigins = new Set<string>();
+  private readonly warnedGenerationSettings = new Set<string>();
   private readonly warnedWorldNotes = new Set<string>();
   private readonly warnedWorldNotesChronicles = new Set<string>();
   private readonly warnedWorldNotesHistories = new Set<string>();
@@ -912,7 +795,7 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
         scenario_id: sourceSession.scenarioId ?? '',
         scenario_name: sourceSession.scenarioName ?? '',
         lorebook_ids: sourceSession.lorebookIds ?? [],
-        generation_settings: serializeGenerationSettings(sourceSession.generationSettings),
+        generation_settings: encodeStoredChatGenerationSettings(sourceSession.generationSettings),
         user_name: sourceSession.userName ?? '',
         world_notes: serializeWorldNotes(
           reconcileWorldNotesWithTranscript(
@@ -985,7 +868,7 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
         title: input.title,
         updatedAt: input.createdAt,
       },
-      generation_settings: serializeGenerationSettings(
+      generation_settings: encodeStoredChatGenerationSettings(
         input.generationSettings ?? createDefaultChatGenerationSettings(),
       ),
       user_name: input.userName,
@@ -1795,7 +1678,7 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
     return readChatFile(this.chatFilePath(chatId), chatId, (fileName) => this.warnSkippedAttachment(chatId, fileName), {
       onDamagedWorldNotesChronicle: (damagedRanges) => this.warnDamagedWorldNotesChronicle(chatId, damagedRanges),
       onDamagedWorldNotesHistory: (skippedSnapshots) => this.warnDamagedWorldNotesHistory(chatId, skippedSnapshots),
-      onMalformedPromptOrigin: () => this.warnMalformedPromptOrigin(chatId),
+      onDegradedGenerationSetting: (key) => this.warnDegradedGenerationSetting(chatId, key),
       onMalformedWorldNotes: () => this.warnMalformedWorldNotes(chatId),
     });
   }
@@ -1830,13 +1713,14 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
     );
   }
 
-  private warnMalformedPromptOrigin(chatId: string): void {
-    if (this.warnedPromptOrigins.has(chatId)) return;
+  private warnDegradedGenerationSetting(chatId: string, key: string): void {
+    const warning = JSON.stringify([chatId, key]);
+    if (this.warnedGenerationSettings.has(warning)) return;
 
-    this.warnedPromptOrigins.add(chatId);
+    this.warnedGenerationSettings.add(warning);
     this.logger.warn(
-      { chatId },
-      'Chat read: dropped a stored system prompt origin that does not match its schema; the prompt text is kept',
+      { chatId, key },
+      'Chat read: a stored generation setting does not match its schema; it reads as unset and the next write stores that',
     );
   }
 
