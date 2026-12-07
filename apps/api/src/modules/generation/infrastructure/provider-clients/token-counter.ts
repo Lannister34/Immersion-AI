@@ -1,11 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Clock } from '../../../../platform/clock/clock.js';
 import type { HttpFetch } from '../../../../platform/outbound-http/http-fetch.js';
-import {
-  countTokensHeuristic,
-  type TokenCounter,
-  type TokenCountResult,
-} from '../../../prompting/application/token-counter.js';
+import { countTokensHeuristic, type TokenCounter, type TokenCountResult } from '../../../prompting/index.js';
 
 const TOKENIZE_TIMEOUT_MS = 2000;
 const ABSENT_RETRY_MS = 60_000;

@@ -1,7 +1,7 @@
 import type { ProviderApiKind } from '@immersion/contracts/providers';
 import type { ReplyChannel } from '@immersion/domain/generation';
 
-import type { ChatReplyPromptMessage } from '../../prompting/application/build-chat-reply-prompt.js';
+import type { ChatReplyPromptMessage } from '../../prompting/index.js';
 
 export interface ChatCompletionEndpoint {
   apiKey: string | null;
