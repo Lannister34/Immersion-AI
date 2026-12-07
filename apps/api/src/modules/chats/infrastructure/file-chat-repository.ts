@@ -14,9 +14,9 @@ import { resolveContainedFilePath, UnsafeRepositoryFileIdError } from '../../../
 import { claimFileName } from '../../../platform/storage/exclusive-file.js';
 import { linkOrCopyFile } from '../../../platform/storage/link-or-copy-file.js';
 import {
-  type RenameRetryDependencies,
+  type RenameDependencies,
   RenameStillLockedError,
-  renameWithTransientLockRetry,
+  renameRefusingTransientLock,
 } from '../../../platform/storage/rename-with-retry.js';
 import { SYSTEM_RENAME_RETRY } from '../../../platform/storage/system-rename-retry.js';
 import { readStoredReplyTokenLimit } from '../../settings/index.js';
@@ -741,17 +741,22 @@ async function readChatFile(
   };
 }
 
+interface AttachmentsSetAside {
+  readonly moved: boolean;
+  readonly nestedLeftoverPath: string | null;
+}
+
 export interface FileChatRepositoryDependencies {
   readonly chatsDirectory: string;
   readonly logger: LogPort;
-  readonly renameRetry?: RenameRetryDependencies;
+  readonly fileRenames?: RenameDependencies;
   readonly writeQueue: KeyedSerialQueue<string>;
 }
 
 export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
   private readonly chatsDirectory: string;
   private readonly logger: LogPort;
-  private readonly renameRetry: RenameRetryDependencies;
+  private readonly fileRenames: RenameDependencies;
   private readonly writeQueue: KeyedSerialQueue<string>;
   private readonly warnedAttachments = new Set<string>();
   private readonly warnedChatFileNames = new Set<string>();
@@ -760,10 +765,10 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
   private readonly warnedWorldNotesChronicles = new Set<string>();
   private readonly warnedWorldNotesHistories = new Set<string>();
 
-  constructor({ chatsDirectory, logger, renameRetry, writeQueue }: FileChatRepositoryDependencies) {
+  constructor({ chatsDirectory, fileRenames, logger, writeQueue }: FileChatRepositoryDependencies) {
     this.chatsDirectory = chatsDirectory;
     this.logger = logger;
-    this.renameRetry = renameRetry ?? SYSTEM_RENAME_RETRY;
+    this.fileRenames = fileRenames ?? SYSTEM_RENAME_RETRY;
     this.writeQueue = writeQueue;
   }
 
@@ -950,18 +955,16 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
         return false;
       }
 
-      const attachmentsSetAside = await this.setAttachmentsAside(chatId);
+      const setAside = await this.setAttachmentsAside(chatId);
 
       try {
-        await renameWithTransientLockRetry(
+        await renameRefusingTransientLock(
           this.chatFilePath(chatId),
           this.deletedChatFilePath(chatId),
-          this.renameRetry,
+          this.fileRenames,
         );
       } catch (error) {
-        if (attachmentsSetAside) {
-          await this.restoreAttachmentsSetAside(chatId);
-        }
+        await this.restoreAttachmentsSetAside(chatId, setAside);
         if (hasErrnoCode(error, 'ENOENT')) {
           return false;
         }
@@ -1559,31 +1562,54 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
     });
   }
 
-  private async setAttachmentsAside(chatId: string): Promise<boolean> {
-    await this.foldSetAsideAttachmentsBack(chatId);
-    return this.moveAttachments(
-      chatId,
-      this.chatAttachmentsDirectory(chatId),
-      this.deletedChatAttachmentsDirectory(chatId),
-    );
+  private async setAttachmentsAside(chatId: string): Promise<AttachmentsSetAside> {
+    const nestedLeftoverPath = await this.foldSetAsideAttachmentsBack(chatId);
+
+    try {
+      const moved = await this.moveAttachments(
+        chatId,
+        this.chatAttachmentsDirectory(chatId),
+        this.deletedChatAttachmentsDirectory(chatId),
+      );
+      return { moved, nestedLeftoverPath };
+    } catch (error) {
+      if (nestedLeftoverPath) {
+        await this.unnestLeftoverAttachments(chatId, nestedLeftoverPath);
+      }
+      throw error;
+    }
   }
 
-  private async foldSetAsideAttachmentsBack(chatId: string): Promise<void> {
+  private async foldSetAsideAttachmentsBack(chatId: string): Promise<string | null> {
     const setAsidePath = this.deletedChatAttachmentsDirectory(chatId);
     if (!(await isStoredEntry(setAsidePath))) {
-      return;
+      return null;
     }
 
     const livePath = this.chatAttachmentsDirectory(chatId);
-    const foldedPath = (await isStoredEntry(livePath))
-      ? path.join(livePath, deletedChatAttachmentsDirectoryName(randomUUID()))
-      : livePath;
-    await this.moveAttachments(chatId, setAsidePath, foldedPath);
+    if (!(await isStoredEntry(livePath))) {
+      await this.moveAttachments(chatId, setAsidePath, livePath);
+      return null;
+    }
+
+    const nestedPath = path.join(livePath, deletedChatAttachmentsDirectoryName(randomUUID()));
+    return (await this.moveAttachments(chatId, setAsidePath, nestedPath)) ? nestedPath : null;
+  }
+
+  private async unnestLeftoverAttachments(chatId: string, nestedPath: string): Promise<void> {
+    try {
+      await renameRefusingTransientLock(nestedPath, this.deletedChatAttachmentsDirectory(chatId), this.fileRenames);
+    } catch (error) {
+      this.logger.warn(
+        { chatId, err: error },
+        'Chat delete failed and the images set aside by an earlier delete could not be moved back out of its image folder',
+      );
+    }
   }
 
   private async moveAttachments(chatId: string, fromPath: string, toPath: string): Promise<boolean> {
     try {
-      await renameWithTransientLockRetry(fromPath, toPath, this.renameRetry);
+      await renameRefusingTransientLock(fromPath, toPath, this.fileRenames);
       return true;
     } catch (error) {
       if (hasErrnoCode(error, 'ENOENT')) {
@@ -1596,18 +1622,27 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
     }
   }
 
-  private async restoreAttachmentsSetAside(chatId: string): Promise<void> {
+  private async restoreAttachmentsSetAside(chatId: string, setAside: AttachmentsSetAside): Promise<void> {
+    if (!setAside.moved) {
+      return;
+    }
+
     try {
-      await renameWithTransientLockRetry(
+      await renameRefusingTransientLock(
         this.deletedChatAttachmentsDirectory(chatId),
         this.chatAttachmentsDirectory(chatId),
-        this.renameRetry,
+        this.fileRenames,
       );
     } catch (error) {
       this.logger.warn(
         { chatId, err: error },
         'Chat delete failed and its image folder could not be moved back; the images stay in the set-aside folder',
       );
+      return;
+    }
+
+    if (setAside.nestedLeftoverPath) {
+      await this.unnestLeftoverAttachments(chatId, setAside.nestedLeftoverPath);
     }
   }
 

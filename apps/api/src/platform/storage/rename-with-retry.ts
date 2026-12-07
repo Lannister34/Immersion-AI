@@ -10,6 +10,8 @@ export interface RenameRetryDependencies {
   readonly wait: (ms: number) => Promise<void>;
 }
 
+export type RenameDependencies = Pick<RenameRetryDependencies, 'platform' | 'rename'>;
+
 export class RenameStillLockedError extends Error {
   readonly from: string;
   readonly to: string;
@@ -52,5 +54,21 @@ export async function renameWithTransientLockRetry(
 
       await dependencies.wait(delay);
     }
+  }
+}
+
+export async function renameRefusingTransientLock(
+  from: string,
+  to: string,
+  dependencies: RenameDependencies,
+): Promise<void> {
+  try {
+    await dependencies.rename(from, to);
+  } catch (error) {
+    if (isTransientLock(error, dependencies.platform)) {
+      throw new RenameStillLockedError(from, to, 1, error);
+    }
+
+    throw error;
   }
 }

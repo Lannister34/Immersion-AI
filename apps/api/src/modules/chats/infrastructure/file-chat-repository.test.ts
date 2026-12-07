@@ -73,27 +73,19 @@ const TRUNCATE_GUARD_CASES: readonly TruncateGuardCase[] = [
 describe('FileChatRepository', () => {
   let chatsDirectory = '';
   let logs: CapturingLogger;
-  let renameWaits: number[] = [];
 
   beforeEach(async () => {
     const project = await createTemporaryProject('empty');
     onTestFinished(() => project.remove());
     chatsDirectory = path.join(project.dataRoot, 'чаты без персонажа');
     logs = createCapturingLogger();
-    renameWaits = [];
   });
 
   function createRepository(platform: NodeJS.Platform = 'win32'): FileChatRepository {
     return new FileChatRepository({
       chatsDirectory,
       logger: logs.logger,
-      renameRetry: {
-        platform,
-        rename: (from, to) => fs.rename(from, to),
-        wait: async (ms) => {
-          renameWaits.push(ms);
-        },
-      },
+      fileRenames: { platform, rename: (from, to) => fs.rename(from, to) },
       writeQueue: createKeyedSerialQueue(),
     });
   }
@@ -890,7 +882,7 @@ describe('FileChatRepository', () => {
       'EBUSY',
       'EPERM',
       'EACCES',
-    ])('keeps the whole chat when its image folder stays held open on Windows (%s) and deletes it once the folder is free', async (code) => {
+    ])('keeps the whole chat when its image folder is held open on Windows (%s) and deletes it once the folder is free', async (code) => {
       const repository = createRepository('win32');
       await createChatWithImages(repository);
       const before = await readDirectoryTree(chatsDirectory);
@@ -899,8 +891,7 @@ describe('FileChatRepository', () => {
       const refused = repository.deleteGenericChat(CHAT_ID);
 
       await expect(refused).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
-      await expect(refused).rejects.toMatchObject({ cause: { attempts: 6, cause: { code } } });
-      expect(renameWaits).toEqual([50, 100, 200, 400, 800]);
+      await expect(refused).rejects.toMatchObject({ cause: { attempts: 1, cause: { code } } });
       expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
       await expect(repository.getGenericChatSession(CHAT_ID)).resolves.toMatchObject({ chat: { messageCount: 1 } });
 
@@ -910,23 +901,24 @@ describe('FileChatRepository', () => {
       expect(await fs.readdir(chatsDirectory)).toEqual([]);
     });
 
-    it('waits out a short-lived handle on its image folder on Windows and deletes the chat', async () => {
+    it('answers a lock on its image folder at the first refusal on Windows, without retrying the rename', async () => {
       const repository = createRepository('win32');
       await createChatWithImages(repository);
+      const before = await readDirectoryTree(chatsDirectory);
       const realRename = fs.rename;
-      let refusals = 0;
+      let folderRenames = 0;
       vi.spyOn(fs, 'rename').mockImplementation(async (oldPath, newPath) => {
-        if (path.basename(String(oldPath)) === `${CHAT_ID}.files` && refusals < 2) {
-          refusals += 1;
-          return Promise.reject(errnoError('EBUSY', 'rename'));
+        if (path.basename(String(oldPath)) === `${CHAT_ID}.files`) {
+          folderRenames += 1;
+          if (folderRenames === 1) return Promise.reject(errnoError('EBUSY', 'rename'));
         }
         return realRename(oldPath, newPath);
       });
 
-      await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+      await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
 
-      expect(renameWaits).toEqual([50, 100]);
-      expect(await fs.readdir(chatsDirectory)).toEqual([]);
+      expect(folderRenames).toBe(1);
+      expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
     });
 
     it.each([
@@ -943,7 +935,6 @@ describe('FileChatRepository', () => {
 
       await expect(refused).rejects.toMatchObject({ code });
       await expect(refused).rejects.not.toBeInstanceOf(ChatAttachmentsBusyError);
-      expect(renameWaits).toEqual([]);
       expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
     });
 
@@ -953,7 +944,10 @@ describe('FileChatRepository', () => {
       const before = await readDirectoryTree(chatsDirectory);
       failRenameOf(`${CHAT_ID}.jsonl`, 'EBUSY');
 
-      await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toBeInstanceOf(RenameStillLockedError);
+      const refused = repository.deleteGenericChat(CHAT_ID);
+
+      await expect(refused).rejects.toBeInstanceOf(RenameStillLockedError);
+      await expect(refused).rejects.toMatchObject({ attempts: 1 });
 
       expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
       expect(warnings()).toEqual([]);
@@ -1008,6 +1002,21 @@ describe('FileChatRepository', () => {
           .sort();
       }
 
+      const LEFTOVER = '<leftover>.fdel';
+
+      async function imagesIn(folderName: string): Promise<string[]> {
+        const tree = await readDirectoryTree(path.join(chatsDirectory, folderName));
+        return Object.entries(tree)
+          .filter(([, content]) => content !== '<folder>')
+          .map(([entry, content]) => {
+            const segments = entry
+              .split(path.sep)
+              .map((segment) => (/^[0-9a-f-]{36}\.fdel$/.test(segment) ? LEFTOVER : segment));
+            return `${segments.join(path.sep)}=${content}`;
+          })
+          .sort();
+      }
+
       async function transcript(): Promise<string> {
         return fs.readFile(path.join(chatsDirectory, `${CHAT_ID}.jsonl`), 'utf8');
       }
@@ -1024,18 +1033,17 @@ describe('FileChatRepository', () => {
         expect(await readDirectoryTree(chatsDirectory)).toEqual(healthy);
       });
 
-      it('keeps them and the new uploads in the chat when the transcript cannot be moved', async () => {
+      it('leaves them and the new uploads where they were when the transcript cannot be moved', async () => {
         const repository = createRepository();
         await createChatWithImages(repository);
         await strandImagesAndUploadAnother(repository);
-        const transcriptBefore = await transcript();
+        const before = await readDirectoryTree(chatsDirectory);
         failRenameOf(`${CHAT_ID}.jsonl`, 'EIO');
 
         await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
 
-        expect(await transcript()).toBe(transcriptBefore);
-        expect(await imagesOfLiveChat()).toEqual(['новое.png=new image', 'фото.png=image']);
-        expect(await fs.readdir(chatsDirectory)).not.toContain(`${CHAT_ID}.fdel`);
+        expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
+        expect(warnings()).toEqual([]);
       });
 
       it.each(['EBUSY', 'EPERM', 'EACCES'])('keeps the whole chat when one of them is held open (%s)', async (code) => {
@@ -1066,7 +1074,6 @@ describe('FileChatRepository', () => {
 
         await expect(refused).rejects.toMatchObject({ code: 'EPERM' });
         await expect(refused).rejects.not.toBeInstanceOf(ChatAttachmentsBusyError);
-        expect(renameWaits).toEqual([]);
         expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
       });
 
@@ -1082,18 +1089,102 @@ describe('FileChatRepository', () => {
         expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
       });
 
-      it('keeps every image of the chat when its live image folder is held open', async () => {
+      it('answers 503 and leaves the transcript, the live image folder and them in place when the live folder is held open', async () => {
         const repository = createRepository();
         await createChatWithImages(repository);
         await strandImagesAndUploadAnother(repository);
+        const before = await readDirectoryTree(chatsDirectory);
         const transcriptBefore = await transcript();
         failRenameOf(`${CHAT_ID}.files`, 'EBUSY');
 
         await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
 
+        expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
         expect(await transcript()).toBe(transcriptBefore);
-        expect(await imagesOfLiveChat()).toEqual(['новое.png=new image', 'фото.png=image']);
+        expect(await imagesOfLiveChat()).toEqual(['новое.png=new image']);
+        expect(await fs.readFile(path.join(chatsDirectory, `${CHAT_ID}.fdel`, 'фото.png'), 'utf8')).toBe('image');
+        expect(warnings()).toEqual([]);
         await expect(repository.getGenericChatSession(CHAT_ID)).resolves.toMatchObject({ chat: { messageCount: 1 } });
+      });
+
+      it('logs them and keeps them inside the live image folder when they cannot be moved back out after a refusal', async () => {
+        const repository = createRepository();
+        await createChatWithImages(repository);
+        await strandImagesAndUploadAnother(repository);
+        const realRename = fs.rename;
+        vi.spyOn(fs, 'rename').mockImplementation(async (oldPath, newPath) => {
+          if (path.basename(String(oldPath)) === `${CHAT_ID}.files`)
+            return Promise.reject(errnoError('EBUSY', 'rename'));
+          if (path.basename(String(newPath)) === `${CHAT_ID}.fdel`) return Promise.reject(errnoError('EIO', 'rename'));
+          return realRename(oldPath, newPath);
+        });
+
+        await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
+
+        expect(await imagesOfLiveChat()).toEqual(['новое.png=new image', 'фото.png=image']);
+        expect(await fs.readdir(chatsDirectory)).not.toContain(`${CHAT_ID}.fdel`);
+        expect(warnings()).toEqual([expect.objectContaining({ chatId: CHAT_ID, err: expect.anything() })]);
+      });
+
+      it('logs once and keeps them nested in the set-aside folder when the transcript and then the live folder cannot be moved back', async () => {
+        const repository = createRepository();
+        await createChatWithImages(repository);
+        await strandImagesAndUploadAnother(repository);
+        const transcriptBefore = await transcript();
+        const realRename = fs.rename;
+        const renames = vi.spyOn(fs, 'rename').mockImplementation(async (oldPath, newPath) => {
+          if (path.basename(String(oldPath)) === `${CHAT_ID}.jsonl`) return Promise.reject(errnoError('EIO', 'rename'));
+          if (path.basename(String(newPath)) === `${CHAT_ID}.files`)
+            return Promise.reject(errnoError('EPERM', 'rename'));
+          return realRename(oldPath, newPath);
+        });
+
+        await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
+
+        expect(warnings()).toEqual([expect.objectContaining({ chatId: CHAT_ID, err: expect.anything() })]);
+        expect((await fs.readdir(chatsDirectory)).sort()).toEqual([`${CHAT_ID}.fdel`, `${CHAT_ID}.jsonl`]);
+        expect(await imagesIn(`${CHAT_ID}.fdel`)).toEqual([
+          `${LEFTOVER}${path.sep}фото.png=image`,
+          'новое.png=new image',
+        ]);
+        expect(await transcript()).toBe(transcriptBefore);
+
+        renames.mockRestore();
+
+        await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+        expect(await fs.readdir(chatsDirectory)).toEqual([]);
+      });
+
+      it('logs once and keeps them nested in the live image folder when the transcript fails and they cannot be moved back out', async () => {
+        const repository = createRepository();
+        await createChatWithImages(repository);
+        await strandImagesAndUploadAnother(repository);
+        const transcriptBefore = await transcript();
+        const realRename = fs.rename;
+        const renames = vi.spyOn(fs, 'rename').mockImplementation(async (oldPath, newPath) => {
+          if (path.basename(String(oldPath)) === `${CHAT_ID}.jsonl`) return Promise.reject(errnoError('EIO', 'rename'));
+          if (
+            path.basename(path.dirname(String(oldPath))) === `${CHAT_ID}.files` &&
+            path.basename(String(newPath)) === `${CHAT_ID}.fdel`
+          )
+            return Promise.reject(errnoError('EIO', 'rename'));
+          return realRename(oldPath, newPath);
+        });
+
+        await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
+
+        expect(warnings()).toEqual([expect.objectContaining({ chatId: CHAT_ID, err: expect.anything() })]);
+        expect((await fs.readdir(chatsDirectory)).sort()).toEqual([`${CHAT_ID}.files`, `${CHAT_ID}.jsonl`]);
+        expect(await imagesIn(`${CHAT_ID}.files`)).toEqual([
+          `${LEFTOVER}${path.sep}фото.png=image`,
+          'новое.png=new image',
+        ]);
+        expect(await transcript()).toBe(transcriptBefore);
+
+        renames.mockRestore();
+
+        await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+        expect(await fs.readdir(chatsDirectory)).toEqual([]);
       });
 
       it('removes nothing before the transcript is tombstoned', async () => {
@@ -1123,6 +1214,28 @@ describe('FileChatRepository', () => {
         ]);
         expect(await fs.readdir(chatsDirectory)).toEqual([]);
       });
+
+      it.runIf(process.platform === 'win32')(
+        'leaves every folder where it was while an image of the live folder is open on Windows',
+        async () => {
+          const repository = createRepository();
+          await createChatWithImages(repository);
+          await strandImagesAndUploadAnother(repository);
+          const before = await readDirectoryTree(chatsDirectory);
+          const openImage = await fs.open(path.join(chatsDirectory, `${CHAT_ID}.files`, 'новое.png'), 'r');
+
+          try {
+            await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
+            expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
+            expect(warnings()).toEqual([]);
+          } finally {
+            await openImage.close();
+          }
+
+          await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+          expect(await fs.readdir(chatsDirectory)).toEqual([]);
+        },
+      );
 
       it.runIf(process.platform === 'win32')('keeps the whole chat while one of them is open on Windows', async () => {
         const repository = createRepository();

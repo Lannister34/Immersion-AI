@@ -1380,7 +1380,7 @@ describe('chat routes', () => {
       const chatRepository = new FileChatRepository({
         chatsDirectory,
         logger: createCapturingLogger().logger,
-        renameRetry: { platform: 'win32', rename: (from, to) => fs.rename(from, to), wait: () => Promise.resolve() },
+        fileRenames: { platform: 'win32', rename: (from, to) => fs.rename(from, to) },
         writeQueue: createKeyedSerialQueue(),
       });
       const { app, logs } = await createTestApi({ overrides: { chatRepository } });
