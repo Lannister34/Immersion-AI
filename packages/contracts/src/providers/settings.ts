@@ -33,8 +33,10 @@ export const ProviderApiKeyTextSchema = z
   .string()
   .trim()
   .regex(/^[!-~]*$/u, 'API-ключ может содержать только видимые латинские символы, цифры и знаки, без пробелов.');
+export type ProviderApiKeyText = z.infer<typeof ProviderApiKeyTextSchema>;
 
 export const ProviderApiKeyInputSchema = ProviderApiKeyTextSchema.max(500);
+export type ProviderApiKeyInput = z.infer<typeof ProviderApiKeyInputSchema>;
 
 export const ProviderConfigViewSchema = z.object({
   url: z.string(),
