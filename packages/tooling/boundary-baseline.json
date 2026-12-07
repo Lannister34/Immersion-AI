@@ -13,7 +13,7 @@
   "apps/api/src/modules/lorebooks/index.ts": "api-module-entry:1 api-unused-surface-export:1",
   "apps/api/src/modules/openai-compat/index.ts": "api-module-entry:1 api-unused-surface-export:2",
   "apps/api/src/modules/prompt-library/index.ts": "api-module-entry:1",
-  "apps/api/src/modules/prompting/index.ts": "api-module-entry:1 api-unused-surface-export:61",
+  "apps/api/src/modules/prompting/index.ts": "api-module-entry:1",
   "apps/api/src/modules/providers/index.ts": "api-module-entry:1 api-unused-surface-export:4",
   "apps/api/src/modules/runtime/index.ts": "api-module-entry:1 api-unused-surface-export:4",
   "apps/api/src/modules/scenarios/index.ts": "api-module-entry:1 api-unused-surface-export:2",

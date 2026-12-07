@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolvePromptTemplateSource } from './application/prompt-source.js';
+import { resolvePromptTemplateSource } from './prompt-source.js';
 
 const currentDefaultPrompt = 'CURRENT_DEFAULT_PROMPT';
 const legacyDefaultPromptEn = 'LEGACY_DEFAULT_PROMPT_EN';

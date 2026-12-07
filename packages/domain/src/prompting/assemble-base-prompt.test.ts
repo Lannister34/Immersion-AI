@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { assembleBasePrompt } from './application/assemble-base-prompt.js';
-import { buildPromptInputSnapshot } from './application/prompt-input-snapshot.js';
-import { PromptTemplateParseError } from './application/prompt-template-engine.js';
+import { assembleBasePrompt } from './assemble-base-prompt.js';
+import { buildPromptInputSnapshot } from './prompt-input-snapshot.js';
+import { PromptTemplateParseError } from './prompt-template.js';
 
 describe('assemble base prompt', () => {
   it('prefers chat overrides and returns the normalized assembled prompt', () => {
@@ -16,7 +16,6 @@ describe('assemble base prompt', () => {
       },
       chat: {
         customSystemPrompt: '  {{char}} watches {{user}}.\n\n\n{{#if userPersona}}Persona: {{userPersona}}{{/if}}  ',
-        customUserPersona: 'Witness',
         id: 'chat-1',
       },
       generation: {
@@ -33,7 +32,7 @@ describe('assemble base prompt', () => {
       },
       user: {
         name: 'Alex',
-        persona: 'Negotiator',
+        persona: 'Witness',
       },
     });
 

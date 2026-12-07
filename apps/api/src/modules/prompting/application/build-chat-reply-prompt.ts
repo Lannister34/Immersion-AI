@@ -1,16 +1,22 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
-import type { ContextBudgetStatus } from '@immersion/contracts/generation';
+import type { ContextBudgetStatus, TokenCountMethod } from '@immersion/contracts/generation';
 import type {
   ContextTrimStrategy,
   ResponseLanguage,
   SamplerPresetSummary,
   SettingsOverviewResponse,
 } from '@immersion/contracts/settings';
-import { computePromptBudget, type PromptBudget, type PromptCharacterSnapshot } from '@immersion/domain/prompting';
+import {
+  assembleBasePrompt,
+  type BasePromptAssemblyResult,
+  buildPromptInputSnapshot,
+  computePromptBudget,
+  type PromptBudget,
+  type PromptCharacterSnapshot,
+  type PromptTranscriptRole,
+} from '@immersion/domain/prompting';
 
-import { assembleBasePrompt, type BasePromptAssemblyResult } from './assemble-base-prompt.js';
-import { buildPromptInputSnapshot, type PromptTranscriptRole } from './prompt-input-snapshot.js';
-import { countTokensHeuristic, type TokenCounter, type TokenCountMethod } from './token-counter.js';
+import { countTokensHeuristic, type TokenCounter } from './token-counter.js';
 import { buildWorldNotesSection } from './world-notes-section.js';
 
 export type ChatReplyPromptRole = 'assistant' | 'system' | 'user';
