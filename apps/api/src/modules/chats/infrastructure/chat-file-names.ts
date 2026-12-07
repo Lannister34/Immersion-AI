@@ -3,6 +3,8 @@ import { isPlainFileName } from '@immersion/contracts/common';
 
 const CHAT_FILE_EXTENSION = '.jsonl';
 const CHAT_ATTACHMENTS_DIRECTORY_SUFFIX = '.files';
+const DELETED_CHAT_FILE_EXTENSION = '.jdel';
+const DELETED_CHAT_ATTACHMENTS_DIRECTORY_SUFFIX = '.fdel';
 
 export function chatFileName(chatId: string): string {
   return `${chatId}${CHAT_FILE_EXTENSION}`;
@@ -10,6 +12,14 @@ export function chatFileName(chatId: string): string {
 
 export function chatAttachmentsDirectoryName(chatId: string): string {
   return `${chatId}${CHAT_ATTACHMENTS_DIRECTORY_SUFFIX}`;
+}
+
+export function deletedChatFileName(chatId: string): string {
+  return `${chatId}${DELETED_CHAT_FILE_EXTENSION}`;
+}
+
+export function deletedChatAttachmentsDirectoryName(chatId: string): string {
+  return `${chatId}${DELETED_CHAT_ATTACHMENTS_DIRECTORY_SUFFIX}`;
 }
 
 export function isStorableChatId(chatId: string): boolean {

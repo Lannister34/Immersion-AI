@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ChatMessageNotFoundError, ChatNotFoundError } from '../../application/append-chat-messages.js';
+import { ChatAttachmentsBusyError } from '../../application/chat-attachments-busy-error.js';
 import { ChatTitleConflictError, ChatTranscriptChangedError } from '../../application/chat-conflicts.js';
 import { chatsProblems } from './chats-problems.js';
 
@@ -32,6 +33,18 @@ describe('chatsProblems', () => {
       body: {
         code: 'chat_transcript_changed',
         message: 'Чат изменился во время запроса — ничего не удалено. Повторите попытку.',
+      },
+    });
+  });
+
+  it('answers a delete refused by a locked image folder with a retryable 503 chat_attachments_busy in Russian', () => {
+    const lock = Object.assign(new Error('EBUSY: rename'), { code: 'EBUSY' });
+
+    expect(chatsProblems.map(new ChatAttachmentsBusyError('ceramics-chat', lock))).toEqual({
+      statusCode: 503,
+      body: {
+        code: 'chat_attachments_busy',
+        message: 'Не удалось удалить чат: папка с изображениями занята другой программой. Закройте её и повторите.',
       },
     });
   });

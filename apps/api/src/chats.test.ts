@@ -13,7 +13,7 @@ import {
   UpdateChatTitleResponseSchema,
 } from '@immersion/contracts/chats';
 import { CHAT_IMPORT_MAX_BYTES } from '@immersion/contracts/common';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { FileChatRepository } from './modules/chats/index.js';
 import { createKeyedSerialQueue } from './platform/concurrency/keyed-serial-queue.js';
@@ -21,6 +21,7 @@ import { createCapturingLogger } from './test-support/capturing-logger.js';
 import { snapshotDataRoot } from './test-support/data-root-snapshot.js';
 import { readStoredChatFile } from './test-support/stored-chat-file.js';
 import type { StoredUserSettingsFixture } from './test-support/stored-user-settings-fixture-schema.js';
+import { createTemporaryProject } from './test-support/temporary-project.js';
 import { createTestApi } from './test-support/test-api.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
@@ -1318,6 +1319,103 @@ describe('chat routes', () => {
 
     expect(response.statusCode).toBe(404);
     expect(response.json()).toMatchObject({ code: 'chat_not_found' });
+  });
+
+  describe('deleting a chat with images', () => {
+    async function writeChatWithImage(
+      chatId: string,
+      chatsDirectory = path.join(api().dataRoot, 'chats', '_no_character_'),
+    ) {
+      const lines = [
+        JSON.stringify({
+          chat_metadata: {
+            createdAt: '2026-01-01T00:00:00.000Z',
+            title: 'Картинки',
+            updatedAt: '2026-01-01T00:00:01.000Z',
+          },
+          user_name: 'Тестер',
+          character_name: '',
+        }),
+        JSON.stringify({
+          extra: { attachments: [{ file: 'фото.png', mime: 'image/png' }] },
+          is_user: true,
+          mes: 'Смотри',
+          send_date: '2026-01-01T00:00:01.000Z',
+        }),
+      ];
+      await fs.mkdir(chatsDirectory, { recursive: true });
+      await fs.writeFile(path.join(chatsDirectory, `${chatId}.jsonl`), `${lines.join('\n')}\n`, 'utf8');
+      const attachmentsDirectory = path.join(chatsDirectory, `${chatId}.files`);
+      await fs.mkdir(attachmentsDirectory);
+      await fs.writeFile(path.join(attachmentsDirectory, 'фото.png'), 'image');
+    }
+
+    function deleteChatRoute(chatId: string, app = api().app) {
+      return app.inject({ method: 'DELETE', url: `/api/chats/${chatId}` });
+    }
+
+    it('answers 404 on a second delete of the same chat', async () => {
+      await writeChatWithImage('twice-deleted');
+
+      expect((await deleteChatRoute('twice-deleted')).statusCode).toBe(204);
+      const second = await deleteChatRoute('twice-deleted');
+
+      expect(second.statusCode).toBe(404);
+      expect(second.json()).toMatchObject({ code: 'chat_not_found' });
+      expect(await fs.readdir(path.join(api().dataRoot, 'chats', '_no_character_'))).toEqual([]);
+    });
+
+    it('deletes a chat whose id is at the length limit', async () => {
+      const longestChatId = 'a'.repeat(194);
+      await writeChatWithImage(longestChatId);
+
+      expect((await deleteChatRoute(longestChatId)).statusCode).toBe(204);
+      expect(await fs.readdir(path.join(api().dataRoot, 'chats', '_no_character_'))).toEqual([]);
+    });
+
+    it('keeps the whole chat and answers a retryable 503 while its image folder stays held open on Windows', async () => {
+      const project = await createTemporaryProject('empty');
+      onTestFinished(() => project.remove());
+      const chatsDirectory = path.join(project.dataRoot, 'chats', '_no_character_');
+      const chatRepository = new FileChatRepository({
+        chatsDirectory,
+        logger: createCapturingLogger().logger,
+        renameRetry: { platform: 'win32', rename: (from, to) => fs.rename(from, to), wait: () => Promise.resolve() },
+        writeQueue: createKeyedSerialQueue(),
+      });
+      const { app, logs } = await createTestApi({ overrides: { chatRepository } });
+      await writeChatWithImage('locked-images', chatsDirectory);
+      const before = await snapshotDataRoot(chatsDirectory);
+      const realRename = fs.rename;
+      const lockedRename = vi
+        .spyOn(fs, 'rename')
+        .mockImplementation(async (oldPath, newPath) =>
+          path.basename(String(oldPath)) === 'locked-images.files'
+            ? Promise.reject(Object.assign(new Error('EBUSY: rename'), { code: 'EBUSY' }))
+            : realRename(oldPath, newPath),
+        );
+
+      const refused = await deleteChatRoute('locked-images', app);
+
+      expect(refused.statusCode).toBe(503);
+      expect(refused.json()).toEqual({
+        code: 'chat_attachments_busy',
+        message: 'Не удалось удалить чат: папка с изображениями занята другой программой. Закройте её и повторите.',
+      });
+      expect(logs.lines).toContainEqual(
+        expect.objectContaining({ code: 'chat_attachments_busy', level: 'error', statusCode: 503 }),
+      );
+      expect(await snapshotDataRoot(chatsDirectory)).toEqual(before);
+      const session = await app.inject({ method: 'GET', url: '/api/chats/locked-images' });
+      expect(session.statusCode).toBe(200);
+      const list = ChatListResponseSchema.parse((await app.inject({ method: 'GET', url: '/api/chats' })).json());
+      expect(list.items.map((item) => item.id)).toContain('locked-images');
+
+      lockedRename.mockRestore();
+
+      expect((await deleteChatRoute('locked-images', app)).statusCode).toBe(204);
+      expect((await deleteChatRoute('locked-images', app)).statusCode).toBe(404);
+    });
   });
 
   it('returns 404 when updating generation settings for an unknown chat', async () => {

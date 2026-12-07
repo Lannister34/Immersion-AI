@@ -6,6 +6,7 @@ import path from 'node:path';
 import { atomicWriteTempName } from './atomic-write-temp-name.js';
 import { jsonFileText } from './json-file-text.js';
 import { renameWithTransientLockRetry } from './rename-with-retry.js';
+import { SYSTEM_RENAME_RETRY } from './system-rename-retry.js';
 
 interface WriteFailure {
   readonly error: unknown;
@@ -15,12 +16,6 @@ function leaveTempFileToStartupReclaimer(): void {}
 
 async function removeTempFile(tempPath: string): Promise<void> {
   await fs.rm(tempPath, { force: true }).catch(leaveTempFileToStartupReclaimer);
-}
-
-function waitMilliseconds(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
 }
 
 async function writeAndSync(handle: FileHandle, content: string | Buffer): Promise<void> {
@@ -57,11 +52,7 @@ export async function writeFileAtomically(filePath: string, content: string | Bu
   const tempPath = await writeDurableTempFile(filePath, content);
 
   try {
-    await renameWithTransientLockRetry(tempPath, filePath, {
-      platform: process.platform,
-      rename: (from, to) => fs.rename(from, to),
-      wait: waitMilliseconds,
-    });
+    await renameWithTransientLockRetry(tempPath, filePath, SYSTEM_RENAME_RETRY);
   } catch (error) {
     await removeTempFile(tempPath);
     throw error;
