@@ -18,11 +18,11 @@ describe('lorebook routes: file names as ids', () => {
   const lorebookUrl = (id: string): string => `/api/lorebooks/${encodeURIComponent(id)}`;
   const lorebooksDirectory = (): string => path.join(api().dataRoot, 'worlds');
 
-  async function createLorebook(name: string): Promise<LorebookDetailDto> {
+  async function createLorebook(name: string, content = `Текст: ${name}`): Promise<LorebookDetailDto> {
     const response = await api().app.inject({
       method: 'POST',
       url: '/api/lorebooks',
-      payload: { entries: [{ content: `Текст: ${name}` }], name, tags: [] },
+      payload: { entries: [{ content }], name, tags: [] },
     });
     expect(response.statusCode).toBe(201);
     return LorebookDetailResponseSchema.parse(response.json()).lorebook;
@@ -121,5 +121,38 @@ describe('lorebook routes: file names as ids', () => {
 
     expect(created.id).toBe(`${EMOJI.repeat(50)}.json`);
     expect(await readLorebook(created.id)).toMatchObject({ name: EMOJI.repeat(90) });
+  });
+
+  it('two concurrent creates of one name keep both entities', async () => {
+    const [first, second] = await Promise.all([createLorebook('Эля', 'первая'), createLorebook('Эля', 'вторая')]);
+
+    expect(first.id).not.toBe(second.id);
+    expect(await readLorebook(first.id)).toMatchObject({ entries: [expect.objectContaining({ content: 'первая' })] });
+    expect(await readLorebook(second.id)).toMatchObject({ entries: [expect.objectContaining({ content: 'вторая' })] });
+    expect((await listedIds()).sort()).toEqual([first.id, second.id].sort());
+  });
+
+  it('saving over a file that holds a bare JSON string stamps the save time as its creation time', async () => {
+    await fs.mkdir(lorebooksDirectory(), { recursive: true });
+    await fs.writeFile(path.join(lorebooksDirectory(), 'Строка.json'), '""', 'utf8');
+
+    const saved = await api().app.inject({
+      method: 'PUT',
+      url: lorebookUrl('Строка.json'),
+      payload: { entries: [], name: 'Строка', tags: [] },
+    });
+
+    expect(saved.statusCode).toBe(200);
+    const lorebook = LorebookDetailResponseSchema.parse(saved.json()).lorebook;
+    expect(lorebook.createdAt).toBe(lorebook.updatedAt);
+  });
+
+  it('the first create into a data root without the directory succeeds', async () => {
+    await expect(fs.access(lorebooksDirectory())).rejects.toMatchObject({ code: 'ENOENT' });
+
+    const created = await createLorebook('Эля');
+
+    expect(created.id).toBe('Эля.json');
+    expect(await fs.readdir(lorebooksDirectory())).toEqual(['Эля.json']);
   });
 });

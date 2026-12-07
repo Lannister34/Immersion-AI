@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import { atomicWriteTempName } from './atomic-write-temp-name.js';
+import { jsonFileText } from './json-file-text.js';
 import { renameWithTransientLockRetry } from './rename-with-retry.js';
 
 interface WriteFailure {
@@ -68,5 +69,5 @@ export async function writeFileAtomically(filePath: string, content: string | Bu
 }
 
 export async function writeJsonFileAtomically(filePath: string, payload: unknown): Promise<void> {
-  await writeFileAtomically(filePath, `${JSON.stringify(payload, null, 2)}\n`);
+  await writeFileAtomically(filePath, jsonFileText(payload));
 }

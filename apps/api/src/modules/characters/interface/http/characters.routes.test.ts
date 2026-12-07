@@ -13,17 +13,26 @@ import { useTestApi } from '../../../../test-support/use-test-api.js';
 
 const EMOJI = '\u{1F409}';
 
+async function foldsCase(directory: string, existingFileName: string): Promise<boolean> {
+  try {
+    await fs.access(path.join(directory, existingFileName.toUpperCase()));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 describe('character routes: file names as ids', () => {
   const api = useTestApi();
 
   const characterUrl = (id: string): string => `/api/characters/${encodeURIComponent(id)}`;
   const charactersDirectory = (): string => path.join(api().dataRoot, 'characters');
 
-  async function createCharacter(name: string): Promise<CharacterDetailDto> {
+  async function createCharacter(name: string, description = `Текст: ${name}`): Promise<CharacterDetailDto> {
     const response = await api().app.inject({
       method: 'POST',
       url: '/api/characters',
-      payload: { description: `Текст: ${name}`, name },
+      payload: { description, name },
     });
     expect(response.statusCode).toBe(201);
     return CharacterDetailResponseSchema.parse(response.json()).character;
@@ -140,5 +149,49 @@ describe('character routes: file names as ids', () => {
     expect(api().logs.lines.filter((line) => line.level === 'warn')).toEqual([
       expect.objectContaining({ fileName: longImage }),
     ]);
+  });
+
+  it('two concurrent creates of one name keep both entities', async () => {
+    const [first, second] = await Promise.all([createCharacter('Эля', 'первая'), createCharacter('Эля', 'вторая')]);
+
+    expect(first.id).not.toBe(second.id);
+    expect(await readCharacter(first.id)).toMatchObject({ description: 'первая', name: 'Эля' });
+    expect(await readCharacter(second.id)).toMatchObject({ description: 'вторая', name: 'Эля' });
+    expect((await listedIds()).sort()).toEqual([first.id, second.id].sort());
+  });
+
+  it('the first create into a data root without the directory succeeds', async () => {
+    await expect(fs.access(charactersDirectory())).rejects.toMatchObject({ code: 'ENOENT' });
+
+    const created = await createCharacter('Эля');
+
+    expect(created.id).toBe('Эля.json');
+    expect(await fs.readdir(charactersDirectory())).toEqual(['Эля.json']);
+  });
+
+  it('the legacy PNG migration never overwrites a JSON card whose name differs only by case', async () => {
+    const edited = `${JSON.stringify({ description: 'Отредактировано', name: 'Alice' }, null, 2)}\n`;
+    await fs.mkdir(charactersDirectory(), { recursive: true });
+    await fs.writeFile(path.join(charactersDirectory(), 'alice.json'), edited, 'utf8');
+    await fs.writeFile(
+      path.join(charactersDirectory(), 'Alice.png'),
+      buildCharacterCardPng({ data: { description: 'Из картинки', name: 'Alice' }, spec: 'chara_card_v2' }),
+    );
+
+    const firstList = await listedIds();
+    const secondList = await listedIds();
+
+    await expect(fs.readFile(path.join(charactersDirectory(), 'alice.json'), 'utf8')).resolves.toBe(edited);
+    expect([...secondList].sort()).toEqual([...firstList].sort());
+    if (await foldsCase(charactersDirectory(), 'alice.json')) {
+      expect(firstList).toEqual(['alice.json']);
+      expect((await fs.readdir(charactersDirectory())).sort()).toEqual(['Alice.png', 'alice.json'].sort());
+    } else {
+      expect([...firstList].sort()).toEqual(['Alice.json', 'alice.json'].sort());
+      expect(await readCharacter('Alice.json')).toMatchObject({ description: 'Из картинки' });
+      expect((await fs.readdir(charactersDirectory())).sort()).toEqual(
+        ['Alice.json', 'Alice.png', 'alice.json'].sort(),
+      );
+    }
   });
 });

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -8,7 +7,10 @@ import { hasErrnoCode } from '../../../platform/errno.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { writeJsonFileAtomically } from '../../../platform/storage/atomic-file.js';
 import { resolveContainedFilePath } from '../../../platform/storage/contained-path.js';
+import { claimFileName } from '../../../platform/storage/exclusive-file.js';
 import { fileBaseNameFrom } from '../../../platform/storage/file-base-name.js';
+import { fileNameCandidates } from '../../../platform/storage/file-name-candidates.js';
+import { jsonFileText } from '../../../platform/storage/json-file-text.js';
 import { createListedFileNameFilter } from '../../../platform/storage/listed-file-name-filter.js';
 import type { ScenarioFields, ScenarioStore } from '../application/scenario-store.js';
 
@@ -61,15 +63,34 @@ function summaryFromStored(id: string, stored: StoredScenario, fallbackUpdatedAt
   };
 }
 
-async function generateUniqueId(directory: string, base: string): Promise<string> {
-  const baseId = `${base}${FILE_EXTENSION}`;
-  try {
-    await fs.access(path.join(directory, baseId));
-  } catch {
-    return baseId;
-  }
-  const suffix = randomUUID().slice(0, 8);
-  return `${base}-${suffix}${FILE_EXTENSION}`;
+function toStoredScenario(fields: ScenarioFields, createdAt: string, updatedAt: string) {
+  return {
+    name: fields.name,
+    content: fields.content,
+    concept: fields.concept,
+    firstMessage: fields.firstMessage,
+    tags: fields.tags,
+    createdAt,
+    updatedAt,
+  };
+}
+
+function savedScenarioDetail(
+  id: string,
+  fields: ScenarioFields,
+  createdAt: string,
+  savedAt: string,
+): ScenarioDetailDto {
+  return {
+    concept: fields.concept,
+    content: fields.content,
+    createdAt,
+    firstMessage: fields.firstMessage,
+    id,
+    name: fields.name,
+    tags: fields.tags,
+    updatedAt: savedAt,
+  };
 }
 
 function detailFromStored(id: string, stored: StoredScenario, fallbackUpdatedAt: string): ScenarioDetailDto {
@@ -102,29 +123,11 @@ export function createFileScenarioStore({ directory, logger }: FileScenarioStore
     } catch {
       existing = null;
     }
-    const createdAt = existing && asString(existing.createdAt) ? asString(existing.createdAt) : savedAt;
+    const createdAt = asString(existing?.createdAt) ?? savedAt;
 
-    const payload = {
-      name: fields.name,
-      content: fields.content,
-      concept: fields.concept,
-      firstMessage: fields.firstMessage,
-      tags: fields.tags,
-      createdAt,
-      updatedAt: savedAt,
-    };
-    await writeJsonFileAtomically(filePath, payload);
+    await writeJsonFileAtomically(filePath, toStoredScenario(fields, createdAt, savedAt));
 
-    return {
-      concept: fields.concept,
-      content: fields.content,
-      createdAt,
-      firstMessage: fields.firstMessage,
-      id,
-      name: fields.name,
-      tags: fields.tags,
-      updatedAt: savedAt,
-    };
+    return savedScenarioDetail(id, fields, createdAt, savedAt);
   }
 
   return {
@@ -187,9 +190,14 @@ export function createFileScenarioStore({ directory, logger }: FileScenarioStore
     },
 
     async createScenario(fields, savedAt) {
-      await fs.mkdir(directory, { recursive: true });
-      const id = await generateUniqueId(directory, fileBaseNameFrom(fields.name, 'scenario'));
-      return writeScenario(id, fields, savedAt);
+      const base = fileBaseNameFrom(fields.name, 'scenario');
+      const id = await claimFileName({
+        candidates: fileNameCandidates(base, FILE_EXTENSION),
+        content: jsonFileText(toStoredScenario(fields, savedAt, savedAt)),
+        directory,
+        logger,
+      });
+      return savedScenarioDetail(id, fields, savedAt, savedAt);
     },
 
     writeScenario,

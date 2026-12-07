@@ -18,11 +18,11 @@ describe('scenario routes: file names as ids', () => {
   const scenarioUrl = (id: string): string => `/api/scenarios/${encodeURIComponent(id)}`;
   const scenariosDirectory = (): string => path.join(api().dataRoot, 'scenarios');
 
-  async function createScenario(name: string): Promise<ScenarioDetailDto> {
+  async function createScenario(name: string, content = `Текст: ${name}`): Promise<ScenarioDetailDto> {
     const response = await api().app.inject({
       method: 'POST',
       url: '/api/scenarios',
-      payload: { concept: '', content: `Текст: ${name}`, name, tags: [] },
+      payload: { concept: '', content, name, tags: [] },
     });
     expect(response.statusCode).toBe(201);
     return ScenarioDetailResponseSchema.parse(response.json()).scenario;
@@ -121,5 +121,38 @@ describe('scenario routes: file names as ids', () => {
 
     expect(created.id).toBe(`${EMOJI.repeat(50)}.json`);
     expect(await readScenario(created.id)).toMatchObject({ name: EMOJI.repeat(90) });
+  });
+
+  it('two concurrent creates of one name keep both entities', async () => {
+    const [first, second] = await Promise.all([createScenario('Эля', 'первая'), createScenario('Эля', 'вторая')]);
+
+    expect(first.id).not.toBe(second.id);
+    expect(await readScenario(first.id)).toMatchObject({ content: 'первая', name: 'Эля' });
+    expect(await readScenario(second.id)).toMatchObject({ content: 'вторая', name: 'Эля' });
+    expect((await listedIds()).sort()).toEqual([first.id, second.id].sort());
+  });
+
+  it('saving over a file that holds a bare JSON string stamps the save time as its creation time', async () => {
+    await fs.mkdir(scenariosDirectory(), { recursive: true });
+    await fs.writeFile(path.join(scenariosDirectory(), 'Строка.json'), '""', 'utf8');
+
+    const saved = await api().app.inject({
+      method: 'PUT',
+      url: scenarioUrl('Строка.json'),
+      payload: { concept: '', content: 'Сохранено', name: 'Строка', tags: [] },
+    });
+
+    expect(saved.statusCode).toBe(200);
+    const scenario = ScenarioDetailResponseSchema.parse(saved.json()).scenario;
+    expect(scenario.createdAt).toBe(scenario.updatedAt);
+  });
+
+  it('the first create into a data root without the directory succeeds', async () => {
+    await expect(fs.access(scenariosDirectory())).rejects.toMatchObject({ code: 'ENOENT' });
+
+    const created = await createScenario('Эля');
+
+    expect(created.id).toBe('Эля.json');
+    expect(await fs.readdir(scenariosDirectory())).toEqual(['Эля.json']);
   });
 });
