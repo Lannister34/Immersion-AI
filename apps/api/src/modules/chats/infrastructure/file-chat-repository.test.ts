@@ -1411,6 +1411,45 @@ describe('FileChatRepository', () => {
     expect(directoryEntries.filter((entry) => entry.endsWith('.tmp'))).toEqual([]);
   });
 
+  it('an out-of-range override is logged once however often the index reads the chat', async () => {
+    const repository = createRepository();
+    await fs.mkdir(chatsDirectory, { recursive: true });
+    for (const chatId of ['first-bad', 'second-bad']) {
+      await fs.writeFile(
+        resolveChatFilePath(chatId),
+        `${JSON.stringify({
+          chat_metadata: { createdAt: '2026-01-01T00:00:00.000Z', title: 'Старый чат' },
+          generation_settings: { sampler_preset_id: '', sampling: { max_context_length: -4096 } },
+          user_name: 'Тестер',
+        })}\n`,
+        'utf8',
+      );
+    }
+
+    for (let read = 0; read < 3; read += 1) {
+      expect((await repository.listGenericChats()).map((summary) => summary.id).sort()).toEqual([
+        'first-bad',
+        'second-bad',
+      ]);
+      expect((await repository.getGenericChatSession('first-bad'))?.generationSettings).toMatchObject({
+        samplerPresetId: null,
+        sampling: { maxContextLength: null },
+      });
+    }
+
+    const warnings = logs.lines
+      .filter((line) => line.level === 'warn')
+      .map((line) => `${String(line.chatId)} ${String(line.key)}`)
+      .sort();
+    expect(warnings).toEqual([
+      'first-bad generation_settings.sampler_preset_id',
+      'first-bad generation_settings.sampling.max_context_length',
+      'second-bad generation_settings.sampler_preset_id',
+      'second-bad generation_settings.sampling.max_context_length',
+    ]);
+    expect(JSON.stringify(logs.lines)).not.toContain('-4096');
+  });
+
   it('exports the transcript only after the write queued before the export has landed', async () => {
     const repository = createRepository();
     await repository.createGenericChat({

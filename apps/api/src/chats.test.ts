@@ -511,6 +511,216 @@ describe('chat routes', () => {
     expect(logs.lines.filter((line) => line.level === 'warn' && line.fileName === 'old chat.jsonl')).toHaveLength(1);
   });
 
+  describe('stored generation settings beyond the transport contract', () => {
+    const overLimitText = 'Ж'.repeat(20_001);
+
+    function storedHeader(generationSettings: unknown, extra: Record<string, unknown> = {}): string {
+      return JSON.stringify({
+        chat_metadata: {
+          createdAt: '2026-01-01T00:00:00.000Z',
+          title: 'Старые настройки',
+          updatedAt: '2026-01-01T00:00:01.000Z',
+        },
+        generation_settings: generationSettings,
+        user_name: 'Тестер',
+        character_name: '',
+        ...extra,
+      });
+    }
+
+    const firstMessage = JSON.stringify({ is_user: true, mes: 'Привет', send_date: '2026-01-01T00:00:01.000Z' });
+
+    function chatFilePath(chatId: string): string {
+      return path.join(api().dataRoot, 'chats', '_no_character_', `${chatId}.jsonl`);
+    }
+
+    async function listedChatIds(): Promise<string[]> {
+      const response = await api().app.inject({ method: 'GET', url: '/api/chats' });
+      expect(response.statusCode).toBe(200);
+      return ChatListResponseSchema.parse(response.json())
+        .items.map((item) => item.id)
+        .sort();
+    }
+
+    it('opens a chat whose stored system prompt exceeds the edit limit', async () => {
+      await writeGenericChatFile('long-prompt', [
+        storedHeader({ additional_instructions: overLimitText, system_prompt: overLimitText }),
+        firstMessage,
+      ]);
+      await writeGenericChatFile('healthy', [storedHeader(null), firstMessage]);
+      const { app } = api();
+
+      const sessionResponse = await app.inject({ method: 'GET', url: '/api/chats/long-prompt' });
+
+      expect(sessionResponse.statusCode).toBe(200);
+      expect(GetChatSessionResponseSchema.parse(sessionResponse.json()).generationSettings).toMatchObject({
+        additionalInstructions: overLimitText,
+        systemPrompt: overLimitText,
+      });
+      expect(await listedChatIds()).toEqual(['healthy', 'long-prompt']);
+
+      const renameResponse = await app.inject({
+        method: 'PATCH',
+        url: '/api/chats/long-prompt/title',
+        payload: { title: 'Переименованный' },
+      });
+
+      expect(renameResponse.statusCode).toBe(200);
+      expect((await readStoredChatFile(chatFilePath('long-prompt'))).header.generation_settings).toMatchObject({
+        additional_instructions: overLimitText,
+        system_prompt: overLimitText,
+      });
+    });
+
+    it.each([
+      ['an empty stored sampler_preset_id', { sampler_preset_id: '', system_prompt: 'Коротко.' }],
+      [
+        'out-of-range stored sampling overrides',
+        { sampling: { max_context_length: 0, temperature: 'тепло', top_k: -1 }, system_prompt: 'Коротко.' },
+      ],
+    ])('opens a chat with %s', async (_name, generationSettings) => {
+      await writeGenericChatFile('degraded', [storedHeader(generationSettings), firstMessage]);
+      await writeGenericChatFile('healthy', [storedHeader(null), firstMessage]);
+
+      const response = await api().app.inject({ method: 'GET', url: '/api/chats/degraded' });
+
+      expect(response.statusCode).toBe(200);
+      expect(GetChatSessionResponseSchema.parse(response.json()).generationSettings).toEqual({
+        additionalInstructions: null,
+        samplerPresetId: null,
+        sampling: {
+          contextTrimStrategy: null,
+          maxContextLength: null,
+          maxTokens: null,
+          minP: null,
+          presencePenalty: null,
+          repeatPenalty: null,
+          repeatPenaltyRange: null,
+          temperature: null,
+          topK: null,
+          topP: null,
+        },
+        systemPrompt: 'Коротко.',
+        systemPromptOrigin: null,
+      });
+      expect(await listedChatIds()).toEqual(['degraded', 'healthy']);
+    });
+
+    it.each([
+      ['a string', 'сломано'],
+      ['an array', [{ system_prompt: 'Коротко.' }]],
+    ])('opens a chat whose stored generation_settings is %s with the defaults', async (_name, generationSettings) => {
+      await writeGenericChatFile('not-an-object', [storedHeader(generationSettings), firstMessage]);
+
+      const response = await api().app.inject({ method: 'GET', url: '/api/chats/not-an-object' });
+
+      expect(response.statusCode).toBe(200);
+      expect(GetChatSessionResponseSchema.parse(response.json()).generationSettings).toMatchObject({
+        samplerPresetId: null,
+        systemPrompt: null,
+      });
+      expect(await listedChatIds()).toEqual(['not-an-object']);
+    });
+
+    it.each([
+      'additionalInstructions',
+      'systemPrompt',
+    ])('still rejects an over-long system prompt in PUT generation settings: %s', async (field) => {
+      await writeGenericChatFile('long-prompt', [storedHeader({ system_prompt: overLimitText }), firstMessage]);
+      const session = GetChatSessionResponseSchema.parse(
+        (await api().app.inject({ method: 'GET', url: '/api/chats/long-prompt' })).json(),
+      );
+      const before = await snapshotDataRoot(api().dataRoot);
+
+      const atLimitResponse = await api().app.inject({
+        method: 'PUT',
+        url: '/api/chats/long-prompt/generation-settings',
+        payload: { ...session.generationSettings, systemPrompt: 'Коротко.', [field]: 'Ж'.repeat(20_000) },
+      });
+      expect(atLimitResponse.statusCode).toBe(200);
+      const afterAtLimit = await snapshotDataRoot(api().dataRoot);
+
+      const response = await api().app.inject({
+        method: 'PUT',
+        url: '/api/chats/long-prompt/generation-settings',
+        payload: { ...session.generationSettings, systemPrompt: 'Коротко.', [field]: overLimitText },
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ code: 'validation_error' });
+      expect(await snapshotDataRoot(api().dataRoot)).toEqual(afterAtLimit);
+      expect(afterAtLimit).not.toEqual(before);
+    });
+
+    it('keeps an unknown generation_settings key after a message append', async () => {
+      const providerUrl = 'http://127.0.0.1:6021';
+      await api().settings.write({
+        ...testUserSettings,
+        activeProvider: 'custom',
+        backendMode: 'external',
+        providerConfigs: { custom: { model: 'test-model', url: providerUrl } },
+      });
+      api().http.on('POST', `${providerUrl}/v1/chat/completions`, () =>
+        Response.json({ choices: [{ message: { content: 'Ответ.' } }] }),
+      );
+      await writeGenericChatFile('future-chat', [
+        storedHeader({
+          future_flag: { режим: 'новый' },
+          sampler_preset_id: '',
+          sampling: { mirostat: 2, temperature: 0.5, top_k: 'много' },
+          system_prompt: 'Коротко.',
+        }),
+        firstMessage,
+      ]);
+
+      const reply = await api().app.inject({
+        method: 'POST',
+        url: '/api/generation/chat-reply',
+        payload: { chatId: 'future-chat', message: 'Как дела?' },
+      });
+
+      expect(reply.statusCode).toBe(200);
+      const stored = await readStoredChatFile(chatFilePath('future-chat'));
+      expect(stored.messages.map((message) => message.mes)).toEqual(['Привет', 'Как дела?', 'Ответ.']);
+      expect(stored.header.generation_settings).toMatchObject({
+        future_flag: { режим: 'новый' },
+        sampler_preset_id: null,
+        sampling: { mirostat: 2, temperature: 0.5, top_k: null },
+        system_prompt: 'Коротко.',
+      });
+    });
+
+    it('imports a chat whose stored generation settings are malformed with its title and lorebooks', async () => {
+      const content = [
+        storedHeader(
+          { sampler_preset_id: '', sampling: { top_k: -1 }, system_prompt: 'Коротко.' },
+          { lorebook_ids: ['мир.json'] },
+        ),
+        firstMessage,
+      ].join('\n');
+
+      const response = await api().app.inject({
+        method: 'POST',
+        url: '/api/chats/import',
+        payload: { contentBase64: Buffer.from(content, 'utf8').toString('base64') },
+      });
+
+      expect(response.statusCode).toBe(201);
+      const imported = ImportChatResponseSchema.parse(response.json());
+      expect(imported.skippedLines).toBe(0);
+      expect(imported.chat.title).toBe('Старые настройки');
+      const session = GetChatSessionResponseSchema.parse(
+        (await api().app.inject({ method: 'GET', url: `/api/chats/${imported.chat.id}` })).json(),
+      );
+      expect(session.lorebookIds).toEqual(['мир.json']);
+      expect(session.generationSettings).toMatchObject({
+        samplerPresetId: null,
+        sampling: { topK: null },
+        systemPrompt: 'Коротко.',
+      });
+    });
+  });
+
   it('creates a chat bound to a character and seeds its first message', async () => {
     const charactersDir = path.join(api().dataRoot, 'characters');
     await fs.mkdir(charactersDir, { recursive: true });

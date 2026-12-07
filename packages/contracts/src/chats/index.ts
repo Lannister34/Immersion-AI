@@ -92,10 +92,10 @@ export const ChatSystemPromptOriginDtoSchema = z.object({
 export type ChatSystemPromptOriginDto = z.infer<typeof ChatSystemPromptOriginDtoSchema>;
 
 export const ChatGenerationSettingsDtoSchema = z.object({
-  additionalInstructions: z.string().max(20_000).nullable(),
+  additionalInstructions: z.string().nullable(),
   samplerPresetId: z.string().min(1).nullable(),
   sampling: ChatSamplingOverridesDtoSchema,
-  systemPrompt: z.string().max(20_000).nullable(),
+  systemPrompt: z.string().nullable(),
   systemPromptOrigin: ChatSystemPromptOriginDtoSchema.nullable(),
 });
 export type ChatGenerationSettingsDto = z.infer<typeof ChatGenerationSettingsDtoSchema>;
@@ -183,6 +183,8 @@ export const GetChatSessionResponseSchema = ChatSessionDtoSchema;
 export type GetChatSessionResponse = z.infer<typeof GetChatSessionResponseSchema>;
 
 export const UpdateChatGenerationSettingsCommandSchema = ChatGenerationSettingsDtoSchema.extend({
+  additionalInstructions: z.string().max(20_000).nullable(),
+  systemPrompt: z.string().max(20_000).nullable(),
   systemPromptOrigin: ChatSystemPromptOriginDtoSchema.nullable().default(null),
 });
 export type UpdateChatGenerationSettingsCommand = z.infer<typeof UpdateChatGenerationSettingsCommandSchema>;
