@@ -1,6 +1,7 @@
 export const chatsModuleId = 'chats' as const;
 
 export { ChatMessageNotFoundError, ChatNotFoundError } from './application/append-chat-messages.js';
+export type { ChatAttachmentStore } from './application/chat-attachment-store.js';
 export {
   ChatLastMessageChangedError,
   ChatTranscriptChangedError,
