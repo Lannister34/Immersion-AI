@@ -19,6 +19,7 @@ import {
 } from '../application/generation-job-registry.js';
 
 interface StoredGenerationJob {
+  committing: boolean;
   controller: AbortController;
   dto: GenerationJobDto;
 }
@@ -98,7 +99,7 @@ export class InMemoryGenerationJobRegistry implements GenerationJobRegistry {
       return null;
     }
 
-    if (!isActiveStatus(storedJob.dto.status)) {
+    if (!isActiveStatus(storedJob.dto.status) || storedJob.committing) {
       return cloneJob(storedJob.dto);
     }
 
@@ -162,6 +163,7 @@ export class InMemoryGenerationJobRegistry implements GenerationJobRegistry {
     };
 
     this.jobs.set(job.id, {
+      committing: false,
       controller: new AbortController(),
       dto: job,
     });
@@ -295,6 +297,15 @@ export class InMemoryGenerationJobRegistry implements GenerationJobRegistry {
 
     try {
       const session = await runner({
+        commit: (persist) => {
+          if (storedJob.controller.signal.aborted) {
+            return Promise.reject(new DOMException('Generation was canceled.', 'AbortError'));
+          }
+
+          storedJob.committing = true;
+
+          return persist();
+        },
         publishDelta: (delta, channel) => {
           const job = this.jobs.get(jobId);
 

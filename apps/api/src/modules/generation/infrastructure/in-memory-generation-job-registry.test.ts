@@ -3,6 +3,8 @@ import type { GenerationJobDto, GenerationJobEvent } from '@immersion/contracts/
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { RenameStillLockedError } from '../../../platform/storage/rename-with-retry.js';
+import { createDeferred } from '../../../test-support/deferred.js';
+import { waitForSettledGenerationJob } from '../../../test-support/generation-jobs.js';
 import { InMemoryChatSessions } from '../../../test-support/in-memory-chat-sessions.js';
 import { createManualClock } from '../../../test-support/manual-clock.js';
 import { InMemoryGenerationJobRegistry } from './in-memory-generation-job-registry.js';
@@ -196,6 +198,188 @@ describe('InMemoryGenerationJobRegistry clock', () => {
       startedAt: '2026-03-01T10:00:01.000Z',
       updatedAt: '2026-03-01T10:00:03.000Z',
     });
+  });
+});
+
+interface HeldPersist {
+  readonly signal: Promise<AbortSignal>;
+  readonly started: Promise<void>;
+  release(): void;
+}
+
+function runJobWithHeldPersist(
+  registry: InMemoryGenerationJobRegistry,
+  jobId: string,
+  session: ChatSessionDto,
+): HeldPersist {
+  const held = createDeferred();
+  const signal = createDeferred<AbortSignal>();
+  const started = createDeferred();
+
+  registry.runChatReplyJob(jobId, ({ commit, signal: runnerSignal }) => {
+    signal.resolve(runnerSignal);
+
+    return commit(() => {
+      started.resolve();
+
+      return held.promise.then(() => session);
+    });
+  });
+
+  return { release: () => held.resolve(), signal: signal.promise, started: started.promise };
+}
+
+describe('InMemoryGenerationJobRegistry commit', () => {
+  it('lets a reply being persisted finish when cancel arrives mid-commit', async () => {
+    const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
+    const session = new InMemoryChatSessions().create('чат-сохранение', '2026-03-01T09:00:00.000Z');
+    const job = registry.createChatReplyJob({
+      chatId: 'чат-сохранение',
+      command: { chatId: 'чат-сохранение', message: 'Привет', mode: 'reply' },
+    });
+    const events: GenerationJobEvent[] = [];
+    registry.subscribe(job.id, (event) => events.push(event));
+    const settled = waitForSettledGenerationJob(registry, job.id);
+    const persist = runJobWithHeldPersist(registry, job.id, session);
+
+    await persist.started;
+
+    expect(registry.cancel(job.id)?.status).toBe('running');
+    expect(registry.get(job.id)?.status).toBe('running');
+    expect((await persist.signal).aborted).toBe(false);
+
+    persist.release();
+
+    expect(await settled).toMatchObject({ error: null, status: 'completed' });
+    expect(events.filter((event) => event.type === 'chat.session.updated')).toEqual([
+      expect.objectContaining({ job: expect.objectContaining({ status: 'completed' }), session }),
+    ]);
+    expect(events.some((event) => event.job.status === 'canceled')).toBe(false);
+  });
+
+  it('keeps a job that has saved its reply running through a cancel until its runner returns', async () => {
+    const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
+    const session = new InMemoryChatSessions().create('чат-после-записи', '2026-03-01T09:00:00.000Z');
+    const job = registry.createChatReplyJob({
+      chatId: 'чат-после-записи',
+      command: { chatId: 'чат-после-записи', message: 'Привет', mode: 'reply' },
+    });
+    const events: GenerationJobEvent[] = [];
+    registry.subscribe(job.id, (event) => events.push(event));
+    const settled = waitForSettledGenerationJob(registry, job.id);
+    const runnerSignal = createDeferred<AbortSignal>();
+    const persisted = createDeferred();
+    const afterPersist = createDeferred();
+    registry.runChatReplyJob(job.id, async ({ commit, signal }) => {
+      runnerSignal.resolve(signal);
+      const saved = await commit(() => Promise.resolve(session));
+      persisted.resolve();
+      await afterPersist.promise;
+
+      return saved;
+    });
+
+    await persisted.promise;
+
+    expect(registry.cancel(job.id)?.status).toBe('running');
+    expect((await runnerSignal.promise).aborted).toBe(false);
+
+    afterPersist.resolve();
+
+    expect(await settled).toMatchObject({ error: null, status: 'completed' });
+    expect(events.filter((event) => event.type === 'chat.session.updated')).toEqual([
+      expect.objectContaining({ job: expect.objectContaining({ status: 'completed' }), session }),
+    ]);
+    expect(events.some((event) => event.job.status === 'canceled')).toBe(false);
+  });
+
+  it('refuses to start a commit after cancel', async () => {
+    const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
+    const session = new InMemoryChatSessions().create('чат-отмена', '2026-03-01T09:00:00.000Z');
+    const job = registry.createChatReplyJob({
+      chatId: 'чат-отмена',
+      command: { chatId: 'чат-отмена', message: 'Привет', mode: 'reply' },
+    });
+    const events: GenerationJobEvent[] = [];
+    registry.subscribe(job.id, (event) => events.push(event));
+    const persist = vi.fn(() => Promise.resolve(session));
+    const commitOutcome = new Promise<unknown>((resolveOutcome) => {
+      registry.runChatReplyJob(job.id, async ({ commit }) => {
+        registry.cancel(job.id);
+
+        try {
+          return await commit(persist);
+        } catch (error) {
+          resolveOutcome(error);
+          throw error;
+        }
+      });
+    });
+
+    const error = await commitOutcome;
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(error).toBeInstanceOf(DOMException);
+    expect((error as DOMException).name).toBe('AbortError');
+    expect(persist).not.toHaveBeenCalled();
+    expect(registry.get(job.id)).toMatchObject({ error: null, status: 'canceled' });
+    expect(events.some((event) => event.type === 'chat.session.updated')).toBe(false);
+    expect(events.at(-1)).toMatchObject({ job: { status: 'canceled' }, type: 'generation.job.updated' });
+  });
+
+  it('reports a write that fails after a mid-commit cancel as failed, not canceled', async () => {
+    const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
+    const job = registry.createChatReplyJob({
+      chatId: 'чат-сбой',
+      command: { chatId: 'чат-сбой', message: 'Привет', mode: 'reply' },
+    });
+    const events: GenerationJobEvent[] = [];
+    registry.subscribe(job.id, (event) => events.push(event));
+    const settled = waitForSettledGenerationJob(registry, job.id);
+    let failWrite: (error: Error) => void = () => undefined;
+    const started = createDeferred();
+    registry.runChatReplyJob(job.id, ({ commit }) =>
+      commit(
+        () =>
+          new Promise<ChatSessionDto>((_resolve, reject) => {
+            failWrite = reject;
+            started.resolve();
+          }),
+      ),
+    );
+
+    await started.promise;
+
+    expect(registry.cancel(job.id)?.status).toBe('running');
+
+    failWrite(new Error('Диск переполнен.'));
+
+    expect(await settled).toMatchObject({
+      error: { code: 'generation_failed', message: 'Диск переполнен.' },
+      status: 'failed',
+    });
+    expect(events.some((event) => event.job.status === 'canceled')).toBe(false);
+  });
+
+  it('lets a reply being persisted finish when the registry closes mid-commit', async () => {
+    const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
+    const session = new InMemoryChatSessions().create('чат-закрытие', '2026-03-01T09:00:00.000Z');
+    const job = registry.createChatReplyJob({
+      chatId: 'чат-закрытие',
+      command: { chatId: 'чат-закрытие', message: 'Привет', mode: 'reply' },
+    });
+    const settled = waitForSettledGenerationJob(registry, job.id);
+    const persist = runJobWithHeldPersist(registry, job.id, session);
+
+    await persist.started;
+    registry.close();
+
+    expect(registry.get(job.id)?.status).toBe('running');
+    expect((await persist.signal).aborted).toBe(false);
+
+    persist.release();
+
+    expect(await settled).toMatchObject({ error: null, status: 'completed' });
   });
 });
 

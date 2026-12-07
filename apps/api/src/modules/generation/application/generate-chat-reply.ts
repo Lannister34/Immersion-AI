@@ -17,9 +17,10 @@ import type { GenerationOptions } from './generation-ports.js';
 
 export async function generateChatReply(
   command: StartChatReplyGenerationCommand,
-  dependencies: ChatReplyGenerationDependencies,
+  services: Omit<ChatReplyGenerationDependencies, 'commit'>,
   options: GenerationOptions = {},
 ): Promise<ChatReplyGenerationResponse> {
+  const dependencies: ChatReplyGenerationDependencies = { ...services, commit: (persist) => persist() };
   const session = await dependencies.chats.getChatSession(command.chatId);
 
   if (!session) {

@@ -1,6 +1,7 @@
 import type { GenerationJobDto, GenerationJobStatus } from '@immersion/contracts/generation';
 import { onTestFinished } from 'vitest';
 
+import type { GenerationJobRegistry } from '../modules/generation/index.js';
 import type { TestApi } from './test-api.js';
 
 const SETTLED_STATUSES: ReadonlySet<GenerationJobStatus> = new Set(['canceled', 'completed', 'failed']);
@@ -55,5 +56,19 @@ export function waitForGenerationJob(
       finish(() => reject(new Error(`The test finished while waiting for generation job ${jobId} to be ${status}.`))),
     );
     readJob(current);
+  });
+}
+
+export function waitForSettledGenerationJob(
+  registry: Pick<GenerationJobRegistry, 'subscribe'>,
+  jobId: string,
+): Promise<GenerationJobDto> {
+  return new Promise((resolve) => {
+    const unsubscribe = registry.subscribe(jobId, (event) => {
+      if (event.type === 'generation.job.updated' && event.job.completedAt !== null) {
+        unsubscribe();
+        resolve(event.job);
+      }
+    });
   });
 }

@@ -18,7 +18,7 @@ import {
 } from './chat-reply-generation.js';
 import type { GenerationJobRegistry } from './generation-job-registry.js';
 
-export interface StartChatReplyGenerationJobDependencies extends ChatReplyGenerationDependencies {
+export interface StartChatReplyGenerationJobDependencies extends Omit<ChatReplyGenerationDependencies, 'commit'> {
   readonly generationJobs: GenerationJobRegistry;
 }
 
@@ -34,11 +34,16 @@ function startContinueChatReplyJob(
     command,
   });
 
-  dependencies.generationJobs.runChatReplyJob(job.id, async ({ publishDelta, signal }) => {
-    const response = await completeChatReplyContinuationForSession(command, session, dependencies, {
-      onDelta: publishDelta,
-      signal,
-    });
+  dependencies.generationJobs.runChatReplyJob(job.id, async ({ commit, publishDelta, signal }) => {
+    const response = await completeChatReplyContinuationForSession(
+      command,
+      session,
+      { ...dependencies, commit },
+      {
+        onDelta: publishDelta,
+        signal,
+      },
+    );
 
     return response.session;
   });
@@ -71,11 +76,16 @@ export async function startChatReplyGenerationJob(
       command,
     });
 
-    dependencies.generationJobs.runChatReplyJob(answerJob.id, async ({ publishDelta, signal }) => {
-      const response = await completeChatReplyForSession(command, session, dependencies, {
-        onDelta: publishDelta,
-        signal,
-      });
+    dependencies.generationJobs.runChatReplyJob(answerJob.id, async ({ commit, publishDelta, signal }) => {
+      const response = await completeChatReplyForSession(
+        command,
+        session,
+        { ...dependencies, commit },
+        {
+          onDelta: publishDelta,
+          signal,
+        },
+      );
 
       return response.session;
     });
@@ -101,11 +111,16 @@ export async function startChatReplyGenerationJob(
     throw error;
   }
 
-  dependencies.generationJobs.runChatReplyJob(job.id, async ({ publishDelta, signal }) => {
-    const response = await completeChatReplyForSession(command, sessionAfterUserMessage, dependencies, {
-      onDelta: publishDelta,
-      signal,
-    });
+  dependencies.generationJobs.runChatReplyJob(job.id, async ({ commit, publishDelta, signal }) => {
+    const response = await completeChatReplyForSession(
+      command,
+      sessionAfterUserMessage,
+      { ...dependencies, commit },
+      {
+        onDelta: publishDelta,
+        signal,
+      },
+    );
 
     return response.session;
   });
