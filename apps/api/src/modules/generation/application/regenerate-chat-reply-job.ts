@@ -55,11 +55,16 @@ export async function regenerateChatReplyJob(
     throw error;
   }
 
-  dependencies.generationJobs.runChatReplyJob(job.id, async ({ publishDelta, signal }) => {
-    const response = await completeChatReplyForSession(startCommand, sessionAfterTruncate, dependencies, {
-      onDelta: publishDelta,
-      signal,
-    });
+  dependencies.generationJobs.runChatReplyJob(job.id, async ({ commit, publishDelta, signal }) => {
+    const response = await completeChatReplyForSession(
+      startCommand,
+      sessionAfterTruncate,
+      { ...dependencies, commit },
+      {
+        onDelta: publishDelta,
+        signal,
+      },
+    );
 
     return response.session;
   });
