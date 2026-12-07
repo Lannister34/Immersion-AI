@@ -1,8 +1,7 @@
 import type { ChatSessionDto, UpdateChatWorldNotesCommand } from '@immersion/contracts/chats';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import { ChatNotFoundError } from './append-chat-messages.js';
-import { ChatWorldNotesConflictError } from './chat-conflicts.js';
+import { ChatNotFoundError, ChatWorldNotesConflictError } from '../domain/chat-errors.js';
 import type { ChatRepository } from './chat-repository.js';
 import { toChatSessionResponse } from './chat-session-response.js';
 import type { ProfileUserNameSource } from './chats-ports.js';

@@ -15,10 +15,8 @@ import type { FastifyPluginAsync } from 'fastify';
 
 import type { Clock } from '../../../../platform/clock/clock.js';
 import { parseRequest } from '../../../../platform/http/parse-request.js';
-import { ChatNotFoundError } from '../../application/append-chat-messages.js';
 import { branchChat } from '../../application/branch-chat.js';
 import type { ChatAttachmentStore } from '../../application/chat-attachment-store.js';
-import { getChatAttachment, uploadChatAttachment } from '../../application/chat-attachments.js';
 import type { ChatRepository } from '../../application/chat-repository.js';
 import type {
   ChatCharacterReader,
@@ -32,6 +30,7 @@ import { createChat } from '../../application/create-chat.js';
 import { deleteChat } from '../../application/delete-chat.js';
 import { deleteChatMessage } from '../../application/delete-chat-message.js';
 import { exportChat } from '../../application/export-chat.js';
+import { getChatAttachment } from '../../application/get-chat-attachment.js';
 import { getChatSession } from '../../application/get-chat-session.js';
 import { importChat } from '../../application/import-chat.js';
 import { listChats } from '../../application/list-chats.js';
@@ -43,6 +42,8 @@ import { updateChatLorebooks } from '../../application/update-chat-lorebooks.js'
 import { updateChatMessage } from '../../application/update-chat-message.js';
 import { updateChatTitle } from '../../application/update-chat-title.js';
 import { updateChatWorldNotes } from '../../application/update-chat-world-notes.js';
+import { uploadChatAttachment } from '../../application/upload-chat-attachment.js';
+import { ChatNotFoundError } from '../../domain/chat-errors.js';
 import {
   ChatAttachmentRouteParamsSchema,
   ChatListQuerySchema,

@@ -1,13 +1,8 @@
 import type { ReplyTokenLimit } from '@immersion/contracts/fields';
 
+import type { ChatMessageAttachmentRecord } from '../domain/chat-attachment-record.js';
+
 export type ChatMessageRoleRecord = 'assistant' | 'system' | 'user';
-
-export type ChatAttachmentMimeTypeRecord = 'image/jpeg' | 'image/png' | 'image/webp';
-
-export interface ChatMessageAttachmentRecord {
-  id: string;
-  mimeType: ChatAttachmentMimeTypeRecord;
-}
 
 export interface ChatMessageRecord {
   attachments: ChatMessageAttachmentRecord[];

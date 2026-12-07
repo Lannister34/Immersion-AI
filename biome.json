@@ -225,20 +225,6 @@
           }
         }
       }
-    },
-    {
-      "includes": [
-        "apps/api/src/modules/chats/application/append-chat-messages.ts",
-        "apps/api/src/modules/chats/application/chat-attachments.ts",
-        "apps/api/src/modules/chats/application/chat-session-response.ts"
-      ],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noImportCycles": "off"
-          }
-        }
-      }
     }
   ]
 }

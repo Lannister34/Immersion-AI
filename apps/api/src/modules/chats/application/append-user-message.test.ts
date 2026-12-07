@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { ChatAttachmentNotFoundError } from '../domain/chat-errors.js';
 import { appendUserMessage } from './append-user-message.js';
-import { ChatAttachmentNotFoundError } from './chat-attachments.js';
 
 describe('appendUserMessage', () => {
   it('rejects an image id with an unsupported extension without touching the transcript', async () => {
