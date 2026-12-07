@@ -43,6 +43,12 @@ export interface ChatMessageAppend {
   stoppedAtTokenLimit?: boolean;
 }
 
+export interface UserMessageAppend {
+  attachmentIds: readonly string[];
+  content: string;
+  createdAt: string;
+}
+
 export interface AssistantMessageContinuation {
   continuation: string;
   expectedContentPrefix: string;
@@ -70,10 +76,10 @@ export interface ChatSessionPort {
     messages: ChatMessageAppend[],
     options?: { requireEmptyTranscript?: boolean },
   ): Promise<ChatSessionDto>;
+  appendUserMessage(chatId: string, input: UserMessageAppend): Promise<ChatSessionDto>;
   getChatSession(chatId: string): Promise<ChatSessionDto | null>;
   readChatAttachmentDataUrl(chatId: string, attachmentId: string): Promise<string | null>;
   recordModelWorldNotes(input: RecordModelWorldNotesInput): Promise<RecordModelWorldNotesOutcome>;
-  resolveChatAttachments(chatId: string, attachmentIds: readonly string[]): Promise<ChatAttachmentReference[]>;
   truncateChatMessages(input: ChatMessagesTruncation): Promise<ChatSessionDto>;
   updateChatTitle(input: ChatTitleUpdate): Promise<ChatSummaryDto>;
 }

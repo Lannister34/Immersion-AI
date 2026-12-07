@@ -97,6 +97,41 @@ describe('chat attachments', () => {
     expect(response.json()).toMatchObject({ code: 'invalid_chat_attachment' });
   });
 
+  it('answers chat_not_found for an upload to a missing chat before looking at the image bytes', async () => {
+    const { app, dataRoot } = api();
+    const before = await snapshotDataRoot(dataRoot);
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/chats/missing-chat/attachments',
+      payload: { contentBase64: Buffer.from('not an image').toString('base64'), mimeType: 'image/png' },
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ code: 'chat_not_found' });
+    expect(await snapshotDataRoot(dataRoot)).toEqual(before);
+  });
+
+  it('refuses to append a message whose image file vanished after upload', async () => {
+    const { app, dataRoot, modules } = api();
+    const chat = await createChat(app);
+    const attachment = await uploadPng(app, chat.id);
+    await fs.rm(path.join(dataRoot, 'chats', '_no_character_', `${chat.id}.files`, attachment.id));
+
+    await expect(
+      modules.chats.appendUserMessage(chat.id, {
+        attachmentIds: [attachment.id],
+        content: 'Что на картинке?',
+        createdAt: '2026-01-01T00:00:01.000Z',
+      }),
+    ).rejects.toMatchObject({ name: 'ChatAttachmentNotFoundError' });
+
+    const session = GetChatSessionResponseSchema.parse(
+      (await app.inject({ method: 'GET', url: `/api/chats/${chat.id}` })).json(),
+    );
+    expect(session.messages).toEqual([]);
+  });
+
   it('rejects an attachment upload without base64 data with 400 validation_error', async () => {
     const { app, dataRoot } = api();
     const chat = await createChat(app);
@@ -270,6 +305,20 @@ describe('chat attachments', () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ code: 'validation_error' });
+    expect(http.requests).toEqual([]);
+  });
+
+  it('answers chat_not_found for a reply with images to a missing chat', async () => {
+    const { app, http } = api();
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply',
+      payload: { attachmentIds: ['missing.png'], chatId: 'missing-chat', message: 'Что на картинке?' },
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ code: 'chat_not_found' });
     expect(http.requests).toEqual([]);
   });
 

@@ -10,6 +10,8 @@ import { writeFileAtomically } from '../../../platform/storage/atomic-file.js';
 import { resolveContainedFilePath, UnsafeRepositoryFileIdError } from '../../../platform/storage/contained-path.js';
 import { linkOrCopyFile } from '../../../platform/storage/link-or-copy-file.js';
 import { readStoredReplyTokenLimit } from '../../settings/index.js';
+import type { ChatAttachmentStore } from '../application/chat-attachment-store.js';
+import { ChatAttachmentNotFoundError } from '../application/chat-attachments.js';
 import {
   ChatLastMessageChangedError,
   ChatTitleConflictError,
@@ -371,6 +373,18 @@ function storableChatId(chatId: string): string {
   return chatId;
 }
 
+async function isStoredFile(filePath: string): Promise<boolean> {
+  try {
+    return (await fs.stat(filePath)).isFile();
+  } catch (error) {
+    if (hasErrnoCode(error, 'ENOENT')) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
 const UNUSABLE_FILE_NAME_CODES = ['ERR_INVALID_ARG_VALUE', 'EINVAL', 'ENAMETOOLONG'] as const;
 
 function isUnusableFileName(error: unknown): boolean {
@@ -708,7 +722,7 @@ export interface FileChatRepositoryDependencies {
   readonly writeQueue: KeyedSerialQueue<string>;
 }
 
-export class FileChatRepository implements ChatRepository {
+export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
   private readonly chatsDirectory: string;
   private readonly logger: LogPort;
   private readonly writeQueue: KeyedSerialQueue<string>;
@@ -731,6 +745,7 @@ export class FileChatRepository implements ChatRepository {
     options?: AppendGenericChatMessagesOptions,
   ): Promise<ChatSessionRecord | null> {
     return this.writeQueue.run(chatId, async () => {
+      await this.assertAttachmentsStored(chatId, messages);
       const currentSession = await this.readChat(chatId);
 
       if (!currentSession) {
@@ -963,6 +978,10 @@ export class FileChatRepository implements ChatRepository {
     };
   }
 
+  async chatExists(chatId: string): Promise<boolean> {
+    return isStoredFile(this.chatFilePath(chatId));
+  }
+
   async getGenericChatSession(chatId: string): Promise<ChatSessionRecord | null> {
     return this.readChat(chatId);
   }
@@ -979,12 +998,19 @@ export class FileChatRepository implements ChatRepository {
     });
   }
 
-  async writeChatAttachment(chatId: string, attachmentId: string, bytes: Buffer): Promise<void> {
-    await fs.mkdir(this.chatAttachmentsDirectory(chatId), { recursive: true });
-    await writeFileAtomically(this.chatAttachmentPath(chatId, attachmentId), bytes);
+  async saveAttachment(chatId: string, attachmentId: string, bytes: Buffer): Promise<boolean> {
+    return this.writeQueue.run(chatId, async () => {
+      if (!(await this.chatExists(chatId))) {
+        return false;
+      }
+
+      await fs.mkdir(this.chatAttachmentsDirectory(chatId), { recursive: true });
+      await writeFileAtomically(this.chatAttachmentPath(chatId, attachmentId), bytes);
+      return true;
+    });
   }
 
-  async readChatAttachment(chatId: string, attachmentId: string): Promise<Buffer | null> {
+  async readAttachment(chatId: string, attachmentId: string): Promise<Buffer | null> {
     try {
       return await fs.readFile(this.chatAttachmentPath(chatId, attachmentId));
     } catch (error) {
@@ -1501,6 +1527,16 @@ export class FileChatRepository implements ChatRepository {
 
   private chatAttachmentPath(chatId: string, attachmentId: string): string {
     return resolveContainedFilePath(this.chatAttachmentsDirectory(chatId), attachmentId);
+  }
+
+  private async assertAttachmentsStored(chatId: string, messages: readonly AppendChatMessageInput[]): Promise<void> {
+    const attachmentIds = new Set(messages.flatMap((message) => (message.attachments ?? []).map(({ id }) => id)));
+
+    for (const attachmentId of attachmentIds) {
+      if (!(await isStoredFile(this.chatAttachmentPath(chatId, attachmentId)))) {
+        throw new ChatAttachmentNotFoundError(attachmentId);
+      }
+    }
   }
 
   private async linkBranchAttachments(

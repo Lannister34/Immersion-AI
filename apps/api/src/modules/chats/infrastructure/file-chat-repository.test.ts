@@ -8,6 +8,7 @@ import { type CapturingLogger, createCapturingLogger } from '../../../test-suppo
 import { failFileStatOf } from '../../../test-support/failing-file-stat.js';
 import { readStoredChatFile } from '../../../test-support/stored-chat-file.js';
 import { createTemporaryProject } from '../../../test-support/temporary-project.js';
+import { ChatAttachmentNotFoundError } from '../application/chat-attachments.js';
 import { ChatTranscriptChangedError } from '../application/chat-conflicts.js';
 import type { ChatMessageRecord } from '../application/chat-records.js';
 import { FileChatRepository } from './file-chat-repository.js';
@@ -421,10 +422,6 @@ describe('FileChatRepository', () => {
       return path.join(chatsDirectory, `${chatId}.files`);
     }
 
-    function pngAttachment(id: string) {
-      return { id, mimeType: 'image/png' as const };
-    }
-
     async function createSourceChat(
       repository: FileChatRepository,
       storedFiles: Readonly<Record<string, string>>,
@@ -437,16 +434,20 @@ describe('FileChatRepository', () => {
         createdAt: '2026-01-01T00:00:00.000Z',
       });
       for (const [attachmentId, content] of Object.entries(storedFiles)) {
-        await repository.writeChatAttachment(SOURCE_CHAT_ID, attachmentId, Buffer.from(content));
+        await repository.saveAttachment(SOURCE_CHAT_ID, attachmentId, Buffer.from(content));
       }
-      await repository.appendGenericChatMessages(
-        SOURCE_CHAT_ID,
-        messageAttachmentIds.map((attachmentIds, index) => ({
-          attachments: attachmentIds.map(pngAttachment),
-          content: `message ${index + 1}`,
-          createdAt: `2026-01-01T00:00:0${index + 1}.000Z`,
-          role: index % 2 === 0 ? 'user' : 'assistant',
-        })),
+      const messageLines = messageAttachmentIds.map((attachmentIds, index) => ({
+        ...(attachmentIds.length > 0
+          ? { extra: { attachments: attachmentIds.map((file) => ({ file, mime: 'image/png' })) } }
+          : {}),
+        is_user: index % 2 === 0,
+        mes: `message ${index + 1}`,
+        send_date: `2026-01-01T00:00:0${index + 1}.000Z`,
+      }));
+      await fs.appendFile(
+        resolveChatFilePath(SOURCE_CHAT_ID),
+        messageLines.map((line) => `${JSON.stringify(line)}\n`).join(''),
+        'utf8',
       );
     }
 
@@ -484,8 +485,8 @@ describe('FileChatRepository', () => {
 
       await expect(repository.deleteGenericChat(SOURCE_CHAT_ID)).resolves.toBe(true);
 
-      expect((await repository.readChatAttachment(BRANCH_CHAT_ID, 'a.png'))?.toString()).toBe('first image');
-      expect((await repository.readChatAttachment(BRANCH_CHAT_ID, 'b.png'))?.toString()).toBe('second image');
+      expect((await repository.readAttachment(BRANCH_CHAT_ID, 'a.png'))?.toString()).toBe('first image');
+      expect((await repository.readAttachment(BRANCH_CHAT_ID, 'b.png'))?.toString()).toBe('second image');
     });
 
     it('keeps the source images when the branch is deleted', async () => {
@@ -495,7 +496,7 @@ describe('FileChatRepository', () => {
 
       await expect(repository.deleteGenericChat(BRANCH_CHAT_ID)).resolves.toBe(true);
 
-      expect((await repository.readChatAttachment(SOURCE_CHAT_ID, 'a.png'))?.toString()).toBe('first image');
+      expect((await repository.readAttachment(SOURCE_CHAT_ID, 'a.png'))?.toString()).toBe('first image');
     });
 
     it('copies the attachment files when the filesystem cannot hard-link them', async () => {
@@ -507,7 +508,7 @@ describe('FileChatRepository', () => {
       await repository.deleteGenericChat(SOURCE_CHAT_ID);
 
       expect((await fs.stat(path.join(attachmentsDirectoryOf(BRANCH_CHAT_ID), 'a.png'))).nlink).toBe(1);
-      expect((await repository.readChatAttachment(BRANCH_CHAT_ID, 'a.png'))?.toString()).toBe('first image');
+      expect((await repository.readAttachment(BRANCH_CHAT_ID, 'a.png'))?.toString()).toBe('first image');
     });
 
     it('forks a chat whose source attachment is already missing and logs the dangling reference', async () => {
@@ -589,7 +590,7 @@ describe('FileChatRepository', () => {
 
       await expect(forkThrough(repository, 2)).resolves.toMatchObject({ id: BRANCH_CHAT_ID });
 
-      expect((await repository.readChatAttachment(BRANCH_CHAT_ID, 'Photo.png'))?.toString()).toBe('image');
+      expect((await repository.readAttachment(BRANCH_CHAT_ID, 'Photo.png'))?.toString()).toBe('image');
     });
 
     it('removes the branch attachment folder and creates no branch when an image cannot be linked', async () => {
@@ -633,6 +634,91 @@ describe('FileChatRepository', () => {
 
       expect(await fs.readdir(attachmentsDirectoryOf(BRANCH_CHAT_ID))).toEqual(['kept.png']);
       await expect(fs.access(resolveChatFilePath(BRANCH_CHAT_ID))).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+  });
+
+  describe('attachment files', () => {
+    const CHAT_ID = 'chat-with-images';
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    async function createChat(repository: FileChatRepository) {
+      await repository.createGenericChat({
+        id: CHAT_ID,
+        title: 'Картинки',
+        userName: 'Tester',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      });
+    }
+
+    function userMessageWithImages(attachmentIds: readonly string[]) {
+      return {
+        attachments: attachmentIds.map((id) => ({ id, mimeType: 'image/png' as const })),
+        content: 'Что на картинке?',
+        createdAt: '2026-01-01T00:00:01.000Z',
+        role: 'user' as const,
+      };
+    }
+
+    it('saves an image with a non-ASCII name into the folder of an existing chat', async () => {
+      const repository = createRepository();
+      await createChat(repository);
+
+      await expect(repository.saveAttachment(CHAT_ID, 'фото 1.png', Buffer.from('image'))).resolves.toBe(true);
+
+      expect((await repository.readAttachment(CHAT_ID, 'фото 1.png'))?.toString()).toBe('image');
+    });
+
+    it('refuses an upload to a deleted chat without recreating its attachment folder', async () => {
+      const repository = createRepository();
+      await createChat(repository);
+
+      const deleted = repository.deleteGenericChat(CHAT_ID);
+      const saved = repository.saveAttachment(CHAT_ID, 'a.png', Buffer.from('image'));
+
+      await expect(deleted).resolves.toBe(true);
+      await expect(saved).resolves.toBe(false);
+      expect(await fs.readdir(chatsDirectory)).toEqual([]);
+    });
+
+    it('refuses to append a message that references an image missing from the chat folder and leaves the file unchanged', async () => {
+      const repository = createRepository();
+      await createChat(repository);
+      await repository.saveAttachment(CHAT_ID, 'есть.png', Buffer.from('image'));
+      const before = await fs.readFile(resolveChatFilePath(CHAT_ID));
+
+      await expect(
+        repository.appendGenericChatMessages(CHAT_ID, [userMessageWithImages(['есть.png', 'нет.png'])]),
+      ).rejects.toBeInstanceOf(ChatAttachmentNotFoundError);
+
+      expect((await fs.readFile(resolveChatFilePath(CHAT_ID))).equals(before)).toBe(true);
+    });
+
+    it('reports a missing image before a missing chat, as the reply flow did before the check moved into the queue', async () => {
+      const repository = createRepository();
+
+      await expect(
+        repository.appendGenericChatMessages('absent-chat', [userMessageWithImages(['a.png'])]),
+      ).rejects.toBeInstanceOf(ChatAttachmentNotFoundError);
+      await expect(
+        repository.appendGenericChatMessages('absent-chat', [userMessageWithImages([])]),
+      ).resolves.toBeNull();
+    });
+
+    it('refuses an append when an image cannot be checked, instead of reading it as missing', async () => {
+      const repository = createRepository();
+      await createChat(repository);
+      await repository.saveAttachment(CHAT_ID, 'a.png', Buffer.from('image'));
+      const before = await fs.readFile(resolveChatFilePath(CHAT_ID));
+      failFileStatOf('a.png', 'EACCES');
+
+      await expect(
+        repository.appendGenericChatMessages(CHAT_ID, [userMessageWithImages(['a.png'])]),
+      ).rejects.toMatchObject({ code: 'EACCES' });
+
+      expect((await fs.readFile(resolveChatFilePath(CHAT_ID))).equals(before)).toBe(true);
     });
   });
 

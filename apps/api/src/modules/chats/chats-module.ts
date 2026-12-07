@@ -3,8 +3,9 @@ import type { FastifyPluginAsync } from 'fastify';
 
 import type { LogPort } from '../../platform/logging/log-port.js';
 import { appendChatMessages } from './application/append-chat-messages.js';
-import { readChatAttachmentDataUrl, resolveChatAttachments } from './application/chat-attachments.js';
-import type { AppendChatMessageInput, ChatMessageAttachmentRecord } from './application/chat-records.js';
+import { type AppendUserMessageInput, appendUserMessage } from './application/append-user-message.js';
+import { readChatAttachmentDataUrl } from './application/chat-attachments.js';
+import type { AppendChatMessageInput } from './application/chat-records.js';
 import type {
   AppendContinuationToLastAssistantMessageInput,
   AppendGenericChatMessagesOptions,
@@ -35,10 +36,10 @@ export interface ChatsModule {
     messages: AppendChatMessageInput[],
     options?: AppendGenericChatMessagesOptions,
   ): Promise<ChatSessionDto>;
+  appendUserMessage(chatId: string, input: AppendUserMessageInput): Promise<ChatSessionDto>;
   getChatSession(chatId: string): Promise<GetChatSessionResponse | null>;
   readChatAttachmentDataUrl(chatId: string, attachmentId: string): Promise<string | null>;
   recordModelWorldNotes(input: RecordModelWorldNotesInput): Promise<RecordModelWorldNotesOutcome>;
-  resolveChatAttachments(chatId: string, attachmentIds: readonly string[]): Promise<ChatMessageAttachmentRecord[]>;
   truncateChatMessages(command: TruncateChatMessagesCommand): Promise<ChatSessionDto>;
   updateChatTitle(input: UpdateChatTitleInput): Promise<ChatSummaryDto>;
 }
@@ -50,11 +51,11 @@ export function createChatsModule(dependencies: ChatsModuleDependencies): ChatsM
       appendAssistantMessageContinuation({ ...input, chatId }, dependencies),
     appendChatMessages: (chatId, messages, options = {}) =>
       appendChatMessages({ ...options, chatId, messages }, dependencies),
+    appendUserMessage: (chatId, input) => appendUserMessage({ ...input, chatId }, dependencies),
     getChatSession: (chatId) => getChatSession({ chatId }, dependencies),
     readChatAttachmentDataUrl: (chatId, attachmentId) =>
       readChatAttachmentDataUrl({ attachmentId, chatId }, dependencies),
     recordModelWorldNotes: (input) => recordModelWorldNotes(input, dependencies),
-    resolveChatAttachments: (chatId, attachmentIds) => resolveChatAttachments({ attachmentIds, chatId }, dependencies),
     truncateChatMessages: (command) => truncateChatMessages(command, dependencies),
     updateChatTitle: (input) => updateChatTitle(input, dependencies),
   };
