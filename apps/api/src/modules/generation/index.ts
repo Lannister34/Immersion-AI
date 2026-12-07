@@ -11,10 +11,10 @@ export { ProviderGenerationError } from './application/generation-errors.js';
 export type { GenerationJobRegistry } from './application/generation-job-registry.js';
 export type {
   AssistantMessageContinuation,
-  ChatAttachmentReference,
   ChatMessageAppend,
   ChatSessionPort,
   ChatTitleUpdate,
+  UserMessageAppend,
 } from './application/generation-ports.js';
 export type {
   WorldNotesUpdateStatusFeed,

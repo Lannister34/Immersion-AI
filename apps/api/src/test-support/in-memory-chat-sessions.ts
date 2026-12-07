@@ -2,10 +2,10 @@ import type { ChatMessageDto, ChatSessionDto, ChatSummaryDto } from '@immersion/
 
 import type {
   AssistantMessageContinuation,
-  ChatAttachmentReference,
   ChatMessageAppend,
   ChatSessionPort,
   ChatTitleUpdate,
+  UserMessageAppend,
 } from '../modules/generation/index.js';
 import type { Clock } from '../platform/clock/clock.js';
 import { createManualClock } from './manual-clock.js';
@@ -15,9 +15,9 @@ type InMemoryChatSessionPort = Pick<
   ChatSessionPort,
   | 'appendAssistantMessageContinuation'
   | 'appendChatMessages'
+  | 'appendUserMessage'
   | 'getChatSession'
   | 'readChatAttachmentDataUrl'
-  | 'resolveChatAttachments'
   | 'updateChatTitle'
 >;
 
@@ -109,6 +109,12 @@ export class InMemoryChatSessions implements InMemoryChatSessionPort {
     return this.#summarize(session);
   }
 
+  appendUserMessage(chatId: string, { attachmentIds, content, createdAt }: UserMessageAppend): Promise<ChatSessionDto> {
+    return this.appendChatMessages(chatId, [
+      { attachments: attachmentIds.map((id) => ({ id, mimeType: 'image/png' })), content, createdAt, role: 'user' },
+    ]);
+  }
+
   async appendAssistantMessageContinuation(
     chatId: string,
     input: AssistantMessageContinuation,
@@ -146,10 +152,6 @@ export class InMemoryChatSessions implements InMemoryChatSessionPort {
 
   readChatAttachmentDataUrl(): Promise<string | null> {
     return Promise.resolve(null);
-  }
-
-  resolveChatAttachments(_chatId: string, attachmentIds: readonly string[]): Promise<ChatAttachmentReference[]> {
-    return Promise.resolve(attachmentIds.map((id) => ({ id, mimeType: 'image/png' })));
   }
 
   #require(chatId: string): ChatSessionDto {

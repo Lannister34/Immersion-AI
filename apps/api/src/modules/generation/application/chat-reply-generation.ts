@@ -39,9 +39,9 @@ export interface ChatReplyGenerationDependencies {
     ChatSessionPort,
     | 'appendAssistantMessageContinuation'
     | 'appendChatMessages'
+    | 'appendUserMessage'
     | 'getChatSession'
     | 'readChatAttachmentDataUrl'
-    | 'resolveChatAttachments'
   >;
   readonly clock: Clock;
   readonly prompting: Pick<PromptPlanPort, 'loadChatPromptContext' | 'resolveChatReplyGenerationPlan'>;
@@ -238,16 +238,11 @@ export async function appendUserMessageForChatReply(
   command: StartChatReplyCommand,
   dependencies: Pick<ChatReplyGenerationDependencies, 'chats' | 'clock'>,
 ): Promise<ChatSessionDto> {
-  const attachments = await dependencies.chats.resolveChatAttachments(command.chatId, command.attachmentIds ?? []);
-
-  return dependencies.chats.appendChatMessages(command.chatId, [
-    {
-      attachments,
-      role: 'user',
-      content: command.message,
-      createdAt: dependencies.clock.now().toISOString(),
-    },
-  ]);
+  return dependencies.chats.appendUserMessage(command.chatId, {
+    attachmentIds: command.attachmentIds ?? [],
+    content: command.message,
+    createdAt: dependencies.clock.now().toISOString(),
+  });
 }
 
 export async function completeChatReplyForSession(

@@ -72,6 +72,7 @@ export interface ChatRepository {
     messages: AppendChatMessageInput[],
     options?: AppendGenericChatMessagesOptions,
   ): Promise<ChatSessionRecord | null>;
+  chatExists(chatId: string): Promise<boolean>;
   createGenericChat(input: CreateGenericChatInput): Promise<ChatSummaryRecord>;
   deleteGenericChat(chatId: string): Promise<boolean>;
   deleteGenericChatMessage(chatId: string, messageIndex: number, updatedAt: string): Promise<ChatSessionRecord | null>;
@@ -79,7 +80,6 @@ export interface ChatRepository {
   getGenericChatSession(chatId: string): Promise<ChatSessionRecord | null>;
   listChatFileStats(): Promise<ChatFileStatRecord[]>;
   listGenericChats(options?: ListGenericChatsOptions): Promise<ChatSummaryRecord[]>;
-  readChatAttachment(chatId: string, attachmentId: string): Promise<Buffer | null>;
   readChatExport(chatId: string): Promise<ChatExportRecord | null>;
   readChatSummaryWithSearchText(chatId: string): Promise<ChatSummaryWithSearchText | null>;
   truncateGenericChatMessagesFromIndex(
@@ -121,5 +121,4 @@ export interface ChatRepository {
     updatedAt: string,
     options?: UpdateGenericChatTitleOptions,
   ): Promise<ChatSessionRecord | null>;
-  writeChatAttachment(chatId: string, attachmentId: string, bytes: Buffer): Promise<void>;
 }
