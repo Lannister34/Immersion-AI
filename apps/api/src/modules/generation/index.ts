@@ -9,7 +9,9 @@ export { ProviderGenerationError } from './application/generation-errors.js';
 export type { GenerationJobRegistry } from './application/generation-job-registry.js';
 export type {
   AssistantMessageContinuation,
+  AssistantRepliesReplacement,
   ChatMessageAppend,
+  ChatMessagesAppendOptions,
   ChatSessionPort,
   ChatTitleUpdate,
   UserMessageAppend,

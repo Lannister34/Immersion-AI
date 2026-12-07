@@ -12,12 +12,16 @@ import type {
 } from './application/chat-repository.js';
 import { appendAssistantMessageContinuation } from './application/continue-last-assistant-message.js';
 import { getChatSession } from './application/get-chat-session.js';
+import { type ChatSessionPrefixQuery, getChatSessionPrefix } from './application/get-chat-session-prefix.js';
 import {
   type RecordModelWorldNotesInput,
   type RecordModelWorldNotesOutcome,
   recordModelWorldNotes,
 } from './application/record-model-world-notes.js';
-import { type TruncateChatMessagesCommand, truncateChatMessages } from './application/truncate-chat-messages.js';
+import {
+  replaceTrailingAssistantMessages,
+  type TrailingAssistantMessagesReplacement,
+} from './application/replace-trailing-assistant-messages.js';
 import { type UpdateChatTitleInput, updateChatTitle } from './application/update-chat-title.js';
 import { type ChatsRoutesDependencies, createChatsRoutes } from './interface/http/routes.js';
 
@@ -38,9 +42,13 @@ export interface ChatsModule {
   ): Promise<ChatSessionDto>;
   appendUserMessage(chatId: string, input: AppendUserMessageInput): Promise<ChatSessionDto>;
   getChatSession(chatId: string): Promise<GetChatSessionResponse | null>;
+  getChatSessionPrefix(chatId: string, query: ChatSessionPrefixQuery): Promise<ChatSessionDto>;
   readChatAttachmentDataUrl(chatId: string, attachmentId: string): Promise<string | null>;
   recordModelWorldNotes(input: RecordModelWorldNotesInput): Promise<RecordModelWorldNotesOutcome>;
-  truncateChatMessages(command: TruncateChatMessagesCommand): Promise<ChatSessionDto>;
+  replaceTrailingAssistantMessages(
+    chatId: string,
+    replacement: TrailingAssistantMessagesReplacement,
+  ): Promise<ChatSessionDto>;
   updateChatTitle(input: UpdateChatTitleInput): Promise<ChatSummaryDto>;
 }
 
@@ -53,10 +61,12 @@ export function createChatsModule(dependencies: ChatsModuleDependencies): ChatsM
       appendChatMessages({ ...options, chatId, messages }, dependencies),
     appendUserMessage: (chatId, input) => appendUserMessage({ ...input, chatId }, dependencies),
     getChatSession: (chatId) => getChatSession({ chatId }, dependencies),
+    getChatSessionPrefix: (chatId, query) => getChatSessionPrefix({ ...query, chatId }, dependencies),
     readChatAttachmentDataUrl: (chatId, attachmentId) =>
       readChatAttachmentDataUrl({ attachmentId, chatId }, dependencies),
     recordModelWorldNotes: (input) => recordModelWorldNotes(input, dependencies),
-    truncateChatMessages: (command) => truncateChatMessages(command, dependencies),
+    replaceTrailingAssistantMessages: (chatId, replacement) =>
+      replaceTrailingAssistantMessages({ ...replacement, chatId }, dependencies),
     updateChatTitle: (input) => updateChatTitle(input, dependencies),
   };
 }

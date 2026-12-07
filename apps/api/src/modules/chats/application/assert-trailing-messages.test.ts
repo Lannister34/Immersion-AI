@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+
+import { assertTrailingMessages } from './assert-trailing-messages.js';
+import { ChatTranscriptChangedError } from './chat-conflicts.js';
+import type { TranscriptMessageFingerprint } from './transcript-precondition.js';
+
+const TRANSCRIPT: readonly TranscriptMessageFingerprint[] = [
+  { content: 'Расскажи анекдот.', role: 'user' },
+  { content: 'Заходит как-то улитка в бар,', role: 'assistant' },
+  { content: 'а бармен её выставляет.', role: 'assistant' },
+];
+
+const PLANNED_REPLIES: readonly TranscriptMessageFingerprint[] = TRANSCRIPT.slice(1);
+
+describe('assertTrailingMessages', () => {
+  it('accepts exactly the trailing replies it was planned for', () => {
+    expect(() => assertTrailingMessages('анекдот', TRANSCRIPT, PLANNED_REPLIES)).not.toThrow();
+  });
+
+  it('accepts an empty plan', () => {
+    expect(() => assertTrailingMessages('анекдот', TRANSCRIPT, [])).not.toThrow();
+  });
+
+  it.each([
+    {
+      name: 'another reply was appended',
+      messages: [...TRANSCRIPT, { content: 'Через неделю она возвращается.', role: 'assistant' as const }],
+    },
+    {
+      name: 'one of the planned replies was edited',
+      messages: [
+        TRANSCRIPT[0]!,
+        { content: 'Заходит как-то черепаха в бар,', role: 'assistant' as const },
+        TRANSCRIPT[2]!,
+      ],
+    },
+    {
+      name: 'one of the planned replies was deleted',
+      messages: TRANSCRIPT.slice(0, 2),
+    },
+    {
+      name: 'the transcript is shorter than the plan',
+      messages: [],
+    },
+  ])('refuses a replacement when $name', ({ messages }) => {
+    expect(() => assertTrailingMessages('анекдот', messages, PLANNED_REPLIES)).toThrow(
+      new ChatTranscriptChangedError('анекдот'),
+    );
+  });
+});

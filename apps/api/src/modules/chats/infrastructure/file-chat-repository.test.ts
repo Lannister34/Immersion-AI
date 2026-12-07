@@ -14,6 +14,7 @@ import { ChatAttachmentNotFoundError } from '../application/chat-attachments.js'
 import { ChatAttachmentsBusyError } from '../application/chat-attachments-busy-error.js';
 import { ChatTranscriptChangedError } from '../application/chat-conflicts.js';
 import type { ChatMessageRecord } from '../application/chat-records.js';
+import { transcriptPreconditionOf } from '../application/transcript-precondition-of.js';
 import { FileChatRepository } from './file-chat-repository.js';
 
 function errnoError(code: string, syscall: string): NodeJS.ErrnoException {
@@ -33,39 +34,70 @@ const CONCURRENT_DISK_APPENDS_TIMEOUT_MS = 30_000;
 
 type StoredMessage = Pick<ChatMessageRecord, 'content' | 'role'>;
 
-interface TruncateGuardCase {
+interface ReplaceGuardCase {
   readonly name: string;
+  readonly messagesRead: readonly StoredMessage[];
   readonly messagesOnDisk: readonly StoredMessage[];
-  readonly expectedRemovedMessages: readonly StoredMessage[];
 }
 
-const TRUNCATE_GUARD_CASES: readonly TruncateGuardCase[] = [
+const REPLACE_GUARD_CASES: readonly ReplaceGuardCase[] = [
   {
     name: 'the reply was edited since the read',
+    messagesRead: [
+      { role: 'user', content: 'вопрос' },
+      { role: 'assistant', content: 'ответ' },
+    ],
     messagesOnDisk: [
       { role: 'user', content: 'вопрос' },
       { role: 'assistant', content: 'ответ после правки' },
     ],
-    expectedRemovedMessages: [{ role: 'assistant', content: 'ответ' }],
   },
   {
     name: 'a message was appended since the read',
+    messagesRead: [
+      { role: 'user', content: 'вопрос' },
+      { role: 'assistant', content: 'ответ' },
+    ],
     messagesOnDisk: [
       { role: 'user', content: 'вопрос' },
       { role: 'assistant', content: 'ответ' },
       { role: 'user', content: 'новый вопрос' },
     ],
-    expectedRemovedMessages: [{ role: 'assistant', content: 'ответ' }],
   },
   {
-    name: 'a message to remove was deleted since the read',
+    name: 'a reply to replace was deleted since the read',
+    messagesRead: [
+      { role: 'user', content: 'вопрос' },
+      { role: 'assistant', content: 'ответ' },
+      { role: 'assistant', content: 'продолжение' },
+    ],
     messagesOnDisk: [
       { role: 'user', content: 'вопрос' },
       { role: 'assistant', content: 'ответ' },
     ],
-    expectedRemovedMessages: [
+  },
+  {
+    name: 'a reply to replace before the last one was edited since the read',
+    messagesRead: [
+      { role: 'user', content: 'вопрос' },
       { role: 'assistant', content: 'ответ' },
       { role: 'assistant', content: 'продолжение' },
+    ],
+    messagesOnDisk: [
+      { role: 'user', content: 'вопрос' },
+      { role: 'assistant', content: 'ответ после правки' },
+      { role: 'assistant', content: 'продолжение' },
+    ],
+  },
+  {
+    name: 'the answered user message was edited since the read',
+    messagesRead: [
+      { role: 'user', content: 'вопрос' },
+      { role: 'assistant', content: 'ответ' },
+    ],
+    messagesOnDisk: [
+      { role: 'user', content: 'вопрос после правки' },
+      { role: 'assistant', content: 'ответ' },
     ],
   },
 ];
@@ -271,16 +303,18 @@ describe('FileChatRepository', () => {
     expect(session?.messages.map((message) => message.content)).toEqual(['only']);
   });
 
-  it.each(TRUNCATE_GUARD_CASES)('refuses to truncate when $name, leaving the file untouched', async ({
-    expectedRemovedMessages,
+  it.each(
+    REPLACE_GUARD_CASES,
+  )('refuses to replace the trailing replies when $name, leaving the file untouched', async ({
     messagesOnDisk,
+    messagesRead,
   }) => {
-    const chatId = 'guarded-truncate-chat';
+    const chatId = 'guarded-replace-chat';
     const repository = createRepository();
 
     await repository.createGenericChat({
       id: chatId,
-      title: 'Guarded truncate chat',
+      title: 'Guarded replace chat',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
@@ -289,45 +323,143 @@ describe('FileChatRepository', () => {
       messagesOnDisk.map((message) => ({ ...message, createdAt: '2026-01-01T00:00:01.000Z' })),
     );
     const fileBefore = await fs.readFile(resolveChatFilePath(chatId), 'utf8');
+    const [answered = { role: 'user', content: '' }, ...replaced] = messagesRead;
 
     await expect(
-      repository.truncateGenericChatMessagesFromIndex(chatId, 2, '2026-01-01T00:00:03.000Z', {
-        expectedRemovedMessages,
+      repository.replaceTrailingGenericChatMessages(chatId, {
+        answered,
+        expected: transcriptPreconditionOf(messagesRead),
+        replaced,
+        replacement: { role: 'assistant', content: 'новый ответ', createdAt: '2026-01-01T00:00:03.000Z' },
       }),
     ).rejects.toBeInstanceOf(ChatTranscriptChangedError);
 
     expect(await fs.readFile(resolveChatFilePath(chatId), 'utf8')).toBe(fileBefore);
   });
 
-  it('truncates when the messages to remove are exactly the expected ones', async () => {
-    const chatId = 'matching-truncate-chat';
+  it('replaces exactly the trailing replies it was planned for in one write', async () => {
+    const chatId = 'matching-replace-chat';
     const repository = createRepository();
 
     await repository.createGenericChat({
       id: chatId,
-      title: 'Matching truncate chat',
+      title: 'Matching replace chat',
+      userName: 'Tester',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    const read = await repository.appendGenericChatMessages(chatId, [
+      { role: 'user', content: 'вопрос', createdAt: '2026-01-01T00:00:01.000Z' },
+      { role: 'assistant', content: 'ответ', createdAt: '2026-01-01T00:00:02.000Z' },
+      { role: 'assistant', content: 'продолжение', createdAt: '2026-01-01T00:00:03.000Z' },
+    ]);
+
+    const replaced = await repository.replaceTrailingGenericChatMessages(chatId, {
+      answered: { role: 'user', content: 'вопрос' },
+      expected: transcriptPreconditionOf(read?.messages ?? []),
+      replaced: [
+        { role: 'assistant', content: 'ответ' },
+        { role: 'assistant', content: 'продолжение' },
+      ],
+      replacement: {
+        role: 'assistant',
+        content: 'новый ответ 🌊',
+        createdAt: '2026-01-01T00:00:04.000Z',
+        reasoning: 'размышление',
+      },
+    });
+
+    expect(replaced?.messages.map(({ content, role }) => ({ content, role }))).toEqual([
+      { role: 'user', content: 'вопрос' },
+      { role: 'assistant', content: 'новый ответ 🌊' },
+    ]);
+    expect(replaced?.messages.at(-1)?.reasoning).toBe('размышление');
+    expect(replaced?.chat).toMatchObject({ messageCount: 2, updatedAt: '2026-01-01T00:00:04.000Z' });
+    expect((await readStoredChatFile(resolveChatFilePath(chatId))).messages.map((line) => line.mes)).toEqual([
+      'вопрос',
+      'новый ответ 🌊',
+    ]);
+  });
+
+  it('drops only the lines of the replaced replies and keeps lines the reader skips where they were', async () => {
+    const chatId = 'skipped-lines-replace-chat';
+    const repository = createRepository();
+
+    await repository.createGenericChat({
+      id: chatId,
+      title: 'Skipped lines replace chat',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
     await repository.appendGenericChatMessages(chatId, [
       { role: 'user', content: 'вопрос', createdAt: '2026-01-01T00:00:01.000Z' },
       { role: 'assistant', content: 'ответ', createdAt: '2026-01-01T00:00:02.000Z' },
-      { role: 'assistant', content: 'продолжение', createdAt: '2026-01-01T00:00:03.000Z' },
     ]);
+    const [header = '', question = '', answer = ''] = (await fs.readFile(resolveChatFilePath(chatId), 'utf8'))
+      .split('\n')
+      .filter((line) => line.length > 0);
+    await fs.writeFile(resolveChatFilePath(chatId), [header, question, '123', answer, '[]', ''].join('\n'));
+    const read = await repository.getGenericChatSession(chatId);
 
-    const truncatedSession = await repository.truncateGenericChatMessagesFromIndex(
+    await repository.replaceTrailingGenericChatMessages(chatId, {
+      answered: { role: 'user', content: 'вопрос' },
+      expected: transcriptPreconditionOf(read?.messages ?? []),
+      replaced: [{ role: 'assistant', content: 'ответ' }],
+      replacement: { role: 'assistant', content: 'новый ответ', createdAt: '2026-01-01T00:00:03.000Z' },
+    });
+    const lines = (await fs.readFile(resolveChatFilePath(chatId), 'utf8'))
+      .split('\n')
+      .filter((line) => line.length > 0);
+
+    expect(read?.messages.map(({ content }) => content)).toEqual(['вопрос', 'ответ']);
+    expect(lines.slice(1, 4)).toEqual([question, '123', '[]']);
+    expect(JSON.parse(lines[4] ?? '{}')).toMatchObject({ mes: 'новый ответ' });
+    expect(lines).toHaveLength(5);
+  });
+
+  it('answers null when replacing the replies of a chat that does not exist', async () => {
+    await expect(
+      createRepository().replaceTrailingGenericChatMessages('missing-replace-chat', {
+        answered: { role: 'user', content: 'вопрос' },
+        expected: transcriptPreconditionOf([]),
+        replaced: [],
+        replacement: { role: 'assistant', content: 'ответ', createdAt: '2026-01-01T00:00:01.000Z' },
+      }),
+    ).resolves.toBeNull();
+  });
+
+  it('appends onto the transcript it was read from and refuses one whose last message changed', async () => {
+    const chatId = 'guarded-append-chat';
+    const repository = createRepository();
+
+    await repository.createGenericChat({
+      id: chatId,
+      title: 'Guarded append chat',
+      userName: 'Tester',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    const read = await repository.appendGenericChatMessages(chatId, [
+      { role: 'user', content: 'Сколько ступеней у маяка?', createdAt: '2026-01-01T00:00:01.000Z' },
+    ]);
+    const expected = transcriptPreconditionOf(read?.messages ?? []);
+    await repository.updateGenericChatMessage(chatId, 1, 'Сколько окон у маяка?', '2026-01-01T00:00:02.000Z');
+    const fileBefore = await fs.readFile(resolveChatFilePath(chatId), 'utf8');
+
+    await expect(
+      repository.appendGenericChatMessages(
+        chatId,
+        [{ role: 'assistant', content: 'Двести двенадцать.', createdAt: '2026-01-01T00:00:03.000Z' }],
+        { expected },
+      ),
+    ).rejects.toBeInstanceOf(ChatTranscriptChangedError);
+    expect(await fs.readFile(resolveChatFilePath(chatId), 'utf8')).toBe(fileBefore);
+
+    const appended = await repository.appendGenericChatMessages(
       chatId,
-      2,
-      '2026-01-01T00:00:04.000Z',
-      {
-        expectedRemovedMessages: [
-          { role: 'assistant', content: 'ответ' },
-          { role: 'assistant', content: 'продолжение' },
-        ],
-      },
+      [{ role: 'assistant', content: 'Девять.', createdAt: '2026-01-01T00:00:04.000Z' }],
+      { expected: transcriptPreconditionOf((await repository.getGenericChatSession(chatId))?.messages ?? []) },
     );
 
-    expect(truncatedSession?.messages.map((message) => message.content)).toEqual(['вопрос']);
+    expect(appended?.messages.map(({ content }) => content)).toEqual(['Сколько окон у маяка?', 'Девять.']);
   });
 
   it('forks a chat with messages up to the chosen index without touching the source', async () => {

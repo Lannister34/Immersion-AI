@@ -8,7 +8,7 @@ import type { ResponseLanguage, SettingsOverviewResponse } from '@immersion/cont
 import type { ReplyChannel } from '@immersion/domain/generation';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import { ChatLastMessageChangedError } from '../../chats/index.js';
+import { ChatTranscriptChangedError, transcriptPreconditionOf } from '../../chats/index.js';
 import {
   type ChatReplyGenerationPlan,
   InvalidChatGenerationSettingsResolutionError,
@@ -25,6 +25,8 @@ import {
   ProviderGenerationError,
 } from './generation-errors.js';
 import type {
+  AssistantRepliesReplacement,
+  AssistantReply,
   ChatSessionPort,
   GenerationOptions,
   GenerationSettingsSource,
@@ -42,6 +44,7 @@ export interface ChatReplyGenerationDependencies {
     | 'appendUserMessage'
     | 'getChatSession'
     | 'readChatAttachmentDataUrl'
+    | 'replaceTrailingAssistantMessages'
   >;
   readonly clock: Clock;
   commit<T>(persist: () => Promise<T>): Promise<T>;
@@ -63,6 +66,10 @@ export interface FittingChatReplyDependencies {
 export interface ChatReplyGenerationOptions extends GenerationOptions {
   readonly onDelta?: ((delta: string, channel: ReplyChannel) => void) | undefined;
 }
+
+const REPLY_NOT_SAVED_MESSAGE = 'Чат изменился во время генерации — ответ не был сохранён.';
+
+const CONTINUATION_NOT_SAVED_MESSAGE = 'Чат изменился во время генерации — продолжение не было сохранено.';
 
 const CONTINUE_REPLY_INSTRUCTION = [
   'Continue your previous reply exactly from the point where it stops.',
@@ -226,6 +233,34 @@ async function loadMessageImages(
   return images;
 }
 
+async function saveOntoTranscriptRead(
+  session: ChatSessionDto,
+  notSavedMessage: string,
+  save: () => Promise<ChatSessionDto>,
+): Promise<ChatSessionDto> {
+  try {
+    return await save();
+  } catch (error) {
+    if (error instanceof ChatTranscriptChangedError) {
+      throw new ChatReplyGenerationFailedError(409, 'chat_changed_during_generation', notSavedMessage, session);
+    }
+
+    throw error;
+  }
+}
+
+function assistantReplyOf(
+  completion: ChatCompletionResponse,
+  dependencies: Pick<ChatReplyGenerationDependencies, 'clock'>,
+): AssistantReply {
+  return {
+    content: completion.content,
+    createdAt: dependencies.clock.now().toISOString(),
+    reasoning: completion.reasoning,
+    stoppedAtTokenLimit: completion.stoppedAtTokenLimit,
+  };
+}
+
 function scheduleWorldNotesUpdate(
   session: ChatSessionDto,
   dependencies: Pick<ChatReplyGenerationDependencies, 'worldNotes'>,
@@ -252,22 +287,46 @@ export async function completeChatReplyForSession(
   dependencies: ChatReplyGenerationDependencies,
   options: ChatReplyGenerationOptions = {},
 ): Promise<ChatReplyGenerationResponse> {
-  const content = await runChatCompletionForSession(sessionAfterUserMessage, dependencies, options);
-  const sessionAfterGeneratedExchange = await dependencies.commit(() =>
-    dependencies.chats.appendChatMessages(command.chatId, [
-      {
-        role: 'assistant',
-        content: content.content,
-        createdAt: dependencies.clock.now().toISOString(),
-        reasoning: content.reasoning,
-        stoppedAtTokenLimit: content.stoppedAtTokenLimit,
-      },
-    ]),
+  const completion = await runChatCompletionForSession(sessionAfterUserMessage, dependencies, options);
+  const sessionAfterGeneratedExchange = await saveOntoTranscriptRead(
+    sessionAfterUserMessage,
+    REPLY_NOT_SAVED_MESSAGE,
+    () =>
+      dependencies.commit(() =>
+        dependencies.chats.appendChatMessages(
+          command.chatId,
+          [{ ...assistantReplyOf(completion, dependencies), role: 'assistant' }],
+          { expected: transcriptPreconditionOf(sessionAfterUserMessage.messages) },
+        ),
+      ),
   );
   scheduleWorldNotesUpdate(sessionAfterGeneratedExchange, dependencies);
 
   return {
     session: sessionAfterGeneratedExchange,
+  };
+}
+
+export async function completeChatReplyRegeneration(
+  command: Pick<StartChatReplyCommand, 'chatId'>,
+  sessionForPrompt: ChatSessionDto,
+  replaced: Omit<AssistantRepliesReplacement, 'reply'>,
+  dependencies: ChatReplyGenerationDependencies,
+  options: ChatReplyGenerationOptions = {},
+): Promise<ChatReplyGenerationResponse> {
+  const completion = await runChatCompletionForSession(sessionForPrompt, dependencies, options);
+  const sessionAfterRegeneration = await saveOntoTranscriptRead(sessionForPrompt, REPLY_NOT_SAVED_MESSAGE, () =>
+    dependencies.commit(() =>
+      dependencies.chats.replaceTrailingAssistantMessages(command.chatId, {
+        ...replaced,
+        reply: assistantReplyOf(completion, dependencies),
+      }),
+    ),
+  );
+  scheduleWorldNotesUpdate(sessionAfterRegeneration, dependencies);
+
+  return {
+    session: sessionAfterRegeneration,
   };
 }
 
@@ -308,8 +367,8 @@ export async function completeChatReplyContinuationForSession(
       `${CONTINUE_REPLY_INSTRUCTION} ${buildContinuationLanguageSentence(settings.profile.responseLanguage)}`,
   );
 
-  try {
-    const sessionAfterContinuation = await dependencies.commit(() =>
+  const sessionAfterContinuation = await saveOntoTranscriptRead(session, CONTINUATION_NOT_SAVED_MESSAGE, () =>
+    dependencies.commit(() =>
       dependencies.chats.appendAssistantMessageContinuation(command.chatId, {
         continuation: continuationResponse.content,
         expectedContentPrefix: lastMessage.content,
@@ -317,22 +376,11 @@ export async function completeChatReplyContinuationForSession(
         stoppedAtTokenLimit: continuationResponse.stoppedAtTokenLimit,
         updatedAt: dependencies.clock.now().toISOString(),
       }),
-    );
-    scheduleWorldNotesUpdate(sessionAfterContinuation, dependencies);
+    ),
+  );
+  scheduleWorldNotesUpdate(sessionAfterContinuation, dependencies);
 
-    return {
-      session: sessionAfterContinuation,
-    };
-  } catch (error) {
-    if (error instanceof ChatLastMessageChangedError) {
-      throw new ChatReplyGenerationFailedError(
-        409,
-        'chat_changed_during_generation',
-        'Чат изменился во время генерации — продолжение не было сохранено.',
-        session,
-      );
-    }
-
-    throw error;
-  }
+  return {
+    session: sessionAfterContinuation,
+  };
 }

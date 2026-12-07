@@ -2,11 +2,11 @@ import type { ChatSessionDto } from '@immersion/contracts/chats';
 
 import type { Clock } from '../../../platform/clock/clock.js';
 import { ChatMessageNotFoundError, ChatNotFoundError } from './append-chat-messages.js';
-import type { ChatRepository, TruncateGenericChatMessagesOptions } from './chat-repository.js';
+import type { ChatRepository } from './chat-repository.js';
 import { toChatSessionResponse } from './chat-session-response.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
 
-export interface TruncateChatMessagesCommand extends TruncateGenericChatMessagesOptions {
+export interface TruncateChatMessagesCommand {
   chatId: string;
   fromIndex: number;
 }
@@ -18,7 +18,7 @@ export interface TruncateChatMessagesDependencies {
 }
 
 export async function truncateChatMessages(
-  { chatId, fromIndex, ...options }: TruncateChatMessagesCommand,
+  { chatId, fromIndex }: TruncateChatMessagesCommand,
   { chatRepository, clock, profile }: TruncateChatMessagesDependencies,
 ): Promise<ChatSessionDto> {
   const existing = await chatRepository.getGenericChatSession(chatId);
@@ -35,7 +35,6 @@ export async function truncateChatMessages(
     chatId,
     fromIndex,
     clock.now().toISOString(),
-    options,
   );
 
   if (!session) {
