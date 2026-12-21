@@ -12,11 +12,13 @@ export const LibraryPromptRevisionSchema = z.string().regex(/^[0-9a-f]{16}$/u);
 export type LibraryPromptRevision = z.infer<typeof LibraryPromptRevisionSchema>;
 
 export const LibraryPromptNameSchema = z.string().trim().min(1).max(LIBRARY_PROMPT_NAME_MAX_LENGTH);
+export type LibraryPromptName = z.infer<typeof LibraryPromptNameSchema>;
 
 export const LibraryPromptTextSchema = z
   .string()
   .max(LIBRARY_PROMPT_TEXT_MAX_LENGTH)
   .refine((text) => text.trim().length > 0, { message: 'Library prompt text must not be blank.' });
+export type LibraryPromptText = z.infer<typeof LibraryPromptTextSchema>;
 
 export const LibraryPromptSummaryDtoSchema = z.object({
   builtIn: z.boolean(),

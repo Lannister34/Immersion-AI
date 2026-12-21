@@ -107,6 +107,7 @@ export const WorldNotesAuthorSchema = z.enum(['model', 'user']);
 export type WorldNotesAuthor = z.infer<typeof WorldNotesAuthorSchema>;
 
 export const WorldNotesRevisionSchema = z.number().int().nonnegative();
+export type WorldNotesRevision = z.infer<typeof WorldNotesRevisionSchema>;
 
 export const ChatWorldNotesDtoSchema = z.object({
   behindTranscript: z.boolean(),

@@ -60,6 +60,7 @@ export const RuntimeOverviewResponseSchema = z.object({
 
 export type RuntimeServerStatus = z.infer<typeof RuntimeServerStatusSchema>;
 export type RuntimeEngineInfo = z.infer<typeof RuntimeEngineInfoSchema>;
+export type RuntimeContextSize = z.infer<typeof RuntimeContextSizeSchema>;
 export type RuntimeStatusSnapshot = z.infer<typeof RuntimeStatusSnapshotSchema>;
 export type RuntimeConfigSnapshot = z.infer<typeof RuntimeConfigSnapshotSchema>;
 export type RuntimeLaunchConfig = z.infer<typeof RuntimeLaunchConfigSchema>;
