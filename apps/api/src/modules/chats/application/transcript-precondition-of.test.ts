@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ChatMessageRecord } from './chat-records.js';
+import type { ChatMessageRecord } from '../domain/chat-records.js';
 import { transcriptPreconditionOf } from './transcript-precondition-of.js';
 
 function message(role: ChatMessageRecord['role'], content: string, position: number): ChatMessageRecord {

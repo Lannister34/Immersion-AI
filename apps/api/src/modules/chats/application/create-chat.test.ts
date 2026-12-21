@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createManualClock } from '../../../test-support/manual-clock.js';
-import type { ChatSummaryRecord, CreateGenericChatInput } from './chat-records.js';
+import type { ChatSummaryRecord, CreateGenericChatInput } from '../domain/chat-records.js';
 import type { ChatRepository } from './chat-repository.js';
 import type { ChatCharacterRecord, ChatLibraryPromptRecord, ChatScenarioRecord } from './chats-ports.js';
 import { type CreateChatDependencies, createChat } from './create-chat.js';

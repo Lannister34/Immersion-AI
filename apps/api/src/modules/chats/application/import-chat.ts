@@ -5,8 +5,8 @@ import { CHAT_IMPORT_MAX_BYTES } from '@immersion/contracts/fields';
 
 import type { Clock } from '../../../platform/clock/clock.js';
 import { ChatFileTooLargeError, InvalidChatFileError } from '../domain/chat-errors.js';
-import { parseChatTranscriptLeniently } from '../infrastructure/file-chat-repository.js';
-import { createDefaultChatGenerationSettings } from './chat-records.js';
+import { type AppendChatMessageInput, createDefaultChatGenerationSettings } from '../domain/chat-records.js';
+import { parseChatTranscriptLeniently } from '../infrastructure/chat-jsonl-codec.js';
 import type { ChatRepository } from './chat-repository.js';
 import { toChatSummaryDto } from './chat-session-response.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
@@ -30,30 +30,42 @@ export async function importChat(
   }
 
   const importedAt = clock.now().toISOString();
-  const transcript = parseChatTranscriptLeniently(decoded.toString('utf8'), 'imported chat file', importedAt);
+  const chatId = crypto.randomUUID();
+  const {
+    skippedLines,
+    transcript: { header, messages },
+  } = parseChatTranscriptLeniently(chatId, decoded.toString('utf8'));
 
-  if (transcript.messages.length === 0) {
+  if (messages.length === 0) {
     throw new InvalidChatFileError();
   }
 
+  // TODO: report the dropped attachments in the import response (CH-10)
+  const seedMessages = messages.map(
+    ({ content, createdAt, reasoning, role, stoppedAtTokenLimit }): AppendChatMessageInput => ({
+      content,
+      createdAt: createdAt ?? importedAt,
+      reasoning,
+      role,
+      stoppedAtTokenLimit,
+    }),
+  );
   const summary = await chatRepository.createGenericChat({
-    characterName: transcript.header?.characterName ?? null,
-    createdAt: transcript.header?.createdAt ?? importedAt,
-    generationSettings: transcript.header?.generationSettings ?? createDefaultChatGenerationSettings(),
-    id: crypto.randomUUID(),
-    lorebookIds: transcript.header?.lorebookIds ?? [],
-    scenarioName: transcript.header?.scenarioName ?? null,
-    seedMessages: transcript.messages,
-    title: command.title?.trim() || transcript.header?.title || DEFAULT_IMPORTED_CHAT_TITLE,
-    userName: transcript.header?.userName ?? profile.getProfileUserName(),
-    ...(transcript.header
-      ? { worldNotes: reconcileWorldNotesWithTranscript(transcript.header.worldNotes, transcript.messages) }
-      : {}),
+    characterName: header?.characterName ?? null,
+    createdAt: header?.createdAt?.trim() || importedAt,
+    generationSettings: header?.generationSettings ?? createDefaultChatGenerationSettings(),
+    id: chatId,
+    lorebookIds: [...(header?.lorebookIds ?? [])],
+    scenarioName: header?.scenarioName ?? null,
+    seedMessages,
+    title: command.title?.trim() || header?.title || DEFAULT_IMPORTED_CHAT_TITLE,
+    userName: header?.userName ?? profile.getProfileUserName(),
+    ...(header ? { worldNotes: reconcileWorldNotesWithTranscript(header.worldNotes, seedMessages) } : {}),
   });
 
   return ImportChatResponseSchema.parse({
     chat: toChatSummaryDto(summary),
-    importedMessages: transcript.messages.length,
-    skippedLines: transcript.skippedLines,
+    importedMessages: seedMessages.length,
+    skippedLines,
   });
 }

@@ -13,6 +13,7 @@ import {
   InvalidChatAttachmentError,
   InvalidChatFileError,
   InvalidChatGenerationSettingsError,
+  MalformedChatFileError,
 } from '../../domain/chat-errors.js';
 
 export const chatsProblems: ProblemTable = createProblemTable(
@@ -40,6 +41,7 @@ export const chatsProblems: ProblemTable = createProblemTable(
       'Заметки мира в файле чата повреждены, поэтому они не читаются и не перезаписываются.',
     ),
   ),
+  problemFor(MalformedChatFileError, () => problem(500, 'chat_file_malformed', 'Файл чата повреждён и не читается.')),
   problemFor(ChatTranscriptChangedError, () =>
     problem(409, 'chat_transcript_changed', 'Чат изменился во время запроса — ничего не удалено. Повторите попытку.'),
   ),

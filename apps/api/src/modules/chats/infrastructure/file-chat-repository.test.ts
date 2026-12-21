@@ -10,13 +10,14 @@ import { type CapturingLogger, createCapturingLogger } from '../../../test-suppo
 import { failFileStatOf } from '../../../test-support/failing-file-stat.js';
 import { readStoredChatFile } from '../../../test-support/stored-chat-file.js';
 import { createTemporaryProject } from '../../../test-support/temporary-project.js';
-import type { ChatMessageRecord } from '../application/chat-records.js';
 import { transcriptPreconditionOf } from '../application/transcript-precondition-of.js';
 import {
   ChatAttachmentNotFoundError,
   ChatAttachmentsBusyError,
   ChatTranscriptChangedError,
+  MalformedChatFileError,
 } from '../domain/chat-errors.js';
+import type { ChatMessageRecord } from '../domain/chat-records.js';
 import { FileChatRepository } from './file-chat-repository.js';
 
 function errnoError(code: string, syscall: string): NodeJS.ErrnoException {
@@ -382,13 +383,45 @@ describe('FileChatRepository', () => {
     ]);
   });
 
-  it('drops only the lines of the replaced replies and keeps lines the reader skips where they were', async () => {
-    const chatId = 'skipped-lines-replace-chat';
+  it('refuses to replace the replies of a chat file with a non-object line and leaves its bytes unchanged', async () => {
+    const chatId = 'non-object-line-replace-chat';
     const repository = createRepository();
 
     await repository.createGenericChat({
       id: chatId,
-      title: 'Skipped lines replace chat',
+      title: 'Non-object line replace chat',
+      userName: 'Tester',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    await repository.appendGenericChatMessages(chatId, [
+      { role: 'user', content: 'вопрос', createdAt: '2026-01-01T00:00:01.000Z' },
+      { role: 'assistant', content: 'ответ', createdAt: '2026-01-01T00:00:02.000Z' },
+    ]);
+    const read = await repository.getGenericChatSession(chatId);
+    const [header = '', question = '', answer = ''] = (await fs.readFile(resolveChatFilePath(chatId), 'utf8'))
+      .split('\n')
+      .filter((line) => line.length > 0);
+    const corrupted = [header, question, '123', answer, '[]', ''].join('\n');
+    await fs.writeFile(resolveChatFilePath(chatId), corrupted);
+
+    await expect(
+      repository.replaceTrailingGenericChatMessages(chatId, {
+        answered: { role: 'user', content: 'вопрос' },
+        expected: transcriptPreconditionOf(read?.messages ?? []),
+        replaced: [{ role: 'assistant', content: 'ответ' }],
+        replacement: { role: 'assistant', content: 'новый ответ', createdAt: '2026-01-01T00:00:03.000Z' },
+      }),
+    ).rejects.toMatchObject({ name: 'MalformedChatFileError', reason: 'not-an-object', lineNumber: 3 });
+    expect(await fs.readFile(resolveChatFilePath(chatId), 'utf8')).toBe(corrupted);
+  });
+
+  it('refuses to edit a chat file that has a null line and leaves its bytes unchanged', async () => {
+    const chatId = 'null-line-edit-chat';
+    const repository = createRepository();
+
+    await repository.createGenericChat({
+      id: chatId,
+      title: 'Null line edit chat',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
@@ -399,23 +432,111 @@ describe('FileChatRepository', () => {
     const [header = '', question = '', answer = ''] = (await fs.readFile(resolveChatFilePath(chatId), 'utf8'))
       .split('\n')
       .filter((line) => line.length > 0);
-    await fs.writeFile(resolveChatFilePath(chatId), [header, question, '123', answer, '[]', ''].join('\n'));
-    const read = await repository.getGenericChatSession(chatId);
+    const corrupted = [header, 'null', question, answer, ''].join('\n');
+    await fs.writeFile(resolveChatFilePath(chatId), corrupted);
 
-    await repository.replaceTrailingGenericChatMessages(chatId, {
-      answered: { role: 'user', content: 'вопрос' },
-      expected: transcriptPreconditionOf(read?.messages ?? []),
-      replaced: [{ role: 'assistant', content: 'ответ' }],
-      replacement: { role: 'assistant', content: 'новый ответ', createdAt: '2026-01-01T00:00:03.000Z' },
+    await expect(
+      repository.updateGenericChatMessage(chatId, 2, 'правка', '2026-01-01T00:00:03.000Z'),
+    ).rejects.toBeInstanceOf(MalformedChatFileError);
+    expect(await fs.readFile(resolveChatFilePath(chatId), 'utf8')).toBe(corrupted);
+  });
+
+  it('keeps unknown line fields when a message is edited or continued', async () => {
+    const chatId = 'unknown-line-fields-chat';
+    const repository = createRepository();
+
+    await repository.createGenericChat({
+      id: chatId,
+      title: 'Unknown line fields chat',
+      userName: 'Tester',
+      createdAt: '2026-01-01T00:00:00.000Z',
     });
-    const lines = (await fs.readFile(resolveChatFilePath(chatId), 'utf8'))
-      .split('\n')
-      .filter((line) => line.length > 0);
+    const [header = ''] = (await fs.readFile(resolveChatFilePath(chatId), 'utf8')).split('\n');
+    const storedLine = (mes: string, isUser: boolean) =>
+      JSON.stringify({
+        extra: { api: 'local', reasoning: 'мысль' },
+        is_user: isUser,
+        mes,
+        name: isUser ? 'Тестер' : 'Ассистент',
+        send_date: '2026-01-01T00:00:01.000Z',
+        swipe_id: 0,
+        swipes: [mes, 'другой вариант'],
+      });
+    await fs.writeFile(
+      resolveChatFilePath(chatId),
+      [header, storedLine('вопрос', true), storedLine('ответ', false), ''].join('\n'),
+    );
 
-    expect(read?.messages.map(({ content }) => content)).toEqual(['вопрос', 'ответ']);
-    expect(lines.slice(1, 4)).toEqual([question, '123', '[]']);
-    expect(JSON.parse(lines[4] ?? '{}')).toMatchObject({ mes: 'новый ответ' });
-    expect(lines).toHaveLength(5);
+    await repository.updateGenericChatMessage(chatId, 1, 'новый вопрос', '2026-01-01T00:00:02.000Z');
+    await repository.appendContinuationToLastAssistantMessage(chatId, {
+      continuation: ' и продолжение',
+      expectedContentPrefix: 'ответ',
+      expectedMessageIndex: 2,
+      stoppedAtTokenLimit: true,
+      updatedAt: '2026-01-01T00:00:03.000Z',
+    });
+    const [, edited, continued] = (await fs.readFile(resolveChatFilePath(chatId), 'utf8'))
+      .split('\n')
+      .filter((line) => line.length > 0)
+      .map((line) => JSON.parse(line) as unknown);
+
+    expect(edited).toEqual({
+      extra: { api: 'local', reasoning: 'мысль' },
+      is_user: true,
+      mes: 'новый вопрос',
+      name: 'Тестер',
+      send_date: '2026-01-01T00:00:01.000Z',
+      swipe_id: 0,
+      swipes: ['вопрос', 'другой вариант'],
+    });
+    expect(continued).toEqual({
+      extra: { api: 'local', reasoning: 'мысль', stopped_at_token_limit: true },
+      is_user: false,
+      mes: 'ответ и продолжение',
+      name: 'Ассистент',
+      send_date: '2026-01-01T00:00:01.000Z',
+      swipe_id: 0,
+      swipes: ['ответ', 'другой вариант'],
+    });
+  });
+
+  it('keeps an own __proto__ key of the header, its metadata and message lines through an append, an edit and a continuation', async () => {
+    const chatId = 'proto-key-chat';
+    const repository = createRepository();
+
+    await repository.createGenericChat({
+      id: chatId,
+      title: 'Proto key chat',
+      userName: 'Tester',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    const [createdHeader = ''] = (await fs.readFile(resolveChatFilePath(chatId), 'utf8')).split('\n');
+    const header = createdHeader
+      .replace(/^\{/u, '{"__proto__":{"keep":1},')
+      .replace('"chat_metadata":{', '"chat_metadata":{"__proto__":{"мета":2},');
+    const question = '{"__proto__":{"keep":3},"is_user":true,"mes":"вопрос","send_date":"2026-01-01T00:00:01.000Z"}';
+    const answer =
+      '{"__proto__":{"keep":4},"extra":{"__proto__":{"доп":5}},"is_user":false,"mes":"ответ","send_date":"2026-01-01T00:00:02.000Z"}';
+    await fs.writeFile(resolveChatFilePath(chatId), [header, question, answer, ''].join('\n'));
+
+    await repository.updateGenericChatMessage(chatId, 1, 'новый вопрос', '2026-01-01T00:00:03.000Z');
+    await repository.appendContinuationToLastAssistantMessage(chatId, {
+      continuation: ' и продолжение',
+      expectedContentPrefix: 'ответ',
+      expectedMessageIndex: 2,
+      stoppedAtTokenLimit: true,
+      updatedAt: '2026-01-01T00:00:04.000Z',
+    });
+    await repository.appendGenericChatMessages(chatId, [
+      { role: 'user', content: 'ещё вопрос', createdAt: '2026-01-01T00:00:05.000Z' },
+    ]);
+    const [storedHeader, edited, continued] = (await fs.readFile(resolveChatFilePath(chatId), 'utf8')).split('\n');
+
+    expect(storedHeader).toContain('{"__proto__":{"keep":1},');
+    expect(storedHeader).toContain('"chat_metadata":{"__proto__":{"мета":2},');
+    expect(edited).toContain('{"__proto__":{"keep":3},');
+    expect(continued).toContain('{"__proto__":{"keep":4},');
+    expect(continued).toContain('"extra":{"__proto__":{"доп":5},"stopped_at_token_limit":true}');
   });
 
   it('answers null when replacing the replies of a chat that does not exist', async () => {

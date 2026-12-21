@@ -5,7 +5,7 @@ import {
   type ChatGenerationSettingsRecord,
   createDefaultChatGenerationSettings,
   createDefaultChatSamplingOverrides,
-} from '../application/chat-records.js';
+} from '../domain/chat-records.js';
 import {
   decodeStoredChatGenerationSettings,
   encodeStoredChatGenerationSettings,

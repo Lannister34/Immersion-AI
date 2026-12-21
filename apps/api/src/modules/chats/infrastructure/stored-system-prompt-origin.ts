@@ -1,6 +1,6 @@
 import { ChatSystemPromptOriginDtoSchema } from '@immersion/contracts/chats';
 
-import type { ChatSystemPromptOriginRecord } from '../application/chat-records.js';
+import type { ChatSystemPromptOriginRecord } from '../domain/chat-records.js';
 
 export interface StoredSystemPromptOrigin {
   baseline_revision: string;

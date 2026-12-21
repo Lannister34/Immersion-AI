@@ -90,3 +90,16 @@ export class InvalidChatGenerationSettingsError extends Error {
     this.name = 'InvalidChatGenerationSettingsError';
   }
 }
+
+export type MalformedChatFileReason = 'empty-file' | 'header-outside-first-line' | 'invalid-json' | 'not-an-object';
+
+export class MalformedChatFileError extends Error {
+  constructor(
+    readonly chatId: string,
+    readonly reason: MalformedChatFileReason,
+    readonly lineNumber: number | null,
+  ) {
+    super(`Malformed chat file ${chatId}: ${reason}${lineNumber === null ? '' : ` at line ${lineNumber}`}`);
+    this.name = 'MalformedChatFileError';
+  }
+}

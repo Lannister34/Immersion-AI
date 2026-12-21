@@ -1,4 +1,3 @@
-import type { ChatFileStatRecord, ChatSummaryWithSearchText } from './chat-read-model.js';
 import type {
   AppendChatMessageInput,
   ChatGenerationSettingsRecord,
@@ -7,7 +6,8 @@ import type {
   ChatSummaryRecord,
   ChatWorldNotesRecord,
   CreateGenericChatInput,
-} from './chat-records.js';
+} from '../domain/chat-records.js';
+import type { ChatFileStatRecord, ChatSummaryWithSearchText } from './chat-read-model.js';
 import type { TranscriptMessageFingerprint, TranscriptPrecondition } from './transcript-precondition.js';
 
 export interface ForkGenericChatInput {

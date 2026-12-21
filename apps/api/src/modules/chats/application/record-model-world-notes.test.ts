@@ -7,8 +7,12 @@ import { createKeyedSerialQueue } from '../../../platform/concurrency/keyed-seri
 import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
 import { createManualClock } from '../../../test-support/manual-clock.js';
 import { createTemporaryProject } from '../../../test-support/temporary-project.js';
+import {
+  type AppendChatMessageInput,
+  type ChatWorldNotesRecord,
+  createDefaultChatWorldNotes,
+} from '../domain/chat-records.js';
 import { FileChatRepository } from '../infrastructure/file-chat-repository.js';
-import { type AppendChatMessageInput, type ChatWorldNotesRecord, createDefaultChatWorldNotes } from './chat-records.js';
 import { recordModelWorldNotes } from './record-model-world-notes.js';
 import { worldNotesCoverageOf } from './world-notes-coverage.js';
 

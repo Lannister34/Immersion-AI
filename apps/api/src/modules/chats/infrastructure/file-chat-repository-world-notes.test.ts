@@ -7,13 +7,13 @@ import { z } from 'zod';
 import { createKeyedSerialQueue } from '../../../platform/concurrency/keyed-serial-queue.js';
 import { type CapturingLogger, createCapturingLogger } from '../../../test-support/capturing-logger.js';
 import { createTemporaryProject } from '../../../test-support/temporary-project.js';
+import { transcriptPreconditionOf } from '../application/transcript-precondition-of.js';
+import { isWorldNotesBehindTranscript, worldNotesCoverageOf } from '../application/world-notes-coverage.js';
 import {
   type AppendChatMessageInput,
   type ChatWorldNotesRecord,
   createDefaultChatWorldNotes,
-} from '../application/chat-records.js';
-import { transcriptPreconditionOf } from '../application/transcript-precondition-of.js';
-import { isWorldNotesBehindTranscript, worldNotesCoverageOf } from '../application/world-notes-coverage.js';
+} from '../domain/chat-records.js';
 import { FileChatRepository } from './file-chat-repository.js';
 
 const CREATED_AT = '2026-12-03T09:00:00.000Z';

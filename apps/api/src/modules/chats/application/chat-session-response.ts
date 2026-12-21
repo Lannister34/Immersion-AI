@@ -5,14 +5,13 @@ import {
   type GetChatSessionResponse,
   GetChatSessionResponseSchema,
 } from '@immersion/contracts/chats';
-
-import { toChatMessageAttachmentDto } from './chat-attachment-dto.js';
 import type {
   ChatGenerationSettingsRecord,
   ChatSessionRecord,
   ChatSummaryRecord,
   ChatWorldNotesRecord,
-} from './chat-records.js';
+} from '../domain/chat-records.js';
+import { toChatMessageAttachmentDto } from './chat-attachment-dto.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
 import { isWorldNotesBehindTranscript } from './world-notes-coverage.js';
 

@@ -8,7 +8,7 @@ import { type ReplyBudgetSettings, replyLimitExceedsContext } from '@immersion/d
 import type { Clock } from '../../../platform/clock/clock.js';
 import { ReplyLimitExceedsContextError } from '../../settings/index.js';
 import { ChatNotFoundError, InvalidChatGenerationSettingsError } from '../domain/chat-errors.js';
-import type { ChatGenerationSettingsRecord } from './chat-records.js';
+import type { ChatGenerationSettingsRecord } from '../domain/chat-records.js';
 import type { ChatRepository } from './chat-repository.js';
 import { toChatSessionResponse } from './chat-session-response.js';
 import type { ProfileUserNameSource, SamplerPresetReader } from './chats-ports.js';

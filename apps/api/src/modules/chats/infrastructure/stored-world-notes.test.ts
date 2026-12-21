@@ -1,9 +1,8 @@
 import { WORLD_NOTES_PINNED_MAX_LENGTH, WORLD_NOTES_TEXT_MAX_LENGTH } from '@immersion/contracts/chats';
 import { describe, expect, it, vi } from 'vitest';
-
-import { type ChatWorldNotesRecord, createDefaultChatWorldNotes } from '../application/chat-records.js';
 import { worldNotesCoverageOf } from '../application/world-notes-coverage.js';
 import { WORLD_NOTES_HISTORY_MAX_SNAPSHOTS } from '../application/world-notes-history.js';
+import { type ChatWorldNotesRecord, createDefaultChatWorldNotes } from '../domain/chat-records.js';
 import { parseStoredWorldNotes, serializeWorldNotes } from './stored-world-notes.js';
 import { StoredWorldNotesHistorySchema } from './stored-world-notes-schema.js';
 
