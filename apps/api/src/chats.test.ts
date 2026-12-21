@@ -444,7 +444,14 @@ describe('chat routes', () => {
     });
   });
 
-  it('excludes a malformed chat file from the list but keeps failing the single-chat read', async () => {
+  it.each([
+    ['a null line', 'null'],
+    ['an array line', '[]'],
+    ['a number line', '123'],
+    ['a string line', '"строка"'],
+    ['a line that is not JSON', 'не JSON'],
+    ['a second header', JSON.stringify({ chat_metadata: { title: 'Второй заголовок' } })],
+  ])('answers chat_file_malformed for a chat file with %s, leaves it out of the list and still deletes it', async (_, line) => {
     await writeGenericChatFile('healthy-session', [
       JSON.stringify({
         chat_metadata: {
@@ -462,10 +469,11 @@ describe('chat routes', () => {
         user_name: 'Тестер',
         character_name: '',
       }),
-      'not-json',
+      JSON.stringify({ is_user: true, mes: 'Привет', send_date: '2026-01-01T00:00:01.000Z' }),
+      line,
     ]);
 
-    const { app } = api();
+    const { app, logs } = api();
     const listResponse = await app.inject({
       method: 'GET',
       url: '/api/chats',
@@ -475,13 +483,24 @@ describe('chat routes', () => {
       method: 'GET',
       url: '/api/chats/broken-session',
     });
+    const deleteResponse = await app.inject({
+      method: 'DELETE',
+      url: '/api/chats/broken-session',
+    });
 
     expect(listResponse.statusCode).toBe(200);
     expect(listPayload.items.map((item) => item.id)).toEqual(['healthy-session']);
+    expect(logs.lines).toContainEqual(expect.objectContaining({ chatId: 'broken-session', level: 'warn' }));
     expect(sessionResponse.statusCode).toBe(500);
-    expect(sessionResponse.json()).toMatchObject({
-      code: 'internal_error',
+    expect(sessionResponse.json()).toEqual({
+      code: 'chat_file_malformed',
+      message: 'Файл чата повреждён и не читается.',
     });
+    expect(logs.lines).toContainEqual(
+      expect.objectContaining({ code: 'chat_file_malformed', level: 'error', statusCode: 500 }),
+    );
+    expect(deleteResponse.statusCode).toBe(204);
+    expect((await app.inject({ method: 'GET', url: '/api/chats/broken-session' })).statusCode).toBe(404);
   });
 
   it('lists the other chats when one file name is not a chat id', async () => {
@@ -1658,7 +1677,7 @@ describe('chat routes', () => {
     });
   });
 
-  it('round-trips a chat through export and import, keeping settings and lorebooks but not the character binding', async () => {
+  it('round-trips a chat through export and import, keeping settings, lorebooks and reasoning but not the character binding', async () => {
     await writeGenericChatFile('roundtrip-chat', [
       JSON.stringify({
         chat_metadata: {
@@ -1670,7 +1689,12 @@ describe('chat routes', () => {
         character_name: 'Дракон',
       }),
       JSON.stringify({ is_user: true, mes: 'Привет!', send_date: '2026-01-01T00:00:01.000Z' }),
-      JSON.stringify({ is_user: false, mes: 'Здравствуй, путник.', send_date: '2026-01-01T00:00:02.000Z' }),
+      JSON.stringify({
+        extra: { reasoning: 'Путник устал, ответить тепло.', stopped_at_token_limit: true },
+        is_user: false,
+        mes: 'Здравствуй, путник.',
+        send_date: '2026-01-01T00:00:02.000Z',
+      }),
       JSON.stringify({
         extra: { type: 'system' },
         is_user: false,
@@ -1745,9 +1769,13 @@ describe('chat routes', () => {
     );
 
     expect(importedSession.userName).toBe('Экспортёр');
-    expect(importedSession.messages.map(({ role, content, createdAt }) => ({ role, content, createdAt }))).toEqual(
-      sourceSession.messages.map(({ role, content, createdAt }) => ({ role, content, createdAt })),
+    expect(importedSession.messages.map(({ id: _id, ...message }) => message)).toEqual(
+      sourceSession.messages.map(({ id: _id, ...message }) => message),
     );
+    expect(importedSession.messages[1]).toMatchObject({
+      reasoning: 'Путник устал, ответить тепло.',
+      stoppedAtTokenLimit: true,
+    });
     expect(importedSession.generationSettings).toEqual(roundtripGenerationSettings);
     expect(importedSession.generationSettings).toEqual(sourceSession.generationSettings);
     expect(importedSession.lorebookIds).toEqual(roundtripLorebookIds);
@@ -1804,6 +1832,69 @@ describe('chat routes', () => {
     const payload = ImportChatResponseSchema.parse(response.json());
     expect(payload.importedMessages).toBe(1);
     expect(payload.skippedLines).toBe(1);
+  });
+
+  it('reports skipped lines when an import contains a null line', async () => {
+    const content = [
+      JSON.stringify({ chat_metadata: { title: 'С пустой строкой' }, user_name: 'Тестер' }),
+      JSON.stringify({ is_user: true, mes: 'Первое', send_date: '2026-02-01T00:00:00.000Z' }),
+      'null',
+      JSON.stringify({ is_user: false, mes: 'Второе', send_date: '2026-02-01T00:00:01.000Z' }),
+    ].join('\r\n');
+
+    const { app } = api();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/chats/import',
+      payload: { contentBase64: Buffer.from(content, 'utf8').toString('base64') },
+    });
+
+    expect(response.statusCode).toBe(201);
+    const payload = ImportChatResponseSchema.parse(response.json());
+    expect(payload.importedMessages).toBe(2);
+    expect(payload.skippedLines).toBe(1);
+    expect(payload.chat.title).toBe('С пустой строкой');
+  });
+
+  it('imports a chat without binding its stored character and scenario ids or its attachments', async () => {
+    const content = [
+      JSON.stringify({
+        chat_metadata: { title: 'Чужие привязки' },
+        character_id: 'дракон.json',
+        character_name: 'Дракон',
+        scenario_id: 'пещера.json',
+        scenario_name: 'Пещера',
+        user_name: 'Тестер',
+      }),
+      JSON.stringify({
+        extra: { attachments: [{ file: 'картинка.png', mime: 'image/png' }] },
+        is_user: true,
+        mes: 'Смотри',
+        send_date: '2026-02-01T00:00:00.000Z',
+      }),
+    ].join('\n');
+
+    const { app } = api();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/chats/import',
+      payload: { contentBase64: Buffer.from(content, 'utf8').toString('base64') },
+    });
+
+    expect(response.statusCode).toBe(201);
+    const payload = ImportChatResponseSchema.parse(response.json());
+    expect(payload.chat).toMatchObject({
+      characterId: null,
+      characterName: 'Дракон',
+      scenarioId: null,
+      scenarioName: 'Пещера',
+    });
+    const session = GetChatSessionResponseSchema.parse(
+      (await app.inject({ method: 'GET', url: `/api/chats/${payload.chat.id}` })).json(),
+    );
+    expect(session.messages.map(({ attachments, content: text }) => ({ attachments, text }))).toEqual([
+      { attachments: [], text: 'Смотри' },
+    ]);
   });
 
   it('rejects an import file without a single valid message', async () => {

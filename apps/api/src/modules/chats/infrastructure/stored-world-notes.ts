@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-
+import { isWorldNotesCoverageConsistent } from '../application/world-notes-coverage.js';
+import { boundWorldNotesHistory } from '../application/world-notes-history.js';
 import {
   type ChatMessageRecord,
   type ChatWorldNotesRecord,
@@ -7,9 +8,7 @@ import {
   type WorldNotesChronicleRecord,
   type WorldNotesCoverageRecord,
   type WorldNotesSnapshotRecord,
-} from '../application/chat-records.js';
-import { isWorldNotesCoverageConsistent } from '../application/world-notes-coverage.js';
-import { boundWorldNotesHistory } from '../application/world-notes-history.js';
+} from '../domain/chat-records.js';
 import {
   type StoredWorldNotes,
   type StoredWorldNotesChronicle,

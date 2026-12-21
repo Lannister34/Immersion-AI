@@ -6,6 +6,7 @@ import {
   ChatNotFoundError,
   ChatTitleConflictError,
   ChatTranscriptChangedError,
+  MalformedChatFileError,
 } from '../../domain/chat-errors.js';
 import { chatsProblems } from './chats-problems.js';
 
@@ -38,6 +39,13 @@ describe('chatsProblems', () => {
         code: 'chat_transcript_changed',
         message: 'Чат изменился во время запроса — ничего не удалено. Повторите попытку.',
       },
+    });
+  });
+
+  it('answers a chat file that cannot be read with 500 chat_file_malformed in Russian, without the reason or line', () => {
+    expect(chatsProblems.map(new MalformedChatFileError('ceramics-chat', 'not-an-object', 3))).toEqual({
+      statusCode: 500,
+      body: { code: 'chat_file_malformed', message: 'Файл чата повреждён и не читается.' },
     });
   });
 

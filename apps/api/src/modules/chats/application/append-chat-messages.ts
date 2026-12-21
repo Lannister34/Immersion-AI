@@ -1,7 +1,7 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 
 import { ChatNotFoundError } from '../domain/chat-errors.js';
-import type { AppendChatMessageInput } from './chat-records.js';
+import type { AppendChatMessageInput } from '../domain/chat-records.js';
 import type { AppendGenericChatMessagesOptions, ChatRepository } from './chat-repository.js';
 import { toChatSessionResponse } from './chat-session-response.js';
 import type { ProfileUserNameSource } from './chats-ports.js';

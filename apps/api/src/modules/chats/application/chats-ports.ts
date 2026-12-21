@@ -3,7 +3,7 @@ import type { LibraryPromptDetailDto } from '@immersion/contracts/prompt-library
 import type { ScenarioDetailDto } from '@immersion/contracts/scenarios';
 import type { ReplyBudgetSettings } from '@immersion/domain/prompting';
 
-import type { ChatSummaryRecord } from './chat-records.js';
+import type { ChatSummaryRecord } from '../domain/chat-records.js';
 import type { ChatSearchQuery } from './chat-search-query.js';
 
 export type ChatCharacterRecord = Pick<

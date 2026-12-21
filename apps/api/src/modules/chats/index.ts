@@ -6,7 +6,6 @@ export type {
   ChatSearchTextRecord,
   ChatSummaryWithSearchText,
 } from './application/chat-read-model.js';
-export type { ChatSummaryRecord } from './application/chat-records.js';
 export type { ChatRepository } from './application/chat-repository.js';
 export type { ChatSearchQuery } from './application/chat-search-query.js';
 export { deriveLastMessagePreview } from './application/last-message-preview.js';
@@ -18,5 +17,6 @@ export type { TranscriptPrecondition } from './application/transcript-preconditi
 export { transcriptPreconditionOf } from './application/transcript-precondition-of.js';
 export { type ChatsModule, createChatsModule } from './chats-module.js';
 export { ChatMessageNotFoundError, ChatNotFoundError, ChatTranscriptChangedError } from './domain/chat-errors.js';
+export type { ChatSummaryRecord } from './domain/chat-records.js';
 export { FileChatRepository } from './infrastructure/file-chat-repository.js';
 export { chatsProblems } from './interface/http/chats-problems.js';

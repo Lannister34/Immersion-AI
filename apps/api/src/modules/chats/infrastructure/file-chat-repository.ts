@@ -1,9 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { RmOptions } from 'node:fs';
+import type { RmOptions, Stats } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-
-import { isPlainFileName } from '@immersion/contracts/file-names';
 
 import type { KeyedSerialQueue } from '../../../platform/concurrency/keyed-serial-queue.js';
 import { hasErrnoCode } from '../../../platform/errno.js';
@@ -23,17 +21,6 @@ import { assertTranscriptUnchanged } from '../application/assert-transcript-unch
 import type { ChatAttachmentStore } from '../application/chat-attachment-store.js';
 import type { ChatFileStatRecord, ChatSummaryWithSearchText } from '../application/chat-read-model.js';
 import type {
-  AppendChatMessageInput,
-  ChatGenerationSettingsRecord,
-  ChatMessageRecord,
-  ChatMessageRoleRecord,
-  ChatSessionRecord,
-  ChatSummaryRecord,
-  ChatWorldNotesRecord,
-  CreateGenericChatInput,
-} from '../application/chat-records.js';
-import { createDefaultChatGenerationSettings, createDefaultChatWorldNotes } from '../application/chat-records.js';
-import type {
   AppendContinuationToLastAssistantMessageInput,
   AppendGenericChatMessagesOptions,
   ChatExportRecord,
@@ -51,7 +38,6 @@ import {
   reconcileWorldNotesWithTranscript,
   type WorldNotesTranscriptChange,
 } from '../application/world-notes-rollback.js';
-import type { ChatMessageAttachmentRecord } from '../domain/chat-attachment-record.js';
 import {
   ChatAttachmentNotFoundError,
   ChatAttachmentsBusyError,
@@ -59,6 +45,17 @@ import {
   ChatTranscriptChangedError,
   ChatWorldNotesUnreadableError,
 } from '../domain/chat-errors.js';
+import type {
+  AppendChatMessageInput,
+  ChatGenerationSettingsRecord,
+  ChatMessageRecord,
+  ChatSessionRecord,
+  ChatSummaryRecord,
+  ChatWorldNotesRecord,
+  CreateGenericChatInput,
+} from '../domain/chat-records.js';
+import { createDefaultChatGenerationSettings, createDefaultChatWorldNotes } from '../domain/chat-records.js';
+import type { ChatTranscript, StoredFields } from '../domain/chat-transcript.js';
 import {
   chatAttachmentsDirectoryName,
   chatFileName,
@@ -69,19 +66,25 @@ import {
   isStorableChatId,
 } from './chat-file-names.js';
 import {
-  decodeStoredChatGenerationSettings,
-  encodeStoredChatGenerationSettings,
-} from './stored-chat-generation-settings.js';
-import { parseStoredWorldNotes, serializeWorldNotes } from './stored-world-notes.js';
+  type ChatTranscriptDamage,
+  parseChatTranscript,
+  parseStoredRecord,
+  readStoredChatLines,
+  toStoredChatLine,
+} from './chat-jsonl-codec.js';
+import { encodeStoredChatGenerationSettings } from './stored-chat-generation-settings.js';
+import { serializeWorldNotes } from './stored-world-notes.js';
 
 const DEFAULT_CHAT_TITLE_PREFIX = 'Новый чат';
 
+// TODO: delete when mutations go through the store's mutate (CH-06)
 interface StoredChatMetadata {
   createdAt?: string;
   title?: string;
   updatedAt?: string;
 }
 
+// TODO: delete when mutations go through the store's mutate (CH-06)
 interface StoredChatHeader {
   chat_metadata?: StoredChatMetadata;
   character_id?: string;
@@ -94,170 +97,9 @@ interface StoredChatHeader {
   world_notes?: unknown;
 }
 
-interface StoredChatAttachment {
-  file?: unknown;
-  mime?: unknown;
-}
-
-interface StoredChatLine {
-  extra?: unknown;
-  is_user?: boolean;
-  mes?: string;
-  send_date?: string;
-}
-
+// TODO: delete when mutations go through the store's mutate (CH-06)
 function getString(value: unknown, fallback = '') {
   return typeof value === 'string' ? value : fallback;
-}
-
-function getNullableString(value: unknown) {
-  if (value === null || value === undefined) {
-    return null;
-  }
-
-  return typeof value === 'string' ? value : null;
-}
-
-function parseJsonRecord(line: string, filePath: string, lineNumber: number) {
-  if (!line.trim()) {
-    return null;
-  }
-
-  try {
-    const parsed = JSON.parse(line) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return null;
-    }
-
-    return parsed as Record<string, unknown>;
-  } catch {
-    throw new Error(`Malformed chat file: ${filePath}:${lineNumber}`);
-  }
-}
-
-function ignoreMalformedWorldNotes(): void {}
-
-function parseStoredHeader(line: string, filePath: string) {
-  const parsed = parseJsonRecord(line, filePath, 1);
-  if (!parsed) {
-    return null;
-  }
-
-  if (!('chat_metadata' in parsed) && !('user_name' in parsed) && !('character_name' in parsed)) {
-    return null;
-  }
-
-  const metadataSource =
-    parsed.chat_metadata && typeof parsed.chat_metadata === 'object' && !Array.isArray(parsed.chat_metadata)
-      ? (parsed.chat_metadata as Record<string, unknown>)
-      : {};
-
-  const storedLorebookIds = Array.isArray(parsed.lorebook_ids)
-    ? parsed.lorebook_ids.filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-    : [];
-
-  return {
-    chat_metadata: {
-      createdAt: getString(metadataSource.createdAt),
-      title: getString(metadataSource.title),
-      updatedAt: getString(metadataSource.updatedAt),
-    },
-    character_id: getString(parsed.character_id),
-    character_name: getString(parsed.character_name),
-    scenario_id: getString(parsed.scenario_id),
-    scenario_name: getString(parsed.scenario_name),
-    lorebook_ids: storedLorebookIds,
-    generation_settings: parsed.generation_settings,
-    user_name: getString(parsed.user_name),
-    world_notes: parsed.world_notes,
-  } satisfies StoredChatHeader;
-}
-
-function parseStoredHeaderRecord(line: string, filePath: string) {
-  const parsed = parseJsonRecord(line, filePath, 1);
-  if (!parsed) {
-    return null;
-  }
-
-  if (!('chat_metadata' in parsed) && !('user_name' in parsed) && !('character_name' in parsed)) {
-    return null;
-  }
-
-  return parsed;
-}
-
-function parseStoredChatLine(line: string, filePath: string, lineNumber: number) {
-  const parsed = parseJsonRecord(line, filePath, lineNumber);
-  if (!parsed) {
-    return null;
-  }
-  if ('chat_metadata' in parsed) {
-    throw new Error(`Unexpected chat header outside first line: ${filePath}:${lineNumber}`);
-  }
-
-  return {
-    extra: parsed.extra,
-    is_user: parsed.is_user === true,
-    mes: getString(parsed.mes),
-    send_date: getString(parsed.send_date),
-  } satisfies StoredChatLine;
-}
-
-type SkippedAttachmentListener = (fileName: string) => void;
-
-function getStoredAttachments(
-  line: StoredChatLine,
-  onSkippedAttachment: SkippedAttachmentListener,
-): ChatMessageAttachmentRecord[] {
-  const extra = line.extra;
-  if (!extra || typeof extra !== 'object' || Array.isArray(extra)) {
-    return [];
-  }
-
-  const stored = (extra as Record<string, unknown>).attachments;
-  if (!Array.isArray(stored)) {
-    return [];
-  }
-
-  return stored.flatMap((entry) => {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-      return [];
-    }
-
-    const attachment = entry as StoredChatAttachment;
-    const file = getNullableString(attachment.file);
-    const mime = getNullableString(attachment.mime);
-
-    if (!file || (mime !== 'image/png' && mime !== 'image/jpeg' && mime !== 'image/webp')) {
-      return [];
-    }
-
-    if (!isPlainFileName(file)) {
-      onSkippedAttachment(file);
-      return [];
-    }
-
-    return [{ id: file, mimeType: mime } satisfies ChatMessageAttachmentRecord];
-  });
-}
-
-function collectStoredAttachmentIds(
-  messageLines: readonly string[],
-  filePath: string,
-  firstLineNumber: number,
-  onSkippedAttachment: SkippedAttachmentListener,
-) {
-  const attachmentIds = new Set<string>();
-
-  messageLines.forEach((line, index) => {
-    const storedLine = parseStoredChatLine(line, filePath, firstLineNumber + index);
-
-    for (const attachment of storedLine ? getStoredAttachments(storedLine, onSkippedAttachment) : []) {
-      attachmentIds.add(attachment.id);
-    }
-  });
-
-  return [...attachmentIds];
 }
 
 function storableChatId(chatId: string): string {
@@ -300,26 +142,6 @@ function isUnusableFileName(error: unknown): boolean {
   );
 }
 
-function getStoredReasoning(line: StoredChatLine): string | null {
-  const extra = line.extra;
-
-  if (!extra || typeof extra !== 'object' || Array.isArray(extra)) {
-    return null;
-  }
-
-  return getNullableString((extra as Record<string, unknown>).reasoning);
-}
-
-function getStoredStoppedAtTokenLimit(line: StoredChatLine): boolean {
-  const extra = line.extra;
-
-  if (!extra || typeof extra !== 'object' || Array.isArray(extra)) {
-    return false;
-  }
-
-  return (extra as Record<string, unknown>).stopped_at_token_limit === true;
-}
-
 function withStoppedAtTokenLimit(extra: unknown, stoppedAtTokenLimit: boolean): unknown {
   const isForeignShape = extra !== undefined && (typeof extra !== 'object' || extra === null || Array.isArray(extra));
 
@@ -333,54 +155,27 @@ function withStoppedAtTokenLimit(extra: unknown, stoppedAtTokenLimit: boolean): 
   return Object.keys(next).length > 0 ? next : undefined;
 }
 
-function getMessageRole(line: StoredChatLine): ChatMessageRoleRecord {
-  if (line.extra && typeof line.extra === 'object' && !Array.isArray(line.extra)) {
-    const extraSource = line.extra as Record<string, unknown>;
-    if (extraSource.type === 'system') {
-      return 'system';
-    }
-  }
+function rewriteStoredMessageLine(
+  chatId: string,
+  line: string,
+  lineNumber: number,
+  content: string,
+  stoppedAtTokenLimit: boolean,
+): string {
+  const { extra: storedExtra, ...stored } = parseStoredRecord(chatId, line, lineNumber);
+  const extra = withStoppedAtTokenLimit(storedExtra, stoppedAtTokenLimit);
 
-  return line.is_user ? 'user' : 'assistant';
+  return JSON.stringify({ ...stored, ...(extra !== undefined ? { extra } : {}), mes: content });
 }
 
-function createStoredChatLine(message: AppendChatMessageInput): StoredChatLine {
-  const attachments = (message.attachments ?? []).map((attachment) => ({
-    file: attachment.id,
-    mime: attachment.mimeType,
-  }));
-  const reasoning = message.reasoning?.trim() ? message.reasoning : null;
-  const extra = {
-    ...(attachments.length > 0 ? { attachments } : {}),
-    ...(reasoning ? { reasoning } : {}),
-    ...(message.stoppedAtTokenLimit ? { stopped_at_token_limit: true } : {}),
-  };
-
-  if (message.role === 'system') {
-    return {
-      extra: {
-        type: 'system',
-      },
-      is_user: false,
-      mes: message.content,
-      send_date: message.createdAt,
-    };
-  }
-
-  return {
-    ...(Object.keys(extra).length > 0 ? { extra } : {}),
-    is_user: message.role === 'user',
-    mes: message.content,
-    send_date: message.createdAt,
-  };
-}
-
+// TODO: delete when mutations go through the store's mutate (CH-06)
 function getRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
+// TODO: delete when mutations go through the store's mutate (CH-06)
 function updateHeaderRecord(
-  existingHeader: Record<string, unknown> | null,
+  existingHeader: StoredFields | null,
   session: ChatSessionRecord,
   updatedAt: string,
   generationSettings = session.generationSettings,
@@ -438,153 +233,24 @@ function getLatestIsoDate(...values: Array<string | null | undefined>) {
   return candidates.sort((left, right) => right.localeCompare(left))[0] ?? null;
 }
 
-export interface ParsedChatTranscriptHeader {
-  characterName: string | null;
-  createdAt: string | null;
-  generationSettings: ChatGenerationSettingsRecord;
-  lorebookIds: string[];
-  scenarioName: string | null;
-  title: string | null;
-  userName: string | null;
-  worldNotes: ChatWorldNotesRecord;
-}
-
-export interface ParsedChatTranscript {
-  header: ParsedChatTranscriptHeader | null;
-  messages: AppendChatMessageInput[];
-  skippedLines: number;
-}
-
-function trimmedOrNull(value: string) {
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
-function parseTranscriptHeaderOrNull(line: string, source: string): ParsedChatTranscriptHeader | null {
-  try {
-    const storedHeader = parseStoredHeader(line, source);
-    if (!storedHeader) return null;
-    return {
-      characterName: trimmedOrNull(storedHeader.character_name ?? ''),
-      createdAt: trimmedOrNull(storedHeader.chat_metadata?.createdAt ?? ''),
-      generationSettings: decodeStoredChatGenerationSettings(storedHeader.generation_settings).settings,
-      lorebookIds: [...(storedHeader.lorebook_ids ?? [])],
-      scenarioName: trimmedOrNull(storedHeader.scenario_name ?? ''),
-      title: trimmedOrNull(storedHeader.chat_metadata?.title ?? ''),
-      userName: trimmedOrNull(storedHeader.user_name ?? ''),
-      worldNotes: parseStoredWorldNotes(storedHeader.world_notes, { onMalformed: ignoreMalformedWorldNotes }),
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function parseChatTranscriptLeniently(
-  rawContent: string,
-  source: string,
-  fallbackCreatedAt: string,
-): ParsedChatTranscript {
-  const lines = rawContent
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-
-  const header = lines.length > 0 ? parseTranscriptHeaderOrNull(lines[0] ?? '', source) : null;
-  const messageLines = header ? lines.slice(1) : lines;
-  let skippedLines = 0;
-
-  const messages: AppendChatMessageInput[] = [];
-  for (const [index, line] of messageLines.entries()) {
-    let storedLine: StoredChatLine | null = null;
-    try {
-      storedLine = parseStoredChatLine(line, source, (header ? 2 : 1) + index);
-    } catch {
-      storedLine = null;
-    }
-
-    if (!storedLine) {
-      skippedLines += 1;
-      continue;
-    }
-
-    messages.push({
-      content: storedLine.mes ?? '',
-      createdAt: storedLine.send_date || fallbackCreatedAt,
-      role: getMessageRole(storedLine),
-    });
-  }
-
-  return { header, messages, skippedLines };
-}
-
-interface MalformedHeaderListeners {
-  readonly onDamagedWorldNotesChronicle: (damagedRanges: number) => void;
-  readonly onDamagedWorldNotesHistory: (skippedSnapshots: number) => void;
-  readonly onDegradedGenerationSetting: (key: string) => void;
-  readonly onMalformedWorldNotes: () => void;
-}
-
-async function readChatFile(
-  filePath: string,
-  chatId: string,
-  onSkippedAttachment: SkippedAttachmentListener,
-  {
-    onDamagedWorldNotesChronicle,
-    onDamagedWorldNotesHistory,
-    onDegradedGenerationSetting,
-    onMalformedWorldNotes,
-  }: MalformedHeaderListeners,
-): Promise<ChatSessionRecord | null> {
-  let rawContent: string;
-  let stats: Awaited<ReturnType<typeof fs.stat>>;
-
-  try {
-    [rawContent, stats] = await Promise.all([fs.readFile(filePath, 'utf8'), fs.stat(filePath)]);
-  } catch (error) {
-    const candidate = error as NodeJS.ErrnoException;
-    if (candidate.code === 'ENOENT') {
-      return null;
-    }
-
-    throw error;
-  }
-
-  const lines = rawContent
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-  if (lines.length === 0) {
-    throw new Error(`Empty chat file: ${filePath}`);
-  }
-
-  const header = parseStoredHeader(lines[0] ?? '', filePath);
-  const messageLines = lines.slice(header ? 1 : 0);
+function projectSession({ chatId, header, messages: storedMessages }: ChatTranscript, stats: Stats): ChatSessionRecord {
   const fallbackCreatedAt = stats.birthtimeMs > 0 ? stats.birthtime.toISOString() : stats.mtime.toISOString();
-  const messages = messageLines.flatMap((line, index) => {
-    const storedLine = parseStoredChatLine(line, filePath, (header ? 2 : 1) + index);
-    if (!storedLine) {
-      return [];
-    }
-
-    return [
-      {
-        attachments: getStoredAttachments(storedLine, onSkippedAttachment),
+  const messages = storedMessages.map(
+    (message, index) =>
+      ({
+        attachments: [...message.attachments],
         id: `${chatId}:${index + 1}`,
-        reasoning: getStoredReasoning(storedLine),
-        role: getMessageRole(storedLine),
-        stoppedAtTokenLimit: getStoredStoppedAtTokenLimit(storedLine),
-        content: storedLine.mes ?? '',
-        createdAt: storedLine.send_date || fallbackCreatedAt,
-      } satisfies ChatMessageRecord,
-    ];
-  });
-  const updatedAt =
-    getLatestIsoDate(messages.at(-1)?.createdAt, header?.chat_metadata?.updatedAt) ?? stats.mtime.toISOString();
-  const createdAt = getString(header?.chat_metadata?.createdAt).trim() || fallbackCreatedAt;
-  const title = getString(header?.chat_metadata?.title).trim() || getFallbackTitle(chatId, messages);
-  const lorebookIds = Array.isArray(header?.lorebook_ids) ? [...header.lorebook_ids] : [];
-  const generationSettings = decodeStoredChatGenerationSettings(header?.generation_settings);
-  for (const key of generationSettings.degradedKeys) onDegradedGenerationSetting(key);
+        reasoning: message.reasoning,
+        role: message.role,
+        stoppedAtTokenLimit: message.stoppedAtTokenLimit,
+        content: message.content,
+        createdAt: message.createdAt ?? fallbackCreatedAt,
+      }) satisfies ChatMessageRecord,
+  );
+  const updatedAt = getLatestIsoDate(messages.at(-1)?.createdAt, header?.updatedAt) ?? stats.mtime.toISOString();
+  const createdAt = header?.createdAt?.trim() || fallbackCreatedAt;
+  const title = header?.title ?? getFallbackTitle(chatId, messages);
+  const lorebookIds = [...(header?.lorebookIds ?? [])];
   const summary: ChatSummaryRecord = {
     id: chatId,
     title,
@@ -592,35 +258,49 @@ async function readChatFile(
     updatedAt,
     messageCount: messages.length,
     lastMessagePreview: deriveLastMessagePreview(messages.at(-1)?.content),
-    characterId: getString(header?.character_id).trim() || null,
-    characterName: getString(header?.character_name).trim() || null,
-    scenarioId: getString(header?.scenario_id).trim() || null,
-    scenarioName: getString(header?.scenario_name).trim() || null,
+    characterId: header?.characterId ?? null,
+    characterName: header?.characterName ?? null,
+    scenarioId: header?.scenarioId ?? null,
+    scenarioName: header?.scenarioName ?? null,
     lorebookIds,
   };
 
   return {
     chat: summary,
-    userName: getString(header?.user_name).trim() || null,
+    userName: header?.userName ?? null,
     characterId: summary.characterId,
     characterName: summary.characterName,
     scenarioId: summary.scenarioId,
     scenarioName: summary.scenarioName,
     lorebookIds,
-    generationSettings: generationSettings.settings,
+    generationSettings: header?.generationSettings ?? createDefaultChatGenerationSettings(),
     messages,
-    worldNotes: header
-      ? parseStoredWorldNotes(
-          header.world_notes,
-          {
-            onDamagedChronicle: onDamagedWorldNotesChronicle,
-            onDamagedHistory: onDamagedWorldNotesHistory,
-            onMalformed: onMalformedWorldNotes,
-          },
-          messages,
-        )
-      : createDefaultChatWorldNotes(),
+    worldNotes: header?.worldNotes ?? createDefaultChatWorldNotes(),
   };
+}
+
+interface ChatFileRead {
+  readonly damage: ChatTranscriptDamage;
+  readonly session: ChatSessionRecord;
+}
+
+async function readChatFile(filePath: string, chatId: string): Promise<ChatFileRead | null> {
+  let rawContent: string;
+  let stats: Stats;
+
+  try {
+    [rawContent, stats] = await Promise.all([fs.readFile(filePath, 'utf8'), fs.stat(filePath)]);
+  } catch (error) {
+    if (hasErrnoCode(error, 'ENOENT')) {
+      return null;
+    }
+
+    throw error;
+  }
+
+  const { damage, transcript } = parseChatTranscript(chatId, rawContent);
+
+  return { damage, session: projectSession(transcript, stats) };
 }
 
 interface AttachmentsSetAside {
@@ -676,18 +356,15 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       }
 
       const filePath = this.chatFilePath(chatId);
-      const rawContent = await fs.readFile(filePath, 'utf8');
-      const lines = rawContent
-        .split(/\r?\n/u)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
-      const existingHeader = lines[0] ? parseStoredHeaderRecord(lines[0], filePath) : null;
-      const existingMessageLines = existingHeader ? lines.slice(1) : lines;
+      const { header: existingHeader, messageLines: existingMessageLines } = readStoredChatLines(
+        chatId,
+        await fs.readFile(filePath, 'utf8'),
+      );
       const updatedAt = messages[messages.length - 1]!.createdAt;
       const nextLines = [
         JSON.stringify(updateHeaderRecord(existingHeader, currentSession, updatedAt)),
         ...existingMessageLines,
-        ...messages.map((message) => JSON.stringify(createStoredChatLine(message))),
+        ...messages.map((message) => JSON.stringify(toStoredChatLine(message))),
       ];
 
       await writeFileAtomically(filePath, `${nextLines.join('\n')}\n`);
@@ -719,30 +396,27 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       }
 
       const filePath = this.chatFilePath(chatId);
-      const rawContent = await fs.readFile(filePath, 'utf8');
-      const lines = rawContent
-        .split(/\r?\n/u)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
-      const existingHeader = lines[0] ? parseStoredHeaderRecord(lines[0], filePath) : null;
-      const existingMessageLines = existingHeader ? lines.slice(1) : lines;
+      const { header: existingHeader, messageLines: existingMessageLines } = readStoredChatLines(
+        chatId,
+        await fs.readFile(filePath, 'utf8'),
+      );
       const targetIndex = input.expectedMessageIndex - 1;
-      const targetLine = parseStoredChatLine(existingMessageLines[targetIndex] ?? '', filePath, targetIndex + 2);
+      const targetLine = existingMessageLines[targetIndex];
 
-      if (!targetLine) {
+      if (targetLine === undefined) {
         throw new ChatTranscriptChangedError(chatId);
       }
 
-      const { extra: _previousExtra, ...targetLineWithoutExtra } = targetLine;
-      const extra = withStoppedAtTokenLimit(targetLine.extra, input.stoppedAtTokenLimit);
-      const updatedLine = {
-        ...targetLineWithoutExtra,
-        ...(extra !== undefined ? { extra } : {}),
-        mes: joinContinuationContent(lastMessage.content, input.continuation),
-      };
-      existingMessageLines[targetIndex] = JSON.stringify(updatedLine);
+      const content = joinContinuationContent(lastMessage.content, input.continuation);
+      existingMessageLines[targetIndex] = rewriteStoredMessageLine(
+        chatId,
+        targetLine,
+        targetIndex + (existingHeader ? 2 : 1),
+        content,
+        input.stoppedAtTokenLimit,
+      );
       const nextMessages = currentSession.messages.map((message, index) =>
-        index === targetIndex ? { ...message, content: updatedLine.mes } : message,
+        index === targetIndex ? { ...message, content } : message,
       );
       const nextLines = [
         JSON.stringify(
@@ -778,13 +452,10 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       }
 
       const sourceFilePath = this.chatFilePath(input.sourceChatId);
-      const rawContent = await fs.readFile(sourceFilePath, 'utf8');
-      const lines = rawContent
-        .split(/\r?\n/u)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
-      const sourceHeader = lines[0] ? parseStoredHeaderRecord(lines[0], sourceFilePath) : null;
-      const sourceMessageLines = sourceHeader ? lines.slice(1) : lines;
+      const { messageLines: sourceMessageLines } = readStoredChatLines(
+        input.sourceChatId,
+        await fs.readFile(sourceFilePath, 'utf8'),
+      );
       const keptMessageLines = sourceMessageLines.slice(0, input.throughIndex);
       const newHeader: StoredChatHeader = {
         chat_metadata: {
@@ -807,12 +478,13 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
         ),
       };
       const nextLines = [JSON.stringify(newHeader), ...keptMessageLines];
-      const attachmentIds = collectStoredAttachmentIds(
-        keptMessageLines,
-        sourceFilePath,
-        sourceHeader ? 2 : 1,
-        (fileName) => this.warnSkippedAttachment(input.sourceChatId, fileName),
-      );
+      const attachmentIds = [
+        ...new Set(
+          sourceSession.messages
+            .slice(0, input.throughIndex)
+            .flatMap(({ attachments }) => attachments.map(({ id }) => id)),
+        ),
+      ];
 
       await fs.mkdir(this.chatsDirectory, { recursive: true });
       await this.linkBranchAttachments(input.sourceChatId, input.newChatId, attachmentIds);
@@ -883,10 +555,7 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
     };
 
     const seedMessages = input.seedMessages ?? [];
-    const lines = [
-      JSON.stringify(header),
-      ...seedMessages.map((message) => JSON.stringify(createStoredChatLine(message))),
-    ];
+    const lines = [JSON.stringify(header), ...seedMessages.map((message) => JSON.stringify(toStoredChatLine(message)))];
     await this.createChatFile(input.id, `${lines.join('\n')}\n`);
 
     const lastSeed = seedMessages.at(-1);
@@ -1012,13 +681,10 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       options?.assertWritable?.(currentSession.generationSettings);
 
       const filePath = this.chatFilePath(chatId);
-      const rawContent = await fs.readFile(filePath, 'utf8');
-      const lines = rawContent
-        .split(/\r?\n/u)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
-      const existingHeader = lines[0] ? parseStoredHeaderRecord(lines[0], filePath) : null;
-      const existingMessageLines = existingHeader ? lines.slice(1) : lines;
+      const { header: existingHeader, messageLines: existingMessageLines } = readStoredChatLines(
+        chatId,
+        await fs.readFile(filePath, 'utf8'),
+      );
       const nextLines = [
         JSON.stringify(updateHeaderRecord(existingHeader, currentSession, updatedAt, settings)),
         ...existingMessageLines,
@@ -1036,37 +702,28 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
     chatUpdatedAt: string | null,
   ): Promise<ChatSessionRecord | null> {
     return this.writeQueue.run(chatId, async () => {
-      const currentSession = await this.readChat(chatId);
+      const read = await this.readChatFileOf(chatId);
 
-      if (!currentSession) {
+      if (!read) {
         return null;
       }
 
-      const filePath = this.chatFilePath(chatId);
-      const rawContent = await fs.readFile(filePath, 'utf8');
-      const lines = rawContent
-        .split(/\r?\n/u)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
-      const existingHeader = lines[0] ? parseStoredHeaderRecord(lines[0], filePath) : null;
-
-      let storedNotesUnreadable = false;
-      parseStoredWorldNotes(existingHeader?.world_notes, {
-        onMalformed: () => {
-          storedNotesUnreadable = true;
-        },
-      });
-
-      if (storedNotesUnreadable) {
+      if (read.damage.malformedWorldNotes) {
         throw new ChatWorldNotesUnreadableError(chatId);
       }
 
+      const currentSession = read.session;
       const nextNotes = transform(currentSession.worldNotes, currentSession.messages);
 
       if (nextNotes === currentSession.worldNotes) {
         return currentSession;
       }
-      const existingMessageLines = existingHeader ? lines.slice(1) : lines;
+
+      const filePath = this.chatFilePath(chatId);
+      const { header: existingHeader, messageLines: existingMessageLines } = readStoredChatLines(
+        chatId,
+        await fs.readFile(filePath, 'utf8'),
+      );
       const nextLines = [
         JSON.stringify(
           updateHeaderRecord(
@@ -1099,13 +756,10 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       }
 
       const filePath = this.chatFilePath(chatId);
-      const rawContent = await fs.readFile(filePath, 'utf8');
-      const lines = rawContent
-        .split(/\r?\n/u)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
-      const existingHeader = lines[0] ? parseStoredHeaderRecord(lines[0], filePath) : null;
-      const existingMessageLines = existingHeader ? lines.slice(1) : lines;
+      const { header: existingHeader, messageLines: existingMessageLines } = readStoredChatLines(
+        chatId,
+        await fs.readFile(filePath, 'utf8'),
+      );
       const nextHeaderRecord = {
         ...(existingHeader ?? {}),
         lorebook_ids: [...lorebookIds],
@@ -1139,13 +793,10 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       }
 
       const filePath = this.chatFilePath(chatId);
-      const rawContent = await fs.readFile(filePath, 'utf8');
-      const lines = rawContent
-        .split(/\r?\n/u)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
-      const existingHeader = lines[0] ? parseStoredHeaderRecord(lines[0], filePath) : null;
-      const existingMessageLines = existingHeader ? lines.slice(1) : lines;
+      const { header: existingHeader, messageLines: existingMessageLines } = readStoredChatLines(
+        chatId,
+        await fs.readFile(filePath, 'utf8'),
+      );
       const existingMetadata = getRecord(existingHeader?.chat_metadata);
       const nextHeaderRecord = {
         ...(existingHeader ?? {}),
@@ -1177,13 +828,10 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       }
 
       const filePath = this.chatFilePath(chatId);
-      const rawContent = await fs.readFile(filePath, 'utf8');
-      const lines = rawContent
-        .split(/\r?\n/u)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
-      const existingHeader = lines[0] ? parseStoredHeaderRecord(lines[0], filePath) : null;
-      const existingMessageLines = existingHeader ? lines.slice(1) : lines;
+      const { header: existingHeader, messageLines: existingMessageLines } = readStoredChatLines(
+        chatId,
+        await fs.readFile(filePath, 'utf8'),
+      );
 
       const nextHeaderRecord = { ...(existingHeader ?? {}) };
       if (bindings.characterId !== undefined) {
@@ -1247,32 +895,24 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       }
 
       const filePath = this.chatFilePath(chatId);
-      const rawContent = await fs.readFile(filePath, 'utf8');
-      const lines = rawContent
-        .split(/\r?\n/u)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
-      const existingHeader = lines[0] ? parseStoredHeaderRecord(lines[0], filePath) : null;
-      const existingMessageLines = existingHeader ? lines.slice(1) : lines;
+      const { header: existingHeader, messageLines: existingMessageLines } = readStoredChatLines(
+        chatId,
+        await fs.readFile(filePath, 'utf8'),
+      );
       const targetIndex = messageIndex - 1;
+      const targetLine = existingMessageLines[targetIndex];
 
-      if (!existingMessageLines[targetIndex]) {
+      if (targetLine === undefined) {
         return null;
       }
 
-      const targetLine = parseStoredChatLine(existingMessageLines[targetIndex] ?? '', filePath, targetIndex + 2);
-      if (!targetLine) {
-        return null;
-      }
-
-      const { extra: _previousExtra, ...targetLineWithoutExtra } = targetLine;
-      const extra = withStoppedAtTokenLimit(targetLine.extra, false);
-      const updatedLine = {
-        ...targetLineWithoutExtra,
-        ...(extra !== undefined ? { extra } : {}),
-        mes: content,
-      };
-      existingMessageLines[targetIndex] = JSON.stringify(updatedLine);
+      existingMessageLines[targetIndex] = rewriteStoredMessageLine(
+        chatId,
+        targetLine,
+        targetIndex + (existingHeader ? 2 : 1),
+        content,
+        false,
+      );
       const nextMessages = currentSession.messages.map((message, index) =>
         index === targetIndex ? { ...message, content } : message,
       );
@@ -1312,13 +952,10 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       }
 
       const filePath = this.chatFilePath(chatId);
-      const rawContent = await fs.readFile(filePath, 'utf8');
-      const lines = rawContent
-        .split(/\r?\n/u)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
-      const existingHeader = lines[0] ? parseStoredHeaderRecord(lines[0], filePath) : null;
-      const existingMessageLines = existingHeader ? lines.slice(1) : lines;
+      const { header: existingHeader, messageLines: existingMessageLines } = readStoredChatLines(
+        chatId,
+        await fs.readFile(filePath, 'utf8'),
+      );
       const keptMessageLines = [
         ...existingMessageLines.slice(0, messageIndex - 1),
         ...existingMessageLines.slice(messageIndex),
@@ -1359,18 +996,10 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       assertTrailingMessages(chatId, currentSession.messages, [answered, ...replaced]);
 
       const filePath = this.chatFilePath(chatId);
-      const rawContent = await fs.readFile(filePath, 'utf8');
-      const lines = rawContent
-        .split(/\r?\n/u)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
-      const existingHeader = lines[0] ? parseStoredHeaderRecord(lines[0], filePath) : null;
-      const existingMessageLines = existingHeader ? lines.slice(1) : lines;
-      const firstLineNumber = existingHeader ? 2 : 1;
-      const messageLineIndexes = existingMessageLines.flatMap((line, index) =>
-        parseStoredChatLine(line, filePath, firstLineNumber + index) ? [index] : [],
+      const { header: existingHeader, messageLines: existingMessageLines } = readStoredChatLines(
+        chatId,
+        await fs.readFile(filePath, 'utf8'),
       );
-      const replacedLineIndexes = new Set(messageLineIndexes.slice(messageLineIndexes.length - replaced.length));
       const keptMessages = currentSession.messages.slice(0, currentSession.messages.length - replaced.length);
       const nextLines = [
         JSON.stringify(
@@ -1382,8 +1011,8 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
             changedWorldNotes(currentSession, keptMessages, null),
           ),
         ),
-        ...existingMessageLines.filter((_, index) => !replacedLineIndexes.has(index)),
-        JSON.stringify(createStoredChatLine(replacement)),
+        ...existingMessageLines.slice(0, keptMessages.length),
+        JSON.stringify(toStoredChatLine(replacement)),
       ];
 
       await writeFileAtomically(filePath, `${nextLines.join('\n')}\n`);
@@ -1409,13 +1038,10 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       }
 
       const filePath = this.chatFilePath(chatId);
-      const rawContent = await fs.readFile(filePath, 'utf8');
-      const lines = rawContent
-        .split(/\r?\n/u)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
-      const existingHeader = lines[0] ? parseStoredHeaderRecord(lines[0], filePath) : null;
-      const existingMessageLines = existingHeader ? lines.slice(1) : lines;
+      const { header: existingHeader, messageLines: existingMessageLines } = readStoredChatLines(
+        chatId,
+        await fs.readFile(filePath, 'utf8'),
+      );
       const keptMessageLines = existingMessageLines.slice(0, fromIndex - 1);
       const nextLines = [
         JSON.stringify(
@@ -1660,13 +1286,30 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
     }
   }
 
-  private readChat(chatId: string): Promise<ChatSessionRecord | null> {
-    return readChatFile(this.chatFilePath(chatId), chatId, (fileName) => this.warnSkippedAttachment(chatId, fileName), {
-      onDamagedWorldNotesChronicle: (damagedRanges) => this.warnDamagedWorldNotesChronicle(chatId, damagedRanges),
-      onDamagedWorldNotesHistory: (skippedSnapshots) => this.warnDamagedWorldNotesHistory(chatId, skippedSnapshots),
-      onDegradedGenerationSetting: (key) => this.warnDegradedGenerationSetting(chatId, key),
-      onMalformedWorldNotes: () => this.warnMalformedWorldNotes(chatId),
-    });
+  private async readChat(chatId: string): Promise<ChatSessionRecord | null> {
+    return (await this.readChatFileOf(chatId))?.session ?? null;
+  }
+
+  private async readChatFileOf(chatId: string): Promise<ChatFileRead | null> {
+    const read = await readChatFile(this.chatFilePath(chatId), chatId);
+
+    if (read) {
+      this.warnTranscriptDamage(chatId, read.damage);
+    }
+
+    return read;
+  }
+
+  private warnTranscriptDamage(chatId: string, damage: ChatTranscriptDamage): void {
+    for (const fileName of damage.skippedAttachmentFiles) this.warnSkippedAttachment(chatId, fileName);
+    for (const key of damage.degradedGenerationSettingKeys) this.warnDegradedGenerationSetting(chatId, key);
+    if (damage.malformedWorldNotes) this.warnMalformedWorldNotes(chatId);
+    if (damage.damagedWorldNotesHistorySnapshots > 0) {
+      this.warnDamagedWorldNotesHistory(chatId, damage.damagedWorldNotesHistorySnapshots);
+    }
+    if (damage.damagedWorldNotesChronicleRanges > 0) {
+      this.warnDamagedWorldNotesChronicle(chatId, damage.damagedWorldNotesChronicleRanges);
+    }
   }
 
   private warnDamagedWorldNotesChronicle(chatId: string, damagedRanges: number): void {

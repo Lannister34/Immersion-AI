@@ -6,7 +6,7 @@ import {
   type ChatWorldNotesRecord,
   createDefaultChatGenerationSettings,
   createDefaultChatWorldNotes,
-} from './chat-records.js';
+} from '../domain/chat-records.js';
 import { chatSessionPrefixOf } from './chat-session-prefix.js';
 import { worldNotesCoverageOf } from './world-notes-coverage.js';
 import { recordWorldNotesSnapshot } from './world-notes-history.js';

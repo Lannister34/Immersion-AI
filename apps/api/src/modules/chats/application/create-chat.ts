@@ -3,14 +3,14 @@ import crypto from 'node:crypto';
 import { type CreateChatCommand, type CreateChatResponse, CreateChatResponseSchema } from '@immersion/contracts/chats';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import { renderChatGreeting } from './chat-greeting.js';
 import {
   type AppendChatMessageInput,
   type ChatGenerationSettingsRecord,
   type ChatWorldNotesRecord,
   createDefaultChatGenerationSettings,
   createDefaultChatWorldNotes,
-} from './chat-records.js';
+} from '../domain/chat-records.js';
+import { renderChatGreeting } from './chat-greeting.js';
 import type { ChatRepository } from './chat-repository.js';
 import { toChatSummaryDto } from './chat-session-response.js';
 import type {

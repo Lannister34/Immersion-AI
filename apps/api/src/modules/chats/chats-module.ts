@@ -4,7 +4,6 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { LogPort } from '../../platform/logging/log-port.js';
 import { appendChatMessages } from './application/append-chat-messages.js';
 import { type AppendUserMessageInput, appendUserMessage } from './application/append-user-message.js';
-import type { AppendChatMessageInput } from './application/chat-records.js';
 import type {
   AppendContinuationToLastAssistantMessageInput,
   AppendGenericChatMessagesOptions,
@@ -23,6 +22,7 @@ import {
   type TrailingAssistantMessagesReplacement,
 } from './application/replace-trailing-assistant-messages.js';
 import { type UpdateChatTitleInput, updateChatTitle } from './application/update-chat-title.js';
+import type { AppendChatMessageInput } from './domain/chat-records.js';
 import { type ChatsRoutesDependencies, createChatsRoutes } from './interface/http/routes.js';
 
 export interface ChatsModuleDependencies extends ChatsRoutesDependencies {

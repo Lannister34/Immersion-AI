@@ -5,7 +5,7 @@ import {
   type ChatSystemPromptOriginRecord,
   createDefaultChatGenerationSettings,
   createDefaultChatSamplingOverrides,
-} from '../application/chat-records.js';
+} from '../domain/chat-records.js';
 import {
   StoredChatGenerationTextsSchema,
   StoredChatSamplingOverridesSchema,

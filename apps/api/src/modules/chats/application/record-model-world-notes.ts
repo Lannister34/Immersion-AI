@@ -6,7 +6,7 @@ import type {
   ChatWorldNotesRecord,
   WorldNotesChronicleRecord,
   WorldNotesCoverageRecord,
-} from './chat-records.js';
+} from '../domain/chat-records.js';
 import type { ChatRepository } from './chat-repository.js';
 import { worldNotesCoverageOf } from './world-notes-coverage.js';
 import { recordWorldNotesSnapshot, sameWorldNotesAnchor } from './world-notes-history.js';

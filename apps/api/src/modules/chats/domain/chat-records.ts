@@ -1,6 +1,6 @@
 import type { ReplyTokenLimit } from '@immersion/contracts/fields';
 
-import type { ChatMessageAttachmentRecord } from '../domain/chat-attachment-record.js';
+import type { ChatMessageAttachmentRecord } from './chat-attachment-record.js';
 
 export type ChatMessageRoleRecord = 'assistant' | 'system' | 'user';
 

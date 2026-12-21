@@ -1,4 +1,4 @@
-import type { ChatSessionRecord } from './chat-records.js';
+import type { ChatSessionRecord } from '../domain/chat-records.js';
 import { deriveLastMessagePreview } from './last-message-preview.js';
 import { reconcileWorldNotesWithTranscript } from './world-notes-rollback.js';
 

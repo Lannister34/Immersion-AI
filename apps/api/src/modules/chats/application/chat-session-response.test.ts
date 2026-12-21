@@ -4,7 +4,7 @@ import {
   type ChatSessionRecord,
   createDefaultChatGenerationSettings,
   createDefaultChatWorldNotes,
-} from './chat-records.js';
+} from '../domain/chat-records.js';
 import { toChatSessionResponse } from './chat-session-response.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
 

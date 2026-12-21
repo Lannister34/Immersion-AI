@@ -4,7 +4,7 @@ import type {
   WorldNotesChronicleRecord,
   WorldNotesCoverageRecord,
   WorldNotesSnapshotRecord,
-} from './chat-records.js';
+} from '../domain/chat-records.js';
 import { isWorldNotesCoverageConsistent, worldNotesMessageHash } from './world-notes-coverage.js';
 
 type CoveredMessage = Pick<ChatMessageRecord, 'content' | 'role'>;

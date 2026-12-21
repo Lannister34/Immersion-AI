@@ -1,4 +1,4 @@
-import type { ChatSummaryRecord } from './chat-records.js';
+import type { ChatSummaryRecord } from '../domain/chat-records.js';
 
 export interface ChatFileStatRecord {
   chatId: string;

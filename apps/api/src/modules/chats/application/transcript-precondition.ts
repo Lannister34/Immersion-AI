@@ -1,4 +1,4 @@
-import type { ChatMessageRecord } from './chat-records.js';
+import type { ChatMessageRecord } from '../domain/chat-records.js';
 
 export type TranscriptMessageFingerprint = Pick<ChatMessageRecord, 'content' | 'role'>;
 
