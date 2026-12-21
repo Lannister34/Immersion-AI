@@ -1,4 +1,4 @@
-import { ChatNotFoundError } from './append-chat-messages.js';
+import { ChatNotFoundError } from '../domain/chat-errors.js';
 import type { ChatRepository } from './chat-repository.js';
 
 export interface DeleteChatDependencies {

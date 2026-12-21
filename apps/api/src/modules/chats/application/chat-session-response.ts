@@ -6,7 +6,7 @@ import {
   GetChatSessionResponseSchema,
 } from '@immersion/contracts/chats';
 
-import { toChatMessageAttachmentDto } from './chat-attachments.js';
+import { toChatMessageAttachmentDto } from './chat-attachment-dto.js';
 import type {
   ChatGenerationSettingsRecord,
   ChatSessionRecord,

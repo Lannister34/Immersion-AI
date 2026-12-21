@@ -1,6 +1,6 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 
-import { ChatNotFoundError } from './append-chat-messages.js';
+import { ChatNotFoundError } from '../domain/chat-errors.js';
 import { assertTranscriptUnchanged } from './assert-transcript-unchanged.js';
 import type { ChatRepository } from './chat-repository.js';
 import { chatSessionPrefixOf } from './chat-session-prefix.js';

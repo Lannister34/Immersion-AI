@@ -21,14 +21,10 @@ import { SYSTEM_RENAME_RETRY } from '../../../platform/storage/system-rename-ret
 import { assertTrailingMessages } from '../application/assert-trailing-messages.js';
 import { assertTranscriptUnchanged } from '../application/assert-transcript-unchanged.js';
 import type { ChatAttachmentStore } from '../application/chat-attachment-store.js';
-import { ChatAttachmentNotFoundError } from '../application/chat-attachments.js';
-import { ChatAttachmentsBusyError } from '../application/chat-attachments-busy-error.js';
-import { ChatTitleConflictError, ChatTranscriptChangedError } from '../application/chat-conflicts.js';
 import type { ChatFileStatRecord, ChatSummaryWithSearchText } from '../application/chat-read-model.js';
 import type {
   AppendChatMessageInput,
   ChatGenerationSettingsRecord,
-  ChatMessageAttachmentRecord,
   ChatMessageRecord,
   ChatMessageRoleRecord,
   ChatSessionRecord,
@@ -52,11 +48,18 @@ import type {
 } from '../application/chat-repository.js';
 import { joinContinuationContent } from '../application/continuation-content.js';
 import { deriveLastMessagePreview } from '../application/last-message-preview.js';
-import { ChatWorldNotesUnreadableError } from '../application/world-notes-errors.js';
 import {
   reconcileWorldNotesWithTranscript,
   type WorldNotesTranscriptChange,
 } from '../application/world-notes-rollback.js';
+import type { ChatMessageAttachmentRecord } from '../domain/chat-attachment-record.js';
+import {
+  ChatAttachmentNotFoundError,
+  ChatAttachmentsBusyError,
+  ChatTitleConflictError,
+  ChatTranscriptChangedError,
+  ChatWorldNotesUnreadableError,
+} from '../domain/chat-errors.js';
 import {
   chatAttachmentsDirectoryName,
   chatFileName,

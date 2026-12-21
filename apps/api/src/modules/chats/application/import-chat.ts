@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 
 import { type ImportChatCommand, type ImportChatResponse, ImportChatResponseSchema } from '@immersion/contracts/chats';
-import { CHAT_IMPORT_MAX_BYTES, CHAT_IMPORT_MAX_MEGABYTES } from '@immersion/contracts/fields';
+import { CHAT_IMPORT_MAX_BYTES } from '@immersion/contracts/fields';
 
 import type { Clock } from '../../../platform/clock/clock.js';
+import { ChatFileTooLargeError, InvalidChatFileError } from '../domain/chat-errors.js';
 import { parseChatTranscriptLeniently } from '../infrastructure/file-chat-repository.js';
 import { createDefaultChatGenerationSettings } from './chat-records.js';
 import type { ChatRepository } from './chat-repository.js';
@@ -12,20 +13,6 @@ import type { ProfileUserNameSource } from './chats-ports.js';
 import { reconcileWorldNotesWithTranscript } from './world-notes-rollback.js';
 
 const DEFAULT_IMPORTED_CHAT_TITLE = 'Импортированный чат';
-
-export class InvalidChatFileError extends Error {
-  constructor() {
-    super('В загруженном файле не нашлось ни одного сообщения чата.');
-    this.name = 'InvalidChatFileError';
-  }
-}
-
-export class ChatFileTooLargeError extends Error {
-  constructor() {
-    super(`Файл чата больше ${CHAT_IMPORT_MAX_MEGABYTES} МБ.`);
-    this.name = 'ChatFileTooLargeError';
-  }
-}
 
 export interface ImportChatDependencies {
   readonly chatRepository: Pick<ChatRepository, 'createGenericChat'>;

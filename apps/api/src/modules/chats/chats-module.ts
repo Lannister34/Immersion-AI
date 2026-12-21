@@ -4,7 +4,6 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { LogPort } from '../../platform/logging/log-port.js';
 import { appendChatMessages } from './application/append-chat-messages.js';
 import { type AppendUserMessageInput, appendUserMessage } from './application/append-user-message.js';
-import { readChatAttachmentDataUrl } from './application/chat-attachments.js';
 import type { AppendChatMessageInput } from './application/chat-records.js';
 import type {
   AppendContinuationToLastAssistantMessageInput,
@@ -13,6 +12,7 @@ import type {
 import { appendAssistantMessageContinuation } from './application/continue-last-assistant-message.js';
 import { getChatSession } from './application/get-chat-session.js';
 import { type ChatSessionPrefixQuery, getChatSessionPrefix } from './application/get-chat-session-prefix.js';
+import { readChatAttachmentDataUrl } from './application/read-chat-attachment-data-url.js';
 import {
   type RecordModelWorldNotesInput,
   type RecordModelWorldNotesOutcome,

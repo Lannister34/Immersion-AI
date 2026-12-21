@@ -1,4 +1,4 @@
-import { ChatTranscriptChangedError } from './chat-conflicts.js';
+import { ChatTranscriptChangedError } from '../domain/chat-errors.js';
 import type { TranscriptMessageFingerprint } from './transcript-precondition.js';
 
 export function assertTrailingMessages(

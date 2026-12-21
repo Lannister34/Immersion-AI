@@ -1,16 +1,19 @@
 import { problem } from '../../../../platform/http/problem.js';
 import { createProblemTable, type ProblemTable, problemFor } from '../../../../platform/http/problem-table.js';
-import { ChatMessageNotFoundError, ChatNotFoundError } from '../../application/append-chat-messages.js';
-import { ChatAttachmentNotFoundError, InvalidChatAttachmentError } from '../../application/chat-attachments.js';
-import { ChatAttachmentsBusyError } from '../../application/chat-attachments-busy-error.js';
 import {
+  ChatAttachmentNotFoundError,
+  ChatAttachmentsBusyError,
+  ChatFileTooLargeError,
+  ChatMessageNotFoundError,
+  ChatNotFoundError,
   ChatTitleConflictError,
   ChatTranscriptChangedError,
   ChatWorldNotesConflictError,
-} from '../../application/chat-conflicts.js';
-import { ChatFileTooLargeError, InvalidChatFileError } from '../../application/import-chat.js';
-import { InvalidChatGenerationSettingsError } from '../../application/update-chat-generation-settings.js';
-import { ChatWorldNotesUnreadableError } from '../../application/world-notes-errors.js';
+  ChatWorldNotesUnreadableError,
+  InvalidChatAttachmentError,
+  InvalidChatFileError,
+  InvalidChatGenerationSettingsError,
+} from '../../domain/chat-errors.js';
 
 export const chatsProblems: ProblemTable = createProblemTable(
   problemFor(ChatNotFoundError, () => problem(404, 'chat_not_found', 'Чат не найден.')),

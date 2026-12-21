@@ -1,7 +1,7 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import { ChatMessageNotFoundError, ChatNotFoundError } from './append-chat-messages.js';
+import { ChatMessageNotFoundError, ChatNotFoundError } from '../domain/chat-errors.js';
 import type { ChatRepository } from './chat-repository.js';
 import { toChatSessionResponse } from './chat-session-response.js';
 import type { ProfileUserNameSource } from './chats-ports.js';

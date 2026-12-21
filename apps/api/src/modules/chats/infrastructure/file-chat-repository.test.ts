@@ -10,11 +10,13 @@ import { type CapturingLogger, createCapturingLogger } from '../../../test-suppo
 import { failFileStatOf } from '../../../test-support/failing-file-stat.js';
 import { readStoredChatFile } from '../../../test-support/stored-chat-file.js';
 import { createTemporaryProject } from '../../../test-support/temporary-project.js';
-import { ChatAttachmentNotFoundError } from '../application/chat-attachments.js';
-import { ChatAttachmentsBusyError } from '../application/chat-attachments-busy-error.js';
-import { ChatTranscriptChangedError } from '../application/chat-conflicts.js';
 import type { ChatMessageRecord } from '../application/chat-records.js';
 import { transcriptPreconditionOf } from '../application/transcript-precondition-of.js';
+import {
+  ChatAttachmentNotFoundError,
+  ChatAttachmentsBusyError,
+  ChatTranscriptChangedError,
+} from '../domain/chat-errors.js';
 import { FileChatRepository } from './file-chat-repository.js';
 
 function errnoError(code: string, syscall: string): NodeJS.ErrnoException {

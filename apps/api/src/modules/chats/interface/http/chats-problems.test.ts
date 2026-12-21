@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { ChatMessageNotFoundError, ChatNotFoundError } from '../../application/append-chat-messages.js';
-import { ChatAttachmentsBusyError } from '../../application/chat-attachments-busy-error.js';
-import { ChatTitleConflictError, ChatTranscriptChangedError } from '../../application/chat-conflicts.js';
+import {
+  ChatAttachmentsBusyError,
+  ChatMessageNotFoundError,
+  ChatNotFoundError,
+  ChatTitleConflictError,
+  ChatTranscriptChangedError,
+} from '../../domain/chat-errors.js';
 import { chatsProblems } from './chats-problems.js';
 
 describe('chatsProblems', () => {
