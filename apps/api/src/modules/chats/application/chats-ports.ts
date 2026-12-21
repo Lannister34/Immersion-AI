@@ -4,6 +4,7 @@ import type { ScenarioDetailDto } from '@immersion/contracts/scenarios';
 import type { ReplyBudgetSettings } from '@immersion/domain/prompting';
 
 import type { ChatSummaryRecord } from './chat-records.js';
+import type { ChatSearchQuery } from './chat-search-query.js';
 
 export type ChatCharacterRecord = Pick<
   CharacterDetailDto,
@@ -38,5 +39,5 @@ export interface SamplerPresetReader {
 }
 
 export interface ChatListIndexPort {
-  listChatSummaries(options: { searchText?: string }): Promise<ChatSummaryRecord[]>;
+  listChatSummaries(options: ChatSearchQuery): Promise<ChatSummaryRecord[]>;
 }

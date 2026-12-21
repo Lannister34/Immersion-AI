@@ -40,7 +40,6 @@ import type {
   ChatRepository,
   ForkGenericChatInput,
   GenericChatBindingsUpdate,
-  ListGenericChatsOptions,
   ReplaceTrailingGenericChatMessagesInput,
   UpdateGenericChatGenerationSettingsOptions,
   UpdateGenericChatTitleOptions,
@@ -995,22 +994,6 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
       },
       summary: session.chat,
     };
-  }
-
-  async listGenericChats(options: ListGenericChatsOptions = {}): Promise<ChatSummaryRecord[]> {
-    const chatIds = await this.listStoredChatIds();
-    const sessions = await Promise.all(chatIds.map(async (chatId) => this.readChat(chatId)));
-    const needle = options.searchText?.trim().toLowerCase() ?? '';
-    const matchesNeedle = (session: ChatSessionRecord): boolean => {
-      if (!needle) return true;
-      if (session.chat.title.toLowerCase().includes(needle)) return true;
-      if (session.characterName?.toLowerCase().includes(needle)) return true;
-      return session.messages.some((message) => message.content.toLowerCase().includes(needle));
-    };
-
-    return sessions
-      .flatMap((session) => (session && matchesNeedle(session) ? [session.chat] : []))
-      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   }
 
   async updateGenericChatGenerationSettings(

@@ -1561,10 +1561,9 @@ describe('FileChatRepository', () => {
     }
 
     for (let read = 0; read < 3; read += 1) {
-      expect((await repository.listGenericChats()).map((summary) => summary.id).sort()).toEqual([
-        'first-bad',
-        'second-bad',
-      ]);
+      for (const chatId of ['first-bad', 'second-bad']) {
+        expect((await repository.readChatSummaryWithSearchText(chatId))?.summary.id).toBe(chatId);
+      }
       expect((await repository.getGenericChatSession('first-bad'))?.generationSettings).toMatchObject({
         samplerPresetId: null,
         sampling: { maxContextLength: null },
@@ -1647,11 +1646,11 @@ describe('FileChatRepository', () => {
       await fs.writeFile(path.join(chatsDirectory, 'notes.txt'), 'notes', 'utf8');
       await fs.mkdir(path.join(chatsDirectory, 'kept.files'));
 
-      const stats = await repository.listChatFileStats();
-      const summaries = await repository.listGenericChats();
+      const firstListing = await repository.listChatFileStats();
+      const secondListing = await repository.listChatFileStats();
 
-      expect(stats.map((stat) => stat.chatId)).toEqual(['kept']);
-      expect(summaries.map((summary) => summary.id)).toEqual(['kept']);
+      expect(firstListing.map((stat) => stat.chatId)).toEqual(['kept']);
+      expect(secondListing.map((stat) => stat.chatId)).toEqual(['kept']);
       const warnedNames = logs.lines.filter((line) => line.level === 'warn').map((line) => String(line.fileName));
       expect(warnedNames.sort()).toEqual(['old chat.jsonl', 'upper.JSONL']);
     });

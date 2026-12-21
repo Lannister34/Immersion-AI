@@ -310,8 +310,8 @@ describe('InMemoryChatIndex', () => {
     expect((await index.listChatSummaries()).map((summary) => summary.id)).toEqual(['broken', 'healthy']);
   });
 
-  it('matches the canonical full-scan listing on a cold start, headerless legacy files included', async () => {
-    await writeChatFile('parity-aria', {
+  it('lists every chat on a cold start newest first and filters by title, character name and message text', async () => {
+    await writeChatFile('aria-studio', {
       characterId: 'Aria.json',
       characterName: 'Ария',
       createdAt: '2026-01-01T00:00:00.000Z',
@@ -319,28 +319,65 @@ describe('InMemoryChatIndex', () => {
         { content: 'Привет, ты в студии впервые?', isUser: false, sentAt: '2026-01-01T00:00:01.000Z' },
         { content: 'Да, расскажи про печь', isUser: true, sentAt: '2026-01-01T00:00:02.000Z' },
       ],
-      title: 'Чат с Ария',
+      title: 'Студия керамики',
       updatedAt: '2026-01-01T00:00:02.000Z',
     });
-    await writeChatFile('parity-generic', {
+    await writeChatFile('generic-talk', {
       createdAt: '2026-01-02T00:00:00.000Z',
       messages: [{ content: 'Свободный разговор', isUser: true, sentAt: '2026-01-02T00:00:01.000Z' }],
       title: 'Без персонажа',
       updatedAt: '2026-01-02T00:00:01.000Z',
     });
-    await writeRawChatFile('parity-legacy', [
+    await writeRawChatFile('legacy-headerless', [
       JSON.stringify({ is_user: true, mes: 'Первая строка без заголовка', send_date: '2026-01-03T00:00:01.000Z' }),
       JSON.stringify({ is_user: false, mes: 'Ответ модели', send_date: '2026-01-03T00:00:02.000Z' }),
     ]);
+    const ariaStudio = {
+      characterId: 'Aria.json',
+      characterName: 'Ария',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      id: 'aria-studio',
+      lastMessagePreview: 'Да, расскажи про печь',
+      lorebookIds: [],
+      messageCount: 2,
+      scenarioId: null,
+      scenarioName: null,
+      title: 'Студия керамики',
+      updatedAt: '2026-01-01T00:00:02.000Z',
+    };
+    const genericTalk = {
+      characterId: null,
+      characterName: null,
+      createdAt: '2026-01-02T00:00:00.000Z',
+      id: 'generic-talk',
+      lastMessagePreview: 'Свободный разговор',
+      lorebookIds: [],
+      messageCount: 1,
+      scenarioId: null,
+      scenarioName: null,
+      title: 'Без персонажа',
+      updatedAt: '2026-01-02T00:00:01.000Z',
+    };
+    const legacyHeaderless = {
+      characterId: null,
+      characterName: null,
+      createdAt: expect.any(String),
+      id: 'legacy-headerless',
+      lastMessagePreview: 'Ответ модели',
+      lorebookIds: [],
+      messageCount: 2,
+      scenarioId: null,
+      scenarioName: null,
+      title: 'Первая строка без заголовка',
+      updatedAt: '2026-01-03T00:00:02.000Z',
+    };
 
     const index = createIndex(createCountingSource().source);
 
-    expect(await index.listChatSummaries()).toEqual(await repository.listGenericChats());
-    expect(await index.listChatSummaries({ searchText: 'печь' })).toEqual(
-      await repository.listGenericChats({ searchText: 'печь' }),
-    );
-    expect(await index.listChatSummaries({ searchText: 'ария' })).toEqual(
-      await repository.listGenericChats({ searchText: 'ария' }),
-    );
+    expect(await index.listChatSummaries()).toEqual([legacyHeaderless, genericTalk, ariaStudio]);
+    expect(await index.listChatSummaries({ searchText: 'БЕЗ ПЕРСОНАЖА' })).toEqual([genericTalk]);
+    expect(await index.listChatSummaries({ searchText: 'ария' })).toEqual([ariaStudio]);
+    expect(await index.listChatSummaries({ searchText: 'печь' })).toEqual([ariaStudio]);
+    expect(await index.listChatSummaries({ searchText: 'ответ модели' })).toEqual([legacyHeaderless]);
   });
 });
