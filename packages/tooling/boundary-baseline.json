@@ -1,6 +1,1 @@
-{
-  "apps/api/src/modules/indexing/application/chat-index-source.ts": "api-module-direction:1",
-  "apps/api/src/modules/indexing/application/chat-index.ts": "api-module-direction:1",
-  "apps/api/src/modules/indexing/infrastructure/in-memory-chat-index.test.ts": "api-module-direction:1",
-  "apps/api/src/modules/indexing/infrastructure/in-memory-chat-index.ts": "api-module-direction:1"
-}
+{}

@@ -150,6 +150,25 @@ describe('the boundary gate', () => {
     assert.equal(repository.baseline(), '{}\n');
   });
 
+  it('passes indexing importing chats against an empty baseline under the repository table', () => {
+    const repository = createRepository();
+    repository.track(BASELINE, '{}\n');
+    repository.track(
+      'apps/api/src/modules/indexing/chat-index.ts',
+      "import { chatTitle } from '../chats/index.js';\nexport const indexed = chatTitle;\n",
+    );
+
+    assert.deepEqual(
+      runBoundaryGate({
+        root: repository.work,
+        baselinePath: path.join(repository.work, BASELINE),
+        update: false,
+        updateCommand: UPDATE,
+      }),
+      { exitCode: 0, lines: [] },
+    );
+  });
+
   it('skips a tracked file deleted from the working tree', () => {
     const repository = createRepository();
     repository.track(BASELINE, '{}\n');

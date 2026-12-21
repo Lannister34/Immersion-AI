@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { API_MODULE_EDGES } from '../src/boundaries/boundary-config.mjs';
 import { BoundaryGateError } from '../src/boundaries/boundary-gate-error.mjs';
 import { findBoundaryViolations } from '../src/boundaries/find-boundary-violations.mjs';
+import { findModuleEdgeCycle } from '../src/boundaries/module-edge-cycle.mjs';
 
 const EDGES = { chats: ['settings'], generation: ['chats'], settings: [], indexing: [] };
 const ALLOWANCES = {
@@ -64,16 +66,44 @@ describe('API module rules', () => {
     const found = find({
       [CHATS_INDEX]: "export type { Chat } from './chat.js';\n",
       [`${API}/modules/chats/chat.ts`]: 'export interface Chat { id: string }\n',
-      [`${API}/modules/indexing/chat-index.ts`]:
-        "import type { Chat } from '../chats/index.js';\nexport type Indexed = Chat;\n",
+      [`${API}/modules/settings/chat-settings.ts`]:
+        "import type { Chat } from '../chats/index.js';\nexport type Configured = Chat;\n",
     });
 
     assert.deepEqual(
       rulesOf(found, 'api-module-direction').map(({ file, message }) => [file, message]),
       [
         [
-          `${API}/modules/indexing/chat-index.ts`,
-          'adds the module edge indexing -> chats, which API_MODULE_EDGES does not allow',
+          `${API}/modules/settings/chat-settings.ts`,
+          'adds the module edge settings -> chats, which API_MODULE_EDGES does not allow',
+        ],
+      ],
+    );
+  });
+
+  it('lets indexing import chats by value and by type under the repository table, but not chats import indexing', () => {
+    const found = find(
+      {
+        [CHATS_INDEX]: "export { chatTitle } from './chat.js';\nexport type { Chat } from './chat.js';\n",
+        [`${API}/modules/chats/chat.ts`]: "export interface Chat { id: string }\nexport const chatTitle = 'chat';\n",
+        [`${API}/modules/indexing/index.ts`]: "export { indexChat } from './chat-index.js';\n",
+        [`${API}/modules/indexing/chat-index.ts`]:
+          "import { chatTitle } from '../chats/index.js';\nimport type { Chat } from '../chats/index.js';\n" +
+          'export function indexChat(chat: Chat): string { return chatTitle + chat.id; }\n',
+        [`${API}/modules/chats/list-chats.ts`]:
+          "import { indexChat } from '../indexing/index.js';\nexport const listed = indexChat({ id: 'a' });\n",
+      },
+      { edges: API_MODULE_EDGES },
+    );
+
+    assert.equal(findModuleEdgeCycle(API_MODULE_EDGES), null);
+    assert.deepEqual(
+      rulesOf(found, 'api-module-direction').map(({ file, line, message }) => [file, line, message]),
+      [
+        [
+          `${API}/modules/chats/list-chats.ts`,
+          1,
+          'adds the module edge chats -> indexing, which API_MODULE_EDGES does not allow',
         ],
       ],
     );

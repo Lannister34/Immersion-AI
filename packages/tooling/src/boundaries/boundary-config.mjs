@@ -4,7 +4,7 @@ export const API_MODULE_EDGES = {
   characters: [],
   chats: ['settings'],
   generation: ['chats', 'prompting', 'providers', 'settings'],
-  indexing: [],
+  indexing: ['chats'],
   lorebooks: [],
   'openai-compat': ['generation', 'prompting', 'providers'],
   'prompt-library': [],
