@@ -1,8 +1,4 @@
-import type { ChatSummaryRecord } from '../../chats/index.js';
-
-export interface ChatIndexQueryOptions {
-  searchText?: string;
-}
+import type { ChatSearchQuery, ChatSummaryRecord } from '../../chats/index.js';
 
 export interface CharacterChatStatsRecord {
   chatCount: number;
@@ -10,6 +6,6 @@ export interface CharacterChatStatsRecord {
 }
 
 export interface ChatIndex {
-  listChatSummaries(options?: ChatIndexQueryOptions): Promise<ChatSummaryRecord[]>;
+  listChatSummaries(options?: ChatSearchQuery): Promise<ChatSummaryRecord[]>;
   getCharacterChatStats(): Promise<ReadonlyMap<string, CharacterChatStatsRecord>>;
 }

@@ -18,10 +18,6 @@ export interface ForkGenericChatInput {
   title: string;
 }
 
-export interface ListGenericChatsOptions {
-  searchText?: string;
-}
-
 export interface AppendGenericChatMessagesOptions {
   expected?: TranscriptPrecondition;
 }
@@ -83,7 +79,6 @@ export interface ChatRepository {
   forkGenericChat(input: ForkGenericChatInput): Promise<ChatSummaryRecord | null>;
   getGenericChatSession(chatId: string): Promise<ChatSessionRecord | null>;
   listChatFileStats(): Promise<ChatFileStatRecord[]>;
-  listGenericChats(options?: ListGenericChatsOptions): Promise<ChatSummaryRecord[]>;
   readChatExport(chatId: string): Promise<ChatExportRecord | null>;
   readChatSummaryWithSearchText(chatId: string): Promise<ChatSummaryWithSearchText | null>;
   replaceTrailingGenericChatMessages(

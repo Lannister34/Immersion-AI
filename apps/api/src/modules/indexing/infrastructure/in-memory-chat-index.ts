@@ -1,7 +1,7 @@
 import type { SerialQueue } from '../../../platform/concurrency/serial-queue.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
-import type { ChatSearchTextRecord, ChatSummaryRecord } from '../../chats/index.js';
-import type { CharacterChatStatsRecord, ChatIndex, ChatIndexQueryOptions } from '../application/chat-index.js';
+import type { ChatSearchQuery, ChatSearchTextRecord, ChatSummaryRecord } from '../../chats/index.js';
+import type { CharacterChatStatsRecord, ChatIndex } from '../application/chat-index.js';
 import type { ChatIndexSource } from '../application/chat-index-source.js';
 
 export interface InMemoryChatIndexDependencies {
@@ -42,7 +42,7 @@ export class InMemoryChatIndex implements ChatIndex {
     this.refreshQueue = refreshQueue;
   }
 
-  async listChatSummaries(options: ChatIndexQueryOptions = {}): Promise<ChatSummaryRecord[]> {
+  async listChatSummaries(options: ChatSearchQuery = {}): Promise<ChatSummaryRecord[]> {
     await this.refresh();
 
     const needle = options.searchText?.trim().toLowerCase() ?? '';

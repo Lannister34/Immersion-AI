@@ -8,6 +8,7 @@ export type {
 } from './application/chat-read-model.js';
 export type { ChatSummaryRecord } from './application/chat-records.js';
 export type { ChatRepository } from './application/chat-repository.js';
+export type { ChatSearchQuery } from './application/chat-search-query.js';
 export { deriveLastMessagePreview } from './application/last-message-preview.js';
 export type {
   RecordModelWorldNotesInput,
