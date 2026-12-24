@@ -4,7 +4,7 @@ import {
   RuntimeOverviewResponseSchema,
 } from '@immersion/contracts/runtime';
 
-import { isSameModelFile } from '../domain/same-model-file.js';
+import { isScannedModelFile } from './is-scanned-model-file.js';
 import type { ModelScanner, ScannedModelSummary } from './model-scanner.js';
 import type { RuntimeConfigStore } from './runtime-config-store.js';
 import type { RuntimeProcess } from './runtime-process.js';
@@ -16,9 +16,9 @@ export interface GetRuntimeOverviewDependencies {
 }
 
 function markActiveModel(models: ScannedModelSummary[], activeModelPath: string | null): RuntimeModelSummary[] {
-  return models.map((model) => ({
+  return models.map(({ reachablePaths, ...model }) => ({
     ...model,
-    isActive: activeModelPath !== null && isSameModelFile(model.path, activeModelPath, process.platform),
+    isActive: activeModelPath !== null && isScannedModelFile({ reachablePaths }, activeModelPath),
   }));
 }
 
