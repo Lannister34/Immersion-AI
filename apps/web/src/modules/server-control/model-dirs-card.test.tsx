@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { renderWithProviders } from '../../test-support/render-with-providers';
 import { stubFetch } from '../../test-support/stub-fetch';
 import { ModelDirsCard } from './model-dirs-card';
-import { runtimeOverviewQueryOptions } from './queries/runtime-overview-query';
+import { runtimeOverviewQueryKey, runtimeOverviewQueryOptions } from './queries/runtime-overview-query';
 
 const NEW_DIR = 'D:\\Модели LLM';
 
@@ -51,5 +51,38 @@ describe('ModelDirsCard', () => {
     expect(screen.getByText('не найден')).toBeDefined();
     await waitFor(() => expect(queryClient.isMutating() + queryClient.isFetching()).toBe(0));
     expect(requests).toEqual(['GET', 'PUT']);
+  });
+
+  it('a poll that started before the save does not bring the old directories back', async () => {
+    let answerPoll: (response: Response) => void = () => undefined;
+    const latePoll = new Promise<Response>((resolve) => {
+      answerPoll = resolve;
+    });
+    const requests: string[] = [];
+    stubFetch().mockImplementation(async (_input, init) => {
+      const method = init?.method ?? 'GET';
+      requests.push(method);
+
+      if (method === 'PUT') {
+        return Response.json(overviewWith(['models', NEW_DIR]));
+      }
+
+      return requests.length === 1 ? Response.json(overviewWith(['models'])) : latePoll;
+    });
+    const { queryClient } = await renderWithProviders(<ModelDirsPage />);
+    const newDirInput = await screen.findByLabelText('Новый каталог моделей');
+
+    const poll = queryClient.refetchQueries({ queryKey: runtimeOverviewQueryKey });
+    await waitFor(() => expect(requests).toEqual(['GET', 'GET']));
+    fireEvent.change(newDirInput, { target: { value: NEW_DIR } });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить' }));
+    expect(await screen.findByText(NEW_DIR)).toBeDefined();
+
+    answerPoll(Response.json(overviewWith(['models'])));
+    await poll;
+    await waitFor(() => expect(queryClient.isMutating() + queryClient.isFetching()).toBe(0));
+
+    expect(screen.getByText(NEW_DIR)).toBeDefined();
+    expect(requests).toEqual(['GET', 'GET', 'PUT']);
   });
 });
