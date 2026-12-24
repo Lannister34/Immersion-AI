@@ -1677,7 +1677,10 @@ describe('FileChatRepository', () => {
 
     for (let read = 0; read < 3; read += 1) {
       for (const chatId of ['first-bad', 'second-bad']) {
-        expect((await repository.readChatSummaryWithSearchText(chatId))?.summary.id).toBe(chatId);
+        expect(await repository.readChatIndexEntry(chatId)).toMatchObject({
+          kind: 'entry',
+          entry: { summary: { id: chatId } },
+        });
       }
       expect((await repository.getGenericChatSession('first-bad'))?.generationSettings).toMatchObject({
         samplerPresetId: null,
@@ -1717,6 +1720,61 @@ describe('FileChatRepository', () => {
     expect(exported?.body).toContain('Последнее слово.');
     expect(exported?.body).toBe(await fs.readFile(resolveChatFilePath('export-chat'), 'utf8'));
     await expect(repository.readChatExport('never-existed')).resolves.toBeNull();
+  });
+
+  describe('readChatIndexEntry', () => {
+    it('reads the summary with lower-cased search text', async () => {
+      const repository = createRepository();
+      await repository.createGenericChat({
+        createdAt: '2026-01-01T00:00:00.000Z',
+        id: 'readable',
+        title: 'Студия Керамики',
+        userName: 'Tester',
+      });
+      await repository.appendGenericChatMessages('readable', [
+        { content: 'Расскажи про ПЕЧЬ', createdAt: '2026-01-01T00:00:01.000Z', role: 'user' },
+      ]);
+
+      expect(await repository.readChatIndexEntry('readable')).toMatchObject({
+        kind: 'entry',
+        entry: {
+          searchText: {
+            characterNameLower: null,
+            messageTextsLower: ['расскажи про печь'],
+            titleLower: 'студия керамики',
+          },
+          summary: { id: 'readable', messageCount: 1, title: 'Студия Керамики' },
+        },
+      });
+    });
+
+    it('answers missing for a chat without a file', async () => {
+      await expect(createRepository().readChatIndexEntry('never-existed')).resolves.toEqual({ kind: 'missing' });
+    });
+
+    it.each([
+      { name: 'an empty file', content: '', expected: { reason: 'empty-file', lineNumber: null } },
+      {
+        name: 'a torn line',
+        content: '{"user_name":"Тестер"}\n{"mes":"обор',
+        expected: { reason: 'invalid-json', lineNumber: 2 },
+      },
+    ])('answers malformed with the reason and the line for $name', async ({ content, expected }) => {
+      const repository = createRepository();
+      await fs.mkdir(chatsDirectory, { recursive: true });
+      await fs.writeFile(resolveChatFilePath('broken'), content, 'utf8');
+
+      await expect(repository.readChatIndexEntry('broken')).resolves.toEqual({ kind: 'malformed', ...expected });
+    });
+
+    it.each(['EBUSY', 'EPERM', 'EMFILE'])('rejects when the disk refuses the read with %s', async (code) => {
+      const repository = createRepository();
+      await fs.mkdir(chatsDirectory, { recursive: true });
+      await fs.writeFile(resolveChatFilePath('locked'), '{"user_name":"Тестер"}\n', 'utf8');
+      vi.spyOn(fs, 'readFile').mockRejectedValueOnce(errnoError(code, 'open'));
+
+      await expect(repository.readChatIndexEntry('locked')).rejects.toMatchObject({ code });
+    });
   });
 
   describe('listChatFileStats', () => {

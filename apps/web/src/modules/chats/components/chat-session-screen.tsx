@@ -308,19 +308,14 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
       const messageIndex = index + 1;
       return (
         <BubbleMessage
-          attachments={message.attachments}
-          reasoning={message.reasoning}
-          showReasoning={showReasoning}
-          stoppedAtTokenLimit={message.stoppedAtTokenLimit}
           branchTitleDefault={defaultBranchTitle}
           canChangeMessages={messageActions.canChangeMessages}
           canRegenerate={messageIndex === messageActions.regenerableMessageIndex}
           characterAvatarUrl={session.characterAvatarUrl}
           formatting={settingsOverviewQuery.data?.profile.messageFormatting ?? DEFAULT_MESSAGE_FORMATTING}
           isEditing={messageIndex === messageActions.editingMessageIndex}
-          isSystem={message.role === 'system'}
-          isUser={message.role === 'user'}
           key={message.id}
+          message={message}
           onBranch={async (title) => {
             await branchChatMutation.mutateAsync({
               throughMessageIndex: messageIndex,
@@ -339,7 +334,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
             });
           }}
           onStartEdit={() => setEditing({ baseContent: message.content, messageIndex })}
-          text={message.content}
+          showReasoning={showReasoning}
           time={formatTime(message.createdAt)}
           who={message.role === 'user' ? session.userName : characterDisplay}
         />
@@ -496,6 +491,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
                 <StreamingReply
                   avatarUrl={session.characterAvatarUrl}
                   formatting={settingsOverviewQuery.data?.profile.messageFormatting ?? DEFAULT_MESSAGE_FORMATTING}
+                  isStreamLost={chatReplyGeneration.isStreamLost}
                   reasoning={chatReplyGeneration.streamedReasoning}
                   showReasoning={showReasoning}
                   startedAt={

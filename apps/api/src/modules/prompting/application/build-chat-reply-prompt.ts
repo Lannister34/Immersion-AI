@@ -14,6 +14,7 @@ import {
   type PromptBudget,
   type PromptCharacterSnapshot,
   type PromptTranscriptRole,
+  trimTranscript,
 } from '@immersion/domain/prompting';
 
 import { countTokensHeuristic, type TokenCounter } from './token-counter.js';
@@ -41,6 +42,7 @@ export interface ChatReplyPromptDiagnostics {
   budgetStatus: ContextBudgetStatus;
   promptSource: BasePromptAssemblyResult['source'];
   renderer: BasePromptAssemblyResult['diagnostics'];
+  systemMessageIncluded: boolean;
   systemPromptText: string | null;
   tokenCountMethod: TokenCountMethod;
   tokenEstimate: ChatReplyPromptTokenEstimate;
@@ -107,71 +109,17 @@ interface CountedPromptMessage {
   tokens: number;
 }
 
+interface CountedPrompt {
+  system: CountedPromptMessage[];
+  transcript: CountedPromptMessage[];
+}
+
 function sumTokens(messages: CountedPromptMessage[]) {
   return messages.reduce((total, counted) => total + counted.tokens, 0);
 }
 
 function toMessages(counted: CountedPromptMessage[]) {
   return counted.map((entry) => entry.message);
-}
-
-function trimFromStart(messages: CountedPromptMessage[], tokenBudget: number, pinnedTailCount: number) {
-  const keptMessages: CountedPromptMessage[] = [];
-  let remainingTokens = tokenBudget;
-
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const counted = messages[index]!;
-
-    if (keptMessages.length >= pinnedTailCount && counted.tokens > remainingTokens) {
-      break;
-    }
-
-    keptMessages.push(counted);
-    remainingTokens -= counted.tokens;
-  }
-
-  return keptMessages.reverse();
-}
-
-function trimFromMiddle(messages: CountedPromptMessage[], tokenBudget: number, pinnedTailCount: number) {
-  if (messages.length <= pinnedTailCount) {
-    return messages;
-  }
-
-  const keptIndexes = new Set<number>();
-  const firstPinnedIndex = messages.length - pinnedTailCount;
-  let remainingTokens = tokenBudget;
-
-  for (let index = firstPinnedIndex; index < messages.length; index += 1) {
-    keptIndexes.add(index);
-    remainingTokens -= messages[index]!.tokens;
-  }
-
-  let leftIndex = 0;
-  let rightIndex = firstPinnedIndex - 1;
-  let takeLeft = true;
-
-  while (leftIndex <= rightIndex) {
-    const candidateIndex = takeLeft ? leftIndex : rightIndex;
-    const candidate = messages[candidateIndex]!;
-
-    if (candidate.tokens > remainingTokens) {
-      break;
-    }
-
-    keptIndexes.add(candidateIndex);
-    remainingTokens -= candidate.tokens;
-
-    if (takeLeft) {
-      leftIndex += 1;
-    } else {
-      rightIndex -= 1;
-    }
-
-    takeLeft = !takeLeft;
-  }
-
-  return messages.filter((_, index) => keptIndexes.has(index));
 }
 
 type BudgetedTokenEstimate = Omit<ChatReplyPromptTokenEstimate, 'worldNotes'>;
@@ -184,17 +132,17 @@ interface BudgetedTranscript {
 }
 
 function keepAll(
-  countedMessages: CountedPromptMessage[],
+  prompt: CountedPrompt,
   budgetStatus: ContextBudgetStatus,
   promptBudget: number,
   replyReservation: number,
 ): BudgetedTranscript {
-  const systemTokens = sumTokens(countedMessages.filter((counted) => counted.message.role === 'system'));
-  const transcriptTokens = sumTokens(countedMessages.filter((counted) => counted.message.role !== 'system'));
+  const systemTokens = sumTokens(prompt.system);
+  const transcriptTokens = sumTokens(prompt.transcript);
 
   return {
     budgetStatus,
-    messages: toMessages(countedMessages),
+    messages: toMessages([...prompt.system, ...prompt.transcript]),
     tokenEstimate: {
       finalTotal: systemTokens + transcriptTokens,
       promptBudget,
@@ -208,73 +156,73 @@ function keepAll(
 }
 
 function keepFixedParts(
-  countedMessages: CountedPromptMessage[],
+  prompt: CountedPrompt,
   budgetStatus: ContextBudgetStatus,
   promptBudget: number,
   replyReservation: number,
   pinnedTailCount: number,
 ): BudgetedTranscript {
-  const systemMessages = countedMessages.filter((counted) => counted.message.role === 'system');
-  const transcriptMessages = countedMessages.filter((counted) => counted.message.role !== 'system');
-  const pinnedTail = transcriptMessages.slice(-pinnedTailCount);
-  const systemTokens = sumTokens(systemMessages);
+  const pinnedTail = prompt.transcript.slice(-pinnedTailCount);
+  const systemTokens = sumTokens(prompt.system);
   const pinnedTokens = sumTokens(pinnedTail);
 
   return {
     budgetStatus,
-    messages: toMessages([...systemMessages, ...pinnedTail]),
+    messages: toMessages([...prompt.system, ...pinnedTail]),
     tokenEstimate: {
       finalTotal: systemTokens + pinnedTokens,
       promptBudget,
       replyReservation,
       system: systemTokens,
       transcriptAfterTrim: pinnedTokens,
-      transcriptBeforeTrim: sumTokens(transcriptMessages),
+      transcriptBeforeTrim: sumTokens(prompt.transcript),
     },
-    trimmedMessageCount: transcriptMessages.length - pinnedTail.length,
+    trimmedMessageCount: prompt.transcript.length - pinnedTail.length,
   };
 }
 
 function trimTranscriptToContextBudget(
-  countedMessages: CountedPromptMessage[],
+  prompt: CountedPrompt,
   budget: PromptBudget,
   trimStrategy: ContextTrimStrategy,
   pinnedTailCount: number,
 ): BudgetedTranscript {
   if (budget.kind === 'unbounded') {
-    return keepAll(countedMessages, 'unlimited', 0, 0);
+    return keepAll(prompt, 'unlimited', 0, 0);
   }
 
   if (budget.kind === 'reply-exceeds-context') {
-    return keepFixedParts(countedMessages, 'reply-exceeds-context', 0, budget.maxTokens, pinnedTailCount);
+    return keepFixedParts(prompt, 'reply-exceeds-context', 0, budget.maxTokens, pinnedTailCount);
   }
 
   const { promptBudget, replyReservation } = budget;
-  const systemMessages = countedMessages.filter((counted) => counted.message.role === 'system');
-  const transcriptMessages = countedMessages.filter((counted) => counted.message.role !== 'system');
-  const systemTokens = sumTokens(systemMessages);
-  const transcriptBeforeTrimTokens = sumTokens(transcriptMessages);
-  const fixedTokens = systemTokens + sumTokens(transcriptMessages.slice(-pinnedTailCount));
+  const systemTokens = sumTokens(prompt.system);
+  const transcriptBeforeTrimTokens = sumTokens(prompt.transcript);
+  const fixedTokens = systemTokens + sumTokens(prompt.transcript.slice(-pinnedTailCount));
 
   if (fixedTokens > promptBudget) {
-    return keepFixedParts(countedMessages, 'system-exceeds-budget', promptBudget, replyReservation, pinnedTailCount);
+    return keepFixedParts(prompt, 'system-exceeds-budget', promptBudget, replyReservation, pinnedTailCount);
   }
 
   if (systemTokens + transcriptBeforeTrimTokens <= promptBudget) {
-    return keepAll(countedMessages, 'fits', promptBudget, replyReservation);
+    return keepAll(prompt, 'fits', promptBudget, replyReservation);
   }
 
   const transcriptBudget = Math.max(1, promptBudget - systemTokens);
-  const trimmedTranscript =
-    trimStrategy === 'trim_start'
-      ? trimFromStart(transcriptMessages, transcriptBudget, pinnedTailCount)
-      : trimFromMiddle(transcriptMessages, transcriptBudget, pinnedTailCount);
+  const keptIndexes = new Set(
+    trimTranscript(
+      prompt.transcript.map((counted) => counted.tokens),
+      transcriptBudget,
+      { pinnedTailCount, strategy: trimStrategy },
+    ),
+  );
+  const trimmedTranscript = prompt.transcript.filter((_, index) => keptIndexes.has(index));
   const transcriptAfterTrimTokens = sumTokens(trimmedTranscript);
-  const trimmedMessageCount = transcriptMessages.length - trimmedTranscript.length;
+  const trimmedMessageCount = prompt.transcript.length - trimmedTranscript.length;
 
   return {
     budgetStatus: trimmedMessageCount > 0 ? 'trimmed' : 'fits',
-    messages: toMessages([...systemMessages, ...trimmedTranscript]),
+    messages: toMessages([...prompt.system, ...trimmedTranscript]),
     tokenEstimate: {
       finalTotal: systemTokens + transcriptAfterTrimTokens,
       promptBudget,
@@ -302,6 +250,7 @@ interface UntrimmedChatReplyPrompt {
   basePrompt: BasePromptAssemblyResult;
   messageIds: ReadonlyMap<ChatReplyPromptMessage, string>;
   messages: ChatReplyPromptMessage[];
+  systemMessageIncluded: boolean;
   systemPromptText: string | null;
   worldNotesSection: string | null;
 }
@@ -366,8 +315,9 @@ function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): Untrim
   const systemPromptText = systemSections.length > 0 ? systemSections.join('\n\n') : null;
   const worldNotesSection = buildWorldNotesSection(input.session.worldNotes);
   const systemContent = [systemPromptText, worldNotesSection].filter((part): part is string => part !== null);
+  const systemMessageIncluded = systemContent.length > 0;
 
-  if (systemContent.length > 0) {
+  if (systemMessageIncluded) {
     messages.push({
       role: 'system',
       content: systemContent.join('\n\n'),
@@ -399,7 +349,7 @@ function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): Untrim
     });
   }
 
-  return { basePrompt, messageIds, messages, systemPromptText, worldNotesSection };
+  return { basePrompt, messageIds, messages, systemMessageIncluded, systemPromptText, worldNotesSection };
 }
 
 function untrimmedTokenTexts(untrimmed: UntrimmedChatReplyPrompt): string[] {
@@ -419,6 +369,11 @@ function toBudgetedBundle(
     message,
     tokens: counts[index] ?? fallbackCounts[index] ?? 1,
   }));
+  const transcriptStart = untrimmed.systemMessageIncluded ? 1 : 0;
+  const countedPrompt: CountedPrompt = {
+    system: countedMessages.slice(0, transcriptStart),
+    transcript: countedMessages.slice(transcriptStart),
+  };
   const pinnedTailCount = input.trailingUserInstruction?.trim() ? 2 : 1;
   const budget = computePromptBudget({
     maxContextLength: input.samplerPreset.maxContextLength,
@@ -426,7 +381,7 @@ function toBudgetedBundle(
     serverContextSize: input.serverContextSize ?? null,
   });
   const budgetedPrompt = trimTranscriptToContextBudget(
-    countedMessages,
+    countedPrompt,
     budget,
     input.samplerPreset.contextTrimStrategy,
     pinnedTailCount,
@@ -445,6 +400,7 @@ function toBudgetedBundle(
       budgetStatus: budgetedPrompt.budgetStatus,
       promptSource: untrimmed.basePrompt.source,
       renderer: untrimmed.basePrompt.diagnostics,
+      systemMessageIncluded: untrimmed.systemMessageIncluded,
       systemPromptText: untrimmed.systemPromptText,
       tokenCountMethod,
       tokenEstimate: { ...budgetedPrompt.tokenEstimate, worldNotes: worldNotesTokens },
