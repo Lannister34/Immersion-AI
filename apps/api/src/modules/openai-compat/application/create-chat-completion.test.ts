@@ -129,7 +129,19 @@ describe('createOpenAiChatCompletion', () => {
     expect(client.requests).toEqual([]);
   });
 
-  it('counts usage with the injected token counter', async () => {
+  it('takes the usage the provider reports and counts nothing itself', async () => {
+    const { client, dependencies } = createInMemoryPorts();
+    client.reply({ content: 'Здравствуй!', usage: { completionTokens: 4, promptTokens: 1200 } });
+
+    const result = await createOpenAiChatCompletion(command({}), {
+      ...dependencies,
+      tokenCounter: { countTokens: () => Promise.reject(new Error('The provider already counted.')) },
+    });
+
+    expect(result.usage).toEqual({ completionTokens: 4, promptTokens: 1200 });
+  });
+
+  it('counts usage with the injected token counter when the provider reports none', async () => {
     const { client, dependencies } = createInMemoryPorts();
     client.reply({ content: 'Здравствуй!', reasoning: 'думаю' });
 
@@ -145,6 +157,7 @@ describe('createOpenAiChatCompletion', () => {
 
     expect(result).toEqual({
       content: 'Здравствуй!',
+      finishReason: 'stop',
       model: CONFIGURED_ENDPOINT.model,
       reasoning: 'думаю',
       usage: { completionTokens: 'Здравствуй!'.length, promptTokens: 'Кратко.'.length + 'Привет.'.length },

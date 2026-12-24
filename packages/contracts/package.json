@@ -6,54 +6,67 @@
   "files": ["dist"],
   "exports": {
     "./problems": {
+      "source": "./src/problems/index.ts",
       "types": "./dist/problems/index.d.ts",
       "default": "./dist/problems/index.js"
     },
     "./system": {
+      "source": "./src/system/index.ts",
       "types": "./dist/system/index.d.ts",
       "default": "./dist/system/index.js"
     },
     "./fields": {
+      "source": "./src/fields/index.ts",
       "types": "./dist/fields/index.d.ts",
       "default": "./dist/fields/index.js"
     },
     "./file-names": {
+      "source": "./src/file-names/index.ts",
       "types": "./dist/file-names/index.d.ts",
       "default": "./dist/file-names/index.js"
     },
     "./characters": {
+      "source": "./src/characters/index.ts",
       "types": "./dist/characters/index.d.ts",
       "default": "./dist/characters/index.js"
     },
     "./chats": {
+      "source": "./src/chats/index.ts",
       "types": "./dist/chats/index.d.ts",
       "default": "./dist/chats/index.js"
     },
     "./lorebooks": {
+      "source": "./src/lorebooks/index.ts",
       "types": "./dist/lorebooks/index.d.ts",
       "default": "./dist/lorebooks/index.js"
     },
     "./prompt-library": {
+      "source": "./src/prompt-library/index.ts",
       "types": "./dist/prompt-library/index.d.ts",
       "default": "./dist/prompt-library/index.js"
     },
     "./scenarios": {
+      "source": "./src/scenarios/index.ts",
       "types": "./dist/scenarios/index.d.ts",
       "default": "./dist/scenarios/index.js"
     },
     "./settings": {
+      "source": "./src/settings/index.ts",
       "types": "./dist/settings/index.d.ts",
       "default": "./dist/settings/index.js"
     },
     "./providers": {
+      "source": "./src/providers/index.ts",
       "types": "./dist/providers/index.d.ts",
       "default": "./dist/providers/index.js"
     },
     "./runtime": {
+      "source": "./src/runtime/index.ts",
       "types": "./dist/runtime/index.d.ts",
       "default": "./dist/runtime/index.js"
     },
     "./generation": {
+      "source": "./src/generation/index.ts",
       "types": "./dist/generation/index.d.ts",
       "default": "./dist/generation/index.js"
     }

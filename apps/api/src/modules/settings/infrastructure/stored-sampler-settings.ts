@@ -1,9 +1,8 @@
 import type { SamplerPresetSummary } from '@immersion/contracts/settings';
-
+import { isStoredObject } from '../../../platform/storage/stored-object.js';
 import type { UserSettingsRecord } from '../application/user-settings-document.js';
 import { DEFAULT_SAMPLER_PRESET } from '../domain/default-sampler-preset.js';
 import type { SamplerSettings } from '../domain/sampler-settings.js';
-import { isStoredObject } from './stored-object.js';
 import { StoredSamplerPresetSchema } from './stored-sampler-preset-schema.js';
 import { STORED_SAMPLING_KEYS } from './stored-sampling-keys.js';
 

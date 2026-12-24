@@ -23,6 +23,7 @@ module.exports = {
       max_restarts: 10,
       env: {
         NODE_ENV: 'development',
+        NODE_OPTIONS: '--conditions=source',
         ...onlySet({
           IMMERSION_API_PORT: settings.apiPort,
           IMMERSION_WEB_PORT: settings.webPort,

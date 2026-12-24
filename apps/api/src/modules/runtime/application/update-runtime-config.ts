@@ -2,11 +2,11 @@ import type { RuntimeConfigCommand, RuntimeOverviewResponse } from '@immersion/c
 
 import { type GetRuntimeOverviewDependencies, getRuntimeOverview } from './get-runtime-overview.js';
 import type { ModelScanner } from './model-scanner.js';
-import type { RuntimeConfigRepository } from './runtime-config-repository.js';
+import type { RuntimeConfigStore } from './runtime-config-store.js';
 
 export interface UpdateRuntimeConfigDependencies extends GetRuntimeOverviewDependencies {
   readonly modelScanner: Pick<ModelScanner, 'invalidate' | 'scan'>;
-  readonly runtimeConfig: Pick<RuntimeConfigRepository, 'merge' | 'read'>;
+  readonly runtimeConfig: Pick<RuntimeConfigStore, 'merge' | 'read'>;
 }
 
 export async function updateRuntimeConfig(
