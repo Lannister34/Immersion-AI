@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 
 import { renderWithProviders } from '../../test-support/render-with-providers';
 import { stubFetch } from '../../test-support/stub-fetch';
+import { stubResizeObserver } from '../../test-support/stub-resize-observer';
 import { ServerControlScreen } from '.';
 import { runtimeOverviewQueryKey } from './queries/runtime-overview-query';
 
@@ -230,6 +231,7 @@ describe('ServerControlScreen', () => {
   });
 
   it('expands the server logs on its own when a start fails', async () => {
+    stubResizeObserver();
     const { api, queryClient } = await renderServerPage(STARTING_NESTED);
     expect(screen.queryByText(FAILED_LOAD_LOG_LINE)).toBeNull();
 

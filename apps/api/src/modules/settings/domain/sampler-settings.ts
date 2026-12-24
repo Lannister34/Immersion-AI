@@ -6,6 +6,7 @@ import { SamplerPresetNotFoundError } from './sampler-preset-not-found-error.js'
 
 export interface SamplerSettings {
   readonly presets: readonly [SamplerPresetSummary, ...SamplerPresetSummary[]];
+  readonly nonPresetEntryIds: ReadonlySet<string>;
   readonly chosenPresetId: string | null;
   readonly modelBindings: ReadonlyMap<string, string>;
 }
@@ -22,6 +23,19 @@ export function getSamplerPreset(settings: SamplerSettings, presetId: string): S
 
 export function getActivePresetId(settings: SamplerSettings): string {
   return settings.chosenPresetId ?? settings.presets[0].id;
+}
+
+export function resolveSamplerPresetForModel(
+  settings: SamplerSettings,
+  modelName: string | null,
+): SamplerPresetSummary {
+  const boundPresetId = settings.modelBindings.get(modelName?.trim() ?? '');
+
+  return getSamplerPreset(settings, boundPresetId ?? getActivePresetId(settings));
+}
+
+export function getTakenPresetIds(settings: SamplerSettings): ReadonlySet<string> {
+  return new Set([...settings.nonPresetEntryIds, ...settings.presets.map((preset) => preset.id)]);
 }
 
 export function addSamplerPreset(settings: SamplerSettings, preset: SamplerPresetSummary): SamplerSettings {
@@ -45,6 +59,7 @@ export function removeSamplerPreset(settings: SamplerSettings, presetId: string)
   }
 
   return {
+    ...settings,
     presets: [first, ...rest],
     chosenPresetId: settings.chosenPresetId === presetId ? first.id : settings.chosenPresetId,
     modelBindings: new Map([...settings.modelBindings].filter(([, boundPresetId]) => boundPresetId !== presetId)),

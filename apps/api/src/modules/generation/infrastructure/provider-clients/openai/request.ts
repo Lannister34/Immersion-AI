@@ -1,4 +1,5 @@
 import type { ChatCompletionRequest } from '../../../application/chat-completion-client.js';
+import type { ProviderRequestBody } from '../chat-dialect.js';
 import { isOpenAiReasoningModel } from './reasoning-model.js';
 
 function buildMessagePayload(message: ChatCompletionRequest['messages'][number]) {
@@ -15,49 +16,25 @@ function buildMessagePayload(message: ChatCompletionRequest['messages'][number])
   };
 }
 
-function buildGenerationPayload(request: ChatCompletionRequest) {
-  if (request.endpoint.apiKind !== 'openai-cloud') {
-    return {
-      ...(request.maxTokens === null ? {} : { max_tokens: request.maxTokens }),
-      min_p: request.sampling.minP,
-      presence_penalty: request.sampling.presencePenalty,
-      rep_pen: request.sampling.repeatPenalty,
-      rep_pen_range: request.sampling.repeatPenaltyRange,
-      temperature: request.sampling.temperature,
-      top_k: request.sampling.topK,
-      top_p: request.sampling.topP,
-    };
-  }
-
-  const isReasoningModel = isOpenAiReasoningModel(request.endpoint.model);
-
+function buildCommonFields(request: ChatCompletionRequest) {
   return {
-    ...(request.maxTokens === null ? {} : { max_completion_tokens: request.maxTokens }),
-    ...(isReasoningModel
-      ? {}
-      : {
-          presence_penalty: request.sampling.presencePenalty,
-          temperature: request.sampling.temperature,
-          top_p: request.sampling.topP,
-        }),
+    model: request.endpoint.model,
+    messages: request.messages.map(buildMessagePayload),
+    stream: Boolean(request.onDelta),
   };
 }
 
-function buildServerExtensions(request: ChatCompletionRequest) {
-  if (request.endpoint.apiKind !== 'openai-compatible' || !request.serverExtensions) {
-    return {};
-  }
-
-  return request.serverExtensions;
+function buildCloudSampling({ endpoint, sampling }: ChatCompletionRequest) {
+  return isOpenAiReasoningModel(endpoint.model)
+    ? {}
+    : {
+        presence_penalty: sampling.presencePenalty,
+        temperature: sampling.temperature,
+        top_p: sampling.topP,
+      };
 }
 
-function buildStreamOptions(request: ChatCompletionRequest) {
-  return request.endpoint.apiKind === 'openai-cloud' && request.onDelta
-    ? { stream_options: { include_usage: true } }
-    : {};
-}
-
-export function buildOpenAiHeaders(apiKey: string | null) {
+export function buildOpenAiHeaders(apiKey: string | null): Record<string, string> {
   return {
     ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
     Accept: 'application/json',
@@ -65,13 +42,28 @@ export function buildOpenAiHeaders(apiKey: string | null) {
   };
 }
 
-export function buildOpenAiBody(request: ChatCompletionRequest) {
+export function buildOpenAiCompatibleBody(request: ChatCompletionRequest): ProviderRequestBody {
+  const { maxTokens, sampling, serverExtensions } = request;
+
   return {
-    ...buildServerExtensions(request),
-    model: request.endpoint.model,
-    messages: request.messages.map(buildMessagePayload),
-    stream: Boolean(request.onDelta),
-    ...buildStreamOptions(request),
-    ...buildGenerationPayload(request),
+    ...serverExtensions,
+    ...buildCommonFields(request),
+    ...(maxTokens === null ? {} : { max_tokens: maxTokens }),
+    min_p: sampling.minP,
+    presence_penalty: sampling.presencePenalty,
+    rep_pen: sampling.repeatPenalty,
+    rep_pen_range: sampling.repeatPenaltyRange,
+    temperature: sampling.temperature,
+    top_k: sampling.topK,
+    top_p: sampling.topP,
+  };
+}
+
+export function buildOpenAiCloudBody(request: ChatCompletionRequest): ProviderRequestBody {
+  return {
+    ...buildCommonFields(request),
+    ...(request.onDelta ? { stream_options: { include_usage: true } } : {}),
+    ...(request.maxTokens === null ? {} : { max_completion_tokens: request.maxTokens }),
+    ...buildCloudSampling(request),
   };
 }

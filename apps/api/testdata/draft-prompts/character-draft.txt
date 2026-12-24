@@ -1,0 +1,152 @@
+=== ru: concept only
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Возвращай ТОЛЬКО валидный JSON, без другого текста.
+--- user
+Концепция персонажа: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Верни JSON-объект с такими полями:
+{
+  "name": "Полное имя персонажа",
+  "description": "Внешность + статус/роль. Кратко и по существу, как справочная карточка — НЕ литературный текст. Укажи: волосы, глаза, рост, телосложение, заметные физические особенности, типичная одежда/стиль, социальная роль или занятие (например: школьница, официантка, детектив). Максимум 1-2 коротких абзаца.",
+  "personality": "Ключевые черты характера, манера речи, привычки, особенности. Компактный список или 1-2 коротких абзаца.",
+  "scenario": "Ситуация по умолчанию для ролевой сцены: где происходит действие и что свело {{user}} и {{char}}. 1-2 коротких абзаца, используй буквальные плейсхолдеры {{user}} и {{char}}.",
+  "firstMessage": "Вступительное сообщение от лица персонажа: действия в *звёздочках*, при желании речь. Задай сцену и пригласи к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.",
+  "exampleDialogue": "<START>\n{{user}}: пример сообщения\n{{char}}: пример ответа\n<START>\n{{user}}: ещё пример\n{{char}}: ещё ответ",
+  "tags": ["тег1", "тег2", "тег3"]
+}
+
+ВАЖНО: "description" — это НЕ биография и НЕ предыстория. Это визуальная справочная карточка. НЕ включай историю, мотивации или художественную прозу.
+Пиши на русском. Конкретно и кратко.
+
+=== ru: filled fields
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Возвращай ТОЛЬКО валидный JSON, без другого текста.
+--- user
+Концепция персонажа: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Уже заполненные поля (сохрани их смысл и согласованность, не противоречь им):
+- Описание: Высокая, седые волосы.
+- Пример диалога: <START>
+{{user}}: привет
+- Первое сообщение: Старое вступление.
+- Имя: Ария
+- Сценарий: Мастерская у моря.
+
+
+Верни JSON-объект с такими полями:
+{
+  "name": "Полное имя персонажа",
+  "description": "Внешность + статус/роль. Кратко и по существу, как справочная карточка — НЕ литературный текст. Укажи: волосы, глаза, рост, телосложение, заметные физические особенности, типичная одежда/стиль, социальная роль или занятие (например: школьница, официантка, детектив). Максимум 1-2 коротких абзаца.",
+  "personality": "Ключевые черты характера, манера речи, привычки, особенности. Компактный список или 1-2 коротких абзаца.",
+  "scenario": "Ситуация по умолчанию для ролевой сцены: где происходит действие и что свело {{user}} и {{char}}. 1-2 коротких абзаца, используй буквальные плейсхолдеры {{user}} и {{char}}.",
+  "firstMessage": "Вступительное сообщение от лица персонажа: действия в *звёздочках*, при желании речь. Задай сцену и пригласи к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.",
+  "exampleDialogue": "<START>\n{{user}}: пример сообщения\n{{char}}: пример ответа\n<START>\n{{user}}: ещё пример\n{{char}}: ещё ответ",
+  "tags": ["тег1", "тег2", "тег3"]
+}
+
+ВАЖНО: "description" — это НЕ биография и НЕ предыстория. Это визуальная справочная карточка. НЕ включай историю, мотивации или художественную прозу.
+Пиши на русском. Конкретно и кратко.
+
+=== en: concept only
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are a character card writer for a roleplay chat app. Return ONLY valid JSON, no other text.
+--- user
+Character concept: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Return a JSON object with these exact fields:
+{
+  "name": "Character's full name",
+  "description": "Physical appearance + role/status. Keep it concise and factual, like a reference card — NOT a literary text. Include: hair, eyes, height, build, notable physical features, typical clothing/style, social role or occupation (e.g. schoolgirl, waitress, detective). 1-2 short paragraphs max.",
+  "personality": "Key personality traits, speech patterns, quirks, habits. Write as a compact list or 1-2 short paragraphs.",
+  "scenario": "Default roleplay situation: where the scene takes place and what brought {{user}} and {{char}} together. 1-2 short paragraphs, use the literal placeholders {{user}} and {{char}}.",
+  "firstMessage": "Opening message from the character's perspective: actions in *asterisks*, optionally speech. Set the scene and invite interaction. Use {{user}} and {{char}} as literal placeholders.",
+  "exampleDialogue": "<START>\n{{user}}: example message\n{{char}}: example response\n<START>\n{{user}}: another example\n{{char}}: another response",
+  "tags": ["tag1", "tag2", "tag3"]
+}
+
+IMPORTANT: "description" is NOT a backstory or biography. It is a physical/visual reference card. Do NOT include history, motivations, or narrative prose.
+Write in English. Be specific but brief.
+
+=== en: filled fields
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are a character card writer for a roleplay chat app. Return ONLY valid JSON, no other text.
+--- user
+Character concept: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Already filled fields (keep the draft consistent with them, do not contradict them):
+- Description: Высокая, седые волосы.
+- Example dialogue: <START>
+{{user}}: привет
+- First message: Старое вступление.
+- Name: Ария
+- Scenario: Мастерская у моря.
+
+
+Return a JSON object with these exact fields:
+{
+  "name": "Character's full name",
+  "description": "Physical appearance + role/status. Keep it concise and factual, like a reference card — NOT a literary text. Include: hair, eyes, height, build, notable physical features, typical clothing/style, social role or occupation (e.g. schoolgirl, waitress, detective). 1-2 short paragraphs max.",
+  "personality": "Key personality traits, speech patterns, quirks, habits. Write as a compact list or 1-2 short paragraphs.",
+  "scenario": "Default roleplay situation: where the scene takes place and what brought {{user}} and {{char}} together. 1-2 short paragraphs, use the literal placeholders {{user}} and {{char}}.",
+  "firstMessage": "Opening message from the character's perspective: actions in *asterisks*, optionally speech. Set the scene and invite interaction. Use {{user}} and {{char}} as literal placeholders.",
+  "exampleDialogue": "<START>\n{{user}}: example message\n{{char}}: example response\n<START>\n{{user}}: another example\n{{char}}: another response",
+  "tags": ["tag1", "tag2", "tag3"]
+}
+
+IMPORTANT: "description" is NOT a backstory or biography. It is a physical/visual reference card. Do NOT include history, motivations, or narrative prose.
+Write in English. Be specific but brief.
+
+=== none: concept only
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Возвращай ТОЛЬКО валидный JSON, без другого текста.
+--- user
+Концепция персонажа: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Верни JSON-объект с такими полями:
+{
+  "name": "Полное имя персонажа",
+  "description": "Внешность + статус/роль. Кратко и по существу, как справочная карточка — НЕ литературный текст. Укажи: волосы, глаза, рост, телосложение, заметные физические особенности, типичная одежда/стиль, социальная роль или занятие (например: школьница, официантка, детектив). Максимум 1-2 коротких абзаца.",
+  "personality": "Ключевые черты характера, манера речи, привычки, особенности. Компактный список или 1-2 коротких абзаца.",
+  "scenario": "Ситуация по умолчанию для ролевой сцены: где происходит действие и что свело {{user}} и {{char}}. 1-2 коротких абзаца, используй буквальные плейсхолдеры {{user}} и {{char}}.",
+  "firstMessage": "Вступительное сообщение от лица персонажа: действия в *звёздочках*, при желании речь. Задай сцену и пригласи к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.",
+  "exampleDialogue": "<START>\n{{user}}: пример сообщения\n{{char}}: пример ответа\n<START>\n{{user}}: ещё пример\n{{char}}: ещё ответ",
+  "tags": ["тег1", "тег2", "тег3"]
+}
+
+ВАЖНО: "description" — это НЕ биография и НЕ предыстория. Это визуальная справочная карточка. НЕ включай историю, мотивации или художественную прозу.
+Пиши на том же языке, что и исходная концепция. Конкретно и кратко.
+
+=== none: filled fields
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Возвращай ТОЛЬКО валидный JSON, без другого текста.
+--- user
+Концепция персонажа: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Уже заполненные поля (сохрани их смысл и согласованность, не противоречь им):
+- Описание: Высокая, седые волосы.
+- Пример диалога: <START>
+{{user}}: привет
+- Первое сообщение: Старое вступление.
+- Имя: Ария
+- Сценарий: Мастерская у моря.
+
+
+Верни JSON-объект с такими полями:
+{
+  "name": "Полное имя персонажа",
+  "description": "Внешность + статус/роль. Кратко и по существу, как справочная карточка — НЕ литературный текст. Укажи: волосы, глаза, рост, телосложение, заметные физические особенности, типичная одежда/стиль, социальная роль или занятие (например: школьница, официантка, детектив). Максимум 1-2 коротких абзаца.",
+  "personality": "Ключевые черты характера, манера речи, привычки, особенности. Компактный список или 1-2 коротких абзаца.",
+  "scenario": "Ситуация по умолчанию для ролевой сцены: где происходит действие и что свело {{user}} и {{char}}. 1-2 коротких абзаца, используй буквальные плейсхолдеры {{user}} и {{char}}.",
+  "firstMessage": "Вступительное сообщение от лица персонажа: действия в *звёздочках*, при желании речь. Задай сцену и пригласи к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.",
+  "exampleDialogue": "<START>\n{{user}}: пример сообщения\n{{char}}: пример ответа\n<START>\n{{user}}: ещё пример\n{{char}}: ещё ответ",
+  "tags": ["тег1", "тег2", "тег3"]
+}
+
+ВАЖНО: "description" — это НЕ биография и НЕ предыстория. Это визуальная справочная карточка. НЕ включай историю, мотивации или художественную прозу.
+Пиши на том же языке, что и исходная концепция. Конкретно и кратко.

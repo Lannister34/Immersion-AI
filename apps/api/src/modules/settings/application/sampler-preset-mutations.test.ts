@@ -5,10 +5,15 @@ import {
   createInMemoryUserSettings,
   type InMemoryUserSettings,
 } from '../../../test-support/in-memory-user-settings.js';
+import { samplerPresetFixture } from '../../../test-support/sampler-preset-fixture.js';
 import { LastSamplerPresetError } from '../domain/last-sampler-preset-error.js';
 import { SamplerPresetNotFoundError } from '../domain/sampler-preset-not-found-error.js';
 import { SamplerSettingsRepository } from '../infrastructure/sampler-settings-repository.js';
-import { deleteSamplerPreset, type SamplerPresetMutationDependencies } from './sampler-preset-mutations.js';
+import {
+  createSamplerPreset,
+  deleteSamplerPreset,
+  type SamplerPresetMutationDependencies,
+} from './sampler-preset-mutations.js';
 
 const WARM_PRESET = { id: 'тёплый', max_context_length: 8192, max_length: 600, name: 'Тёплый', temperature: 1.1 };
 const COLD_PRESET = { id: 'холодный', max_context_length: 8192, max_length: 600, name: 'Холодный', temperature: 0.2 };
@@ -23,6 +28,21 @@ function storedIn(userSettings: InMemoryUserSettings): SamplerPresetMutationDepe
 }
 
 describe('sampler preset mutations', () => {
+  it('gives a new preset an id no stored entry has, an entry without a name included', async () => {
+    const nameless = { id: 'night', name: '', temperature: 0.7 };
+    const userSettings = createInMemoryUserSettings({ samplerPresets: [WARM_PRESET, nameless] });
+    const { id: _id, ...input } = samplerPresetFixture({ name: 'Night' });
+
+    const { preset } = await createSamplerPreset(input, storedIn(userSettings));
+
+    expect(preset.id).toBe('night-2');
+    expect(userSettings.read().samplerPresets).toEqual([
+      WARM_PRESET,
+      nameless,
+      expect.objectContaining({ id: 'night-2', name: 'Night' }),
+    ]);
+  });
+
   it('refuses to delete the last preset', async () => {
     const userSettings = createInMemoryUserSettings({ samplerPresets: [WARM_PRESET] });
 

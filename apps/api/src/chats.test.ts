@@ -779,6 +779,31 @@ describe('chat routes', () => {
     });
   });
 
+  it('seeds a greeting that uses the example messages of the card and the persona of the profile', async () => {
+    const charactersDir = path.join(api().dataRoot, 'characters');
+    await fs.mkdir(charactersDir, { recursive: true });
+    await fs.writeFile(
+      path.join(charactersDir, 'Aria.json'),
+      JSON.stringify({
+        name: 'Ария',
+        description: 'Скульптор',
+        first_message: '{{#if userPersona}}{{user}}: {{userPersona}} {{/if}}{{mesExample}}',
+        example_dialogue: '{{char}}: Осторожно, гипс.',
+      }),
+      'utf8',
+    );
+
+    const { app } = api();
+    const response = await app.inject({ method: 'POST', url: '/api/chats', payload: { characterId: 'Aria.json' } });
+    const { chat } = CreateChatResponseSchema.parse(response.json());
+    const sessionResponse = await app.inject({ method: 'GET', url: `/api/chats/${chat.id}` });
+    const session = GetChatSessionResponseSchema.parse(sessionResponse.json());
+
+    expect(session.messages.map((message) => message.content)).toEqual([
+      'Тестер: Rewrite tester. Ария: Осторожно, гипс.',
+    ]);
+  });
+
   it('does not seed the card greeting when a separate scenario is bound', async () => {
     const charactersDir = path.join(api().dataRoot, 'characters');
     const scenariosDir = path.join(api().dataRoot, 'scenarios');
