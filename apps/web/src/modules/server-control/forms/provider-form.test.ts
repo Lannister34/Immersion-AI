@@ -48,7 +48,7 @@ describe('providerFormSchema', () => {
 
   it('the url is required, keeps its scheme and stays within the contract length', async () => {
     expect((await errorsOf({ url: '   ' })).url?.message).toBe('Заполните поле');
-    expect((await errorsOf({ url: '127.0.0.1:5001' })).url?.message).toMatch(/с http:\/\/ или https:\/\//u);
+    expect((await errorsOf({ url: '127.0.0.1:5001' })).url?.message).toMatch(/со схемой http или https/u);
     expect((await errorsOf({ url: `http://${'а'.repeat(2000)}.рф` })).url?.message).toMatch(/^Не длиннее/u);
   });
 
@@ -57,7 +57,7 @@ describe('providerFormSchema', () => {
     'ftp://127.0.0.1:5001',
     'C:\\Модели',
   ])('refuses %s, which parses as an address but is not http or https', async (url) => {
-    expect((await errorsOf({ url })).url?.message).toMatch(/с http:\/\/ или https:\/\//u);
+    expect((await errorsOf({ url })).url?.message).toMatch(/со схемой http или https/u);
   });
 
   it('a key that no header can carry is refused in the words of the contract, a long one by its length', async () => {

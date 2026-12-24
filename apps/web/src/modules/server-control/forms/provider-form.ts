@@ -35,7 +35,7 @@ export const providerFormSchema: z.ZodType<ProviderConfigPatch, ProviderFormValu
       .unwrap()
       .refine(
         (url) => parseHttpUrl(url) !== null,
-        'Введите полный адрес с http:// или https://, например http://127.0.0.1:5001',
+        'Введите полный адрес со схемой http или https, например http://127.0.0.1:5001',
       ),
   })
   .transform(({ clearApiKey, model, newApiKey, url }) => ({

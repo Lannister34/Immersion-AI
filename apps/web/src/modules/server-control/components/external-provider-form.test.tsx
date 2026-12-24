@@ -352,7 +352,7 @@ describe('ExternalProviderForm', () => {
     changeUrl('127.0.0.1:5001');
     clickButton('Сохранить');
 
-    expect((await screen.findByRole('alert')).textContent).toMatch(/с http:\/\/ или https:\/\//u);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/со схемой http или https/u);
     expect(screen.getByLabelText('Base URL').getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id);
     expect(onSave).not.toHaveBeenCalled();
   });
