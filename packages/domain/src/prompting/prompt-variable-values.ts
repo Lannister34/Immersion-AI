@@ -1,14 +1,20 @@
-import type { PromptInputSnapshot } from './prompt-input-snapshot.js';
+import type { PromptCharacterSnapshot, PromptScenarioSnapshot, PromptUserSnapshot } from './prompt-input-snapshot.js';
 import type { PromptVariableValues } from './prompt-variable-registry.js';
 
-export function buildPromptVariableValues(snapshot: PromptInputSnapshot): PromptVariableValues {
+export interface PromptVariableSource {
+  character: Omit<PromptCharacterSnapshot, 'systemPrompt'> | null;
+  scenario: PromptScenarioSnapshot | null;
+  user: PromptUserSnapshot;
+}
+
+export function buildPromptVariableValues({ character, scenario, user }: PromptVariableSource): PromptVariableValues {
   return Object.freeze({
-    'character.description': snapshot.character?.description ?? null,
-    'character.exampleDialogue': snapshot.character?.mesExample ?? null,
-    'character.name': snapshot.character?.name ?? null,
-    'character.personality': snapshot.character?.personality ?? null,
-    'scenario.content': snapshot.scenario?.content ?? null,
-    'user.name': snapshot.user.name,
-    'user.persona': snapshot.user.persona,
+    'character.description': character?.description ?? null,
+    'character.exampleDialogue': character?.mesExample ?? null,
+    'character.name': character?.name ?? null,
+    'character.personality': character?.personality ?? null,
+    'scenario.content': scenario?.content ?? null,
+    'user.name': user.name,
+    'user.persona': user.persona,
   });
 }

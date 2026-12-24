@@ -6,6 +6,7 @@ import { type NewChatPlanInput, planNewChat } from './plan-new-chat.js';
 
 const ARIA: ChatCharacterRecord = {
   description: 'Гончар из приморского города.',
+  exampleDialogue: '{{user}}: Можно войти?\n{{char}}: Входи, {{user}} 🌊',
   firstMessage: 'Здравствуй, {{user}}! Меня зовут {{char}}.',
   id: 'aria.json',
   name: 'Ария',
@@ -34,6 +35,7 @@ const BARE_CHAT: NewChatPlanInput = {
   scenario: null,
   titleOverride: null,
   userName: 'Алексей',
+  userPersona: 'Смотритель маяка, старый друг {{char}}.',
 };
 
 interface PlanCase<Expected> {
@@ -113,6 +115,50 @@ const GREETING_CASES: PlanCase<string | null>[] = [
     rule: 'does not fall back to the card scenario when the bound scenario is empty',
     given: { character: ARIA, scenario: { ...HARBOR, content: '', firstMessage: '{{char}}: {{scenario}}' } },
     expected: 'Ария:',
+  },
+  {
+    rule: 'renders the example messages and the persona, with the names inside them',
+    given: { character: { ...ARIA, firstMessage: '{{userPersona}}\n{{mesExample}}' } },
+    expected: 'Смотритель маяка, старый друг Ария.\nАлексей: Можно войти?\nАрия: Входи, Алексей 🌊',
+  },
+  {
+    rule: 'keeps the blocks that ask for the example messages and the persona',
+    given: {
+      character: ARIA,
+      scenario: { ...HARBOR, firstMessage: '{{#if userPersona}}Персона.{{/if}}{{#if mesExample}} Примеры.{{/if}}' },
+    },
+    expected: 'Персона. Примеры.',
+  },
+  {
+    rule: 'drops the blocks and the placeholders of an empty persona and empty example messages',
+    given: {
+      character: {
+        ...ARIA,
+        exampleDialogue: '',
+        firstMessage:
+          '{{#if userPersona}}Персона.{{/if}}{{#if mesExample}}Примеры.{{/if}}{{char}}{{mesExample}}{{userPersona}}',
+      },
+      userPersona: '',
+    },
+    expected: 'Ария',
+  },
+  {
+    rule: 'renders the persona in a scenario-only chat, where there are no example messages',
+    given: {
+      scenario: { ...HARBOR, firstMessage: '{{userPersona}}{{mesExample}}' },
+      userPersona: 'Смотритель маяка.',
+    },
+    expected: 'Смотритель маяка.',
+  },
+  {
+    rule: 'keeps the text of example messages with a broken template as it is written',
+    given: { character: { ...ARIA, exampleDialogue: '{{#if user}}обрыв', firstMessage: '{{mesExample}}' } },
+    expected: '{{#if user}}обрыв',
+  },
+  {
+    rule: 'stops at a persona that refers to itself',
+    given: { character: { ...ARIA, firstMessage: '{{userPersona}}' }, userPersona: 'Я — {{userPersona}}' },
+    expected: 'Я — Я — {{userPersona}}',
   },
   {
     rule: 'keeps a greeting whose placeholders all render to nothing as an empty message',
