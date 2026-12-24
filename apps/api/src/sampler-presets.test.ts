@@ -368,4 +368,33 @@ describe('hand-edited sampler presets', () => {
       samplerPresets: [storedSamplerPreset('tuned', 'Настроенная', { mirostat: 2, temperature: 0.4 }), neighbour],
     });
   });
+
+  it('saves the preset whose id has surrounding spaces, not the one with the trimmed id', async () => {
+    const { app, settings } = api();
+    const trimmed = storedSamplerPreset('x', 'Без пробелов');
+    const spaced = storedSamplerPreset(' x ', 'С пробелами');
+    await settings.write({ samplerPresets: [trimmed, spaced] });
+
+    const response = await app.inject({
+      method: 'PUT',
+      url: '/api/settings/sampler/presets/%20x%20',
+      payload: { ...BASE_PRESET, name: 'С пробелами', temperature: 0.4 },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(SamplerPresetMutationResponseSchema.parse(response.json()).preset.id).toBe(' x ');
+    expect(await settings.read()).toEqual({ samplerPresets: [trimmed, { ...spaced, temperature: 0.4 }] });
+  });
+
+  it('deletes the preset whose id has surrounding spaces, not the one with the trimmed id', async () => {
+    const { app, settings } = api();
+    const trimmed = storedSamplerPreset('x', 'Без пробелов');
+    await settings.write({ samplerPresets: [trimmed, storedSamplerPreset(' x ', 'С пробелами')] });
+
+    const response = await app.inject({ method: 'DELETE', url: '/api/settings/sampler/presets/%20x%20' });
+
+    expect(response.statusCode).toBe(200);
+    expect(DeleteSamplerPresetResponseSchema.parse(response.json()).sampler.presets.map(({ id }) => id)).toEqual(['x']);
+    expect(await settings.read()).toEqual({ samplerPresets: [trimmed] });
+  });
 });
