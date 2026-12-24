@@ -89,10 +89,14 @@ export function extractJsonFromModelOutput(text: string): unknown {
   }
 }
 
+export function isJsonRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export function asJsonRecord(value: unknown, subject: string): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isJsonRecord(value)) {
     throw new ProviderGenerationError(`Модель вернула JSON неожиданной формы вместо ${subject}. Попробуйте ещё раз.`);
   }
 
-  return value as Record<string, unknown>;
+  return value;
 }

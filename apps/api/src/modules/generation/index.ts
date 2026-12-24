@@ -15,6 +15,7 @@ export type {
   ChatMessagesAppendOptions,
   ChatSessionPort,
   ChatTitleUpdate,
+  DraftGenerationDependencies,
   UserMessageAppend,
 } from './application/generation-ports.js';
 export type {

@@ -21,6 +21,22 @@ import { useTestApi } from './test-support/use-test-api.js';
 const PROVIDER_URL = 'http://127.0.0.1:6006';
 const CHAT_COMPLETIONS_URL = `${PROVIDER_URL}/v1/chat/completions`;
 
+const CHARACTER = ['/api/generation/character', { concept: 'Молодая скульпторша из Петербурга' }] as const;
+const CHARACTER_FIELD = [
+  '/api/generation/character-field',
+  { field: 'description', concept: 'Эльфийка-архивариус' },
+] as const;
+const AVATAR_PROMPT = ['/api/generation/character-avatar-prompt', { card: { name: 'Лириэль' } }] as const;
+const SCENARIO = ['/api/generation/scenario', { concept: 'Вечер в мастерской скульптора' }] as const;
+const SCENARIO_FIRST_MESSAGE = [
+  '/api/generation/scenario-first-message',
+  { concept: 'Вечер в мастерской скульптора', name: 'Ночная мастерская', content: 'Поздний вечер.' },
+] as const;
+const LOREBOOK = ['/api/generation/lorebook', { concept: 'Пустоши' }] as const;
+
+const JSON_DRAFT_REQUESTS = [CHARACTER, AVATAR_PROMPT, SCENARIO, LOREBOOK];
+const DRAFT_REQUESTS = [...JSON_DRAFT_REQUESTS, CHARACTER_FIELD, SCENARIO_FIRST_MESSAGE];
+
 describe('generation draft routes', () => {
   const api = useTestApi({ fixture: 'smoke' });
 
@@ -123,6 +139,23 @@ describe('generation draft routes', () => {
       expect(submittedContent).toContain('Виктор Крамер');
     });
 
+    it('lists the filled fields in one fixed order, whatever order the client sent them in', async () => {
+      answerWith(fenced({ name: 'Мира' }));
+      const response = await api().app.inject({
+        method: 'POST',
+        url: '/api/generation/character',
+        payload: {
+          concept: 'Детектив в нуарном городе',
+          fields: { scenario: 'Ночной архив.', name: 'Виктор Крамер', description: 'Сутулый.' },
+        },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(submittedText(readProviderChatRequest(api().http))).toContain(
+        '(сохрани их смысл и согласованность, не противоречь им):\n- Описание: Сутулый.\n- Имя: Виктор Крамер\n- Сценарий: Ночной архив.\n\n',
+      );
+    });
+
     it('cuts over-long generated fields and tags to the character save limits', async () => {
       const overlong = 'я'.repeat(20_001);
       const longTags = Array.from({ length: 51 }, (_, index) => String(index).padEnd(61, 'т'));
@@ -164,20 +197,6 @@ describe('generation draft routes', () => {
       expect(SaveCharacterCommandSchema.safeParse(draft).success).toBe(true);
     });
 
-    it('returns 502 provider_generation_failed for unparseable provider output', async () => {
-      answerWith('Просто текст без какого-либо JSON.');
-      const response = await api().app.inject({
-        method: 'POST',
-        url: '/api/generation/character',
-        payload: {
-          concept: 'Детектив',
-        },
-      });
-
-      expect(response.statusCode).toBe(502);
-      expect(response.json()).toMatchObject({ code: 'provider_generation_failed' });
-    });
-
     it('names the token limit, not malformed JSON, when the draft is cut off where a {{user}} brace ends the text', async () => {
       api().http.on('POST', CHAT_COMPLETIONS_URL, () =>
         openAiChatCompletion('{"name": "Ария", "scenario": "{{char}} встречает {{user}} у печи, и', 'length'),
@@ -196,22 +215,6 @@ describe('generation draft routes', () => {
         code: 'provider_generation_failed',
         message: expect.stringContaining('Ответ модели упёрся в лимит токенов'),
       });
-    });
-
-    it('returns 409 generation_provider_unavailable when no provider endpoint can be resolved', async () => {
-      await api().settings.patch({ backendMode: 'builtin' });
-      answerWith('Should not be called.');
-      const response = await api().app.inject({
-        method: 'POST',
-        url: '/api/generation/character',
-        payload: {
-          concept: 'Детектив',
-        },
-      });
-
-      expect(response.statusCode).toBe(409);
-      expect(response.json()).toMatchObject({ code: 'generation_provider_unavailable' });
-      expect(api().http.requestLines()).toEqual([]);
     });
 
     it('returns 400 validation_error without a concept and does not call the provider', async () => {
@@ -320,38 +323,6 @@ describe('generation draft routes', () => {
       expect(SaveCharacterCommandSchema.safeParse({ name: 'Имя', [field]: `${value}!` }).success).toBe(false);
     });
 
-    it('returns 502 provider_generation_failed when the provider fails', async () => {
-      api().http.on('POST', CHAT_COMPLETIONS_URL, () => providerFailure());
-      const response = await api().app.inject({
-        method: 'POST',
-        url: '/api/generation/character-field',
-        payload: {
-          field: 'personality',
-          current: {},
-        },
-      });
-
-      expect(response.statusCode).toBe(502);
-      expect(response.json()).toMatchObject({ code: 'provider_generation_failed' });
-      expect(api().http.requestLines()).toEqual([`POST ${CHAT_COMPLETIONS_URL}`]);
-    });
-
-    it('returns 409 generation_provider_unavailable when no provider endpoint can be resolved', async () => {
-      await api().settings.patch({ backendMode: 'builtin' });
-      answerWith('Should not be called.');
-      const response = await api().app.inject({
-        method: 'POST',
-        url: '/api/generation/character-field',
-        payload: {
-          field: 'name',
-        },
-      });
-
-      expect(response.statusCode).toBe(409);
-      expect(response.json()).toMatchObject({ code: 'generation_provider_unavailable' });
-      expect(api().http.requestLines()).toEqual([]);
-    });
-
     it('returns 400 validation_error for an unknown field', async () => {
       answerWith('Should not be called.');
       const response = await api().app.inject({
@@ -438,38 +409,6 @@ describe('generation draft routes', () => {
       expect(response.statusCode).toBe(200);
       const payload = GenerateCharacterAvatarPromptResponseSchema.parse(response.json());
       expect(payload.prompt).toBe('1girl, silver hair, soft lighting');
-    });
-
-    it('returns 502 provider_generation_failed for unparseable provider output', async () => {
-      answerWith('Не могу сгенерировать промпт.');
-      const response = await api().app.inject({
-        method: 'POST',
-        url: '/api/generation/character-avatar-prompt',
-        payload: {
-          card: {
-            name: 'Лириэль',
-          },
-        },
-      });
-
-      expect(response.statusCode).toBe(502);
-      expect(response.json()).toMatchObject({ code: 'provider_generation_failed' });
-    });
-
-    it('returns 409 generation_provider_unavailable when no provider endpoint can be resolved', async () => {
-      await api().settings.patch({ backendMode: 'builtin' });
-      answerWith('Should not be called.');
-      const response = await api().app.inject({
-        method: 'POST',
-        url: '/api/generation/character-avatar-prompt',
-        payload: {
-          card: {},
-        },
-      });
-
-      expect(response.statusCode).toBe(409);
-      expect(response.json()).toMatchObject({ code: 'generation_provider_unavailable' });
-      expect(api().http.requestLines()).toEqual([]);
     });
   });
 
@@ -587,36 +526,6 @@ describe('generation draft routes', () => {
       expect(draft.content).toBe(beforeName);
       expect(draft.firstMessage).toBe(beforeEmoji);
     });
-
-    it('returns 502 provider_generation_failed for unparseable provider output', async () => {
-      answerWith('Сценарий: жили-были, без JSON.');
-      const response = await api().app.inject({
-        method: 'POST',
-        url: '/api/generation/scenario',
-        payload: {
-          concept: 'Встреча на рынке',
-        },
-      });
-
-      expect(response.statusCode).toBe(502);
-      expect(response.json()).toMatchObject({ code: 'provider_generation_failed' });
-    });
-
-    it('returns 409 generation_provider_unavailable when no provider endpoint can be resolved', async () => {
-      await api().settings.patch({ backendMode: 'builtin' });
-      answerWith('Should not be called.');
-      const response = await api().app.inject({
-        method: 'POST',
-        url: '/api/generation/scenario',
-        payload: {
-          concept: 'Встреча на рынке',
-        },
-      });
-
-      expect(response.statusCode).toBe(409);
-      expect(response.json()).toMatchObject({ code: 'generation_provider_unavailable' });
-      expect(api().http.requestLines()).toEqual([]);
-    });
   });
 
   describe('scenario prompts and the roles a concept assigns', () => {
@@ -717,51 +626,6 @@ describe('generation draft routes', () => {
       expect(value).toBe(greeting.replace('Оля', '{{user}}').slice(0, 20_000));
     });
 
-    it('returns 502 provider_generation_failed when the provider fails', async () => {
-      api().http.on('POST', CHAT_COMPLETIONS_URL, () => providerFailure());
-      const response = await api().app.inject({
-        method: 'POST',
-        url: '/api/generation/scenario-first-message',
-        payload: {
-          concept: 'Вечер в мастерской',
-        },
-      });
-
-      expect(response.statusCode).toBe(502);
-      expect(response.json()).toMatchObject({ code: 'provider_generation_failed' });
-      expect(api().http.requestLines()).toEqual([`POST ${CHAT_COMPLETIONS_URL}`]);
-    });
-
-    it('returns 502 provider_generation_failed for an empty provider message', async () => {
-      answerWith('   ');
-      const response = await api().app.inject({
-        method: 'POST',
-        url: '/api/generation/scenario-first-message',
-        payload: {
-          concept: 'Вечер в мастерской',
-        },
-      });
-
-      expect(response.statusCode).toBe(502);
-      expect(response.json()).toMatchObject({ code: 'provider_generation_failed' });
-    });
-
-    it('returns 409 generation_provider_unavailable when no provider endpoint can be resolved', async () => {
-      await api().settings.patch({ backendMode: 'builtin' });
-      answerWith('Should not be called.');
-      const response = await api().app.inject({
-        method: 'POST',
-        url: '/api/generation/scenario-first-message',
-        payload: {
-          concept: 'Вечер в мастерской',
-        },
-      });
-
-      expect(response.statusCode).toBe(409);
-      expect(response.json()).toMatchObject({ code: 'generation_provider_unavailable' });
-      expect(api().http.requestLines()).toEqual([]);
-    });
-
     it('returns 400 validation_error without a concept and does not call the provider', async () => {
       answerWith('Should not be called.');
       const response = await api().app.inject({
@@ -846,50 +710,6 @@ describe('generation draft routes', () => {
       expect(draft.entries[0]?.keys).toEqual(longKeys.slice(0, 100).map((key) => key.slice(0, 200)));
       expect(SaveLorebookCommandSchema.safeParse(draft).success).toBe(true);
     });
-
-    it('returns 502 provider_generation_failed for unparseable provider output', async () => {
-      answerWith('Лорбук готов! Записи ниже. (шутка)');
-      const response = await api().app.inject({
-        method: 'POST',
-        url: '/api/generation/lorebook',
-        payload: {
-          concept: 'Пустоши',
-        },
-      });
-
-      expect(response.statusCode).toBe(502);
-      expect(response.json()).toMatchObject({ code: 'provider_generation_failed' });
-    });
-
-    it('returns 502 provider_generation_failed when the JSON contains no usable entries', async () => {
-      answerWith(fenced({ name: 'Пустой мир', entries: [] }));
-      const response = await api().app.inject({
-        method: 'POST',
-        url: '/api/generation/lorebook',
-        payload: {
-          concept: 'Пустоши',
-        },
-      });
-
-      expect(response.statusCode).toBe(502);
-      expect(response.json()).toMatchObject({ code: 'provider_generation_failed' });
-    });
-
-    it('returns 409 generation_provider_unavailable when no provider endpoint can be resolved', async () => {
-      await api().settings.patch({ backendMode: 'builtin' });
-      answerWith('Should not be called.');
-      const response = await api().app.inject({
-        method: 'POST',
-        url: '/api/generation/lorebook',
-        payload: {
-          concept: 'Пустоши',
-        },
-      });
-
-      expect(response.statusCode).toBe(409);
-      expect(response.json()).toMatchObject({ code: 'generation_provider_unavailable' });
-      expect(api().http.requestLines()).toEqual([]);
-    });
   });
 
   it.each([
@@ -912,17 +732,75 @@ describe('generation draft routes', () => {
     expect(api().http.requestLines()).toEqual([]);
   });
 
+  async function failedDraft(url: string, payload: object, statusCode: number) {
+    const response = await api().app.inject({ method: 'POST', url, payload });
+
+    expect(response.statusCode).toBe(statusCode);
+
+    return response.json();
+  }
+
+  it.each(
+    DRAFT_REQUESTS,
+  )('returns 409 generation_provider_unavailable when no provider endpoint can be resolved: %s', async (url, payload) => {
+    await api().settings.patch({ backendMode: 'builtin' });
+    answerWith('Should not be called.');
+
+    expect(await failedDraft(url, payload, 409)).toMatchObject({ code: 'generation_provider_unavailable' });
+    expect(api().http.requestLines()).toEqual([]);
+  });
+
+  it.each(
+    DRAFT_REQUESTS,
+  )('returns 502 provider_generation_failed when the provider fails: %s', async (url, payload) => {
+    api().http.on('POST', CHAT_COMPLETIONS_URL, () => providerFailure());
+
+    expect(await failedDraft(url, payload, 502)).toMatchObject({ code: 'provider_generation_failed' });
+    expect(api().http.requestLines()).toEqual([`POST ${CHAT_COMPLETIONS_URL}`]);
+  });
+
+  it.each(DRAFT_REQUESTS)('returns 502 provider_generation_failed for a blank reply: %s', async (url, payload) => {
+    answerWith(' \n ');
+
+    expect(await failedDraft(url, payload, 502)).toMatchObject({ code: 'provider_generation_failed' });
+  });
+
+  it.each(JSON_DRAFT_REQUESTS)('returns 502 for a reply without JSON: %s', async (url, payload) => {
+    answerWith('Готово! Всё ниже. (шутка)');
+
+    expect(await failedDraft(url, payload, 502)).toEqual({
+      code: 'provider_generation_failed',
+      message: 'Модель вернула ответ без JSON-объекта. Попробуйте ещё раз.',
+    });
+  });
+
   it.each([
-    ['/api/generation/character', { concept: 'Молодая скульпторша из Петербурга' }],
-    ['/api/generation/character-field', { field: 'description', concept: 'Эльфийка-архивариус' }],
-    ['/api/generation/character-avatar-prompt', { card: { name: 'Лириэль' } }],
-    ['/api/generation/scenario', { concept: 'Вечер в мастерской скульптора' }],
+    [...CHARACTER, ['Мира'], 'JSON неожиданной формы вместо черновика персонажа'],
+    [...CHARACTER, { name: '  ', description: 'Высокая.' }, 'черновик персонажа без имени'],
+    [...AVATAR_PROMPT, ['1girl'], 'JSON неожиданной формы вместо промпта для аватара'],
+    [...AVATAR_PROMPT, { prompt: 42 }, 'пустой промпт для аватара'],
+    [...SCENARIO, ['Мастерская'], 'JSON неожиданной формы вместо черновика сценария'],
+    [...SCENARIO, {}, 'черновик сценария без названия'],
+    [...SCENARIO, { name: 'Мастерская', content: ' ' }, 'черновик сценария без текста'],
+    [...LOREBOOK, ['Пустоши'], 'JSON неожиданной формы вместо черновика лорбука'],
+    [...LOREBOOK, { entries: [] }, 'черновик лорбука без названия'],
     [
-      '/api/generation/scenario-first-message',
-      { concept: 'Вечер в мастерской скульптора', name: 'Ночная мастерская', content: 'Поздний вечер.' },
+      ...LOREBOOK,
+      { name: 'Пустоши', entries: [null, 'лор', ['лор'], { content: '' }] },
+      'черновик лорбука без пригодных записей',
     ],
-    ['/api/generation/lorebook', { concept: 'Пустоши' }],
-  ])('aborts the provider call when the client disconnects mid-generation: %s', async (url, payload) => {
+  ])('returns 502 naming what the model left out: %s %j answered with %j', async (url, payload, output, problem) => {
+    answerWith(fenced(output));
+
+    expect(await failedDraft(url, payload, 502)).toEqual({
+      code: 'provider_generation_failed',
+      message: `Модель вернула ${problem}. Попробуйте ещё раз.`,
+    });
+  });
+
+  it.each(
+    DRAFT_REQUESTS,
+  )('aborts the provider call when the client disconnects mid-generation: %s', async (url, payload) => {
     const provider = api().http.hold('POST', CHAT_COMPLETIONS_URL);
     const client = openSocketRequest(`${await api().listen()}${url}`, payload);
     const providerRequest = await provider.started;

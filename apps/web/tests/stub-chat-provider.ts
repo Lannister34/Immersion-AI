@@ -28,14 +28,46 @@ function sendJson(response: ServerResponse, body: unknown): void {
   response.end(JSON.stringify(body));
 }
 
-function streamReply(response: ServerResponse, reply: string): void {
+function openReplyStream(response: ServerResponse): void {
   response.writeHead(200, { 'content-type': 'text/event-stream' });
-  for (const content of reply.split(/(?<= )/)) {
-    const chunk = { choices: [{ delta: { content }, finish_reason: null, index: 0 }], object: 'chat.completion.chunk' };
-    response.write(`data: ${JSON.stringify(chunk)}\n\n`);
-  }
+  response.flushHeaders();
+}
+
+function sendReplyPart(response: ServerResponse, content: string): void {
+  const chunk = { choices: [{ delta: { content }, finish_reason: null, index: 0 }], object: 'chat.completion.chunk' };
+  response.write(`data: ${JSON.stringify(chunk)}\n\n`);
+}
+
+function finishReply(response: ServerResponse): void {
   const last = { choices: [{ delta: {}, finish_reason: 'stop', index: 0 }], object: 'chat.completion.chunk' };
   response.end(`data: ${JSON.stringify(last)}\n\ndata: [DONE]\n\n`);
+}
+
+function streamReply(response: ServerResponse, reply: string): void {
+  openReplyStream(response);
+  for (const content of reply.split(/(?<= )/)) {
+    sendReplyPart(response, content);
+  }
+  finishReply(response);
+}
+
+let holdsNextReply = false;
+let heldReply: ServerResponse | null = null;
+
+function controlHeldReply(method: string | undefined, body: string, response: ServerResponse): void {
+  if (method === 'POST') {
+    if (heldReply) {
+      sendReplyPart(heldReply, body);
+    }
+    response.writeHead(heldReply ? 204 : 409).end();
+    return;
+  }
+  if (heldReply) {
+    finishReply(heldReply);
+    heldReply = null;
+  }
+  holdsNextReply = method === 'PUT';
+  response.writeHead(204).end();
 }
 
 const server = createServer((request, response) => {
@@ -49,6 +81,10 @@ const server = createServer((request, response) => {
       sendJson(response, { data: [{ id: 'stub-model', object: 'model' }], object: 'list' });
       return;
     }
+    if (request.url?.endsWith('/held-reply')) {
+      controlHeldReply(request.method, body, response);
+      return;
+    }
     if (!request.url?.endsWith('/chat/completions')) {
       response.writeHead(404).end();
       return;
@@ -56,6 +92,12 @@ const server = createServer((request, response) => {
     const completion = parseCompletion(body);
     if (!completion) {
       response.writeHead(400).end();
+      return;
+    }
+    if (completion.stream && holdsNextReply) {
+      holdsNextReply = false;
+      heldReply = response;
+      openReplyStream(response);
       return;
     }
     const reply = `Эхо: ${lastUserText(completion)}`;

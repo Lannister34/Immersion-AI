@@ -2,6 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { CHAT_TEXT_LIMITS } from '../view-models/chat-text-limits';
 import { ChatTitleEditor, type ChatTitleEditorProps } from './chat-title-editor';
 
 async function renderEditor(props: Partial<ChatTitleEditorProps> = {}) {
@@ -44,6 +45,12 @@ describe('ChatTitleEditor', () => {
 
     expect(onRename).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops at the contract title length', async () => {
+    const { input } = await renderEditor();
+
+    expect(input.maxLength).toBe(CHAT_TEXT_LIMITS.title);
   });
 
   it('drops the edit on Escape', async () => {

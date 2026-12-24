@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { apiProblemError } from '../../../test-support/api-problem-error';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubClipboard } from '../../../test-support/stub-clipboard';
+import { CHAT_TEXT_LIMITS } from '../view-models/chat-text-limits';
 import { MessageActionBar, type MessageActionBarProps } from './message-action-bar';
 
 async function renderBar(props: Partial<MessageActionBarProps> = {}) {
@@ -115,6 +116,14 @@ describe('MessageActionBar', () => {
 
     expect(onBranch).toHaveBeenCalledExactlyOnceWith(sent);
     expect(onBranchTitleChange).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it('the branch title stops at its contract length', async () => {
+    await renderBar({ branchTitle: 'Буря' });
+
+    expect(screen.getByPlaceholderText<HTMLInputElement>('Название ветки').maxLength).toBe(
+      CHAT_TEXT_LIMITS.branchTitle,
+    );
   });
 
   it('keeps the branch form open when the branch fails', async () => {

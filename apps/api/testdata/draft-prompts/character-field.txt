@@ -1,0 +1,638 @@
+=== ru: new description
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: не указана
+
+Текущая карточка персонажа:
+- Имя: 
+- Описание: 
+- Характер: 
+
+Задача: Сгенерируй поле "description". Напиши краткую визуальную справку: волосы, глаза, рост, телосложение, заметные особенности, типичная одежда, социальная роль/занятие. 1-2 коротких абзаца. НЕ включай предысторию или художественную прозу.
+
+Пиши на русском. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "description", ничего больше.
+
+=== ru: another description
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Текущая карточка персонажа:
+- Имя: Ария
+- Описание:  Высокая, седые волосы. 
+- Характер: Тихая.
+
+Предыдущий вариант поля "description" (не повторяй его):
+Высокая, седые волосы.
+
+Задача: Напиши НОВЫЙ, ДРУГОЙ вариант поля "description". Не повторяй предыдущий вариант, придумай свежий взгляд на персонажа. Напиши краткую визуальную справку: волосы, глаза, рост, телосложение, заметные особенности, типичная одежда, социальная роль/занятие. 1-2 коротких абзаца. НЕ включай предысторию или художественную прозу.
+
+Пиши на русском. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "description", ничего больше.
+
+=== ru: new exampleDialogue
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: не указана
+
+Текущая карточка персонажа:
+- Имя: 
+- Описание: 
+- Характер: 
+
+Задача: Сгенерируй поле "exampleDialogue". Напиши 2 примера диалогов в таком формате:
+<START>\n{{user}}: пример сообщения\n{{char}}: пример ответа\n<START>\n{{user}}: ещё пример\n{{char}}: ещё ответ
+
+Пиши на русском. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "exampleDialogue", ничего больше.
+
+=== ru: another exampleDialogue
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Текущая карточка персонажа:
+- Имя: Ария
+- Описание:  Высокая, седые волосы. 
+- Характер: Тихая.
+
+Предыдущий вариант поля "exampleDialogue" (не повторяй его):
+<START>
+{{user}}: привет
+
+Задача: Напиши НОВЫЙ, ДРУГОЙ вариант поля "exampleDialogue". Не повторяй предыдущий вариант, придумай свежий взгляд на персонажа. Напиши 2 примера диалогов в таком формате:
+<START>\n{{user}}: пример сообщения\n{{char}}: пример ответа\n<START>\n{{user}}: ещё пример\n{{char}}: ещё ответ
+
+Пиши на русском. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "exampleDialogue", ничего больше.
+
+=== ru: new firstMessage
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: не указана
+
+Текущая карточка персонажа:
+- Имя: 
+- Описание: 
+- Характер: 
+
+Задача: Сгенерируй поле "firstMessage". Напиши вступительное ролевое сообщение от лица персонажа: действия в *звёздочках*, при желании речь. Задай сцену и пригласи к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.
+
+Пиши на русском. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "firstMessage", ничего больше.
+
+=== ru: another firstMessage
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Текущая карточка персонажа:
+- Имя: Ария
+- Описание:  Высокая, седые волосы. 
+- Характер: Тихая.
+
+Предыдущий вариант поля "firstMessage" (не повторяй его):
+Старое вступление.
+
+Задача: Напиши НОВЫЙ, ДРУГОЙ вариант поля "firstMessage". Не повторяй предыдущий вариант, придумай свежий взгляд на персонажа. Напиши вступительное ролевое сообщение от лица персонажа: действия в *звёздочках*, при желании речь. Задай сцену и пригласи к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.
+
+Пиши на русском. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "firstMessage", ничего больше.
+
+=== ru: new name
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: не указана
+
+Текущая карточка персонажа:
+- Имя: 
+- Описание: 
+- Характер: 
+
+Задача: Сгенерируй поле "name". Придумай подходящее полное имя для этого персонажа.
+
+Пиши на русском. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "name", ничего больше.
+
+=== ru: another name
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Текущая карточка персонажа:
+- Имя: Ария
+- Описание:  Высокая, седые волосы. 
+- Характер: Тихая.
+
+Предыдущий вариант поля "name" (не повторяй его):
+Ария
+
+Задача: Напиши НОВЫЙ, ДРУГОЙ вариант поля "name". Не повторяй предыдущий вариант, придумай свежий взгляд на персонажа. Придумай подходящее полное имя для этого персонажа.
+
+Пиши на русском. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "name", ничего больше.
+
+=== ru: new personality
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: не указана
+
+Текущая карточка персонажа:
+- Имя: 
+- Описание: 
+- Характер: 
+
+Задача: Сгенерируй поле "personality". Опиши ключевые черты характера, манеру речи, привычки и особенности.
+
+Пиши на русском. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "personality", ничего больше.
+
+=== ru: another personality
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Текущая карточка персонажа:
+- Имя: Ария
+- Описание:  Высокая, седые волосы. 
+- Характер: Тихая.
+
+Предыдущий вариант поля "personality" (не повторяй его):
+Тихая.
+
+Задача: Напиши НОВЫЙ, ДРУГОЙ вариант поля "personality". Не повторяй предыдущий вариант, придумай свежий взгляд на персонажа. Опиши ключевые черты характера, манеру речи, привычки и особенности.
+
+Пиши на русском. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "personality", ничего больше.
+
+=== ru: new scenario
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: не указана
+
+Текущая карточка персонажа:
+- Имя: 
+- Описание: 
+- Характер: 
+
+Задача: Сгенерируй поле "scenario". Опиши ситуацию по умолчанию для ролевой сцены: где происходит действие и что свело {{user}} и {{char}}. 1-2 коротких абзаца, используй буквальные плейсхолдеры {{user}} и {{char}}.
+
+Пиши на русском. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "scenario", ничего больше.
+
+=== ru: another scenario
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Текущая карточка персонажа:
+- Имя: Ария
+- Описание:  Высокая, седые волосы. 
+- Характер: Тихая.
+
+Предыдущий вариант поля "scenario" (не повторяй его):
+Мастерская у моря.
+
+Задача: Напиши НОВЫЙ, ДРУГОЙ вариант поля "scenario". Не повторяй предыдущий вариант, придумай свежий взгляд на персонажа. Опиши ситуацию по умолчанию для ролевой сцены: где происходит действие и что свело {{user}} и {{char}}. 1-2 коротких абзаца, используй буквальные плейсхолдеры {{user}} и {{char}}.
+
+Пиши на русском. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "scenario", ничего больше.
+
+=== en: new description
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are a character card writer for a roleplay chat app. Write concise, factual content — avoid literary prose or elaborate descriptions. Return ONLY the requested content as plain text, no JSON, no field names, no extra formatting.
+--- user
+Original concept: not provided
+
+Current character card:
+- Name: 
+- Description: 
+- Personality: 
+
+Task: Generate the "description" field. Write a concise physical/visual reference: hair, eyes, height, build, notable features, typical clothing, social role/occupation. 1-2 short paragraphs. Do NOT include backstory, history, or narrative prose.
+
+Write in English. Keep it consistent with the rest of the character card. Return ONLY the new value for "description", nothing else.
+
+=== en: another description
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+You are a character card writer for a roleplay chat app. Write concise, factual content — avoid literary prose or elaborate descriptions. Return ONLY the requested content as plain text, no JSON, no field names, no extra formatting.
+--- user
+Original concept: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Current character card:
+- Name: Ария
+- Description:  Высокая, седые волосы. 
+- Personality: Тихая.
+
+Previous version of "description" (do not repeat it):
+Высокая, седые волосы.
+
+Task: Write a NEW, DIFFERENT version of the "description" field. Do not repeat the previous version, come up with a fresh take. Write a concise physical/visual reference: hair, eyes, height, build, notable features, typical clothing, social role/occupation. 1-2 short paragraphs. Do NOT include backstory, history, or narrative prose.
+
+Write in English. Keep it consistent with the rest of the character card. Return ONLY the new value for "description", nothing else.
+
+=== en: new exampleDialogue
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are a character card writer for a roleplay chat app. Write concise, factual content — avoid literary prose or elaborate descriptions. Return ONLY the requested content as plain text, no JSON, no field names, no extra formatting.
+--- user
+Original concept: not provided
+
+Current character card:
+- Name: 
+- Description: 
+- Personality: 
+
+Task: Generate the "exampleDialogue" field. Write 2 example dialogue exchanges in this format:
+<START>\n{{user}}: example message\n{{char}}: example response\n<START>\n{{user}}: another example\n{{char}}: another response
+
+Write in English. Keep it consistent with the rest of the character card. Return ONLY the new value for "exampleDialogue", nothing else.
+
+=== en: another exampleDialogue
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+You are a character card writer for a roleplay chat app. Write concise, factual content — avoid literary prose or elaborate descriptions. Return ONLY the requested content as plain text, no JSON, no field names, no extra formatting.
+--- user
+Original concept: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Current character card:
+- Name: Ария
+- Description:  Высокая, седые волосы. 
+- Personality: Тихая.
+
+Previous version of "exampleDialogue" (do not repeat it):
+<START>
+{{user}}: привет
+
+Task: Write a NEW, DIFFERENT version of the "exampleDialogue" field. Do not repeat the previous version, come up with a fresh take. Write 2 example dialogue exchanges in this format:
+<START>\n{{user}}: example message\n{{char}}: example response\n<START>\n{{user}}: another example\n{{char}}: another response
+
+Write in English. Keep it consistent with the rest of the character card. Return ONLY the new value for "exampleDialogue", nothing else.
+
+=== en: new firstMessage
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are a character card writer for a roleplay chat app. Write concise, factual content — avoid literary prose or elaborate descriptions. Return ONLY the requested content as plain text, no JSON, no field names, no extra formatting.
+--- user
+Original concept: not provided
+
+Current character card:
+- Name: 
+- Description: 
+- Personality: 
+
+Task: Generate the "firstMessage" field. Write the character's opening roleplay message: actions in *asterisks*, optionally speech. Set the scene and invite interaction. Use {{user}} and {{char}} as literal placeholders.
+
+Write in English. Keep it consistent with the rest of the character card. Return ONLY the new value for "firstMessage", nothing else.
+
+=== en: another firstMessage
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+You are a character card writer for a roleplay chat app. Write concise, factual content — avoid literary prose or elaborate descriptions. Return ONLY the requested content as plain text, no JSON, no field names, no extra formatting.
+--- user
+Original concept: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Current character card:
+- Name: Ария
+- Description:  Высокая, седые волосы. 
+- Personality: Тихая.
+
+Previous version of "firstMessage" (do not repeat it):
+Старое вступление.
+
+Task: Write a NEW, DIFFERENT version of the "firstMessage" field. Do not repeat the previous version, come up with a fresh take. Write the character's opening roleplay message: actions in *asterisks*, optionally speech. Set the scene and invite interaction. Use {{user}} and {{char}} as literal placeholders.
+
+Write in English. Keep it consistent with the rest of the character card. Return ONLY the new value for "firstMessage", nothing else.
+
+=== en: new name
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are a character card writer for a roleplay chat app. Write concise, factual content — avoid literary prose or elaborate descriptions. Return ONLY the requested content as plain text, no JSON, no field names, no extra formatting.
+--- user
+Original concept: not provided
+
+Current character card:
+- Name: 
+- Description: 
+- Personality: 
+
+Task: Generate the "name" field. Generate a fitting full name for this character.
+
+Write in English. Keep it consistent with the rest of the character card. Return ONLY the new value for "name", nothing else.
+
+=== en: another name
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+You are a character card writer for a roleplay chat app. Write concise, factual content — avoid literary prose or elaborate descriptions. Return ONLY the requested content as plain text, no JSON, no field names, no extra formatting.
+--- user
+Original concept: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Current character card:
+- Name: Ария
+- Description:  Высокая, седые волосы. 
+- Personality: Тихая.
+
+Previous version of "name" (do not repeat it):
+Ария
+
+Task: Write a NEW, DIFFERENT version of the "name" field. Do not repeat the previous version, come up with a fresh take. Generate a fitting full name for this character.
+
+Write in English. Keep it consistent with the rest of the character card. Return ONLY the new value for "name", nothing else.
+
+=== en: new personality
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are a character card writer for a roleplay chat app. Write concise, factual content — avoid literary prose or elaborate descriptions. Return ONLY the requested content as plain text, no JSON, no field names, no extra formatting.
+--- user
+Original concept: not provided
+
+Current character card:
+- Name: 
+- Description: 
+- Personality: 
+
+Task: Generate the "personality" field. Describe key personality traits, speech style, quirks, and habits.
+
+Write in English. Keep it consistent with the rest of the character card. Return ONLY the new value for "personality", nothing else.
+
+=== en: another personality
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+You are a character card writer for a roleplay chat app. Write concise, factual content — avoid literary prose or elaborate descriptions. Return ONLY the requested content as plain text, no JSON, no field names, no extra formatting.
+--- user
+Original concept: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Current character card:
+- Name: Ария
+- Description:  Высокая, седые волосы. 
+- Personality: Тихая.
+
+Previous version of "personality" (do not repeat it):
+Тихая.
+
+Task: Write a NEW, DIFFERENT version of the "personality" field. Do not repeat the previous version, come up with a fresh take. Describe key personality traits, speech style, quirks, and habits.
+
+Write in English. Keep it consistent with the rest of the character card. Return ONLY the new value for "personality", nothing else.
+
+=== en: new scenario
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are a character card writer for a roleplay chat app. Write concise, factual content — avoid literary prose or elaborate descriptions. Return ONLY the requested content as plain text, no JSON, no field names, no extra formatting.
+--- user
+Original concept: not provided
+
+Current character card:
+- Name: 
+- Description: 
+- Personality: 
+
+Task: Generate the "scenario" field. Describe the default roleplay situation: where the scene takes place and what brought {{user}} and {{char}} together. 1-2 short paragraphs, use the literal placeholders {{user}} and {{char}}.
+
+Write in English. Keep it consistent with the rest of the character card. Return ONLY the new value for "scenario", nothing else.
+
+=== en: another scenario
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+You are a character card writer for a roleplay chat app. Write concise, factual content — avoid literary prose or elaborate descriptions. Return ONLY the requested content as plain text, no JSON, no field names, no extra formatting.
+--- user
+Original concept: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Current character card:
+- Name: Ария
+- Description:  Высокая, седые волосы. 
+- Personality: Тихая.
+
+Previous version of "scenario" (do not repeat it):
+Мастерская у моря.
+
+Task: Write a NEW, DIFFERENT version of the "scenario" field. Do not repeat the previous version, come up with a fresh take. Describe the default roleplay situation: where the scene takes place and what brought {{user}} and {{char}} together. 1-2 short paragraphs, use the literal placeholders {{user}} and {{char}}.
+
+Write in English. Keep it consistent with the rest of the character card. Return ONLY the new value for "scenario", nothing else.
+
+=== none: new description
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: не указана
+
+Текущая карточка персонажа:
+- Имя: 
+- Описание: 
+- Характер: 
+
+Задача: Сгенерируй поле "description". Напиши краткую визуальную справку: волосы, глаза, рост, телосложение, заметные особенности, типичная одежда, социальная роль/занятие. 1-2 коротких абзаца. НЕ включай предысторию или художественную прозу.
+
+Пиши на том же языке, что и исходная концепция. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "description", ничего больше.
+
+=== none: another description
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Текущая карточка персонажа:
+- Имя: Ария
+- Описание:  Высокая, седые волосы. 
+- Характер: Тихая.
+
+Предыдущий вариант поля "description" (не повторяй его):
+Высокая, седые волосы.
+
+Задача: Напиши НОВЫЙ, ДРУГОЙ вариант поля "description". Не повторяй предыдущий вариант, придумай свежий взгляд на персонажа. Напиши краткую визуальную справку: волосы, глаза, рост, телосложение, заметные особенности, типичная одежда, социальная роль/занятие. 1-2 коротких абзаца. НЕ включай предысторию или художественную прозу.
+
+Пиши на том же языке, что и исходная концепция. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "description", ничего больше.
+
+=== none: new exampleDialogue
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: не указана
+
+Текущая карточка персонажа:
+- Имя: 
+- Описание: 
+- Характер: 
+
+Задача: Сгенерируй поле "exampleDialogue". Напиши 2 примера диалогов в таком формате:
+<START>\n{{user}}: пример сообщения\n{{char}}: пример ответа\n<START>\n{{user}}: ещё пример\n{{char}}: ещё ответ
+
+Пиши на том же языке, что и исходная концепция. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "exampleDialogue", ничего больше.
+
+=== none: another exampleDialogue
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Текущая карточка персонажа:
+- Имя: Ария
+- Описание:  Высокая, седые волосы. 
+- Характер: Тихая.
+
+Предыдущий вариант поля "exampleDialogue" (не повторяй его):
+<START>
+{{user}}: привет
+
+Задача: Напиши НОВЫЙ, ДРУГОЙ вариант поля "exampleDialogue". Не повторяй предыдущий вариант, придумай свежий взгляд на персонажа. Напиши 2 примера диалогов в таком формате:
+<START>\n{{user}}: пример сообщения\n{{char}}: пример ответа\n<START>\n{{user}}: ещё пример\n{{char}}: ещё ответ
+
+Пиши на том же языке, что и исходная концепция. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "exampleDialogue", ничего больше.
+
+=== none: new firstMessage
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: не указана
+
+Текущая карточка персонажа:
+- Имя: 
+- Описание: 
+- Характер: 
+
+Задача: Сгенерируй поле "firstMessage". Напиши вступительное ролевое сообщение от лица персонажа: действия в *звёздочках*, при желании речь. Задай сцену и пригласи к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.
+
+Пиши на том же языке, что и исходная концепция. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "firstMessage", ничего больше.
+
+=== none: another firstMessage
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Текущая карточка персонажа:
+- Имя: Ария
+- Описание:  Высокая, седые волосы. 
+- Характер: Тихая.
+
+Предыдущий вариант поля "firstMessage" (не повторяй его):
+Старое вступление.
+
+Задача: Напиши НОВЫЙ, ДРУГОЙ вариант поля "firstMessage". Не повторяй предыдущий вариант, придумай свежий взгляд на персонажа. Напиши вступительное ролевое сообщение от лица персонажа: действия в *звёздочках*, при желании речь. Задай сцену и пригласи к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.
+
+Пиши на том же языке, что и исходная концепция. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "firstMessage", ничего больше.
+
+=== none: new name
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: не указана
+
+Текущая карточка персонажа:
+- Имя: 
+- Описание: 
+- Характер: 
+
+Задача: Сгенерируй поле "name". Придумай подходящее полное имя для этого персонажа.
+
+Пиши на том же языке, что и исходная концепция. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "name", ничего больше.
+
+=== none: another name
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Текущая карточка персонажа:
+- Имя: Ария
+- Описание:  Высокая, седые волосы. 
+- Характер: Тихая.
+
+Предыдущий вариант поля "name" (не повторяй его):
+Ария
+
+Задача: Напиши НОВЫЙ, ДРУГОЙ вариант поля "name". Не повторяй предыдущий вариант, придумай свежий взгляд на персонажа. Придумай подходящее полное имя для этого персонажа.
+
+Пиши на том же языке, что и исходная концепция. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "name", ничего больше.
+
+=== none: new personality
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: не указана
+
+Текущая карточка персонажа:
+- Имя: 
+- Описание: 
+- Характер: 
+
+Задача: Сгенерируй поле "personality". Опиши ключевые черты характера, манеру речи, привычки и особенности.
+
+Пиши на том же языке, что и исходная концепция. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "personality", ничего больше.
+
+=== none: another personality
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Текущая карточка персонажа:
+- Имя: Ария
+- Описание:  Высокая, седые волосы. 
+- Характер: Тихая.
+
+Предыдущий вариант поля "personality" (не повторяй его):
+Тихая.
+
+Задача: Напиши НОВЫЙ, ДРУГОЙ вариант поля "personality". Не повторяй предыдущий вариант, придумай свежий взгляд на персонажа. Опиши ключевые черты характера, манеру речи, привычки и особенности.
+
+Пиши на том же языке, что и исходная концепция. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "personality", ничего больше.
+
+=== none: new scenario
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: не указана
+
+Текущая карточка персонажа:
+- Имя: 
+- Описание: 
+- Характер: 
+
+Задача: Сгенерируй поле "scenario". Опиши ситуацию по умолчанию для ролевой сцены: где происходит действие и что свело {{user}} и {{char}}. 1-2 коротких абзаца, используй буквальные плейсхолдеры {{user}} и {{char}}.
+
+Пиши на том же языке, что и исходная концепция. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "scenario", ничего больше.
+
+=== none: another scenario
+{"maxTokens":1024,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":1.1}
+--- system
+Ты составляешь карточки персонажей для ролевого чат-приложения. Пиши кратко и по существу — без литературной прозы и пышных описаний. Возвращай ТОЛЬКО запрошенный контент простым текстом, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Исходная концепция: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Текущая карточка персонажа:
+- Имя: Ария
+- Описание:  Высокая, седые волосы. 
+- Характер: Тихая.
+
+Предыдущий вариант поля "scenario" (не повторяй его):
+Мастерская у моря.
+
+Задача: Напиши НОВЫЙ, ДРУГОЙ вариант поля "scenario". Не повторяй предыдущий вариант, придумай свежий взгляд на персонажа. Опиши ситуацию по умолчанию для ролевой сцены: где происходит действие и что свело {{user}} и {{char}}. 1-2 коротких абзаца, используй буквальные плейсхолдеры {{user}} и {{char}}.
+
+Пиши на том же языке, что и исходная концепция. Сохраняй согласованность с остальной карточкой. Верни ТОЛЬКО новое значение поля "scenario", ничего больше.

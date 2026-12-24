@@ -1,7 +1,8 @@
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { useRef } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
+import { stubResizeObserver } from '../../../test-support/stub-resize-observer';
 import { useAutoGrowTextarea } from './use-auto-grow-textarea';
 
 interface GrowingFieldProps {
@@ -41,32 +42,8 @@ function heightOf(container: HTMLElement): string {
   return container.querySelector('textarea')?.style.height ?? 'missing';
 }
 
-class ManualResizeObserver {
-  static instances: ManualResizeObserver[] = [];
-  readonly callback: ResizeObserverCallback;
-
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback;
-    ManualResizeObserver.instances.push(this);
-  }
-
-  observe(): void {}
-
-  disconnect(): void {
-    ManualResizeObserver.instances = ManualResizeObserver.instances.filter((instance) => instance !== this);
-  }
-
-  static resizeAll(): void {
-    for (const instance of ManualResizeObserver.instances) {
-      instance.callback([], instance as unknown as ResizeObserver);
-    }
-  }
-}
-
 afterEach(() => {
   fieldWidth = WIDE_FIELD_PX;
-  ManualResizeObserver.instances = [];
-  vi.unstubAllGlobals();
 });
 
 describe('useAutoGrowTextarea', () => {
@@ -98,23 +75,23 @@ describe('useAutoGrowTextarea', () => {
   });
 
   it('measures again when the field gets narrower without a keystroke, as when a reply ends and Continue appears', () => {
-    vi.stubGlobal('ResizeObserver', ManualResizeObserver);
+    const observers = stubResizeObserver();
     const { container } = render(<GrowingField enabled value={'a\nb'} />);
     expect(heightOf(container)).toBe(`${2 * LINE_HEIGHT_PX}px`);
 
     fieldWidth = NARROW_FIELD_PX;
-    ManualResizeObserver.resizeAll();
+    observers.resize(screen.getByRole('textbox'));
 
     expect(heightOf(container)).toBe(`${4 * LINE_HEIGHT_PX}px`);
   });
 
   it('stops watching the width once growing is off', () => {
-    vi.stubGlobal('ResizeObserver', ManualResizeObserver);
+    const observers = stubResizeObserver();
     const { rerender } = render(<GrowingField enabled value="a" />);
-    expect(ManualResizeObserver.instances).toHaveLength(1);
+    expect(observers.isWatched(screen.getByRole('textbox'))).toBe(true);
 
     rerender(<GrowingField enabled={false} value="a" />);
 
-    expect(ManualResizeObserver.instances).toHaveLength(0);
+    expect(observers.isWatched(screen.getByRole('textbox'))).toBe(false);
   });
 });

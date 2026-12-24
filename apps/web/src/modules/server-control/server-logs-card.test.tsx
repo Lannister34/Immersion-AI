@@ -4,10 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { renderWithProviders } from '../../test-support/render-with-providers';
 import { stubClipboard } from '../../test-support/stub-clipboard';
 import { stubFetch } from '../../test-support/stub-fetch';
+import { stubResizeObserver } from '../../test-support/stub-resize-observer';
 import { ServerLogsCard } from './server-logs-card';
 
 describe('ServerLogsCard', () => {
   it('copies every shown log line and confirms it', async () => {
+    stubResizeObserver();
     const written: string[] = [];
     stubClipboard(async (text) => {
       written.push(text);

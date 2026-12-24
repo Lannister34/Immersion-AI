@@ -1,0 +1,62 @@
+=== ru: eight entries
+{"maxTokens":3000,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты — помощник по построению миров. Генерируй записи лорбука для ролевой игры. Возвращай ТОЛЬКО валидный JSON.
+--- user
+Создай лорбук с 8 записями для этого сеттинга: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Верни JSON-объект:
+{
+  "name": "Короткое название лорбука",
+  "entries": [
+    {
+      "keys": ["ключевое_слово1", "ключевое_слово2"],
+      "comment": "Краткий заголовок записи (например: 'Столица', 'Система магии')",
+      "content": "2-4 предложения лора, которые подставляются в чат при появлении ключевых слов"
+    }
+  ]
+}
+
+Каждая запись должна покрывать отдельный аспект мира: локации, фракции, персонажи, история, технологии/магия, культура. Пиши на русском.
+
+=== en: eight entries
+{"maxTokens":3000,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are a worldbuilding assistant. Generate world info entries for a roleplay lorebook. Return ONLY valid JSON.
+--- user
+Create a lorebook with 8 world info entries for this setting: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Return a JSON object:
+{
+  "name": "Short lorebook title",
+  "entries": [
+    {
+      "keys": ["keyword1", "keyword2"],
+      "comment": "Entry title/description (short, like 'Capital City' or 'Magic System')",
+      "content": "2-4 sentences of lore content that gets injected when keywords appear in chat"
+    }
+  ]
+}
+
+Each entry should cover a distinct aspect of the world. Cover: locations, factions, characters, history, technology/magic, culture. Write in English.
+
+=== none: eight entries
+{"maxTokens":3000,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты — помощник по построению миров. Генерируй записи лорбука для ролевой игры. Возвращай ТОЛЬКО валидный JSON.
+--- user
+Создай лорбук с 8 записями для этого сеттинга: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Верни JSON-объект:
+{
+  "name": "Короткое название лорбука",
+  "entries": [
+    {
+      "keys": ["ключевое_слово1", "ключевое_слово2"],
+      "comment": "Краткий заголовок записи (например: 'Столица', 'Система магии')",
+      "content": "2-4 предложения лора, которые подставляются в чат при появлении ключевых слов"
+    }
+  ]
+}
+
+Каждая запись должна покрывать отдельный аспект мира: локации, фракции, персонажи, история, технологии/магия, культура. Пиши на том же языке, что и исходная концепция.
