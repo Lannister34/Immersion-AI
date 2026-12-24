@@ -4,13 +4,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ChangeEvent, type ReactNode, useDeferredValue, useMemo, useRef, useState } from 'react';
 
-import { Topbar } from '../../../app/layout/topbar';
 import { isApiProblem } from '../../../shared/api/api-error';
 import { unconfirmedWriteMessage } from '../../../shared/api/unconfirmed-write-message';
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { pluralRu } from '../../../shared/lib/plural';
 import { readFileAsBase64 } from '../../../shared/lib/read-file-as-base64';
 import { PlusIcon, SearchIcon, SortIcon, UploadIcon } from '../../../shared/ui/icons';
+import { Topbar } from '../../../shared/ui/topbar';
 import { createChat } from '../api/create-chat';
 import { importChat } from '../api/import-chat';
 import { chatListQueryKey, chatListQueryOptions } from '../queries/chat-list-query';

@@ -15,3 +15,4 @@ export type { PromptVariableValues } from './prompt-variable-registry.js';
 export { type PromptTemplateDiagnostics, renderPromptTemplate } from './render-prompt-template.js';
 export { type ReplyBudgetSettings, replyLimitExceedsContext } from './reply-limit-exceeds-context.js';
 export type { ReplyTokenLimit } from './reply-token-limit.js';
+export { type PromptContextTrimStrategy, trimTranscript } from './trim-transcript.js';

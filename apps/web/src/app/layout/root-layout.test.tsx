@@ -3,13 +3,13 @@ import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { NARROW_VIEWPORT_QUERY } from '../../shared/lib/media-queries';
+import { useMobileNavStore } from '../../shared/store/mobile-nav';
+import { Topbar } from '../../shared/ui/topbar';
 import { mediaQueryStub } from '../../test-support/media-query-stub';
 import { renderWithProviders } from '../../test-support/render-with-providers';
 import { stubFetch } from '../../test-support/stub-fetch';
-import { useMobileNavStore } from '../store/mobile-nav';
 import { useUiShellStore } from '../store/ui-shell';
 import { RootLayout } from './root-layout';
-import { Topbar } from './topbar';
 
 const MODEL_PATH = 'D:\\Модели\\mistral\\secondary.gguf';
 const START_FAILURE = 'Process exited with code 1';

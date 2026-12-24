@@ -3,11 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 
-import { Topbar } from '../../app/layout/topbar';
 import { ApiError } from '../../shared/api/api-error';
 import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
 import { pluralRu } from '../../shared/lib/plural';
 import { PlusIcon, SearchIcon, UploadIcon } from '../../shared/ui/icons';
+import { Topbar } from '../../shared/ui/topbar';
 import { createScenario } from './api/save-scenario';
 import { ScenarioRow } from './components/scenario-row';
 import { scenarioListQueryKey, scenarioListQueryOptions } from './queries/scenario-list-query';

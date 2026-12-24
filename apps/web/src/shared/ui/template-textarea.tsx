@@ -1,6 +1,11 @@
 import { useEffect, useRef } from 'react';
 
-import { insertTemplatePlaceholder, splitTemplateText, TEMPLATE_PLACEHOLDERS } from '../lib/template-placeholders';
+import {
+  insertTemplatePlaceholder,
+  splitTemplateText,
+  TEMPLATE_PLACEHOLDER_TITLES,
+  TEMPLATE_PLACEHOLDERS,
+} from '../lib/template-placeholders';
 
 export interface TemplateTextareaProps {
   disabled?: boolean;
@@ -96,7 +101,7 @@ export function TemplateTextarea({
             disabled={disabled}
             key={token}
             onClick={() => handleInsert(token)}
-            title={token === '{{user}}' ? 'Имя пользователя из профиля' : 'Имя персонажа чата'}
+            title={TEMPLATE_PLACEHOLDER_TITLES[token]}
             type="button"
           >
             {token}

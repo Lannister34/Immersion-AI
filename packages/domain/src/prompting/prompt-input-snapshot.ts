@@ -1,6 +1,5 @@
 import type { ReplyTokenLimit } from './reply-token-limit.js';
-
-export type PromptContextTrimStrategy = 'trim_middle' | 'trim_start';
+import type { PromptContextTrimStrategy } from './trim-transcript.js';
 
 export type PromptResponseLanguage = 'en' | 'none' | 'ru';
 

@@ -3,12 +3,12 @@ import type { RuntimeOverviewResponse, RuntimeStartCommand } from '@immersion/co
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 
-import { Topbar } from '../../app/layout/topbar';
 import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
 import { pollingInterval } from '../../shared/api/poll-backoff';
 import { pluralRu } from '../../shared/lib/plural';
 import { ErrorBanner } from '../../shared/ui/error-banner';
 import { CpuIcon, PlayIcon, PowerIcon, SearchIcon, SlidersIcon } from '../../shared/ui/icons';
+import { Topbar } from '../../shared/ui/topbar';
 import { describeVisionSupport, generationReadinessQueryOptions } from '../generation';
 import { saveProviderSettings } from './api/save-provider-settings';
 import { startRuntime } from './api/start-runtime';

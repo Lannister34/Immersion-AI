@@ -1,4 +1,10 @@
 import {
+  LOREBOOK_ENTRY_CONTENT_MAX_LENGTH,
+  LOREBOOK_ENTRY_KEY_MAX_COUNT,
+  LOREBOOK_ENTRY_KEY_MAX_LENGTH,
+  LOREBOOK_NAME_MAX_LENGTH,
+} from '@immersion/contracts/fields';
+import {
   type GeneratedLorebookEntryDraft,
   type GenerateLorebookDraftCommand,
   type GenerateLorebookDraftResponse,
@@ -16,8 +22,7 @@ import { asJsonRecord, extractJsonFromModelOutput } from './model-json-output.js
 import { SKIP_THINKING_SERVER_EXTENSIONS } from './skip-thinking-server-extensions.js';
 
 const LOREBOOK_DRAFT_MAX_TOKENS = 3000;
-const LOREBOOK_ENTRY_MAX_COUNT = 20;
-const LOREBOOK_ENTRY_KEY_MAX_COUNT = 100;
+const LOREBOOK_DRAFT_ENTRY_MAX_COUNT = 20;
 
 const LOREBOOK_DRAFT_SYSTEM_INSTRUCTION = {
   en: 'You are a worldbuilding assistant. Generate world info entries for a roleplay lorebook. Return ONLY valid JSON.',
@@ -66,7 +71,7 @@ function normalizeEntryKeys(entry: Record<string, unknown>): string[] {
   const keys: string[] = [];
 
   for (const keyValue of keyValues) {
-    const key = normalizeDraftText(keyValue, 200);
+    const key = normalizeDraftText(keyValue, LOREBOOK_ENTRY_KEY_MAX_LENGTH);
 
     if (key.length > 0 && !keys.includes(key)) {
       keys.push(key);
@@ -90,7 +95,7 @@ function normalizeLorebookEntries(parsed: Record<string, unknown>): GeneratedLor
     }
 
     const entryRecord = rawEntry as Record<string, unknown>;
-    const content = normalizeDraftText(entryRecord.content, 20_000);
+    const content = normalizeDraftText(entryRecord.content, LOREBOOK_ENTRY_CONTENT_MAX_LENGTH);
 
     if (content.length === 0) {
       continue;
@@ -104,7 +109,7 @@ function normalizeLorebookEntries(parsed: Record<string, unknown>): GeneratedLor
       keys: normalizeEntryKeys(entryRecord),
     });
 
-    if (entries.length >= LOREBOOK_ENTRY_MAX_COUNT) {
+    if (entries.length >= LOREBOOK_DRAFT_ENTRY_MAX_COUNT) {
       break;
     }
   }
@@ -138,7 +143,7 @@ export async function generateLorebookDraft(
   });
   const record = asJsonRecord(extractJsonFromModelOutput(completion.content), 'черновика лорбука');
   const entries = normalizeLorebookEntries(record);
-  const name = normalizeDraftText(record.name, 200);
+  const name = normalizeDraftText(record.name, LOREBOOK_NAME_MAX_LENGTH);
 
   if (name.length === 0) {
     throw new ProviderGenerationError('Модель вернула черновик лорбука без названия. Попробуйте ещё раз.');

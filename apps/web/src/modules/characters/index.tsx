@@ -3,11 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ChangeEvent, type DragEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 
-import { Topbar } from '../../app/layout/topbar';
 import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
 import { pluralRu } from '../../shared/lib/plural';
 import { readFileAsBase64 } from '../../shared/lib/read-file-as-base64';
 import { GridIcon, ListIcon, PlusIcon, SearchIcon, SortIcon, UploadIcon } from '../../shared/ui/icons';
+import { Topbar } from '../../shared/ui/topbar';
 import { importCharacterCard } from './api/import-character-card';
 import { CharacterCard } from './components/character-card';
 import { CharacterListRow } from './components/character-list-row';
