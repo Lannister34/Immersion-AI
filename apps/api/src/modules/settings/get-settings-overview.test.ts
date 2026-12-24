@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
+import { createCapturingLogger } from '../../test-support/capturing-logger.js';
 import { createInMemoryUserSettings } from '../../test-support/in-memory-user-settings.js';
-import { getSettingsOverview } from './application/get-settings-overview.js';
+import { createSettingsModule } from './settings-module.js';
 
 describe('getSettingsOverview', () => {
   it('defaults to italic actions and unhighlighted quotes when the stored profile has no message formatting', () => {
-    const { profile } = getSettingsOverview({ userSettings: createInMemoryUserSettings({ userName: 'Tester' }) });
+    const { profile } = createSettingsModule({
+      logger: createCapturingLogger().logger,
+      userSettings: createInMemoryUserSettings({ userName: 'Tester' }),
+    }).getSettingsOverview();
 
     expect(profile.userName).toBe('Tester');
     expect(profile.messageFormatting).toEqual({ actionsItalic: true, quotesHighlighted: false });
