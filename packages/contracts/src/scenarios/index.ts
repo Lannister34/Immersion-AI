@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { SCENARIO_FIELD_MAX_LENGTH } from '../fields/library-limits.js';
+import { TagListSchema } from '../fields/tag-list.js';
 import { createFileIdSchema } from '../file-ids/file-id-schema.js';
 
 export const ScenarioIdSchema = createFileIdSchema('Scenario id');
@@ -39,10 +41,10 @@ export const ScenarioDetailResponseSchema = z.object({
 export type ScenarioDetailResponse = z.infer<typeof ScenarioDetailResponseSchema>;
 
 export const SaveScenarioCommandSchema = z.object({
-  concept: z.string().max(2_000).default(''),
-  content: z.string().max(20_000).default(''),
-  firstMessage: z.string().trim().max(20_000).default(''),
-  name: z.string().trim().min(1).max(200),
-  tags: z.array(z.string().trim().min(1).max(60)).max(50).default([]),
+  concept: z.string().max(SCENARIO_FIELD_MAX_LENGTH.concept).default(''),
+  content: z.string().max(SCENARIO_FIELD_MAX_LENGTH.content).default(''),
+  firstMessage: z.string().trim().max(SCENARIO_FIELD_MAX_LENGTH.firstMessage).default(''),
+  name: z.string().trim().min(1).max(SCENARIO_FIELD_MAX_LENGTH.name),
+  tags: TagListSchema.default([]),
 });
 export type SaveScenarioCommand = z.infer<typeof SaveScenarioCommandSchema>;

@@ -4,8 +4,10 @@ import type {
   ChatReplyPromptPreviewRendererDiagnostics,
   ChatReplyPromptPreviewSource,
 } from '@immersion/contracts/generation';
+import type { ContextTrimStrategy } from '@immersion/contracts/settings';
 import type {
   ReplyTokenLimit as DomainReplyTokenLimit,
+  PromptContextTrimStrategy,
   PromptTemplateDiagnostics,
   PromptTemplateSourceKind,
   PromptTranscriptRole,
@@ -26,6 +28,10 @@ describe('prompt types shared by the domain and the preview contract', () => {
   it('transcript and reply roles match the chat message roles', () => {
     expectTypeOf<PromptTranscriptRole>().toEqualTypeOf<ChatMessageRole>();
     expectTypeOf<ChatReplyPromptRole>().toEqualTypeOf<ChatMessageRole>();
+  });
+
+  it('the trim strategies match the sampler preset contract', () => {
+    expectTypeOf<PromptContextTrimStrategy>().toEqualTypeOf<ContextTrimStrategy>();
   });
 
   it('the reply token limit matches the contract: a token count or unlimited', () => {

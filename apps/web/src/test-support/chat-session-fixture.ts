@@ -2,16 +2,21 @@ import type { ChatMessageDto, ChatSessionDto } from '@immersion/contracts/chats'
 
 import { disabledWorldNotes } from './world-notes-fixture';
 
-function messageOf(chatId: string, content: string, index: number): ChatMessageDto {
+export function buildChatMessage(overrides: Partial<ChatMessageDto> = {}): ChatMessageDto {
   return {
     attachments: [],
-    content,
+    content: 'Привет',
     createdAt: '2026-12-02T10:00:00.000Z',
-    id: `${chatId}:${index + 1}`,
+    id: 'chat-1:1',
     reasoning: null,
-    role: index % 2 === 0 ? 'user' : 'assistant',
+    role: 'user',
     stoppedAtTokenLimit: false,
+    ...overrides,
   };
+}
+
+function messageOf(chatId: string, content: string, index: number): ChatMessageDto {
+  return buildChatMessage({ content, id: `${chatId}:${index + 1}`, role: index % 2 === 0 ? 'user' : 'assistant' });
 }
 
 export function buildChatSession(chatId: string, contents: readonly string[]): ChatSessionDto {

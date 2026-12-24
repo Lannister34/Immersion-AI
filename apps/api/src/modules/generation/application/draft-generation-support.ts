@@ -1,4 +1,5 @@
 import type { ChatGenerationSettingsDto } from '@immersion/contracts/chats';
+import { TAG_LIST_MAX_COUNT, TAG_MAX_LENGTH } from '@immersion/contracts/fields';
 import type { ResponseLanguage } from '@immersion/contracts/settings';
 
 import { resolveChatGenerationSettings } from '../../prompting/index.js';
@@ -151,9 +152,6 @@ export function normalizeDraftText(value: unknown, maxLength: number): string {
   return value.trim().slice(0, maxLength);
 }
 
-const DRAFT_TAG_MAX_LENGTH = 60;
-const DRAFT_TAGS_MAX_COUNT = 50;
-
 export function normalizeDraftTags(value: unknown): string[] {
   if (!Array.isArray(value)) {
     return [];
@@ -162,13 +160,13 @@ export function normalizeDraftTags(value: unknown): string[] {
   const tags: string[] = [];
 
   for (const item of value) {
-    const tag = normalizeDraftText(item, DRAFT_TAG_MAX_LENGTH);
+    const tag = normalizeDraftText(item, TAG_MAX_LENGTH);
 
     if (tag.length > 0 && !tags.includes(tag)) {
       tags.push(tag);
     }
 
-    if (tags.length >= DRAFT_TAGS_MAX_COUNT) {
+    if (tags.length >= TAG_LIST_MAX_COUNT) {
       break;
     }
   }
