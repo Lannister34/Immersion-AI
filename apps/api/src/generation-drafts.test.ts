@@ -8,6 +8,7 @@ import {
   GenerateScenarioDraftResponseSchema,
   GenerateScenarioFirstMessageResponseSchema,
 } from '@immersion/contracts/generation';
+import { SaveLorebookCommandSchema } from '@immersion/contracts/lorebooks';
 import { SaveScenarioCommandSchema } from '@immersion/contracts/scenarios';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -120,6 +121,47 @@ describe('generation draft routes', () => {
       const requestBody = readProviderChatRequest(api().http);
       const submittedContent = submittedText(requestBody);
       expect(submittedContent).toContain('Виктор Крамер');
+    });
+
+    it('cuts over-long generated fields and tags to the character save limits', async () => {
+      const overlong = 'я'.repeat(20_001);
+      const longTags = Array.from({ length: 51 }, (_, index) => String(index).padEnd(61, 'т'));
+      answerWith(
+        fenced({
+          name: overlong,
+          description: overlong,
+          personality: overlong,
+          scenario: overlong,
+          firstMessage: overlong,
+          exampleDialogue: overlong,
+          tags: longTags,
+        }),
+      );
+      const response = await api().app.inject({
+        method: 'POST',
+        url: '/api/generation/character',
+        payload: { concept: 'Болтливый архивариус' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      const draft = GenerateCharacterDraftResponseSchema.parse(response.json());
+      expect({
+        name: draft.name.length,
+        description: draft.description.length,
+        personality: draft.personality.length,
+        scenario: draft.scenario.length,
+        firstMessage: draft.firstMessage.length,
+        exampleDialogue: draft.exampleDialogue.length,
+      }).toEqual({
+        name: 200,
+        description: 20_000,
+        personality: 5_000,
+        scenario: 5_000,
+        firstMessage: 20_000,
+        exampleDialogue: 20_000,
+      });
+      expect(draft.tags).toEqual(longTags.slice(0, 50).map((tag) => tag.slice(0, 60)));
+      expect(SaveCharacterCommandSchema.safeParse(draft).success).toBe(true);
     });
 
     it('returns 502 provider_generation_failed for unparseable provider output', async () => {
@@ -492,6 +534,23 @@ describe('generation draft routes', () => {
       expect(payload.name).toBe('Моё название');
     });
 
+    it('cuts an over-long generated name, content and first message to the scenario save limits', async () => {
+      const overlong = 'я'.repeat(20_001);
+      answerWith(fenced({ name: overlong, content: overlong, firstMessage: overlong, tags: [] }));
+      const response = await api().app.inject({
+        method: 'POST',
+        url: '/api/generation/scenario',
+        payload: { concept: 'Бесконечная лекция' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      const draft = GenerateScenarioDraftResponseSchema.parse(response.json());
+      expect(draft.name).toHaveLength(200);
+      expect(draft.content).toHaveLength(20_000);
+      expect(draft.firstMessage).toHaveLength(20_000);
+      expect(SaveScenarioCommandSchema.safeParse(draft).success).toBe(true);
+    });
+
     it('returns 502 provider_generation_failed for unparseable provider output', async () => {
       answerWith('Сценарий: жили-были, без JSON.');
       const response = await api().app.inject({
@@ -716,6 +775,24 @@ describe('generation draft routes', () => {
       const submittedContent = submittedText(requestBody);
       expect(submittedContent).toContain('Создай лорбук с 2 записями');
       expect(submittedContent).toContain('Постапокалиптические пустоши');
+    });
+
+    it('cuts an over-long generated name, entry content and keys to the lorebook save limits', async () => {
+      const overlong = 'я'.repeat(20_001);
+      const longKeys = Array.from({ length: 101 }, (_, index) => String(index).padEnd(201, 'к'));
+      answerWith(fenced({ name: overlong, entries: [{ content: overlong, keys: longKeys }] }));
+      const response = await api().app.inject({
+        method: 'POST',
+        url: '/api/generation/lorebook',
+        payload: { concept: 'Мир длинных слов', entryCount: 1 },
+      });
+
+      expect(response.statusCode).toBe(200);
+      const draft = GenerateLorebookDraftResponseSchema.parse(response.json());
+      expect(draft.name).toHaveLength(200);
+      expect(draft.entries[0]?.content).toHaveLength(20_000);
+      expect(draft.entries[0]?.keys).toEqual(longKeys.slice(0, 100).map((key) => key.slice(0, 200)));
+      expect(SaveLorebookCommandSchema.safeParse(draft).success).toBe(true);
     });
 
     it('returns 502 provider_generation_failed for unparseable provider output', async () => {
