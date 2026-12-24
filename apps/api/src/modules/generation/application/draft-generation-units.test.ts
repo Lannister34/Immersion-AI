@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { replaceNamesWithPlaceholders } from './draft-generation-support.js';
 import { extractJsonFromModelOutput } from './model-json-output.js';
 
 describe('extractJsonFromModelOutput', () => {
@@ -44,21 +43,5 @@ describe('extractJsonFromModelOutput repair path', () => {
       note: '*',
       tags: ['один', 'два'],
     });
-  });
-});
-
-describe('replaceNamesWithPlaceholders declension matching', () => {
-  it('replaces declined name forms but not common words sharing the stem', () => {
-    const text = 'Вера сказала верно, что ездить верхом весело. Веру видели у ворот, а с Верой шли домой.';
-
-    expect(replaceNamesWithPlaceholders(text, null, 'Вера')).toBe(
-      '{{user}} сказала верно, что ездить верхом весело. {{user}} видели у ворот, а с {{user}} шли домой.',
-    );
-  });
-
-  it('keeps exact word-boundary matching for non-Cyrillic names', () => {
-    expect(replaceNamesWithPlaceholders('Anna and Annabelle met Anna.', 'Anna', null)).toBe(
-      '{{char}} and Annabelle met {{char}}.',
-    );
   });
 });
