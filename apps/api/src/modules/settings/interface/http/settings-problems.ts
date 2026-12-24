@@ -1,10 +1,11 @@
 import { problem } from '../../../../platform/http/problem.js';
 import { createProblemTable, type ProblemTable, problemFor } from '../../../../platform/http/problem-table.js';
-import { ModelBindingNotFoundError } from '../../application/model-binding-mutations.js';
 import { ReplyLimitExceedsContextError } from '../../application/reply-limit-exceeds-context-error.js';
-import { LastSamplerPresetError, SamplerPresetNotFoundError } from '../../application/sampler-preset-mutations.js';
 import { UnreadableUserSettingsError } from '../../application/unreadable-user-settings-error.js';
 import { UserSettingsReadFailedError } from '../../application/user-settings-read-failed-error.js';
+import { LastSamplerPresetError } from '../../domain/last-sampler-preset-error.js';
+import { ModelBindingNotFoundError } from '../../domain/model-binding-not-found-error.js';
+import { SamplerPresetNotFoundError } from '../../domain/sampler-preset-not-found-error.js';
 
 const UNREADABLE_USER_SETTINGS_MESSAGE =
   'Файл user-settings.json не читается как JSON-объект, поэтому изменения не сохранены. Исправьте JSON в этом файле — до тех пор показываются значения по умолчанию.';
