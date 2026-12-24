@@ -36,6 +36,16 @@ describe('PanelResizeHandle', () => {
     expect(write.mock.calls).toEqual([[WIDTH_KEY, '440']]);
   });
 
+  it('leaves the saved width alone when the handle is only clicked', () => {
+    stubPointerCapture();
+    render(<PanelResizeHandle />);
+    window.localStorage.setItem(WIDTH_KEY, '500');
+
+    fireEvent.pointerUp(dragHandleTo(), { pointerId: 1 });
+
+    expect(window.localStorage.getItem(WIDTH_KEY)).toBe('500');
+  });
+
   it('saves the reached width when the panel closes in the middle of a drag', () => {
     stubPointerCapture();
     const { unmount } = render(<PanelResizeHandle />);

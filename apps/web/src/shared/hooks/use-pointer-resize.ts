@@ -18,8 +18,10 @@ export function usePointerResize({ onEnd, onMove }: PointerResizeOptions): Point
 
     const handle = event.currentTarget;
     const { pointerId } = event;
+    let hasMoved = false;
     const onPointerMove = (moveEvent: PointerEvent) => {
       if (moveEvent.pointerId === pointerId) {
+        hasMoved = true;
         onMove(moveEvent.clientX);
       }
     };
@@ -33,7 +35,9 @@ export function usePointerResize({ onEnd, onMove }: PointerResizeOptions): Point
       handle.removeEventListener('pointerup', onPointerEnd);
       handle.removeEventListener('pointercancel', onPointerEnd);
       endDragRef.current = null;
-      onEnd();
+      if (hasMoved) {
+        onEnd();
+      }
     };
 
     handle.addEventListener('pointermove', onPointerMove);
