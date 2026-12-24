@@ -21,5 +21,13 @@ export async function readChatAttachmentDataUrl(
 
   const mimeType = detectImageMimeType(bytes) ?? mimeTypeOfAttachmentId(attachmentId);
 
-  return mimeType ? `data:${mimeType};base64,${bytes.toString('base64')}` : null;
+  if (!mimeType) {
+    logger.warn(
+      { attachmentId, chatId },
+      'Chat attachment is not a recognized image; the image is left out of the prompt',
+    );
+    return null;
+  }
+
+  return `data:${mimeType};base64,${bytes.toString('base64')}`;
 }

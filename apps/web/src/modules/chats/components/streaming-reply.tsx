@@ -8,6 +8,7 @@ import { ReasoningBlock } from './reasoning-block';
 export interface StreamingReplyProps {
   avatarUrl: string | null;
   formatting: MessageFormatting;
+  isStreamLost: boolean;
   reasoning: string;
   showReasoning: boolean;
   startedAt: string | null;
@@ -26,6 +27,7 @@ function formatElapsed(seconds: number): string {
 export function StreamingReply({
   avatarUrl,
   formatting,
+  isStreamLost,
   reasoning,
   showReasoning,
   startedAt,
@@ -55,6 +57,11 @@ export function StreamingReply({
         </div>
         {showReasoning && reasoning.length > 0 ? <ReasoningBlock defaultOpen text={reasoning} /> : null}
         {text.length > 0 ? <div className="bubble">{renderMessageContent(text, formatting)}</div> : null}
+        {isStreamLost ? (
+          <p className="muted" role="status" style={{ fontSize: 'var(--fz-xs)', margin: '4px 0 0' }}>
+            Связь с потоком ответа потеряна — ответ появится после завершения.
+          </p>
+        ) : null}
       </div>
     </div>
   );

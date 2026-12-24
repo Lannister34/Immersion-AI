@@ -1,7 +1,12 @@
 import path from 'node:path';
 
 import type { ApiConfig } from '../config/api-config.js';
-import { type CharacterStore, createFileCharacterStore } from '../modules/characters/index.js';
+import {
+  type CharacterAvatarStore,
+  type CharacterCardStore,
+  createFileCharacterAvatarStore,
+  createFileCharacterCardStore,
+} from '../modules/characters/index.js';
 import { type ChatAttachmentStore, type ChatRepository, FileChatRepository } from '../modules/chats/index.js';
 import {
   type ChatCompletionClient,
@@ -51,7 +56,8 @@ export interface ApiDependencies {
   readonly runtimeProcess: RuntimeProcess;
   readonly modelScanner: ModelScanner;
   readonly chatCompletionClient: ChatCompletionClient;
-  readonly characterStore: CharacterStore;
+  readonly characterCards: CharacterCardStore;
+  readonly characterAvatars: CharacterAvatarStore;
   readonly lorebookStore: LorebookStore;
   readonly scenarioStore: ScenarioStore;
   readonly libraryPromptStore: LibraryPromptStore;
@@ -93,6 +99,7 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
     runtimeConfig: new RuntimeConfigRepository({ document: userSettings, runtimeProcess }),
     runtimeProcess,
   };
+  const charactersDirectory = path.join(config.dataRoot, 'characters');
   const chatRepository =
     overrides.chatRepository ??
     new FileChatRepository({
@@ -110,9 +117,10 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
     runtimeProcess,
     modelScanner,
     chatCompletionClient: overrides.chatCompletionClient ?? createChatCompletionClient({ httpFetch, logger }),
-    characterStore:
-      overrides.characterStore ??
-      createFileCharacterStore({ directory: path.join(config.dataRoot, 'characters'), logger }),
+    characterCards:
+      overrides.characterCards ?? createFileCharacterCardStore({ directory: charactersDirectory, logger }),
+    characterAvatars:
+      overrides.characterAvatars ?? createFileCharacterAvatarStore({ directory: charactersDirectory, logger }),
     lorebookStore:
       overrides.lorebookStore ?? createFileLorebookStore({ directory: path.join(config.dataRoot, 'worlds'), logger }),
     scenarioStore:

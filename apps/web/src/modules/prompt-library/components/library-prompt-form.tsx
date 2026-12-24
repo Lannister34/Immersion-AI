@@ -8,7 +8,6 @@ import { type UseMutationResult, useMutation, useQueryClient } from '@tanstack/r
 import { useNavigate } from '@tanstack/react-router';
 import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
-import { Topbar } from '../../../app/layout/topbar';
 import { useEditorDraft } from '../../../shared/drafts/use-editor-draft';
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { DraftRestoredNotice } from '../../../shared/ui/draft-restored-notice';
@@ -16,6 +15,7 @@ import { ErrorBanner } from '../../../shared/ui/error-banner';
 import { Field } from '../../../shared/ui/field';
 import { ChatIcon, CopyIcon, DownloadIcon, TrashIcon } from '../../../shared/ui/icons';
 import { TemplateTextarea } from '../../../shared/ui/template-textarea';
+import { Topbar } from '../../../shared/ui/topbar';
 import { createLibraryPrompt, overwriteLibraryPrompt, updateLibraryPrompt } from '../api/library-prompt-requests';
 import { isLibraryPromptConflict, libraryPromptErrorMessage } from '../lib/library-prompt-errors';
 import { libraryPromptFileName, serializeLibraryPromptFile } from '../lib/library-prompt-file';

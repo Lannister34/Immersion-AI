@@ -12,6 +12,7 @@ import { buildCharacterCardPng } from '../../../../test-support/character-card-p
 import { useTestApi } from '../../../../test-support/use-test-api.js';
 
 const EMOJI = '\u{1F409}';
+const PAYLOADS_THAT_ARE_NOT_OBJECTS = [{ payload: null }, { payload: [] }, { payload: 42 }, { payload: 'Эмбер' }];
 
 async function foldsCase(directory: string, existingFileName: string): Promise<boolean> {
   try {
@@ -151,6 +152,35 @@ describe('character routes: file names as ids', () => {
     ]);
   });
 
+  it.each(
+    PAYLOADS_THAT_ARE_NOT_OBJECTS,
+  )('a legacy PNG whose card payload is $payload leaves the character list loading', async ({ payload }) => {
+    await fs.mkdir(charactersDirectory(), { recursive: true });
+    await fs.writeFile(path.join(charactersDirectory(), 'Сломанная.png'), buildCharacterCardPng(payload));
+    await writeCharacterFile('Обычный.json', 'Обычный');
+
+    expect(await listedIds()).toEqual(['Обычный.json']);
+    expect(await readCharacter('Обычный.json')).toMatchObject({ name: 'Обычный' });
+    expect((await fs.readdir(charactersDirectory())).sort()).toEqual(['Обычный.json', 'Сломанная.png'].sort());
+  });
+
+  it.each(
+    PAYLOADS_THAT_ARE_NOT_OBJECTS,
+  )('importing a card whose payload is $payload answers 400 invalid_character_card', async ({ payload }) => {
+    const response = await api().app.inject({
+      method: 'POST',
+      url: '/api/characters/import',
+      payload: { contentBase64: buildCharacterCardPng(payload).toString('base64'), fileName: 'Сломанная.png' },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({
+      code: 'invalid_character_card',
+      message: 'В карточке нет данных персонажа.',
+    });
+    expect(await listedIds()).toEqual([]);
+  });
+
   it('two concurrent creates of one name keep both entities', async () => {
     const [first, second] = await Promise.all([createCharacter('Эля', 'первая'), createCharacter('Эля', 'вторая')]);
 
@@ -193,5 +223,84 @@ describe('character routes: file names as ids', () => {
         ['Alice.json', 'Alice.png', 'alice.json'].sort(),
       );
     }
+  });
+});
+
+describe('character routes: cards and avatars', () => {
+  const api = useTestApi();
+
+  const characterUrl = (id: string): string => `/api/characters/${encodeURIComponent(id)}`;
+  const charactersDirectory = (): string => path.join(api().dataRoot, 'characters');
+
+  async function writeStoredFile(fileName: string, content: string | Buffer): Promise<void> {
+    await fs.mkdir(charactersDirectory(), { recursive: true });
+    await fs.writeFile(path.join(charactersDirectory(), fileName), content);
+  }
+
+  async function storedFileNames(): Promise<string[]> {
+    return (await fs.readdir(charactersDirectory())).sort();
+  }
+
+  it('a card that is not JSON is listed under its file name and answers 404, while its avatar is served and deleted', async () => {
+    await writeStoredFile('Сломанный.json', '{');
+    await writeStoredFile('Сломанный.webp', 'image');
+
+    const list = await api().app.inject({ method: 'GET', url: '/api/characters' });
+    const [listed] = CharacterListResponseSchema.parse(list.json()).items;
+    expect(listed).toMatchObject({ id: 'Сломанный.json', name: 'Сломанный' });
+    expect(listed?.avatarUrl).toMatch(
+      new RegExp(`^/api/characters/${encodeURIComponent('Сломанный.json')}/avatar\\?v=\\d+$`, 'u'),
+    );
+
+    const detail = await api().app.inject({ method: 'GET', url: characterUrl('Сломанный.json') });
+    expect(detail.statusCode).toBe(404);
+    const saved = await api().app.inject({
+      method: 'PUT',
+      url: characterUrl('Сломанный.json'),
+      payload: { name: 'Замена' },
+    });
+    expect(saved.statusCode).toBe(404);
+
+    const avatarUrl = `${characterUrl('Сломанный.json')}/avatar`;
+    const avatar = await api().app.inject({ method: 'GET', url: avatarUrl });
+    expect(avatar.statusCode).toBe(200);
+    expect(avatar.body).toBe('image');
+    expect((await api().app.inject({ method: 'DELETE', url: avatarUrl })).statusCode).toBe(204);
+    expect((await api().app.inject({ method: 'GET', url: avatarUrl })).json()).toMatchObject({
+      code: 'avatar_not_found',
+    });
+    expect(await storedFileNames()).toEqual(['Сломанный.json']);
+  });
+
+  it('a save answers with the submitted fields and the avatar the card already has', async () => {
+    await writeStoredFile('Ирис.json', JSON.stringify({ createdAt: '2026-11-01T10:00:00.000Z', name: 'Ирис' }));
+    await writeStoredFile('Ирис.webp', 'image');
+
+    const saved = await api().app.inject({
+      method: 'PUT',
+      url: characterUrl('Ирис.json'),
+      payload: { description: '  ', name: 'Ирис II', tags: ['маг'] },
+    });
+
+    expect(saved.statusCode).toBe(200);
+    const { character } = CharacterDetailResponseSchema.parse(saved.json());
+    expect(character).toMatchObject({
+      createdAt: '2026-11-01T10:00:00.000Z',
+      description: '  ',
+      id: 'Ирис.json',
+      name: 'Ирис II',
+      tags: ['маг'],
+    });
+    expect(character.avatarUrl).not.toBeNull();
+  });
+
+  it('deleting a card deletes its avatar, and deleting a missing card leaves the image alone', async () => {
+    await writeStoredFile('Ирис.json', JSON.stringify({ name: 'Ирис' }));
+    await writeStoredFile('Ирис.webp', 'image');
+    await writeStoredFile('Чужая.webp', 'image');
+
+    expect((await api().app.inject({ method: 'DELETE', url: characterUrl('Ирис.json') })).statusCode).toBe(204);
+    expect((await api().app.inject({ method: 'DELETE', url: characterUrl('Чужая.json') })).statusCode).toBe(404);
+    expect(await storedFileNames()).toEqual(['Чужая.webp']);
   });
 });
