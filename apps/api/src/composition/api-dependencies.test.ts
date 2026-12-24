@@ -6,7 +6,11 @@ import path from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { type ApiConfig, parseApiConfig } from '../config/api-config.js';
-import { type CharacterStore, createFileCharacterStore } from '../modules/characters/index.js';
+import {
+  type CharacterCardStore,
+  createFileCharacterAvatarStore,
+  createFileCharacterCardStore,
+} from '../modules/characters/index.js';
 import { FileChatRepository } from '../modules/chats/index.js';
 import { InMemoryGenerationJobRegistry } from '../modules/generation/index.js';
 import { type ChatIndex, InMemoryChatIndex } from '../modules/indexing/index.js';
@@ -87,7 +91,9 @@ describe('createApiDependencies', () => {
     };
     const generationJobs = new InMemoryGenerationJobRegistry({ clock });
     const visionProbe: VisionProbe = { getVisionSupport: () => Promise.resolve('supported') };
-    const characterStore = createFileCharacterStore({ directory: path.join(projectRoot, 'персонажи'), logger });
+    const charactersDirectory = path.join(projectRoot, 'персонажи');
+    const characterCards = createFileCharacterCardStore({ directory: charactersDirectory, logger });
+    const characterAvatars = createFileCharacterAvatarStore({ directory: charactersDirectory, logger });
     const lorebookStore = createFileLorebookStore({ directory: path.join(projectRoot, 'миры'), logger });
     const scenarioStore = createFileScenarioStore({ directory: path.join(projectRoot, 'сценарии'), logger });
     const userSettings = createInMemoryUserSettings();
@@ -95,7 +101,8 @@ describe('createApiDependencies', () => {
     const modelScanner = new ModelDirectoryScanner({ clock, logger });
 
     const dependencies = createApiDependencies(parseApiConfig({}, projectRoot), {
-      characterStore,
+      characterAvatars,
+      characterCards,
       chatCompletionClient,
       chatIndex,
       chatRepository,
@@ -121,7 +128,8 @@ describe('createApiDependencies', () => {
     expect(dependencies.generationJobs).toBe(generationJobs);
     expect(dependencies.tokenCounter).toBe(heuristicTokenCounter);
     expect(dependencies.visionProbe).toBe(visionProbe);
-    expect(dependencies.characterStore).toBe(characterStore);
+    expect(dependencies.characterCards).toBe(characterCards);
+    expect(dependencies.characterAvatars).toBe(characterAvatars);
     expect(dependencies.lorebookStore).toBe(lorebookStore);
     expect(dependencies.scenarioStore).toBe(scenarioStore);
     expect(dependencies.userSettings).toBe(userSettings);
@@ -141,7 +149,8 @@ describe('createApiDependencies', () => {
     expect(second.generationJobs).not.toBe(first.generationJobs);
     expect(second.tokenCounter).not.toBe(first.tokenCounter);
     expect(second.visionProbe).not.toBe(first.visionProbe);
-    expect(second.characterStore).not.toBe(first.characterStore);
+    expect(second.characterCards).not.toBe(first.characterCards);
+    expect(second.characterAvatars).not.toBe(first.characterAvatars);
     expect(second.lorebookStore).not.toBe(first.lorebookStore);
     expect(second.scenarioStore).not.toBe(first.scenarioStore);
     expect(first.runtimeProcess).toBeInstanceOf(LlmProcessManager);
@@ -357,7 +366,7 @@ describe('createApiDependencies', () => {
     await writeJson(path.join(config.dataRoot, 'prompts', 'Ведущий.json'), { name: 'Ведущий', text: 'Веди игру.' });
     const dependencies = createApiDependencies(config, { logger: createCapturingLogger().logger });
 
-    expect((await dependencies.characterStore.listCharacters()).map((item) => item.id)).toEqual(['Ирис.json']);
+    expect((await dependencies.characterCards.list()).map((item) => item.id)).toEqual(['Ирис.json']);
     expect((await dependencies.lorebookStore.listLorebooks()).map((item) => item.id)).toEqual(['Мир.json']);
     expect((await dependencies.scenarioStore.listScenarios()).map((item) => item.id)).toEqual(['Порт.json']);
     expect((await dependencies.libraryPromptStore.listLibraryPrompts()).map((item) => item.id)).toEqual([
@@ -371,11 +380,11 @@ describe('createApiDependencies', () => {
     await writeJson(path.join(firstConfig.dataRoot, 'characters', 'Первый.json'), { name: 'Первый' });
     await writeJson(path.join(secondConfig.dataRoot, 'characters', 'Второй.json'), { name: 'Второй' });
     const logger = createCapturingLogger().logger;
-    const first: CharacterStore = createApiDependencies(firstConfig, { logger }).characterStore;
-    const second: CharacterStore = createApiDependencies(secondConfig, { logger }).characterStore;
+    const first: CharacterCardStore = createApiDependencies(firstConfig, { logger }).characterCards;
+    const second: CharacterCardStore = createApiDependencies(secondConfig, { logger }).characterCards;
 
-    expect((await first.listCharacters()).map((item) => item.name)).toEqual(['Первый']);
-    expect((await second.listCharacters()).map((item) => item.name)).toEqual(['Второй']);
+    expect((await first.list()).map((item) => item.name)).toEqual(['Первый']);
+    expect((await second.list()).map((item) => item.name)).toEqual(['Второй']);
   });
 
   it('two apps on different data roots keep separate chat indexes and write queues', async () => {
