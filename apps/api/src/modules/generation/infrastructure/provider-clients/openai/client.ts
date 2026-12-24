@@ -1,6 +1,6 @@
 import { fetchRefusingRedirects } from '../../../../../platform/outbound-http/fetch-refusing-redirects.js';
 import type { HttpFetch } from '../../../../../platform/outbound-http/http-fetch.js';
-import { resolveChatCompletionsUrl } from '../../../../providers/index.js';
+import { resolveProviderApiUrl } from '../../../../providers/index.js';
 import type {
   ChatCompletionClient,
   ChatCompletionRequest,
@@ -22,10 +22,11 @@ export class OpenAiClient implements ChatCompletionClient {
   }
 
   async completeChat(request: ChatCompletionRequest): Promise<ChatCompletionResponse> {
+    const url = resolveProviderApiUrl(request.endpoint.baseUrl, 'chat/completions');
     let response: Response;
 
     try {
-      response = await fetchRefusingRedirects(this.httpFetch, resolveChatCompletionsUrl(request.endpoint), {
+      response = await fetchRefusingRedirects(this.httpFetch, url, {
         method: 'POST',
         headers: buildOpenAiHeaders(request.endpoint.apiKey),
         body: JSON.stringify(buildOpenAiBody(request)),

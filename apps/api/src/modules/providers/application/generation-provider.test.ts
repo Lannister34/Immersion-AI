@@ -57,6 +57,38 @@ describe('resolveGenerationProviderEndpoint', () => {
     ).rejects.toBeInstanceOf(GenerationProviderUnavailableError);
   });
 
+  it.each([
+    'not-a-url',
+    '127.0.0.1:5001',
+    'ftp://127.0.0.1:5001',
+    'http://',
+    '/',
+  ])('reports the unusable external URL %s as GenerationProviderUnavailableError naming it', async (url) => {
+    await expect(
+      resolveOn({ activeProvider: 'custom', backendMode: 'external', providerConfigs: { custom: { url } } }),
+    ).rejects.toEqual(new GenerationProviderUnavailableError(`Provider URL is invalid: ${url}`));
+  });
+
+  it('names the unusable URL before the missing key, in the order readiness reports them', async () => {
+    await expect(
+      resolveOn({
+        activeProvider: 'openai',
+        backendMode: 'external',
+        providerConfigs: { openai: { url: 'not-a-url' } },
+      }),
+    ).rejects.toThrow('Provider URL is invalid: not-a-url');
+  });
+
+  it('carries the external URL normalized', async () => {
+    const endpoint = await resolveOn({
+      activeProvider: 'custom',
+      backendMode: 'external',
+      providerConfigs: { custom: { url: '  HTTP://LOCALHOST:6001/proxy/v1//  ' } },
+    });
+
+    expect(endpoint.baseUrl).toBe('http://localhost:6001/proxy/v1');
+  });
+
   it('uses the provider default model when none is stored', async () => {
     const endpoint = await resolveOn({
       activeProvider: 'custom',

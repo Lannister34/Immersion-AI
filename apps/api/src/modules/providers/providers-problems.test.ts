@@ -9,28 +9,24 @@ import { createInMemoryUserSettings } from '../../test-support/in-memory-user-se
 import { createProvidersModule, providersProblems } from './index.js';
 
 describe('providers problems', () => {
-  it('reports an unsupported provider URL protocol as 409 generation_provider_unavailable', async () => {
+  it('reports a stored provider URL of an unsupported protocol as 409 generation_provider_unavailable', async () => {
     const http = createHttpStub();
     const logs = createCapturingLogger();
     const providers = createProvidersModule({
       httpFetch: http.fetch,
       logger: logs.logger,
-      runtimeEndpoint: {
-        getRunningEndpoint: () =>
-          Promise.resolve({
-            baseUrl: 'ftp://127.0.0.1:5001',
-            contextSize: null,
-            model: null,
-            visionProjectorPath: null,
-          }),
-      },
-      settingsDocument: createInMemoryUserSettings({ backendMode: 'builtin' }),
+      runtimeEndpoint: { getRunningEndpoint: () => Promise.resolve(null) },
+      settingsDocument: createInMemoryUserSettings({
+        activeProvider: 'custom',
+        backendMode: 'external',
+        providerConfigs: { custom: { url: 'ftp://127.0.0.1:5001' } },
+      }),
     });
     const app = Fastify({ loggerInstance: logs.logger });
     installProblemHandler(app, { table: createProblemTable(providersProblems) });
-    await app.register(providers.routes, { prefix: '/api/providers' });
+    app.get('/endpoint', () => providers.resolveGenerationProviderEndpoint());
 
-    const response = await app.inject({ method: 'GET', url: '/api/providers/connection' });
+    const response = await app.inject({ method: 'GET', url: '/endpoint' });
     await app.close();
 
     expect(response.statusCode).toBe(409);

@@ -3,8 +3,8 @@ import type { ProviderType } from '@immersion/contracts/providers';
 
 import type { Clock } from '../../../platform/clock/clock.js';
 import type { HttpFetch } from '../../../platform/outbound-http/http-fetch.js';
-import { normalizeGenerationProviderBaseUrl } from '../application/generation-provider.js';
 import type { VisionProbe, VisionProbeTarget } from '../application/vision-probe.js';
+import { normalizeProviderBaseUrl, resolveProviderServerRoot } from '../domain/provider-url.js';
 
 const PROBE_TIMEOUT_MS = 1500;
 const KNOWN_TTL_MS = 60_000;
@@ -37,10 +37,6 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
-}
-
-export function resolveProviderOrigin(baseUrl: string): string {
-  return normalizeGenerationProviderBaseUrl(baseUrl).replace(/\/v1$/u, '');
 }
 
 function readLlamaProps(payload: unknown): VisionSupport {
@@ -140,18 +136,17 @@ export class ProviderVisionProbe implements VisionProbe {
       }
     }
 
-    let origin: string;
+    const baseUrl = normalizeProviderBaseUrl(target.baseUrl);
 
-    try {
-      origin = resolveProviderOrigin(target.baseUrl);
-    } catch {
+    if (baseUrl === null) {
       return 'unknown';
     }
 
+    const serverRoot = resolveProviderServerRoot(baseUrl);
     const probes: (() => Promise<VisionSupport>)[] = [
-      async () => readLlamaProps(await fetchJson(this.httpFetch, `${origin}/props`)),
-      async () => readLmStudioModels(await fetchJson(this.httpFetch, `${origin}/api/v1/models`), target.model),
-      async () => readLmStudioModels(await fetchJson(this.httpFetch, `${origin}/api/v0/models`), target.model),
+      async () => readLlamaProps(await fetchJson(this.httpFetch, `${serverRoot}/props`)),
+      async () => readLmStudioModels(await fetchJson(this.httpFetch, `${serverRoot}/api/v1/models`), target.model),
+      async () => readLmStudioModels(await fetchJson(this.httpFetch, `${serverRoot}/api/v0/models`), target.model),
     ];
 
     for (const probe of probes) {

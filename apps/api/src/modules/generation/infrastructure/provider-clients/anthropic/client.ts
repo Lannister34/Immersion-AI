@@ -1,6 +1,6 @@
 import { fetchRefusingRedirects } from '../../../../../platform/outbound-http/fetch-refusing-redirects.js';
 import type { HttpFetch } from '../../../../../platform/outbound-http/http-fetch.js';
-import { resolveAnthropicMessagesUrl } from '../../../../providers/index.js';
+import { resolveProviderApiUrl } from '../../../../providers/index.js';
 import type {
   ChatCompletionClient,
   ChatCompletionRequest,
@@ -26,10 +26,11 @@ export class AnthropicClient implements ChatCompletionClient {
 
   async completeChat(request: ChatCompletionRequest): Promise<ChatCompletionResponse> {
     const maxTokens = request.maxTokens ?? (await this.outputLimits.resolve(request.endpoint, request.signal));
+    const url = resolveProviderApiUrl(request.endpoint.baseUrl, 'messages');
     let response: Response;
 
     try {
-      response = await fetchRefusingRedirects(this.httpFetch, resolveAnthropicMessagesUrl(request.endpoint), {
+      response = await fetchRefusingRedirects(this.httpFetch, url, {
         method: 'POST',
         headers: buildAnthropicHeaders(request.endpoint.apiKey),
         body: JSON.stringify(buildAnthropicBody(request, maxTokens)),

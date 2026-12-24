@@ -615,6 +615,27 @@ describe('OpenAI-compatible endpoint', () => {
     expect(api().http.requestLines()).toEqual([]);
   });
 
+  it.each([
+    false,
+    true,
+  ])('answers a stored URL that is not http(s) with 503 before any stream opens (stream: %s)', async (stream) => {
+    await api().settings.useExternalProvider({ model: 'fixture-model', url: 'ftp://127.0.0.1:6006' });
+
+    const response = await api().app.inject({
+      method: 'POST',
+      payload: { messages: [{ content: 'Привет.', role: 'user' }], stream },
+      url: '/v1/chat/completions',
+    });
+
+    expect(response.statusCode).toBe(503);
+    expect(OpenAiErrorFixtureSchema.parse(response.json()).error).toEqual({
+      code: 'provider_unavailable',
+      message: 'Provider URL is invalid: ftp://127.0.0.1:6006',
+      type: 'server_error',
+    });
+    expect(api().http.requestLines()).toEqual([]);
+  });
+
   it('streams over a real socket although the POST request stream closes as soon as the body is read', async () => {
     answerWith(() => openAiChatStream([{ content: 'Живой ' }, { content: 'поток.' }]));
     const origin = await api().listen();
@@ -732,6 +753,16 @@ describe('OpenAI-compatible endpoint', () => {
     expect(OpenAiModelListFixtureSchema.parse(response.json()).data.map((model) => model.id)).toEqual([
       'fixture-model',
     ]);
+  });
+
+  it.each(['', 'not-a-url'])('lists no models while the stored provider URL is "%s"', async (url) => {
+    await api().settings.useExternalProvider({ model: 'fixture-model', url });
+
+    const response = await api().app.inject({ method: 'GET', url: '/v1/models' });
+
+    expect(response.statusCode).toBe(200);
+    expect(OpenAiModelListFixtureSchema.parse(response.json()).data).toEqual([]);
+    expect(api().http.requestLines()).toEqual([]);
   });
 
   it('lists no models, rather than an invented one, when no provider can answer', async () => {
