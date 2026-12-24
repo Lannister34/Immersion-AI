@@ -9,6 +9,7 @@ import {
   GenerateLorebookDraftCommandSchema,
   GenerateScenarioDraftCommandSchema,
   GenerateScenarioFirstMessageCommandSchema,
+  type GenerationJobEvent,
   GenerationJobEventSchema,
   GenerationJobResponseSchema,
   ListGenerationJobsResponseSchema,
@@ -21,6 +22,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { Clock } from '../../../../platform/clock/clock.js';
 import { clientDisconnectSignal } from '../../../../platform/http/client-disconnect-signal.js';
 import { parseRequest } from '../../../../platform/http/parse-request.js';
+import { openSseStream, type SseStream } from '../../../../platform/http/sse-stream.js';
 import type { TokenCounter } from '../../../prompting/index.js';
 import type { ChatCompletionClient } from '../../application/chat-completion-client.js';
 import { generateCharacterAvatarPrompt } from '../../application/generate-character-avatar-prompt.js';
@@ -55,11 +57,12 @@ import {
   WorldNotesRouteParamsSchema,
 } from './request-schemas.js';
 
-function writeSseEvent(raw: NodeJS.WritableStream, event: unknown) {
+const JOB_EVENTS_HEARTBEAT_MS = 15_000;
+
+function sendJobEvent(stream: SseStream, event: GenerationJobEvent) {
   const parsedEvent = GenerationJobEventSchema.parse(event);
 
-  raw.write(`event: ${parsedEvent.type}\n`);
-  raw.write(`data: ${JSON.stringify(parsedEvent)}\n\n`);
+  stream.send({ data: JSON.stringify(parsedEvent), event: parsedEvent.type });
 }
 
 export interface GenerationRoutesDependencies {
@@ -211,73 +214,18 @@ export function createGenerationRoutes(dependencies: GenerationRoutesDependencie
         throw new GenerationJobNotFoundError(jobId);
       }
 
-      let heartbeat: ReturnType<typeof setInterval> | null = null;
-      let unsubscribe: (() => void) | null = null;
-      let closed = false;
-      const cleanup = () => {
-        if (closed) {
-          return;
+      const stream = openSseStream(reply, { heartbeatMs: JOB_EVENTS_HEARTBEAT_MS });
+      const sendEvent = (event: GenerationJobEvent) => {
+        try {
+          sendJobEvent(stream, event);
+        } catch (error) {
+          request.log.warn({ err: error }, 'Failed to write generation job event; closing stream');
+          stream.close();
         }
-
-        closed = true;
-
-        if (heartbeat) {
-          clearInterval(heartbeat);
-          heartbeat = null;
-        }
-
-        unsubscribe?.();
-        unsubscribe = null;
       };
 
-      request.raw.once('close', cleanup);
-
-      reply.hijack();
-
-      try {
-        reply.raw.writeHead(200, {
-          'Cache-Control': 'no-cache, no-transform',
-          Connection: 'keep-alive',
-          'Content-Type': 'text/event-stream; charset=utf-8',
-          'X-Accel-Buffering': 'no',
-        });
-
-        const writeEvent = (event: unknown) => {
-          if (closed || !reply.raw.writable) {
-            cleanup();
-            return;
-          }
-
-          try {
-            writeSseEvent(reply.raw, event);
-          } catch (error) {
-            request.log.warn({ err: error }, 'Failed to write generation job event; closing stream');
-            cleanup();
-          }
-        };
-
-        writeEvent({
-          job,
-          type: 'generation.job.snapshot',
-        });
-
-        if (closed) {
-          return;
-        }
-
-        unsubscribe = generationJobs.subscribe(jobId, writeEvent);
-        heartbeat = setInterval(() => {
-          if (closed || !reply.raw.writable) {
-            cleanup();
-            return;
-          }
-
-          reply.raw.write(': keepalive\n\n');
-        }, 15_000);
-      } catch (error) {
-        request.log.error({ err: error }, 'Failed to open generation job event stream');
-        reply.raw.end();
-      }
+      sendEvent({ job, type: 'generation.job.snapshot' });
+      stream.onClose(generationJobs.subscribe(jobId, sendEvent));
     });
   };
 }

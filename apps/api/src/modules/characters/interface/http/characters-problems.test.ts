@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CharacterNotFoundError } from '../../application/get-character-avatar.js';
+import { CharacterNotFoundError } from '../../application/character-errors.js';
 import { InvalidCharacterCardError } from '../../domain/png-character-card.js';
 import { charactersProblems } from './characters-problems.js';
 

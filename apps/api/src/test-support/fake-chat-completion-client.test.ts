@@ -18,19 +18,24 @@ const REQUEST: ChatCompletionRequest = {
 
 describe('FakeChatCompletionClient', () => {
   it('answers with the scripted replies in order and records every request', async () => {
-    const client = new FakeChatCompletionClient()
-      .reply({ content: 'первый' })
-      .reply({ content: '', reasoning: 'мысль' });
+    const client = new FakeChatCompletionClient().reply({ content: 'первый' }).reply({
+      content: '',
+      finishReason: 'length',
+      reasoning: 'мысль',
+      usage: { completionTokens: 8, promptTokens: 3 },
+    });
 
     await expect(client.completeChat(REQUEST)).resolves.toEqual({
       content: 'первый',
+      finishReason: 'stop',
       reasoning: '',
-      stoppedAtTokenLimit: false,
+      usage: null,
     });
     await expect(client.completeChat(REQUEST)).resolves.toEqual({
       content: '',
+      finishReason: 'length',
       reasoning: 'мысль',
-      stoppedAtTokenLimit: false,
+      usage: { completionTokens: 8, promptTokens: 3 },
     });
     expect(client.requests).toEqual([REQUEST, REQUEST]);
   });

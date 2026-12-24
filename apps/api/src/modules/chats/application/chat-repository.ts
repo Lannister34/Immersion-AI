@@ -7,7 +7,7 @@ import type {
   ChatWorldNotesRecord,
   CreateGenericChatInput,
 } from '../domain/chat-records.js';
-import type { ChatFileStatRecord, ChatSummaryWithSearchText } from './chat-read-model.js';
+import type { ChatFileStatRecord, ChatIndexEntryRead } from './chat-read-model.js';
 import type { TranscriptMessageFingerprint, TranscriptPrecondition } from './transcript-precondition.js';
 
 export interface ForkGenericChatInput {
@@ -80,7 +80,7 @@ export interface ChatRepository {
   getGenericChatSession(chatId: string): Promise<ChatSessionRecord | null>;
   listChatFileStats(): Promise<ChatFileStatRecord[]>;
   readChatExport(chatId: string): Promise<ChatExportRecord | null>;
-  readChatSummaryWithSearchText(chatId: string): Promise<ChatSummaryWithSearchText | null>;
+  readChatIndexEntry(chatId: string): Promise<ChatIndexEntryRead>;
   replaceTrailingGenericChatMessages(
     chatId: string,
     input: ReplaceTrailingGenericChatMessagesInput,

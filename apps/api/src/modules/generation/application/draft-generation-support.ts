@@ -1,9 +1,12 @@
 import type { ChatGenerationSettingsDto } from '@immersion/contracts/chats';
+import { TAG_LIST_MAX_COUNT, TAG_MAX_LENGTH } from '@immersion/contracts/fields';
 import type { ResponseLanguage } from '@immersion/contracts/settings';
 
 import { resolveChatGenerationSettings } from '../../prompting/index.js';
 import type { ChatCompletionEndpoint, ChatCompletionSamplingOptions } from './chat-completion-client.js';
+import { cutDraftText } from './cut-draft-text.js';
 import type { DraftGenerationDependencies } from './generation-ports.js';
+import { replacePlayerName } from './replace-player-name.js';
 
 export type DraftPromptLanguage = 'en' | 'ru';
 
@@ -104,55 +107,17 @@ export function buildPlayerContextBlock(context: DraftGenerationContext): string
 - Name: ${context.userName.trim() || 'N/A'}${personaLine}`;
 }
 
-const RUSSIAN_DECLENSION_ENDINGS = '(?:ами|ями|ах|ях|ой|ей|ёй|ою|ею|ом|ем|ём|ью|ам|ям|[аяоеёиыуюй])?';
-
-function nameToRegex(name: string): RegExp {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-
-  if (/^[Ѐ-ӿ]+$/u.test(name) && name.length >= 3) {
-    const stem = name.replace(/[аяоеёиыйьую]$/iu, '');
-
-    if (stem.length >= 2) {
-      const stemEscaped = stem.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-
-      return new RegExp(
-        `(?<![\\u0400-\\u04FF])${stemEscaped}${RUSSIAN_DECLENSION_ENDINGS}(?![\\u0400-\\u04FF])`,
-        'giu',
-      );
-    }
-  }
-
-  return new RegExp(`\\b${escaped}\\b`, 'giu');
-}
-
-export function replaceNamesWithPlaceholders(
-  text: string,
-  characterName: string | null,
-  userName: string | null,
-): string {
-  let result = text;
-
-  if (characterName?.trim()) {
-    result = result.replace(nameToRegex(characterName.trim()), '{{char}}');
-  }
-
-  if (userName?.trim()) {
-    result = result.replace(nameToRegex(userName.trim()), '{{user}}');
-  }
-
-  return result;
-}
-
 export function normalizeDraftText(value: unknown, maxLength: number): string {
   if (typeof value !== 'string') {
     return '';
   }
 
-  return value.trim().slice(0, maxLength);
+  return cutDraftText(value.trim(), maxLength);
 }
 
-const DRAFT_TAG_MAX_LENGTH = 60;
-const DRAFT_TAGS_MAX_COUNT = 50;
+export function normalizeDraftSceneText(value: unknown, userName: string, maxLength: number): string {
+  return typeof value === 'string' ? normalizeDraftText(replacePlayerName(value, userName), maxLength) : '';
+}
 
 export function normalizeDraftTags(value: unknown): string[] {
   if (!Array.isArray(value)) {
@@ -162,13 +127,13 @@ export function normalizeDraftTags(value: unknown): string[] {
   const tags: string[] = [];
 
   for (const item of value) {
-    const tag = normalizeDraftText(item, DRAFT_TAG_MAX_LENGTH);
+    const tag = normalizeDraftText(item, TAG_MAX_LENGTH);
 
     if (tag.length > 0 && !tags.includes(tag)) {
       tags.push(tag);
     }
 
-    if (tags.length >= DRAFT_TAGS_MAX_COUNT) {
+    if (tags.length >= TAG_LIST_MAX_COUNT) {
       break;
     }
   }

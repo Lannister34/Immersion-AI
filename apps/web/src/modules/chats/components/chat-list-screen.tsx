@@ -1,17 +1,16 @@
-import type { CreateChatCommand } from '@immersion/contracts/chats';
 import { CHAT_IMPORT_MAX_BYTES, CHAT_IMPORT_MAX_MEGABYTES } from '@immersion/contracts/fields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ChangeEvent, type ReactNode, useDeferredValue, useMemo, useRef, useState } from 'react';
 
-import { Topbar } from '../../../app/layout/topbar';
 import { isApiProblem } from '../../../shared/api/api-error';
 import { unconfirmedWriteMessage } from '../../../shared/api/unconfirmed-write-message';
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { pluralRu } from '../../../shared/lib/plural';
 import { readFileAsBase64 } from '../../../shared/lib/read-file-as-base64';
 import { PlusIcon, SearchIcon, SortIcon, UploadIcon } from '../../../shared/ui/icons';
-import { createChat } from '../api/create-chat';
+import { Topbar } from '../../../shared/ui/topbar';
+import { useStartChat } from '../../chat-start';
 import { importChat } from '../api/import-chat';
 import { chatListQueryKey, chatListQueryOptions } from '../queries/chat-list-query';
 import { ChatListRow } from './chat-list-row';
@@ -102,13 +101,7 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
   const [importNotice, setImportNotice] = useState<ImportNotice | null>(null);
   const deferredSearch = useDeferredValue(search);
   const chatListQuery = useQuery(chatListQueryOptions(deferredSearch));
-  const createMutation = useMutation({
-    mutationFn: (command: CreateChatCommand) => createChat(command),
-    onSuccess: async (response) => {
-      await queryClient.invalidateQueries({ queryKey: chatListQueryKey });
-      await navigate({ to: '/chat/$chatId', params: { chatId: response.chat.id } });
-    },
-  });
+  const startChat = useStartChat();
   const importMutation = useMutation({
     mutationFn: async (file: File) => {
       if (file.size > CHAT_IMPORT_MAX_BYTES) {
@@ -190,8 +183,8 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
           <div className="row gap-8 empty__actions">
             <button
               className="btn btn--primary"
-              disabled={createMutation.isPending}
-              onClick={() => createMutation.mutate({})}
+              disabled={startChat.isPending}
+              onClick={() => startChat.start({})}
               type="button"
             >
               <PlusIcon size={13} /> Свободный чат
@@ -249,14 +242,14 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
               <span className="btn__label">{importMutation.isPending ? 'Импорт…' : 'Импорт'}</span>
             </button>
             <NewChatPromptSelect
-              disabled={createMutation.isPending}
-              onStart={(promptId) => createMutation.mutate({ systemPromptId: promptId })}
+              disabled={startChat.isPending}
+              onStart={(promptId) => startChat.start({ systemPromptId: promptId })}
             />
             <button
               className="btn btn--primary"
-              disabled={createMutation.isPending}
+              disabled={startChat.isPending}
               onClick={() => {
-                createMutation.mutate({});
+                startChat.start({});
               }}
               type="button"
             >
@@ -349,9 +342,9 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
         </div>
         <div className="page__body">
           {body}
-          {createMutation.isError ? (
+          {startChat.error ? (
             <div className="empty" style={{ marginTop: 16 }}>
-              <p>{unconfirmedWriteMessage(createMutation.error) ?? CREATE_CHAT_FAILED_MESSAGE}</p>
+              <p>{unconfirmedWriteMessage(startChat.error) ?? CREATE_CHAT_FAILED_MESSAGE}</p>
             </div>
           ) : null}
         </div>

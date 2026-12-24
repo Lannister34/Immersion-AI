@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { fieldErrorId } from './field-error-id';
+import { FieldError } from './field-error';
 
 export interface FieldProps {
   action?: ReactNode;
@@ -30,15 +30,7 @@ export function Field({ action, children, error, hint, id, label, required }: Fi
           {hint}
         </div>
       ) : null}
-      {error ? (
-        <div
-          id={fieldErrorId(id)}
-          role="alert"
-          style={{ color: 'var(--danger)', fontSize: 'var(--fz-2xs)', marginTop: 4 }}
-        >
-          {error}
-        </div>
-      ) : null}
+      {error ? <FieldError fieldId={id}>{error}</FieldError> : null}
     </div>
   );
 }

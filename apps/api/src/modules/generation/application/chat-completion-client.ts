@@ -33,10 +33,18 @@ export interface ChatCompletionRequest {
   signal?: AbortSignal | undefined;
 }
 
+export type ChatCompletionFinishReason = 'content_filter' | 'length' | 'stop';
+
+export interface ChatCompletionUsage {
+  completionTokens: number;
+  promptTokens: number;
+}
+
 export interface ChatCompletionResponse {
   content: string;
+  finishReason: ChatCompletionFinishReason | null;
   reasoning: string;
-  stoppedAtTokenLimit: boolean;
+  usage: ChatCompletionUsage | null;
 }
 
 export interface ChatCompletionClient {

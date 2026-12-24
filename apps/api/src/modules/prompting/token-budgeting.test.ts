@@ -14,6 +14,10 @@ function buildSession(messages: ChatSessionDto['messages'], systemPrompt: string
   return chatSessionFixture({ messages, systemPrompt, title: 'Budget test' });
 }
 
+function systemLine(id: string, content: string): ChatSessionDto['messages'][number] {
+  return { ...userMessage(id, content), role: 'system' };
+}
+
 function userMessage(id: string, content: string): ChatSessionDto['messages'][number] {
   return {
     attachments: [],
@@ -178,6 +182,155 @@ describe('token-accurate context budgeting', () => {
     expect(bundle.diagnostics.trimmedMessageCount).toBe(0);
     expect(bundle.diagnostics.budgetStatus).toBe('fits');
     expect(tokenCounter.calls).toHaveLength(1);
+  });
+});
+
+describe('trim_middle past an oversized message', () => {
+  const preset = {
+    ...defaultSamplerPreset,
+    contextTrimStrategy: 'trim_middle' as const,
+    maxContextLength: 40,
+    maxTokens: 5,
+  };
+
+  it('keeps the latest history after a greeting larger than the budget and names what it dropped', async () => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: preset,
+        session: buildSession([
+          userMessage('greeting', 'GREETING'),
+          userMessage('m2', 'EARLY'),
+          userMessage('m3', 'RECENT'),
+          userMessage('m4', 'LATEST'),
+        ]),
+        settings,
+      },
+      buildFakeTokenCounter({ EARLY: 20, GREETING: 500, LATEST: 10, RECENT: 10 }),
+    );
+
+    expect(bundle.messages.map((message) => message.content)).toEqual(['RECENT', 'LATEST']);
+    expect(bundle.diagnostics.trimmedMessageIds).toEqual(['greeting', 'm2']);
+    expect(bundle.diagnostics.trimmedMessageCount).toBe(2);
+    expect(bundle.diagnostics.budgetStatus).toBe('trimmed');
+  });
+});
+
+describe('imported system lines in the transcript', () => {
+  const costs = { LATEST: 10, NARRATOR: 10, OPENING: 10, RECENT: 10, SYSCUSTOM: 5 };
+  const importedChat = [
+    userMessage('m1', 'OPENING'),
+    systemLine('m2', 'NARRATOR early'),
+    userMessage('m3', 'RECENT'),
+    systemLine('m4', 'NARRATOR late'),
+    userMessage('m5', 'LATEST'),
+  ];
+
+  it('trims an imported narrator line in chronological order and keeps a later one in its place', async () => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: {
+          ...defaultSamplerPreset,
+          contextTrimStrategy: 'trim_start',
+          maxContextLength: 40,
+          maxTokens: 5,
+        },
+        session: buildSession(importedChat, 'SYSCUSTOM prompt'),
+        settings,
+      },
+      buildFakeTokenCounter(costs),
+    );
+
+    expect(bundle.messages).toEqual([
+      { content: 'SYSCUSTOM prompt', role: 'system' },
+      { content: 'RECENT', role: 'user' },
+      { content: 'NARRATOR late', role: 'system' },
+      { content: 'LATEST', role: 'user' },
+    ]);
+    expect(bundle.diagnostics.trimmedMessageIds).toEqual(['m1', 'm2']);
+    expect(bundle.diagnostics.tokenEstimate).toMatchObject({
+      finalTotal: 35,
+      system: 5,
+      transcriptAfterTrim: 30,
+      transcriptBeforeTrim: 50,
+    });
+  });
+
+  it('never takes a leading imported line for the assembled system message of a chat that has none', async () => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: {
+          ...defaultSamplerPreset,
+          contextTrimStrategy: 'trim_start',
+          maxContextLength: 25,
+          maxTokens: 5,
+        },
+        session: buildSession([systemLine('m1', 'NARRATOR'), userMessage('m2', 'RECENT'), userMessage('m3', 'LATEST')]),
+        settings,
+      },
+      buildFakeTokenCounter(costs),
+    );
+
+    expect(bundle.messages.map((message) => message.content)).toEqual(['RECENT', 'LATEST']);
+    expect(bundle.diagnostics.trimmedMessageIds).toEqual(['m1']);
+    expect(bundle.diagnostics.systemMessageIncluded).toBe(false);
+    expect(bundle.diagnostics.tokenEstimate.system).toBe(0);
+  });
+
+  it('pins the last line of the chat even when it is an imported system line', async () => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: {
+          ...defaultSamplerPreset,
+          contextTrimStrategy: 'trim_start',
+          maxContextLength: 20,
+          maxTokens: 5,
+        },
+        session: buildSession([userMessage('m1', 'RECENT'), systemLine('m2', 'NARRATOR')], 'SYSCUSTOM prompt'),
+        settings,
+      },
+      buildFakeTokenCounter(costs),
+    );
+
+    expect(bundle.messages.map((message) => message.content)).toEqual(['SYSCUSTOM prompt', 'NARRATOR']);
+    expect(bundle.diagnostics.trimmedMessageIds).toEqual(['m1']);
+    expect(bundle.diagnostics.budgetStatus).toBe('trimmed');
+  });
+
+  it('drops imported lines too when only the fixed parts of the prompt are kept', async () => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: { ...defaultSamplerPreset, maxContextLength: 32_768, maxTokens: 32_768 },
+        session: buildSession(importedChat, 'SYSCUSTOM prompt'),
+        settings,
+      },
+      buildFakeTokenCounter(costs),
+    );
+
+    expect(bundle.diagnostics.budgetStatus).toBe('reply-exceeds-context');
+    expect(bundle.messages.map((message) => message.content)).toEqual(['SYSCUSTOM prompt', 'LATEST']);
+    expect(bundle.diagnostics.trimmedMessageIds).toEqual(['m1', 'm2', 'm3', 'm4']);
+  });
+
+  it('sends a history that fits unchanged, imported lines in place', async () => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: { ...defaultSamplerPreset, maxContextLength: 32_768, maxTokens: 512 },
+        session: buildSession(importedChat, 'SYSCUSTOM prompt'),
+        settings,
+      },
+      buildFakeTokenCounter(costs),
+    );
+
+    expect(bundle.messages.map((message) => message.content)).toEqual([
+      'SYSCUSTOM prompt',
+      'OPENING',
+      'NARRATOR early',
+      'RECENT',
+      'NARRATOR late',
+      'LATEST',
+    ]);
+    expect(bundle.diagnostics.trimmedMessageIds).toEqual([]);
+    expect(bundle.diagnostics.systemMessageIncluded).toBe(true);
   });
 });
 

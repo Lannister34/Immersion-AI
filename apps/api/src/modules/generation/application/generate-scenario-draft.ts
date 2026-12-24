@@ -1,3 +1,4 @@
+import { SCENARIO_FIELD_MAX_LENGTH } from '@immersion/contracts/fields';
 import {
   type GenerateScenarioDraftCommand,
   type GenerateScenarioDraftResponse,
@@ -8,9 +9,9 @@ import {
   buildGenderHint,
   buildPlayerContextBlock,
   type DraftGenerationContext,
+  normalizeDraftSceneText,
   normalizeDraftTags,
   normalizeDraftText,
-  replaceNamesWithPlaceholders,
   resolveDraftGenerationContext,
 } from './draft-generation-support.js';
 import { ProviderGenerationError } from './generation-errors.js';
@@ -110,13 +111,13 @@ export async function generateScenarioDraft(
     signal: options.signal,
   });
   const record = asJsonRecord(extractJsonFromModelOutput(completion.content), 'черновика сценария');
-  const content = replaceNamesWithPlaceholders(normalizeDraftText(record.content, 20_000), null, context.userName);
-  const firstMessage = replaceNamesWithPlaceholders(
-    normalizeDraftText(record.firstMessage ?? record.first_mes, 20_000),
-    null,
+  const content = normalizeDraftSceneText(record.content, context.userName, SCENARIO_FIELD_MAX_LENGTH.content);
+  const firstMessage = normalizeDraftSceneText(
+    record.firstMessage ?? record.first_mes,
     context.userName,
+    SCENARIO_FIELD_MAX_LENGTH.firstMessage,
   );
-  const name = command.name ?? normalizeDraftText(record.name, 200);
+  const name = command.name ?? normalizeDraftText(record.name, SCENARIO_FIELD_MAX_LENGTH.name);
 
   if (name.length === 0) {
     throw new ProviderGenerationError('Модель вернула черновик сценария без названия. Попробуйте ещё раз.');

@@ -1,44 +1,35 @@
 import { avatarContentTypeOf } from './avatar-image-format.js';
-import type { CharacterStore } from './character-store.js';
-
-export class CharacterNotFoundError extends Error {
-  constructor(characterId: string) {
-    super(`Character not found: ${characterId}`);
-    this.name = 'CharacterNotFoundError';
-  }
-}
-
-export class CharacterAvatarNotFoundError extends Error {
-  constructor(characterId: string) {
-    super(`Character has no avatar: ${characterId}`);
-    this.name = 'CharacterAvatarNotFoundError';
-  }
-}
+import type { CharacterAvatarStore } from './character-avatar-store.js';
+import type { CharacterCardStore } from './character-card-store.js';
+import { CharacterAvatarNotFoundError, CharacterNotFoundError } from './character-errors.js';
 
 export interface CharacterAvatarPayload {
-  body: Buffer;
-  contentType: string;
+  readonly bytes: Buffer;
+  readonly contentType: string;
+  readonly version: number;
 }
 
 export interface GetCharacterAvatarDependencies {
-  readonly characterStore: Pick<CharacterStore, 'findCharacterSummary' | 'readCharacterAvatar'>;
+  readonly characterAvatars: Pick<CharacterAvatarStore, 'read'>;
+  readonly characterCards: Pick<CharacterCardStore, 'findSummary'>;
 }
 
 export async function getCharacterAvatar(
   characterId: string,
-  { characterStore }: GetCharacterAvatarDependencies,
+  { characterAvatars, characterCards }: GetCharacterAvatarDependencies,
 ): Promise<CharacterAvatarPayload> {
-  const summary = await characterStore.findCharacterSummary(characterId);
+  const summary = await characterCards.findSummary(characterId);
   if (!summary) {
     throw new CharacterNotFoundError(characterId);
   }
 
-  const body = await characterStore.readCharacterAvatar(summary.id);
-  if (!body) {
+  const avatar = await characterAvatars.read(summary.id);
+  if (!avatar) {
     throw new CharacterAvatarNotFoundError(characterId);
   }
   return {
-    body,
-    contentType: avatarContentTypeOf(body),
+    bytes: avatar.bytes,
+    contentType: avatarContentTypeOf(avatar.bytes),
+    version: avatar.version,
   };
 }

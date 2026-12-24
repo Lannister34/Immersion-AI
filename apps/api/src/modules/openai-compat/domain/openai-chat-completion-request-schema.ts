@@ -31,3 +31,7 @@ export const OpenAiChatCompletionRequestSchema = z
   })
   .passthrough();
 export type OpenAiChatCompletionRequest = z.infer<typeof OpenAiChatCompletionRequestSchema>;
+
+export const OpenAiStreamUsageRequestSchema = z.object({
+  stream_options: z.object({ include_usage: z.literal(true) }),
+});

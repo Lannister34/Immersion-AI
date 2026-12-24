@@ -1,3 +1,4 @@
+import { SCENARIO_FIELD_MAX_LENGTH } from '@immersion/contracts/fields';
 import {
   type GenerateScenarioFirstMessageCommand,
   type GenerateScenarioFirstMessageResponse,
@@ -8,8 +9,7 @@ import {
   buildGenderHint,
   buildPlayerContextBlock,
   type DraftGenerationContext,
-  normalizeDraftText,
-  replaceNamesWithPlaceholders,
+  normalizeDraftSceneText,
   resolveDraftGenerationContext,
 } from './draft-generation-support.js';
 import { ProviderGenerationError } from './generation-errors.js';
@@ -17,7 +17,6 @@ import type { DraftGenerationDependencies, GenerationOptions } from './generatio
 import { SKIP_THINKING_SERVER_EXTENSIONS } from './skip-thinking-server-extensions.js';
 
 const SCENARIO_FIRST_MESSAGE_MAX_TOKENS = 512;
-const SCENARIO_FIRST_MESSAGE_MAX_LENGTH = 20_000;
 
 const SCENARIO_FIRST_MESSAGE_SYSTEM_INSTRUCTION = {
   en: `You are a creative writing assistant for roleplay. Generate an opening message from {{char}}'s perspective to start a roleplay scene.
@@ -85,11 +84,7 @@ export async function generateScenarioFirstMessage(
     serverExtensions: SKIP_THINKING_SERVER_EXTENSIONS,
     signal: options.signal,
   });
-  const value = replaceNamesWithPlaceholders(
-    normalizeDraftText(completion.content, SCENARIO_FIRST_MESSAGE_MAX_LENGTH),
-    null,
-    context.userName,
-  );
+  const value = normalizeDraftSceneText(completion.content, context.userName, SCENARIO_FIELD_MAX_LENGTH.firstMessage);
 
   if (value.length === 0) {
     throw new ProviderGenerationError('Модель вернула пустое первое сообщение сценария. Попробуйте ещё раз.');

@@ -1,8 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { createRootRouteWithContext, createRoute, createRouter } from '@tanstack/react-router';
+import { createRootRouteWithContext, createRoute, createRouter, redirect } from '@tanstack/react-router';
 
 import { CharactersScreen } from '../../modules/characters';
-import { HomeScreen } from '../../modules/chat-shell';
 import { LorebooksScreen } from '../../modules/lorebooks';
 import { ScenariosScreen } from '../../modules/scenarios';
 import { ServerControlScreen } from '../../modules/server-control';
@@ -17,7 +16,7 @@ import { LorebookEditorRouteComponent } from '../../routes/lorebook-editor-route
 import { LorebookNewRouteComponent } from '../../routes/lorebook-new-route-component';
 import { NotFoundRouteComponent } from '../../routes/not-found-route-component';
 import { PromptLibraryRouteComponent } from '../../routes/prompt-library-route-component';
-import { RouteErrorComponent } from '../../routes/route-error-component';
+import { RouteErrorScreen } from '../../routes/route-error-screen';
 import { ScenarioEditorRouteComponent } from '../../routes/scenario-editor-route-component';
 import { ScenarioNewRouteComponent } from '../../routes/scenario-new-route-component';
 import { RootLayout } from '../layout/root-layout';
@@ -28,14 +27,15 @@ interface AppRouterContext {
 
 const rootRoute = createRootRouteWithContext<AppRouterContext>()({
   component: RootLayout,
-  errorComponent: RouteErrorComponent,
   notFoundComponent: NotFoundRouteComponent,
 });
 
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  component: HomeScreen,
+  beforeLoad: () => {
+    throw redirect({ to: '/chat' });
+  },
 });
 
 interface ChatListSearch {
@@ -173,6 +173,7 @@ export function createAppRouter(queryClient: QueryClient): AppRouter {
     context: {
       queryClient,
     },
+    defaultErrorComponent: RouteErrorScreen,
     defaultPreload: 'intent',
   });
 }

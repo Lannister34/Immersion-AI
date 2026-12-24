@@ -8,7 +8,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
-import { Topbar } from '../../app/layout/topbar';
 import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
 import { useEditorDraft } from '../../shared/drafts/use-editor-draft';
 import { formatRelative } from '../../shared/lib/format-relative';
@@ -18,8 +17,8 @@ import { ErrorBanner } from '../../shared/ui/error-banner';
 import { Field } from '../../shared/ui/field';
 import { ChatIcon, CopyIcon, SparkleIcon, TrashIcon } from '../../shared/ui/icons';
 import { TemplateTextarea } from '../../shared/ui/template-textarea';
-import { createChat } from '../chats/api/create-chat';
-import { chatListQueryKey } from '../chats/queries/chat-list-query';
+import { Topbar } from '../../shared/ui/topbar';
+import { StartChatError, useStartChat } from '../chat-start';
 import {
   generateCharacterAvatarPrompt,
   generateCharacterDraft,
@@ -215,18 +214,7 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
     },
   });
 
-  const startChatMutation = useMutation({
-    mutationFn: () => {
-      if (isNew || !characterId) {
-        throw new Error('Need a saved character first.');
-      }
-      return createChat({ characterId });
-    },
-    onSuccess: async (response) => {
-      await queryClient.invalidateQueries({ queryKey: chatListQueryKey });
-      await navigate({ to: '/chat/$chatId', params: { chatId: response.chat.id } });
-    },
-  });
+  const startChat = useStartChat();
 
   const generationAvailability = useGenerationAvailability();
 
@@ -362,12 +350,12 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
       <>
         <button
           className="btn btn--primary"
-          disabled={startChatMutation.isPending || saveMutation.isPending || deleteMutation.isPending || isDirty}
-          onClick={() => startChatMutation.mutate()}
+          disabled={startChat.isPending || saveMutation.isPending || deleteMutation.isPending || isDirty}
+          onClick={() => startChat.start({ characterId })}
           title={isDirty ? 'Сначала сохрани изменения' : 'Создать новый чат с этим персонажем'}
           type="button"
         >
-          <ChatIcon size={14} /> <span className="btn__label">{startChatMutation.isPending ? '…' : 'Начать чат'}</span>
+          <ChatIcon size={14} /> <span className="btn__label">{startChat.isPending ? '…' : 'Начать чат'}</span>
         </button>
         <button
           className="btn"
@@ -433,6 +421,7 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
             <div>
               <h1 className="page__title">{isNew ? 'Новый персонаж' : (detail?.name ?? 'Загрузка…')}</h1>
               <div className="page__sub">{subtitle}</div>
+              <StartChatError message={startChat.errorMessage} />
             </div>
           </div>
         </div>
