@@ -1,4 +1,6 @@
 import type { SamplerPresetSummary } from '@immersion/contracts/settings';
+
+import type { IgnoredField } from '../../../platform/storage/ignored-field.js';
 import { isStoredObject } from '../../../platform/storage/stored-object.js';
 import type { UserSettingsRecord } from '../application/user-settings-document.js';
 import { DEFAULT_SAMPLER_PRESET } from '../domain/default-sampler-preset.js';
@@ -8,7 +10,7 @@ import { STORED_SAMPLING_KEYS } from './stored-sampling-keys.js';
 
 export interface DecodedSamplerSettings {
   readonly settings: SamplerSettings;
-  readonly ignoredFields: readonly string[];
+  readonly ignoredFields: readonly IgnoredField[];
 }
 
 export interface EncodeSamplerSettingsInput {
@@ -21,6 +23,8 @@ interface StoredPresetEntry {
   readonly stored: Readonly<Record<string, unknown>>;
   readonly preset: SamplerPresetSummary;
 }
+
+type DecodedPresets = Pick<SamplerSettings, 'presets' | 'nonPresetEntryIds'>;
 
 const STORED_PRESET_KEYS = {
   id: 'id',
@@ -51,18 +55,20 @@ function readStoredPresets(document: UserSettingsRecord): readonly unknown[] {
   return Array.isArray(document.samplerPresets) ? document.samplerPresets : [];
 }
 
-function decodePresets(document: UserSettingsRecord, ignoredFields: string[]): SamplerSettings['presets'] {
+function decodePresets(document: UserSettingsRecord, ignoredFields: IgnoredField[]): DecodedPresets {
   if (document.samplerPresets !== undefined && !Array.isArray(document.samplerPresets)) {
     ignoredFields.push('samplerPresets');
   }
 
   const presets = new Map<string, SamplerPresetSummary>();
+  const nonPresetEntryIds = new Set<string>();
 
   for (const [index, stored] of readStoredPresets(document).entries()) {
     const entry = decodePresetEntry(stored);
 
     if (entry === null || presets.has(entry.preset.id)) {
-      ignoredFields.push(`samplerPresets.${index}`);
+      ignoredFields.push({ path: `samplerPresets.${index}`, entry: stored });
+      if (entry === null && isStoredObject(stored) && typeof stored.id === 'string') nonPresetEntryIds.add(stored.id);
       continue;
     }
 
@@ -72,7 +78,7 @@ function decodePresets(document: UserSettingsRecord, ignoredFields: string[]): S
 
   const [first = DEFAULT_SAMPLER_PRESET, ...rest] = presets.values();
 
-  return [first, ...rest];
+  return { presets: [first, ...rest], nonPresetEntryIds };
 }
 
 function collectPresetIds(presets: SamplerSettings['presets']): ReadonlySet<string> {
@@ -82,7 +88,7 @@ function collectPresetIds(presets: SamplerSettings['presets']): ReadonlySet<stri
 function decodeChosenPresetId(
   document: UserSettingsRecord,
   presetIds: ReadonlySet<string>,
-  ignoredFields: string[],
+  ignoredFields: IgnoredField[],
 ): string | null {
   const stored = document.activePresetId;
 
@@ -100,7 +106,7 @@ function resolveBoundPresetId(storedPresetId: string, presetIds: ReadonlySet<str
 function decodeModelBindings(
   document: UserSettingsRecord,
   presetIds: ReadonlySet<string>,
-  ignoredFields: string[],
+  ignoredFields: IgnoredField[],
 ): ReadonlyMap<string, string> {
   const stored = document.modelPresetMap;
   const modelBindings = new Map<string, string>();
@@ -129,13 +135,14 @@ function decodeModelBindings(
 }
 
 export function decodeSamplerSettings(document: UserSettingsRecord): DecodedSamplerSettings {
-  const ignoredFields: string[] = [];
-  const presets = decodePresets(document, ignoredFields);
+  const ignoredFields: IgnoredField[] = [];
+  const { presets, nonPresetEntryIds } = decodePresets(document, ignoredFields);
   const presetIds = collectPresetIds(presets);
 
   return {
     settings: {
       presets,
+      nonPresetEntryIds,
       chosenPresetId: decodeChosenPresetId(document, presetIds, ignoredFields),
       modelBindings: decodeModelBindings(document, presetIds, ignoredFields),
     },
