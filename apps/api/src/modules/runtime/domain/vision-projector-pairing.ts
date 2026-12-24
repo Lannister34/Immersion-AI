@@ -1,5 +1,7 @@
 import path from 'node:path';
 
+import { ggufFileStem } from './gguf-file-name.js';
+
 export interface ScannedGgufFile {
   containingDirectory: string;
   path: string;
@@ -17,7 +19,7 @@ function isVisionProjectorFile(filePath: string): boolean {
 }
 
 function fileStem(filePath: string): string {
-  return path.basename(filePath).replace(/\.gguf$/i, '');
+  return ggufFileStem(path.basename(filePath));
 }
 
 function comparableName(stem: string): string {

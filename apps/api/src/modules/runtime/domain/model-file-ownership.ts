@@ -1,8 +1,13 @@
 export interface OwnedModelFileCandidate {
   readonly path: string;
+  readonly identity: string;
   readonly folderDepth: number;
   readonly sourceIndex: number;
 }
+
+export type OwnedModelFile<TCandidate extends OwnedModelFileCandidate> = TCandidate & {
+  readonly reachablePaths: readonly string[];
+};
 
 export const SINGLE_LEVEL_SCAN_DEPTH = 1;
 
@@ -19,17 +24,17 @@ function outranks(candidate: OwnedModelFileCandidate, current: OwnedModelFileCan
 
 export function pickModelFileOwners<TCandidate extends OwnedModelFileCandidate>(
   candidates: readonly TCandidate[],
-  identify: (filePath: string) => string,
-): TCandidate[] {
-  const owners = new Map<string, TCandidate>();
+): OwnedModelFile<TCandidate>[] {
+  const owners = new Map<string, OwnedModelFile<TCandidate>>();
 
   for (const candidate of candidates) {
-    const identity = identify(candidate.path);
-    const current = owners.get(identity);
+    const current = owners.get(candidate.identity);
+    const owner = current === undefined || outranks(candidate, current) ? candidate : current;
 
-    if (current === undefined || outranks(candidate, current)) {
-      owners.set(identity, candidate);
-    }
+    owners.set(candidate.identity, {
+      ...owner,
+      reachablePaths: [...(current?.reachablePaths ?? []), candidate.path],
+    });
   }
 
   return [...owners.values()];
