@@ -1,7 +1,10 @@
 import { problem } from '../../../../platform/http/problem.js';
 import { createProblemTable, type ProblemTable, problemFor } from '../../../../platform/http/problem-table.js';
-import { CharacterAvatarNotFoundError, CharacterNotFoundError } from '../../application/get-character-avatar.js';
-import { InvalidAvatarImageError } from '../../application/upload-character-avatar.js';
+import {
+  CharacterAvatarNotFoundError,
+  CharacterNotFoundError,
+  InvalidAvatarImageError,
+} from '../../application/character-errors.js';
 import { InvalidCharacterCardError } from '../../domain/png-character-card.js';
 
 export const charactersProblems: ProblemTable = createProblemTable(

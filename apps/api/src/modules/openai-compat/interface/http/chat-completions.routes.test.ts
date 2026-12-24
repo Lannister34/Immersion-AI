@@ -19,6 +19,10 @@ function dataLinesOf(body: string): string[] {
   return lines;
 }
 
+function sseFrame(data: string): string {
+  return `data: ${data}\n\n`;
+}
+
 describe('OpenAI-compatible chat completions route', () => {
   const api = useTestApi({ fixture: 'smoke' });
 
@@ -28,6 +32,36 @@ describe('OpenAI-compatible chat completions route', () => {
       backendMode: 'external',
       providerConfigs: { custom: { model: 'fixture-model', url: PROVIDER_URL } },
     });
+  });
+
+  it('streams nothing but data frames and ends with [DONE]', async () => {
+    api().http.on('POST', CHAT_COMPLETIONS_URL, () => openAiChatStream([{ content: 'Пер' }, { content: 'вый' }]));
+
+    const response = await api().app.inject({
+      method: 'POST',
+      payload: { messages: [{ content: 'Привет.', role: 'user' }], stream: true },
+      url: '/v1/chat/completions',
+    });
+    const lines = dataLinesOf(response.body);
+    const choices = lines
+      .slice(0, -1)
+      .map((line) => OpenAiChatCompletionChunkFixtureSchema.parse(JSON.parse(line)).choices[0]);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers).toMatchObject({
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'content-type': 'text/event-stream; charset=utf-8',
+      'x-accel-buffering': 'no',
+    });
+    expect(response.body).toBe(lines.map(sseFrame).join(''));
+    expect(choices).toMatchObject([
+      { delta: { content: '', role: 'assistant' }, finish_reason: null },
+      { delta: { content: 'Пер' }, finish_reason: null },
+      { delta: { content: 'вый' }, finish_reason: null },
+      { delta: {}, finish_reason: 'stop' },
+    ]);
+    expect(lines.at(-1)).toBe('[DONE]');
   });
 
   it('a truncated upstream stream ends the /v1 stream with an error frame and [DONE]', async () => {

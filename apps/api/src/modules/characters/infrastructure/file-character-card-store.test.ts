@@ -8,9 +8,9 @@ import { createCapturingLogger } from '../../../test-support/capturing-logger.js
 import { buildCharacterCardPng } from '../../../test-support/character-card-png.js';
 import { failFileStatOf } from '../../../test-support/failing-file-stat.js';
 import { useTemporaryDataRoot } from '../../../test-support/use-temporary-data-root.js';
-import { createFileCharacterStore } from './file-character-store.js';
+import { createFileCharacterCardStore } from './file-character-card-store.js';
 
-describe('createFileCharacterStore', () => {
+describe('createFileCharacterCardStore', () => {
   const dataRoot = useTemporaryDataRoot();
   const directory = (): string => path.join(dataRoot(), 'персонажи');
 
@@ -18,28 +18,8 @@ describe('createFileCharacterStore', () => {
     await fs.mkdir(directory());
   });
 
-  it('reads the image beside a card, and none for a card without one, without logging', async () => {
-    await fs.writeFile(path.join(directory(), 'Ирис.webp'), 'image');
-    const logs = createCapturingLogger();
-    const store = createFileCharacterStore({ directory: directory(), logger: logs.logger });
-
-    expect((await store.readCharacterAvatar('Ирис.json'))?.toString()).toBe('image');
-    expect(await store.readCharacterAvatar('Без картинки.json')).toBeNull();
-    expect(logs.lines).toEqual([]);
-  });
-
-  it('skips an avatar it cannot read and logs why to the logger it was given', async () => {
-    await fs.writeFile(path.join(directory(), 'Ирис.png'), 'image');
-    failFileStatOf('Ирис.png', 'EPERM');
-    const logs = createCapturingLogger();
-    const store = createFileCharacterStore({ directory: directory(), logger: logs.logger });
-
-    expect(await store.readCharacterAvatar('Ирис.json')).toBeNull();
-    expect(logs.lines).toEqual([expect.objectContaining({ characterId: 'Ирис.json', level: 'warn' })]);
-  });
-
   it('stamps a saved card with the time it was given and keeps its first creation time', async () => {
-    const store = createFileCharacterStore({ directory: directory(), logger: createCapturingLogger().logger });
+    const store = createFileCharacterCardStore({ directory: directory(), logger: createCapturingLogger().logger });
     const fields = {
       description: '',
       exampleDialogue: '',
@@ -51,22 +31,22 @@ describe('createFileCharacterStore', () => {
       tags: [],
     };
 
-    const created = await store.createCharacter(fields, '2026-11-01T10:00:00.000Z');
-    const updated = await store.writeCharacter(created.id, { ...fields, name: 'Ирис II' }, '2026-11-02T10:00:00.000Z');
+    const created = await store.create(fields, '2026-11-01T10:00:00.000Z');
+    const updated = await store.replace(created.id, { ...fields, name: 'Ирис II' }, '2026-11-02T10:00:00.000Z');
 
     expect(updated).toMatchObject({
       createdAt: '2026-11-01T10:00:00.000Z',
       name: 'Ирис II',
       updatedAt: '2026-11-02T10:00:00.000Z',
     });
-    expect(await store.readCharacterDetail(created.id)).toMatchObject({ updatedAt: '2026-11-02T10:00:00.000Z' });
+    expect(await store.read(created.id)).toMatchObject({ updatedAt: '2026-11-02T10:00:00.000Z' });
   });
 
   it('never gives a new card the name of an image that is already there', async () => {
     await fs.writeFile(path.join(directory(), 'Ирис.webp'), 'someone else');
-    const store = createFileCharacterStore({ directory: directory(), logger: createCapturingLogger().logger });
+    const store = createFileCharacterCardStore({ directory: directory(), logger: createCapturingLogger().logger });
 
-    const created = await store.createCharacter(
+    const created = await store.create(
       {
         description: '',
         exampleDialogue: '',
@@ -81,7 +61,6 @@ describe('createFileCharacterStore', () => {
     );
 
     expect(created.id).toMatch(/^Ирис-[0-9a-f]{8}\.json$/u);
-    expect(created.avatarUrl).toBeNull();
   });
 
   it('lists the card another writer claimed between the check and the claim, without replacing it', async () => {
@@ -99,9 +78,9 @@ describe('createFileCharacterStore', () => {
       cardChecked = true;
       return Promise.reject(Object.assign(new Error('ENOENT: stat'), { code: 'ENOENT' }));
     }) as typeof fs.stat);
-    const store = createFileCharacterStore({ directory: directory(), logger: createCapturingLogger().logger });
+    const store = createFileCharacterCardStore({ directory: directory(), logger: createCapturingLogger().logger });
 
-    expect((await store.listCharacters()).map((summary) => summary.id)).toEqual(['Ирис.json']);
+    expect((await store.list()).map((summary) => summary.id)).toEqual(['Ирис.json']);
     await expect(fs.readFile(path.join(directory(), 'Ирис.json'), 'utf8')).resolves.toBe(theirs);
     expect((await fs.readdir(directory())).sort()).toEqual(['Ирис.json', 'Ирис.png'].sort());
   });
@@ -114,9 +93,9 @@ describe('createFileCharacterStore', () => {
     failFileStatOf('Ирис.json', 'EACCES');
     const readFile = vi.spyOn(fs, 'readFile');
     const logs = createCapturingLogger();
-    const store = createFileCharacterStore({ directory: directory(), logger: logs.logger });
+    const store = createFileCharacterCardStore({ directory: directory(), logger: logs.logger });
 
-    expect(await store.listCharacters()).toEqual([]);
+    expect(await store.list()).toEqual([]);
     expect(readFile).not.toHaveBeenCalled();
     expect(await fs.readdir(directory())).toEqual(['Ирис.png']);
     expect(logs.lines).toEqual([
