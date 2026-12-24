@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 
-import { Topbar } from '../../app/layout/topbar';
 import { pluralRu } from '../../shared/lib/plural';
 import { PlusIcon, SearchIcon, UploadIcon } from '../../shared/ui/icons';
+import { Topbar } from '../../shared/ui/topbar';
 import { createLibraryPrompt } from './api/library-prompt-requests';
 import { LibraryPromptRow } from './components/library-prompt-row';
 import { libraryPromptErrorMessage } from './lib/library-prompt-errors';

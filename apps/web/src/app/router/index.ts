@@ -1,8 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { createRootRouteWithContext, createRoute, createRouter } from '@tanstack/react-router';
+import { createRootRouteWithContext, createRoute, createRouter, redirect } from '@tanstack/react-router';
 
 import { CharactersScreen } from '../../modules/characters';
-import { HomeScreen } from '../../modules/chat-shell';
 import { LorebooksScreen } from '../../modules/lorebooks';
 import { ScenariosScreen } from '../../modules/scenarios';
 import { ServerControlScreen } from '../../modules/server-control';
@@ -35,7 +34,9 @@ const rootRoute = createRootRouteWithContext<AppRouterContext>()({
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  component: HomeScreen,
+  beforeLoad: () => {
+    throw redirect({ to: '/chat' });
+  },
 });
 
 interface ChatListSearch {

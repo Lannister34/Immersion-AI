@@ -1,3 +1,4 @@
+import { SCENARIO_FIELD_MAX_LENGTH } from '@immersion/contracts/fields';
 import {
   type GenerateScenarioFirstMessageCommand,
   type GenerateScenarioFirstMessageResponse,
@@ -17,7 +18,6 @@ import type { DraftGenerationDependencies, GenerationOptions } from './generatio
 import { SKIP_THINKING_SERVER_EXTENSIONS } from './skip-thinking-server-extensions.js';
 
 const SCENARIO_FIRST_MESSAGE_MAX_TOKENS = 512;
-const SCENARIO_FIRST_MESSAGE_MAX_LENGTH = 20_000;
 
 const SCENARIO_FIRST_MESSAGE_SYSTEM_INSTRUCTION = {
   en: `You are a creative writing assistant for roleplay. Generate an opening message from {{char}}'s perspective to start a roleplay scene.
@@ -86,7 +86,7 @@ export async function generateScenarioFirstMessage(
     signal: options.signal,
   });
   const value = replaceNamesWithPlaceholders(
-    normalizeDraftText(completion.content, SCENARIO_FIRST_MESSAGE_MAX_LENGTH),
+    normalizeDraftText(completion.content, SCENARIO_FIELD_MAX_LENGTH.firstMessage),
     null,
     context.userName,
   );

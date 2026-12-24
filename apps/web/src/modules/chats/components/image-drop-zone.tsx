@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { useFileDropZone } from '../../../shared/lib/use-file-drop-zone';
+import { useFileDropZone } from '../../../shared/hooks/use-file-drop-zone';
 import { planImageDrop } from '../view-models/image-drop';
 
 export interface ImageDropZoneProps {

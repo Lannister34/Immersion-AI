@@ -12,6 +12,7 @@ import { buildCharacterCardPng } from '../../../../test-support/character-card-p
 import { useTestApi } from '../../../../test-support/use-test-api.js';
 
 const EMOJI = '\u{1F409}';
+const PAYLOADS_THAT_ARE_NOT_OBJECTS = [{ payload: null }, { payload: [] }, { payload: 42 }, { payload: 'Эмбер' }];
 
 async function foldsCase(directory: string, existingFileName: string): Promise<boolean> {
   try {
@@ -149,6 +150,35 @@ describe('character routes: file names as ids', () => {
     expect(api().logs.lines.filter((line) => line.level === 'warn')).toEqual([
       expect.objectContaining({ fileName: longImage }),
     ]);
+  });
+
+  it.each(
+    PAYLOADS_THAT_ARE_NOT_OBJECTS,
+  )('a legacy PNG whose card payload is $payload leaves the character list loading', async ({ payload }) => {
+    await fs.mkdir(charactersDirectory(), { recursive: true });
+    await fs.writeFile(path.join(charactersDirectory(), 'Сломанная.png'), buildCharacterCardPng(payload));
+    await writeCharacterFile('Обычный.json', 'Обычный');
+
+    expect(await listedIds()).toEqual(['Обычный.json']);
+    expect(await readCharacter('Обычный.json')).toMatchObject({ name: 'Обычный' });
+    expect((await fs.readdir(charactersDirectory())).sort()).toEqual(['Обычный.json', 'Сломанная.png'].sort());
+  });
+
+  it.each(
+    PAYLOADS_THAT_ARE_NOT_OBJECTS,
+  )('importing a card whose payload is $payload answers 400 invalid_character_card', async ({ payload }) => {
+    const response = await api().app.inject({
+      method: 'POST',
+      url: '/api/characters/import',
+      payload: { contentBase64: buildCharacterCardPng(payload).toString('base64'), fileName: 'Сломанная.png' },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({
+      code: 'invalid_character_card',
+      message: 'В карточке нет данных персонажа.',
+    });
+    expect(await listedIds()).toEqual([]);
   });
 
   it('two concurrent creates of one name keep both entities', async () => {

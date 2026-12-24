@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
-import { Topbar } from '../../app/layout/topbar';
 import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
 import { useEditorDraft } from '../../shared/drafts/use-editor-draft';
 import { formatRelative } from '../../shared/lib/format-relative';
@@ -12,6 +11,7 @@ import { DraftRestoredNotice } from '../../shared/ui/draft-restored-notice';
 import { ErrorBanner } from '../../shared/ui/error-banner';
 import { Field } from '../../shared/ui/field';
 import { PlusIcon, SparkleIcon, TrashIcon } from '../../shared/ui/icons';
+import { Topbar } from '../../shared/ui/topbar';
 import { generateLorebookDraft, useGenerationAvailability } from '../generation';
 import { createLorebook, updateLorebook } from './api/save-lorebook';
 import { LorebookEntryCard } from './components/lorebook-entry-card';

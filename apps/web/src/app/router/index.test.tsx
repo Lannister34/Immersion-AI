@@ -40,8 +40,6 @@ vi.mock('../layout/root-layout', async () => {
   return { RootLayout: () => <Outlet /> };
 });
 
-vi.mock('../../modules/chat-shell', () => ({ HomeScreen: () => <p>home</p> }));
-
 vi.mock('../../modules/chats', async () => {
   const { useState } = await import('react');
 
@@ -169,6 +167,15 @@ describe('app router', () => {
   it('hands the chat list search to the screen through the route api of /chat', async () => {
     expect(await renderAt(`/chat?character=${encodeURIComponent('Мария')}`)).toContain('chat list:Мария');
     expect(await renderAt('/chat')).toContain('chat list:null');
+  });
+
+  it('redirects the root path to the chat list and leaves no root entry behind for the back button', async () => {
+    const { app, router } = await loadAppAt('/');
+    render(app);
+
+    expect(await screen.findByText('chat list:null')).toBeDefined();
+    expect(router.state.location.pathname).toBe('/chat');
+    expect(router.history.length).toBe(1);
   });
 
   it('renders the not-found screen for an unknown path', async () => {
