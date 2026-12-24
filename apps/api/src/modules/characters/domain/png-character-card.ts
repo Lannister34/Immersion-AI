@@ -166,7 +166,7 @@ export function readPngCharacterCard(png: Buffer): PngCharacterCard {
     description: data.description ?? '',
     exampleDialogue: data.mes_example ?? data.example_dialogue ?? '',
     firstMessage: data.first_mes ?? data.first_message ?? '',
-    name: data.name?.trim() || 'Imported character',
+    name: data.name?.trim() || 'Импортированный персонаж',
     personality: data.personality ?? '',
     scenario: data.scenario ?? '',
     systemPrompt: data.system_prompt ?? '',

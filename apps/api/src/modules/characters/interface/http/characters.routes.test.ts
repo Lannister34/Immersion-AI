@@ -5,6 +5,7 @@ import {
   type CharacterDetailDto,
   CharacterDetailResponseSchema,
   CharacterListResponseSchema,
+  characterAvatarUrl,
 } from '@immersion/contracts/characters';
 import { describe, expect, it } from 'vitest';
 
@@ -181,6 +182,22 @@ describe('character routes: file names as ids', () => {
     expect(await listedIds()).toEqual([]);
   });
 
+  it('an imported card without a name is called Импортированный персонаж, and so is its file', async () => {
+    const response = await api().app.inject({
+      method: 'POST',
+      url: '/api/characters/import',
+      payload: {
+        contentBase64: buildCharacterCardPng({ data: { name: '   ' }, spec: 'chara_card_v2' }).toString('base64'),
+        fileName: 'card.png',
+      },
+    });
+
+    expect(response.statusCode).toBe(201);
+    const { character } = CharacterDetailResponseSchema.parse(response.json());
+    expect(character.name).toBe('Импортированный персонаж');
+    expect(await readCharacter('Импортированный_персонаж.json')).toEqual(character);
+  });
+
   it('two concurrent creates of one name keep both entities', async () => {
     const [first, second] = await Promise.all([createCharacter('Эля', 'первая'), createCharacter('Эля', 'вторая')]);
 
@@ -302,5 +319,117 @@ describe('character routes: cards and avatars', () => {
     expect((await api().app.inject({ method: 'DELETE', url: characterUrl('Ирис.json') })).statusCode).toBe(204);
     expect((await api().app.inject({ method: 'DELETE', url: characterUrl('Чужая.json') })).statusCode).toBe(404);
     expect(await storedFileNames()).toEqual(['Чужая.webp']);
+  });
+});
+
+describe('character routes: avatar caching', () => {
+  const api = useTestApi();
+
+  const REVALIDATE = 'private, no-cache';
+  const IMMUTABLE = 'private, max-age=31536000, immutable';
+  const CHANGED_AT = new Date('2026-11-01T10:00:00.123Z');
+  const REPLACED_AT = new Date('2026-11-02T10:00:00.456Z');
+  const OLD_IMAGE = Buffer.from('old image');
+  const NEW_IMAGE = Buffer.from('new image');
+  const unversionedUrl = characterAvatarUrl('Ирис.json');
+
+  async function storeImage(bytes: Buffer, changedAt: Date): Promise<void> {
+    const imagePath = path.join(api().dataRoot, 'characters', 'Ирис.webp');
+    await fs.writeFile(imagePath, bytes);
+    await fs.utimes(imagePath, changedAt, changedAt);
+  }
+
+  async function storeCharacterWithAvatar(): Promise<void> {
+    await fs.mkdir(path.join(api().dataRoot, 'characters'), { recursive: true });
+    await fs.writeFile(path.join(api().dataRoot, 'characters', 'Ирис.json'), JSON.stringify({ name: 'Ирис' }));
+    await storeImage(OLD_IMAGE, CHANGED_AT);
+  }
+
+  async function listedAvatarUrl(): Promise<string> {
+    const response = await api().app.inject({ method: 'GET', url: '/api/characters' });
+    return CharacterListResponseSchema.parse(response.json()).items[0]?.avatarUrl ?? '';
+  }
+
+  const getAvatar = (url: string, headers: Record<string, string> = {}) =>
+    api().app.inject({ headers, method: 'GET', url });
+
+  it('the unversioned avatar URL is revalidated on every request', async () => {
+    await storeCharacterWithAvatar();
+
+    const response = await getAvatar(unversionedUrl);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe(REVALIDATE);
+    expect(response.headers.etag).toMatch(/^W\/".+"$/u);
+    expect(response.rawPayload.equals(OLD_IMAGE)).toBe(true);
+  });
+
+  it('a matching If-None-Match answers 304 with the same caching headers and no body', async () => {
+    await storeCharacterWithAvatar();
+    const versionedUrl = await listedAvatarUrl();
+
+    for (const url of [unversionedUrl, versionedUrl]) {
+      const first = await getAvatar(url);
+      const entityTag = String(first.headers.etag);
+      const second = await getAvatar(url, { 'If-None-Match': `"other", ${entityTag}` });
+
+      expect(second.statusCode).toBe(304);
+      expect(second.rawPayload).toHaveLength(0);
+      expect(second.headers.etag).toBe(entityTag);
+      expect(second.headers['cache-control']).toBe(first.headers['cache-control']);
+    }
+  });
+
+  it('the current versioned URL is cached as immutable', async () => {
+    await storeCharacterWithAvatar();
+    const versionedUrl = await listedAvatarUrl();
+
+    const response = await getAvatar(versionedUrl);
+
+    expect(versionedUrl).toBe(characterAvatarUrl('Ирис.json', CHANGED_AT.getTime()));
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe(IMMUTABLE);
+  });
+
+  it('a stale version is not cached as immutable', async () => {
+    await storeCharacterWithAvatar();
+    const staleUrl = await listedAvatarUrl();
+    await storeImage(NEW_IMAGE, REPLACED_AT);
+
+    const response = await getAvatar(staleUrl);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe(REVALIDATE);
+    expect(response.rawPayload.equals(NEW_IMAGE)).toBe(true);
+    expect((await getAvatar(await listedAvatarUrl())).headers['cache-control']).toBe(IMMUTABLE);
+  });
+
+  it('after a replace, the unversioned URL serves the new image', async () => {
+    await storeCharacterWithAvatar();
+    const entityTag = String((await getAvatar(unversionedUrl)).headers.etag);
+    await storeImage(NEW_IMAGE, REPLACED_AT);
+
+    const response = await getAvatar(unversionedUrl, { 'If-None-Match': entityTag });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers.etag).not.toBe(entityTag);
+    expect(response.rawPayload.equals(NEW_IMAGE)).toBe(true);
+  });
+
+  it('a deleted avatar answers 404 to a browser that still holds its tag', async () => {
+    await storeCharacterWithAvatar();
+    const entityTag = String((await getAvatar(unversionedUrl)).headers.etag);
+    await api().app.inject({ method: 'DELETE', url: unversionedUrl });
+
+    const response = await getAvatar(unversionedUrl, { 'If-None-Match': entityTag });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ code: 'avatar_not_found' });
+  });
+
+  it('a version that is not a decimal number answers 400', async () => {
+    await storeCharacterWithAvatar();
+
+    expect((await getAvatar(`${unversionedUrl}?v=latest`)).statusCode).toBe(400);
   });
 });
