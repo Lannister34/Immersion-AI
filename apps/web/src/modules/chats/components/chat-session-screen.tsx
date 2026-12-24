@@ -10,16 +10,16 @@ import {
   useState,
 } from 'react';
 
-import { Topbar } from '../../../app/layout/topbar';
 import { useUiShellStore } from '../../../app/store/ui-shell';
 import { isApiProblem } from '../../../shared/api/api-error';
 import { apiClient } from '../../../shared/api/app-api-client';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { useDebouncedValue } from '../../../shared/hooks/use-debounced-value';
+import { useMediaQuery } from '../../../shared/hooks/use-media-query';
 import { NARROW_VIEWPORT_QUERY, TOUCH_ONLY_QUERY } from '../../../shared/lib/media-queries';
-import { useDebouncedValue } from '../../../shared/lib/use-debounced-value';
-import { useMediaQuery } from '../../../shared/lib/use-media-query';
 import { ErrorBanner } from '../../../shared/ui/error-banner';
 import { DownloadIcon, SparkleIcon, TrashIcon } from '../../../shared/ui/icons';
+import { Topbar } from '../../../shared/ui/topbar';
 import {
   chatReplyPromptPreviewQueryOptions,
   describeVisionSupport,
@@ -308,19 +308,14 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
       const messageIndex = index + 1;
       return (
         <BubbleMessage
-          attachments={message.attachments}
-          reasoning={message.reasoning}
-          showReasoning={showReasoning}
-          stoppedAtTokenLimit={message.stoppedAtTokenLimit}
           branchTitleDefault={defaultBranchTitle}
           canChangeMessages={messageActions.canChangeMessages}
           canRegenerate={messageIndex === messageActions.regenerableMessageIndex}
           characterAvatarUrl={session.characterAvatarUrl}
           formatting={settingsOverviewQuery.data?.profile.messageFormatting ?? DEFAULT_MESSAGE_FORMATTING}
           isEditing={messageIndex === messageActions.editingMessageIndex}
-          isSystem={message.role === 'system'}
-          isUser={message.role === 'user'}
           key={message.id}
+          message={message}
           onBranch={async (title) => {
             await branchChatMutation.mutateAsync({
               throughMessageIndex: messageIndex,
@@ -339,7 +334,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
             });
           }}
           onStartEdit={() => setEditing({ baseContent: message.content, messageIndex })}
-          text={message.content}
+          showReasoning={showReasoning}
           time={formatTime(message.createdAt)}
           who={message.role === 'user' ? session.userName : characterDisplay}
         />

@@ -1,4 +1,4 @@
-import type { ChatAttachmentMimeType, ChatSessionDto, ChatSummaryDto } from '@immersion/contracts/chats';
+import type { ChatSessionDto, ChatSummaryDto } from '@immersion/contracts/chats';
 import type { VisionSupport } from '@immersion/contracts/generation';
 import type { ProviderSettingsSnapshot, ProviderType } from '@immersion/contracts/providers';
 import type { RuntimeOverviewResponse } from '@immersion/contracts/runtime';
@@ -28,13 +28,7 @@ export interface ProviderSettingsReader {
 
 export type { GenerationSettingsSource };
 
-export interface ChatAttachmentReference {
-  id: string;
-  mimeType: ChatAttachmentMimeType;
-}
-
 export interface ChatMessageAppend {
-  attachments?: ChatAttachmentReference[];
   content: string;
   createdAt: string;
   reasoning?: string | null;

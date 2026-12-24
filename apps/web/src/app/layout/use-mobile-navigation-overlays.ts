@@ -2,7 +2,7 @@ import { useRouter } from '@tanstack/react-router';
 import { useEffect } from 'react';
 
 import { NARROW_VIEWPORT_QUERY } from '../../shared/lib/media-queries';
-import { useMobileNavStore } from '../store/mobile-nav';
+import { useMobileNavStore } from '../../shared/store/mobile-nav';
 import { useUiShellStore } from '../store/ui-shell';
 
 export interface MobileNavigationOverlays {

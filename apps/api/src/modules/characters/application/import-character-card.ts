@@ -1,12 +1,12 @@
 import type { CharacterDetailDto } from '@immersion/contracts/characters';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import type { CharacterStore } from './character-store.js';
 import {
-  extractPngCharacterCard,
   InvalidCharacterCardError,
+  readPngCharacterCard,
   stripPngCharacterCardChunks,
-} from './extract-png-character-card.js';
+} from '../domain/png-character-card.js';
+import type { CharacterStore } from './character-store.js';
 import { CharacterNotFoundError } from './get-character-avatar.js';
 
 export interface ImportCharacterCardInput {
@@ -33,7 +33,7 @@ export async function importCharacterCard(
     throw new InvalidCharacterCardError('Загруженный файл пуст.');
   }
 
-  const card = extractPngCharacterCard(pngBuffer);
+  const card = readPngCharacterCard(pngBuffer);
 
   const created = await characterStore.createCharacter(
     {

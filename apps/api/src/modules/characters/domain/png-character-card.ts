@@ -1,3 +1,5 @@
+import { type CharacterCardData, CharacterCardPayloadSchema } from './character-card-payload-schema.js';
+
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 export class InvalidCharacterCardError extends Error {
@@ -79,26 +81,7 @@ function readTextChunks(buffer: Buffer): PngTextChunk[] {
   return chunks;
 }
 
-interface CharacterCardData {
-  description?: unknown;
-  example_dialogue?: unknown;
-  first_mes?: unknown;
-  first_message?: unknown;
-  mes_example?: unknown;
-  name?: unknown;
-  personality?: unknown;
-  scenario?: unknown;
-  system_prompt?: unknown;
-  tags?: unknown;
-}
-
-interface CharacterCardV2 {
-  data?: CharacterCardData;
-  spec?: string;
-  spec_version?: string;
-}
-
-export interface ExtractedCharacterCard {
+export interface PngCharacterCard {
   description: string;
   exampleDialogue: string;
   firstMessage: string;
@@ -109,50 +92,26 @@ export interface ExtractedCharacterCard {
   tags: string[];
 }
 
-function asString(value: unknown): string {
-  return typeof value === 'string' ? value : '';
+function cardTagsOf(tags: readonly unknown[]): string[] {
+  return tags
+    .filter((tag) => typeof tag === 'string')
+    .map((tag) => tag.trim())
+    .filter((tag) => tag.length > 0);
 }
 
-function asStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const result: string[] = [];
-  for (const entry of value) {
-    if (typeof entry === 'string' && entry.trim().length > 0) result.push(entry.trim());
-  }
-  return result;
-}
-
-function projectCardData(data: CharacterCardData): ExtractedCharacterCard {
-  return {
-    description: asString(data.description),
-    exampleDialogue: asString(data.mes_example ?? data.example_dialogue),
-    firstMessage: asString(data.first_mes ?? data.first_message),
-    name: asString(data.name).trim() || 'Imported character',
-    personality: asString(data.personality),
-    scenario: asString(data.scenario),
-    systemPrompt: asString(data.system_prompt),
-    tags: asStringArray(data.tags),
-  };
-}
-
-function decodeCharaJson(text: string): CharacterCardV2 | CharacterCardData {
-  let decoded: string;
+function parseCardData(text: string): CharacterCardData {
+  let decoded: unknown;
   try {
-    decoded = Buffer.from(text, 'base64').toString('utf8');
-  } catch {
-    throw new InvalidCharacterCardError('Данные карточки персонажа повреждены: это не base64.');
-  }
-  try {
-    return JSON.parse(decoded) as CharacterCardV2 | CharacterCardData;
+    decoded = JSON.parse(Buffer.from(text, 'base64').toString('utf8'));
   } catch {
     throw new InvalidCharacterCardError('Данные карточки персонажа повреждены: это не JSON.');
   }
-}
 
-function extractDataObject(parsed: CharacterCardV2 | CharacterCardData): CharacterCardData {
-  return parsed && typeof parsed === 'object' && 'data' in parsed && parsed.data && typeof parsed.data === 'object'
-    ? (parsed.data as CharacterCardData)
-    : (parsed as CharacterCardData);
+  const payload = CharacterCardPayloadSchema.safeParse(decoded);
+  if (!payload.success) {
+    throw new InvalidCharacterCardError('В карточке нет данных персонажа.');
+  }
+  return payload.data.data ?? payload.data;
 }
 
 function textChunkKeywordOf(buffer: Buffer, span: PngChunkSpan): string | null {
@@ -168,38 +127,49 @@ function isCharacterCardKeyword(keyword: string | null): boolean {
   return keyword === 'chara' || keyword === 'ccv3';
 }
 
-export function pngContainsCharacterCard(pngBuffer: Buffer): boolean {
+export function pngCarriesCharacterCard(png: Buffer): boolean {
   let spans: PngChunkSpan[];
   try {
-    spans = readChunkSpans(pngBuffer);
+    spans = readChunkSpans(png);
   } catch (error) {
     if (error instanceof InvalidCharacterCardError) return false;
     throw error;
   }
-  return spans.some((span) => isCharacterCardKeyword(textChunkKeywordOf(pngBuffer, span)));
+  return spans.some((span) => isCharacterCardKeyword(textChunkKeywordOf(png, span)));
 }
 
-export function stripPngCharacterCardChunks(pngBuffer: Buffer): Buffer {
-  const spans = readChunkSpans(pngBuffer);
-  const dropped = spans.filter((span) => isCharacterCardKeyword(textChunkKeywordOf(pngBuffer, span)));
-  if (dropped.length === 0) return pngBuffer;
+export function stripPngCharacterCardChunks(png: Buffer): Buffer {
+  const spans = readChunkSpans(png);
+  const dropped = spans.filter((span) => isCharacterCardKeyword(textChunkKeywordOf(png, span)));
+  if (dropped.length === 0) return png;
 
   const parts: Buffer[] = [];
   let cursor = 0;
   for (const span of dropped) {
-    parts.push(pngBuffer.subarray(cursor, span.start));
+    parts.push(png.subarray(cursor, span.start));
     cursor = span.end;
   }
-  parts.push(pngBuffer.subarray(cursor));
+  parts.push(png.subarray(cursor));
   return Buffer.concat(parts);
 }
 
-export function extractPngCharacterCard(pngBuffer: Buffer): ExtractedCharacterCard {
-  const chunks = readTextChunks(pngBuffer);
+export function readPngCharacterCard(png: Buffer): PngCharacterCard {
+  const chunks = readTextChunks(png);
   const candidate =
     chunks.find((chunk) => chunk.keyword === 'ccv3') ?? chunks.find((chunk) => chunk.keyword === 'chara');
   if (!candidate) {
     throw new InvalidCharacterCardError('В PNG нет карточки персонажа SillyTavern: не найден блок chara или ccv3.');
   }
-  return projectCardData(extractDataObject(decodeCharaJson(candidate.text)));
+
+  const data = parseCardData(candidate.text);
+  return {
+    description: data.description ?? '',
+    exampleDialogue: data.mes_example ?? data.example_dialogue ?? '',
+    firstMessage: data.first_mes ?? data.first_message ?? '',
+    name: data.name?.trim() || 'Imported character',
+    personality: data.personality ?? '',
+    scenario: data.scenario ?? '',
+    systemPrompt: data.system_prompt ?? '',
+    tags: cardTagsOf(data.tags ?? []),
+  };
 }

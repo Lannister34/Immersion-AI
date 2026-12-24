@@ -2,6 +2,11 @@ export const TEMPLATE_PLACEHOLDERS = ['{{user}}', '{{char}}'] as const;
 
 export type TemplatePlaceholder = (typeof TEMPLATE_PLACEHOLDERS)[number];
 
+export const TEMPLATE_PLACEHOLDER_TITLES = {
+  '{{user}}': 'Имя пользователя из профиля',
+  '{{char}}': 'Имя персонажа чата',
+} as const satisfies Record<TemplatePlaceholder, string>;
+
 const PLACEHOLDER_PATTERN = /(\{\{\s*(?:user|char)\s*\}\})/giu;
 
 export interface TemplateTextSegment {
