@@ -1,4 +1,9 @@
-import type { ChatMessageDto, ChatSessionDto, ChatSummaryDto } from '@immersion/contracts/chats';
+import type {
+  ChatMessageAttachmentDto,
+  ChatMessageDto,
+  ChatSessionDto,
+  ChatSummaryDto,
+} from '@immersion/contracts/chats';
 
 import {
   assertTrailingMessages,
@@ -117,10 +122,23 @@ export class InMemoryChatSessions implements InMemoryChatSessionPort {
     return this.#summarize(session);
   }
 
-  appendUserMessage(chatId: string, { attachmentIds, content, createdAt }: UserMessageAppend): Promise<ChatSessionDto> {
-    return this.appendChatMessages(chatId, [
-      { attachments: attachmentIds.map((id) => ({ id, mimeType: 'image/png' })), content, createdAt, role: 'user' },
-    ]);
+  async appendUserMessage(
+    chatId: string,
+    { attachmentIds, content, createdAt }: UserMessageAppend,
+  ): Promise<ChatSessionDto> {
+    const session = this.#require(chatId);
+    const attachments = attachmentIds.map((id) => ({
+      id,
+      mimeType: 'image/png' as const,
+      url: `/api/chats/${chatId}/attachments/${id}`,
+    }));
+
+    session.messages.push(
+      this.#toMessage(chatId, session.messages.length + 1, { content, createdAt, role: 'user' }, attachments),
+    );
+    session.chat.updatedAt = createdAt;
+
+    return this.#summarize(session);
   }
 
   async appendAssistantMessageContinuation(
@@ -190,12 +208,14 @@ export class InMemoryChatSessions implements InMemoryChatSessionPort {
     return session;
   }
 
-  #toMessage(chatId: string, position: number, message: ChatMessageAppend): ChatMessageDto {
+  #toMessage(
+    chatId: string,
+    position: number,
+    message: ChatMessageAppend,
+    attachments: ChatMessageAttachmentDto[] = [],
+  ): ChatMessageDto {
     return {
-      attachments: (message.attachments ?? []).map((attachment) => ({
-        ...attachment,
-        url: `/api/chats/${chatId}/attachments/${attachment.id}`,
-      })),
+      attachments,
       content: message.content,
       createdAt: message.createdAt,
       id: `${chatId}-${position}`,
