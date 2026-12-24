@@ -10,7 +10,7 @@ import { updateSettingsProfile } from '../api/update-settings-profile';
 import { settingsOverviewQueryKey } from '../queries/settings-overview-query';
 
 interface UseUpdateSettingsProfileOptions {
-  onSuccess?: (response: UpdateSettingsProfileResponse) => void | Promise<void>;
+  onSuccess?: (response: UpdateSettingsProfileResponse) => void;
 }
 
 export function useUpdateSettingsProfile(options: UseUpdateSettingsProfileOptions = {}) {
@@ -19,6 +19,7 @@ export function useUpdateSettingsProfile(options: UseUpdateSettingsProfileOption
   return useMutation({
     mutationFn: (command: UpdateSettingsProfileCommand) => updateSettingsProfile(command),
     onSuccess: async (response) => {
+      options.onSuccess?.(response);
       const cached = queryClient.getQueryData<SettingsOverviewResponse>(settingsOverviewQueryKey);
       if (cached) {
         queryClient.setQueryData<SettingsOverviewResponse>(settingsOverviewQueryKey, {
@@ -30,7 +31,6 @@ export function useUpdateSettingsProfile(options: UseUpdateSettingsProfileOption
         queryClient.invalidateQueries({ queryKey: settingsOverviewQueryKey }),
         queryClient.invalidateQueries({ queryKey: chatReplyPromptPreviewQueryRootKey }),
       ]);
-      await options.onSuccess?.(response);
     },
   });
 }

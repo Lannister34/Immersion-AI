@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createDeferred } from './test-support/deferred.js';
 import { waitForGenerationJob } from './test-support/generation-jobs.js';
+import { linkDirectory } from './test-support/link-directory.js';
 import { openAiChatCompletion } from './test-support/provider-responses.js';
 import { storedSamplerPreset } from './test-support/stored-sampler-preset.js';
 import { useTestApi } from './test-support/use-test-api.js';
@@ -88,6 +89,62 @@ describe('the preset context drives the built-in runtime', () => {
       ).toEqual([48_000]);
     });
 
+    it('finds the preset bound to a nested model started through the other link to its folder', async (context) => {
+      const link = path.join(api().dataRoot, 'Ссылка на модели');
+      await fs.mkdir(path.join(modelsDirectory(), 'Автор'));
+      await fs.writeFile(path.join(modelsDirectory(), 'Автор', MODEL_FILE), 'gguf');
+      await linkDirectory(context, modelsDirectory(), link);
+      await api().settings.patch({
+        llmServerConfig: { contextSize: 4096, modelsDirs: [modelsDirectory(), link] },
+        modelPresetMap: { [`Автор/${MODEL_FILE}`]: 'artemis' },
+      });
+
+      const response = await api().app.inject({
+        method: 'POST',
+        url: '/api/runtime/start',
+        payload: {
+          flashAttention: false,
+          gpuLayers: 0,
+          modelPath: path.join(link, 'Автор', MODEL_FILE),
+          port: PORT,
+          threads: 0,
+        },
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(
+        api()
+          .fakeRuntime()
+          .starts.map((start) => start.contextSize),
+      ).toEqual([48_000]);
+    });
+
+    it('keeps the preset bound to a nested model when a link to its folder is configured too', async (context) => {
+      const folder = path.join(modelsDirectory(), 'Автор', 'Артемида');
+      const link = path.join(api().dataRoot, 'Ссылка на Артемиду');
+      const nestedModelPath = path.join(folder, MODEL_FILE);
+      await fs.mkdir(folder, { recursive: true });
+      await fs.writeFile(nestedModelPath, 'gguf');
+      await linkDirectory(context, folder, link);
+      await api().settings.patch({
+        llmServerConfig: { contextSize: 4096, modelsDirs: [modelsDirectory(), link] },
+        modelPresetMap: { [`Автор/Артемида/${MODEL_FILE}`]: 'artemis' },
+      });
+
+      const response = await api().app.inject({
+        method: 'POST',
+        url: '/api/runtime/start',
+        payload: { flashAttention: false, gpuLayers: 0, modelPath: nestedModelPath, port: PORT, threads: 0 },
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(
+        api()
+          .fakeRuntime()
+          .starts.map((start) => start.contextSize),
+      ).toEqual([48_000]);
+    });
+
     it('launches with the active preset context when no preset is bound to the model', async () => {
       await api().app.inject({
         method: 'POST',
@@ -140,6 +197,37 @@ describe('the preset context drives the built-in runtime', () => {
           .starts.map((start) => start.contextSize),
       ).toEqual([32_768]);
     });
+  });
+
+  it('starts the model and generates with it while a stored runtime value is out of range, reporting it once', async () => {
+    await api().settings.patch({ llmServerConfig: { contextSize: -1, modelsDirs: [modelsDirectory()] } });
+    api().http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('Ответ.'));
+    const chat = await createChat();
+
+    const start = await api().app.inject({
+      method: 'POST',
+      url: '/api/runtime/start',
+      payload: { flashAttention: false, gpuLayers: 0, modelPath: modelPath(), port: PORT, threads: 0 },
+    });
+    const reply = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-jobs',
+      payload: { chatId: chat.id, message: 'Привет.' },
+    });
+
+    expect(start.statusCode, start.body).toBe(200);
+    expect(reply.statusCode, reply.body).toBe(202);
+    await waitForGenerationJob(
+      api(),
+      StartChatReplyGenerationJobResponseSchema.parse(reply.json()).job.id,
+      'completed',
+    );
+    expect(api().http.requestLines()).toContain(`POST ${COMPLETIONS_URL}`);
+    expect(
+      api()
+        .logs.lines.filter((line) => Array.isArray(line.fields))
+        .map((line) => line.fields),
+    ).toEqual([['llmServerConfig.contextSize']]);
   });
 
   describe('a context that waits to be applied', () => {

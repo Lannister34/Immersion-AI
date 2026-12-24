@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+import { CharacterAvatarQuerySchema } from '@immersion/contracts/characters';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
@@ -21,7 +22,7 @@ describe('createFileCharacterAvatarStore', () => {
     const logs = createCapturingLogger();
     const store = createFileCharacterAvatarStore({ directory: directory(), logger: logs.logger });
 
-    expect((await store.read('Ирис.json'))?.toString()).toBe('image');
+    expect((await store.read('Ирис.json'))?.bytes.toString()).toBe('image');
     expect(await store.read('Без картинки.json')).toBeNull();
     expect(logs.lines).toEqual([]);
   });
@@ -43,6 +44,19 @@ describe('createFileCharacterAvatarStore', () => {
     const store = createFileCharacterAvatarStore({ directory: directory(), logger: createCapturingLogger().logger });
 
     expect(await store.versionOf('Ирис.json')).toBe(1_793_527_200_500);
+    expect((await store.read('Ирис.json'))?.version).toBe(1_793_527_200_500);
     expect(await store.versionOf('Без картинки.json')).toBeNull();
+  });
+
+  it('versions an image dated before 1970 with a number the avatar URL can carry', async () => {
+    const imagePath = path.join(directory(), 'Ирис.webp');
+    await fs.writeFile(imagePath, 'image');
+    const changedAt = new Date('1969-12-31T00:00:00.000Z');
+    await fs.utimes(imagePath, changedAt, changedAt);
+    const store = createFileCharacterAvatarStore({ directory: directory(), logger: createCapturingLogger().logger });
+
+    const version = await store.versionOf('Ирис.json');
+    expect(CharacterAvatarQuerySchema.safeParse({ v: String(version) }).success).toBe(true);
+    expect((await store.read('Ирис.json'))?.version).toBe(version);
   });
 });

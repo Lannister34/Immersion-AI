@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defaultClientConditions, defineConfig } from 'vite';
 
 import { readDevServerConfig } from './dev-server/read-dev-server-config.js';
 import { refuseCrossSiteEditorLaunch } from './dev-server/refuse-cross-site-editor-launch.js';
@@ -23,6 +23,7 @@ export default defineConfig({
     refuseCrossSiteEditorLaunch(),
   ],
   resolve: {
+    conditions: ['source', ...defaultClientConditions],
     alias: {
       '@immersion/contracts': contractsSource,
     },

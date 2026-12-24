@@ -1228,7 +1228,7 @@ describe('generation routes', () => {
         new Promise((resolve) => {
           request.signal?.addEventListener(
             'abort',
-            () => resolve({ content: 'Too late.', reasoning: '', stoppedAtTokenLimit: false }),
+            () => resolve({ content: 'Too late.', finishReason: 'stop', reasoning: '', usage: null }),
             {
               once: true,
             },

@@ -1,25 +1,37 @@
 import type { ReplyChannel } from '@immersion/domain/generation';
 
-import type { ChatCompletionResponse } from '../../../application/chat-completion-client.js';
+import type {
+  ChatCompletionFinishReason,
+  ChatCompletionResponse,
+} from '../../../application/chat-completion-client.js';
 import { ProviderGenerationError } from '../../../application/generation-errors.js';
 import { isAbortError } from '../http.js';
 import { parseStreamFrame } from '../parse-stream-frame.js';
 import type { ProviderStreamSink } from '../reply-reader.js';
 import type { ServerSentEvent } from '../sse-event-reader.js';
 import {
+  type AnthropicInputUsage,
   type AnthropicMessageResponse,
   AnthropicMessageResponseSchema,
+  type AnthropicStreamEvent,
   AnthropicStreamEventSchema,
 } from './response-wire.js';
 
 const ANTHROPIC_STREAM_END = 'message_stop';
-const ANTHROPIC_TOKEN_LIMIT_STOP_REASONS: ReadonlySet<string> = new Set([
-  'max_tokens',
-  'model_context_window_exceeded',
+const ANTHROPIC_STOP_REASONS: ReadonlyMap<string, ChatCompletionFinishReason> = new Map([
+  ['end_turn', 'stop'],
+  ['max_tokens', 'length'],
+  ['model_context_window_exceeded', 'length'],
+  ['refusal', 'content_filter'],
+  ['stop_sequence', 'stop'],
 ]);
 
-function isTokenLimitStop(stopReason: string | null | undefined): boolean {
-  return stopReason !== null && stopReason !== undefined && ANTHROPIC_TOKEN_LIMIT_STOP_REASONS.has(stopReason);
+function toFinishReason(stopReason: string | null | undefined): ChatCompletionFinishReason | null {
+  return ANTHROPIC_STOP_REASONS.get(stopReason ?? '') ?? null;
+}
+
+function promptTokensOf(usage: AnthropicInputUsage): number {
+  return usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
 }
 
 function readResponseBlocks(payload: AnthropicMessageResponse): ChatCompletionResponse {
@@ -37,9 +49,24 @@ function readResponseBlocks(payload: AnthropicMessageResponse): ChatCompletionRe
 
   return {
     content: parts.reply.join('').trim(),
+    finishReason: toFinishReason(payload.stop_reason),
     reasoning: parts.reasoning.join('').trim(),
-    stoppedAtTokenLimit: isTokenLimitStop(payload.stop_reason),
+    usage: payload.usage
+      ? { completionTokens: payload.usage.output_tokens, promptTokens: promptTokensOf(payload.usage) }
+      : null,
   };
+}
+
+function readMessageDelta(event: AnthropicStreamEvent, sink: ProviderStreamSink): void {
+  const finishReason = toFinishReason(event.delta?.stop_reason);
+
+  if (finishReason !== null) {
+    sink.finishReason(finishReason);
+  }
+
+  if (event.usage) {
+    sink.usage({ completionTokens: event.usage.output_tokens });
+  }
 }
 
 export function readAnthropicStreamEvent(frame: ServerSentEvent, sink: ProviderStreamSink): void {
@@ -64,8 +91,12 @@ export function readAnthropicStreamEvent(frame: ServerSentEvent, sink: ProviderS
     return;
   }
 
-  if (event.type === 'message_delta' && isTokenLimitStop(event.delta?.stop_reason)) {
-    sink.stoppedAtTokenLimit();
+  if (event.type === 'message_start' && event.message) {
+    sink.usage({ promptTokens: promptTokensOf(event.message.usage) });
+  }
+
+  if (event.type === 'message_delta') {
+    readMessageDelta(event, sink);
   }
 
   const delta = event.type === 'content_block_delta' ? event.delta : undefined;
