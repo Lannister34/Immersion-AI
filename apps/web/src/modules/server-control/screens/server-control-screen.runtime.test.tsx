@@ -11,11 +11,11 @@ import {
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { renderWithProviders } from '../../test-support/render-with-providers';
-import { stubFetch } from '../../test-support/stub-fetch';
-import { stubResizeObserver } from '../../test-support/stub-resize-observer';
-import { ServerControlScreen } from '.';
-import { runtimeOverviewQueryKey } from './queries/runtime-overview-query';
+import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { stubFetch } from '../../../test-support/stub-fetch';
+import { stubResizeObserver } from '../../../test-support/stub-resize-observer';
+import { ServerControlScreen } from '..';
+import { runtimeOverviewQueryKey } from '../queries/runtime-overview-query';
 
 const MODELS_DIR = 'D:\\Модели';
 const START_FAILURE = 'Process exited with code 1';
