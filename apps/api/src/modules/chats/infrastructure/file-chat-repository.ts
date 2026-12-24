@@ -19,7 +19,7 @@ import { SYSTEM_RENAME_RETRY } from '../../../platform/storage/system-rename-ret
 import { assertTrailingMessages } from '../application/assert-trailing-messages.js';
 import { assertTranscriptUnchanged } from '../application/assert-transcript-unchanged.js';
 import type { ChatAttachmentStore } from '../application/chat-attachment-store.js';
-import type { ChatFileStatRecord, ChatSummaryWithSearchText } from '../application/chat-read-model.js';
+import type { ChatFileStatRecord, ChatIndexEntryRead } from '../application/chat-read-model.js';
 import type {
   AppendContinuationToLastAssistantMessageInput,
   AppendGenericChatMessagesOptions,
@@ -44,6 +44,7 @@ import {
   ChatTitleConflictError,
   ChatTranscriptChangedError,
   ChatWorldNotesUnreadableError,
+  MalformedChatFileError,
 } from '../domain/chat-errors.js';
 import type {
   AppendChatMessageInput,
@@ -649,19 +650,32 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
     return stats.filter((stat): stat is ChatFileStatRecord => stat !== null);
   }
 
-  async readChatSummaryWithSearchText(chatId: string): Promise<ChatSummaryWithSearchText | null> {
-    const session = await this.readChat(chatId);
+  async readChatIndexEntry(chatId: string): Promise<ChatIndexEntryRead> {
+    let session: ChatSessionRecord | null;
+    try {
+      session = await this.readChat(chatId);
+    } catch (error) {
+      if (error instanceof MalformedChatFileError) {
+        return { kind: 'malformed', reason: error.reason, lineNumber: error.lineNumber };
+      }
+
+      throw error;
+    }
+
     if (!session) {
-      return null;
+      return { kind: 'missing' };
     }
 
     return {
-      searchText: {
-        characterNameLower: session.characterName?.toLowerCase() ?? null,
-        messageTextsLower: session.messages.map((message) => message.content.toLowerCase()),
-        titleLower: session.chat.title.toLowerCase(),
+      kind: 'entry',
+      entry: {
+        searchText: {
+          characterNameLower: session.characterName?.toLowerCase() ?? null,
+          messageTextsLower: session.messages.map((message) => message.content.toLowerCase()),
+          titleLower: session.chat.title.toLowerCase(),
+        },
+        summary: session.chat,
       },
-      summary: session.chat,
     };
   }
 
