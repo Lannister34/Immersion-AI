@@ -1,0 +1,36 @@
+import type { CharacterSummaryDto } from '@immersion/contracts/characters';
+import { fireEvent, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { stubFetch } from '../../../test-support/stub-fetch';
+import { CharacterCard } from './character-card';
+
+const CHARACTER: CharacterSummaryDto = {
+  avatarUrl: null,
+  chatCount: 0,
+  id: 'шкипер.json',
+  lastChatAt: null,
+  name: 'Шкипер',
+  updatedAt: '2026-10-02T09:00:00.000Z',
+};
+
+describe('CharacterCard', () => {
+  it('shows why a chat with the character did not start and offers the button again', async () => {
+    const commands: unknown[] = [];
+    stubFetch().mockImplementation((_input, init) => {
+      commands.push(JSON.parse(String(init?.body)));
+      return Promise.resolve(
+        Response.json({ code: 'character_not_found', message: 'Персонаж не найден.' }, { status: 404 }),
+      );
+    });
+    await renderWithProviders(<CharacterCard character={CHARACTER} />);
+    const start = screen.getByTitle<HTMLButtonElement>('Начать новый чат с этим персонажем');
+
+    fireEvent.click(start);
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Персонаж не найден.');
+    expect(start.disabled).toBe(false);
+    expect(commands).toEqual([{ characterId: CHARACTER.id }]);
+  });
+});
