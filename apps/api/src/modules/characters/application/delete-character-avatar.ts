@@ -1,20 +1,22 @@
-import type { CharacterStore } from './character-store.js';
-import { CharacterAvatarNotFoundError, CharacterNotFoundError } from './get-character-avatar.js';
+import type { CharacterAvatarStore } from './character-avatar-store.js';
+import type { CharacterCardStore } from './character-card-store.js';
+import { CharacterAvatarNotFoundError, CharacterNotFoundError } from './character-errors.js';
 
 export interface DeleteCharacterAvatarDependencies {
-  readonly characterStore: Pick<CharacterStore, 'deleteCharacterAvatar' | 'findCharacterSummary'>;
+  readonly characterAvatars: Pick<CharacterAvatarStore, 'delete'>;
+  readonly characterCards: Pick<CharacterCardStore, 'findSummary'>;
 }
 
 export async function deleteCharacterAvatar(
   characterId: string,
-  { characterStore }: DeleteCharacterAvatarDependencies,
+  { characterAvatars, characterCards }: DeleteCharacterAvatarDependencies,
 ): Promise<void> {
-  const summary = await characterStore.findCharacterSummary(characterId);
+  const summary = await characterCards.findSummary(characterId);
   if (!summary) {
     throw new CharacterNotFoundError(characterId);
   }
 
-  const removed = await characterStore.deleteCharacterAvatar(summary.id);
+  const removed = await characterAvatars.delete(summary.id);
   if (!removed) {
     throw new CharacterAvatarNotFoundError(characterId);
   }

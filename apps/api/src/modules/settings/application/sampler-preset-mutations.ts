@@ -7,52 +7,21 @@ import type {
 } from '@immersion/contracts/settings';
 import { replyLimitExceedsContext } from '@immersion/domain/prompting';
 
-import { getSettingsOverview } from './get-settings-overview.js';
+import {
+  addSamplerPreset,
+  chooseSamplerPreset,
+  getSamplerPreset,
+  removeSamplerPreset,
+  replaceSamplerPreset,
+  type SamplerSettings,
+} from '../domain/sampler-settings.js';
 import { ReplyLimitExceedsContextError } from './reply-limit-exceeds-context-error.js';
-import { encodeSamplerPreset, type StoredSamplerPreset } from './sampler-preset-encoding.js';
 import { generateUniquePresetId } from './sampler-preset-id.js';
-import type { UserSettingsDocument } from './user-settings-document.js';
+import type { SamplerSettingsStore } from './sampler-settings-store.js';
+import { toSettingsSamplerOverview } from './settings-sampler-overview.js';
 
 export interface SamplerPresetMutationDependencies {
-  readonly userSettings: UserSettingsDocument;
-}
-
-export class SamplerPresetNotFoundError extends Error {
-  constructor(presetId: string) {
-    super(`Предустановка не найдена: ${presetId}`);
-    this.name = 'SamplerPresetNotFoundError';
-  }
-}
-
-export class LastSamplerPresetError extends Error {
-  constructor() {
-    super('Нельзя удалить последнюю предустановку.');
-    this.name = 'LastSamplerPresetError';
-  }
-}
-
-function readStoredPresets(source: Record<string, unknown>): StoredSamplerPreset[] {
-  const raw = Array.isArray(source.samplerPresets) ? source.samplerPresets : [];
-  const presets: StoredSamplerPreset[] = [];
-  for (const entry of raw) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const candidate = entry as StoredSamplerPreset & Record<string, unknown>;
-    if (typeof candidate.id !== 'string' || typeof candidate.name !== 'string') continue;
-    presets.push(candidate);
-  }
-  return presets;
-}
-
-function readStoredModelPresetMap(source: Record<string, unknown>): Record<string, string> {
-  const raw = source.modelPresetMap;
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
-  const map: Record<string, string> = {};
-  for (const [key, value] of Object.entries(raw)) {
-    if (typeof key === 'string' && typeof value === 'string') {
-      map[key] = value;
-    }
-  }
-  return map;
+  readonly samplerSettings: Pick<SamplerSettingsStore, 'update'>;
 }
 
 function assertReplyLimitBelowContext(input: CreateSamplerPresetCommand | UpdateSamplerPresetCommand): void {
@@ -62,122 +31,51 @@ function assertReplyLimitBelowContext(input: CreateSamplerPresetCommand | Update
   }
 }
 
-function projectMutationResponse(
-  presetId: string,
-  dependencies: SamplerPresetMutationDependencies,
-): SamplerPresetMutationResponse {
-  const overview = getSettingsOverview(dependencies);
-  const preset = overview.sampler.presets.find((entry) => entry.id === presetId);
-  if (!preset) {
-    throw new SamplerPresetNotFoundError(presetId);
-  }
-  return {
-    preset,
-    sampler: overview.sampler,
-  };
+function toMutationResponse(settings: SamplerSettings, presetId: string): SamplerPresetMutationResponse {
+  return { preset: getSamplerPreset(settings, presetId), sampler: toSettingsSamplerOverview(settings) };
 }
 
 export async function createSamplerPreset(
   input: CreateSamplerPresetCommand,
-  dependencies: SamplerPresetMutationDependencies,
+  { samplerSettings }: SamplerPresetMutationDependencies,
 ): Promise<SamplerPresetMutationResponse> {
   assertReplyLimitBelowContext(input);
   let id = '';
 
-  await dependencies.userSettings.update((source) => {
-    const existing = readStoredPresets(source);
-    const existingIds = new Set(existing.map((preset) => preset.id));
-    id = generateUniquePresetId(input.name, existingIds);
-    const nextPreset = encodeSamplerPreset(id, input);
+  const updated = await samplerSettings.update((current) => {
+    id = generateUniquePresetId(input.name, new Set(current.presets.map((preset) => preset.id)));
 
-    return {
-      ...source,
-      samplerPresets: [...existing, nextPreset],
-    };
+    return addSamplerPreset(current, { ...input, id });
   });
 
-  return projectMutationResponse(id, dependencies);
+  return toMutationResponse(updated, id);
 }
 
 export async function updateSamplerPreset(
   presetId: string,
   input: UpdateSamplerPresetCommand,
-  dependencies: SamplerPresetMutationDependencies,
+  { samplerSettings }: SamplerPresetMutationDependencies,
 ): Promise<SamplerPresetMutationResponse> {
   assertReplyLimitBelowContext(input);
-  await dependencies.userSettings.update((source) => {
-    const existing = readStoredPresets(source);
-    const index = existing.findIndex((preset) => preset.id === presetId);
-    if (index < 0) {
-      throw new SamplerPresetNotFoundError(presetId);
-    }
-    const nextPresets = [...existing];
-    nextPresets[index] = encodeSamplerPreset(presetId, input);
+  const updated = await samplerSettings.update((current) => replaceSamplerPreset(current, { ...input, id: presetId }));
 
-    return {
-      ...source,
-      samplerPresets: nextPresets,
-    };
-  });
-
-  return projectMutationResponse(presetId, dependencies);
+  return toMutationResponse(updated, presetId);
 }
 
 export async function deleteSamplerPreset(
   presetId: string,
-  dependencies: SamplerPresetMutationDependencies,
+  { samplerSettings }: SamplerPresetMutationDependencies,
 ): Promise<DeleteSamplerPresetResponse> {
-  await dependencies.userSettings.update((source) => {
-    const existing = readStoredPresets(source);
-    const index = existing.findIndex((preset) => preset.id === presetId);
-    if (index < 0) {
-      throw new SamplerPresetNotFoundError(presetId);
-    }
-    if (existing.length <= 1) {
-      throw new LastSamplerPresetError();
-    }
+  const updated = await samplerSettings.update((current) => removeSamplerPreset(current, presetId));
 
-    const nextPresets = existing.filter((preset) => preset.id !== presetId);
-    const currentActiveId = typeof source.activePresetId === 'string' ? source.activePresetId : null;
-    const nextActiveId = currentActiveId === presetId ? (nextPresets[0]?.id ?? null) : currentActiveId;
-    const modelPresetMap = readStoredModelPresetMap(source);
-    const nextModelPresetMap: Record<string, string> = {};
-    for (const [modelName, mappedPresetId] of Object.entries(modelPresetMap)) {
-      if (mappedPresetId !== presetId) {
-        nextModelPresetMap[modelName] = mappedPresetId;
-      }
-    }
-
-    const nextSource: Record<string, unknown> = {
-      ...source,
-      samplerPresets: nextPresets,
-      modelPresetMap: nextModelPresetMap,
-    };
-    if (nextActiveId !== null) {
-      nextSource.activePresetId = nextActiveId;
-    }
-
-    return nextSource;
-  });
-
-  return { sampler: getSettingsOverview(dependencies).sampler };
+  return { sampler: toSettingsSamplerOverview(updated) };
 }
 
 export async function setActiveSamplerPreset(
   presetId: string,
-  dependencies: SamplerPresetMutationDependencies,
+  { samplerSettings }: SamplerPresetMutationDependencies,
 ): Promise<SetActiveSamplerPresetResponse> {
-  await dependencies.userSettings.update((source) => {
-    const existing = readStoredPresets(source);
-    if (!existing.some((preset) => preset.id === presetId)) {
-      throw new SamplerPresetNotFoundError(presetId);
-    }
+  const updated = await samplerSettings.update((current) => chooseSamplerPreset(current, presetId));
 
-    return {
-      ...source,
-      activePresetId: presetId,
-    };
-  });
-
-  return { sampler: getSettingsOverview(dependencies).sampler };
+  return { sampler: toSettingsSamplerOverview(updated) };
 }
