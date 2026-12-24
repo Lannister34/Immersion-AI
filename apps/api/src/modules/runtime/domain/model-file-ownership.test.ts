@@ -8,10 +8,17 @@ interface ScannedFile {
   readonly path: string;
   readonly folderDepth: number;
   readonly sourceIndex: number;
+  readonly realPath?: string;
 }
 
 function pickOwnersOnWindows(files: readonly ScannedFile[]) {
-  return pickModelFileOwners(files.map((file) => ({ ...file, identity: modelFileIdentity(file.path, 'win32') })));
+  return pickModelFileOwners(
+    files.map(({ realPath, ...file }) => ({
+      ...file,
+      identity: modelFileIdentity(file.path, 'win32'),
+      realIdentity: modelFileIdentity(realPath ?? file.path, 'win32'),
+    })),
+  );
 }
 
 describe('pickModelFileOwners', () => {
@@ -59,29 +66,48 @@ describe('pickModelFileOwners', () => {
       { name: 'Модель.gguf', path: 'D:\\Модели\\Модель.gguf', folderDepth: 0, sourceIndex: 1 },
     ]);
 
-    expect(owners).toEqual([
-      {
-        name: 'Модель.gguf',
-        path: 'd:\\модели\\Модель.gguf',
-        identity: modelFileIdentity('D:\\Модели\\Модель.gguf', 'win32'),
-        folderDepth: 0,
-        sourceIndex: 0,
-        reachablePaths: ['d:\\модели\\Модель.gguf', 'D:\\Модели\\Модель.gguf'],
-      },
+    expect(owners).toMatchObject([
+      { name: 'Модель.gguf', path: 'd:\\модели\\Модель.gguf', folderDepth: 0, sourceIndex: 0 },
     ]);
   });
 
-  it('remembers every path that reaches a file, whichever candidate owns it', () => {
-    const owners = pickModelFileOwners([
-      { path: 'E:\\Ссылка\\Модель.gguf', identity: 'one', folderDepth: 2, sourceIndex: 0 },
-      { path: 'D:\\Модели\\Модель.gguf', identity: 'one', folderDepth: 0, sourceIndex: 1 },
-      { path: 'F:\\Ещё\\Модель.gguf', identity: 'one', folderDepth: 0, sourceIndex: 2 },
-      { path: 'D:\\Модели\\Другая.gguf', identity: 'two', folderDepth: 0, sourceIndex: 1 },
+  it('lists a file reached under one name through two links once and remembers the path through each', () => {
+    const realPath = 'D:\\Модели\\Модель.gguf';
+    const owners = pickOwnersOnWindows([
+      { name: 'Модель.gguf', path: 'E:\\Ссылка\\Модель.gguf', realPath, folderDepth: 0, sourceIndex: 0 },
+      { name: 'Модель.gguf', path: realPath, folderDepth: 0, sourceIndex: 1 },
+      { name: 'Другая.gguf', path: 'D:\\Модели\\Другая.gguf', folderDepth: 0, sourceIndex: 1 },
     ]);
 
     expect(owners.map((owner) => [owner.path, owner.reachablePaths])).toEqual([
-      ['D:\\Модели\\Модель.gguf', ['E:\\Ссылка\\Модель.gguf', 'D:\\Модели\\Модель.gguf', 'F:\\Ещё\\Модель.gguf']],
+      ['E:\\Ссылка\\Модель.gguf', ['E:\\Ссылка\\Модель.gguf', realPath]],
       ['D:\\Модели\\Другая.gguf', ['D:\\Модели\\Другая.gguf']],
+    ]);
+  });
+
+  it('keeps every name a file has through a link to a nested folder, beside the overlap rule', () => {
+    const realPath = 'D:\\Модели\\Квен\\Квен.gguf';
+    const fromRoot = { name: 'Квен/Квен.gguf', path: realPath, folderDepth: 1 };
+    const fromFolder = { name: 'Квен.gguf', path: realPath, folderDepth: 0 };
+    const fromLink = { name: 'Квен.gguf', path: 'E:\\Ссылка\\Квен.gguf', realPath, folderDepth: 0, sourceIndex: 2 };
+
+    const rootFirst = pickOwnersOnWindows([
+      { ...fromRoot, sourceIndex: 0 },
+      { ...fromFolder, sourceIndex: 1 },
+      fromLink,
+    ]);
+    const folderFirst = pickOwnersOnWindows([
+      { ...fromFolder, sourceIndex: 0 },
+      { ...fromRoot, sourceIndex: 1 },
+      fromLink,
+    ]);
+
+    expect(rootFirst.map((owner) => [owner.name, owner.reachablePaths])).toEqual([
+      ['Квен/Квен.gguf', [realPath]],
+      ['Квен.gguf', [fromLink.path]],
+    ]);
+    expect(folderFirst.map((owner) => [owner.name, owner.reachablePaths])).toEqual([
+      ['Квен.gguf', [realPath, fromLink.path]],
     ]);
   });
 

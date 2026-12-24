@@ -119,6 +119,32 @@ describe('the preset context drives the built-in runtime', () => {
       ).toEqual([48_000]);
     });
 
+    it('keeps the preset bound to a nested model when a link to its folder is configured too', async (context) => {
+      const folder = path.join(modelsDirectory(), 'Автор', 'Артемида');
+      const link = path.join(api().dataRoot, 'Ссылка на Артемиду');
+      const nestedModelPath = path.join(folder, MODEL_FILE);
+      await fs.mkdir(folder, { recursive: true });
+      await fs.writeFile(nestedModelPath, 'gguf');
+      await linkDirectory(context, folder, link);
+      await api().settings.patch({
+        llmServerConfig: { contextSize: 4096, modelsDirs: [modelsDirectory(), link] },
+        modelPresetMap: { [`Автор/Артемида/${MODEL_FILE}`]: 'artemis' },
+      });
+
+      const response = await api().app.inject({
+        method: 'POST',
+        url: '/api/runtime/start',
+        payload: { flashAttention: false, gpuLayers: 0, modelPath: nestedModelPath, port: PORT, threads: 0 },
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(
+        api()
+          .fakeRuntime()
+          .starts.map((start) => start.contextSize),
+      ).toEqual([48_000]);
+    });
+
     it('launches with the active preset context when no preset is bound to the model', async () => {
       await api().app.inject({
         method: 'POST',

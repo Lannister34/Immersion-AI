@@ -163,22 +163,23 @@ describe('ModelDirectoryScanner', () => {
     }
   });
 
-  it('names a model in a linked nested folder by the rule that names it when that folder is configured directly', async (context) => {
-    await writeModel('Модели', 'Квен', 'Квен-14B.gguf');
+  it('keeps both names of a model in a nested folder that is also configured through a link', async (context) => {
     await writeModel('Модели', 'Автор', 'Гемма', 'Гемма-12B.gguf');
     const modelsRoot = path.join(root, 'Модели');
-    const qwenLink = path.join(root, 'Ссылка на Квен');
-    const gemmaLink = path.join(root, 'Ссылка на Гемму');
-    await linkDirectory(context, path.join(modelsRoot, 'Квен'), qwenLink);
-    await linkDirectory(context, path.join(modelsRoot, 'Автор', 'Гемма'), gemmaLink);
+    const link = path.join(root, 'Ссылка на Гемму');
+    await linkDirectory(context, path.join(modelsRoot, 'Автор', 'Гемма'), link);
 
-    await expect(scanNames([modelsRoot, qwenLink])).resolves.toEqual(
-      await scanNames([modelsRoot, path.join(modelsRoot, 'Квен')]),
-    );
-    await expect(scanNames([qwenLink, modelsRoot])).resolves.toEqual(
-      await scanNames([path.join(modelsRoot, 'Квен'), modelsRoot]),
-    );
-    await expect(scanNames([modelsRoot, gemmaLink])).resolves.toEqual(['Гемма-12B.gguf', 'Квен/Квен-14B.gguf']);
+    for (const modelsDirs of [
+      [modelsRoot, link],
+      [link, modelsRoot],
+    ]) {
+      const scan = await createScanner().scanner.scan(modelsDirs);
+
+      expect(scan.models.map((model) => [model.name, model.reachablePaths])).toEqual([
+        ['Автор/Гемма/Гемма-12B.gguf', [path.join(modelsRoot, 'Автор', 'Гемма', 'Гемма-12B.gguf')]],
+        ['Гемма-12B.gguf', [path.join(link, 'Гемма-12B.gguf')]],
+      ]);
+    }
   });
 
   it('reports a link whose target is gone as missing without failing the others', async (context) => {

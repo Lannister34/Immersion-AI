@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import { ggufFileStem } from './gguf-file-name.js';
+import { groupByKey } from './group-by-key.js';
 
 export interface ScannedGgufFile {
   containingDirectory: string;
@@ -34,18 +35,6 @@ function projectorModelName(filePath: string): string {
   return comparableName(fileStem(filePath).replace(PROJECTOR_MARKER, ''));
 }
 
-function groupByDirectory<TFile extends ScannedGgufFile>(files: readonly TFile[]): Map<string, TFile[]> {
-  const groups = new Map<string, TFile[]>();
-
-  for (const file of files) {
-    const group = groups.get(file.containingDirectory) ?? [];
-    group.push(file);
-    groups.set(file.containingDirectory, group);
-  }
-
-  return groups;
-}
-
 function pairFolder<TFile extends ScannedGgufFile>(folderFiles: readonly TFile[]): PairedModelFile<TFile>[] {
   const projectors = folderFiles
     .filter((file) => isVisionProjectorFile(file.path))
@@ -75,5 +64,5 @@ function pairFolder<TFile extends ScannedGgufFile>(folderFiles: readonly TFile[]
 }
 
 export function pairVisionProjectors<TFile extends ScannedGgufFile>(files: readonly TFile[]): PairedModelFile<TFile>[] {
-  return [...groupByDirectory(files).values()].flatMap((folderFiles) => pairFolder(folderFiles));
+  return groupByKey(files, (file) => file.containingDirectory).flatMap((folderFiles) => pairFolder(folderFiles));
 }

@@ -37,6 +37,7 @@ interface ScannedModelFile extends Omit<ScannedModelSummary, 'visionProjectorPat
 
 interface ModelFileCandidate extends WalkedGgufFile {
   readonly identity: string;
+  readonly realIdentity: string;
   readonly sourceDirectory: string;
   readonly sourceIndex: number;
 }
@@ -94,9 +95,13 @@ async function scanModels(modelsDirs: readonly string[]): Promise<ModelDirectori
     }
 
     for (const file of walk.files) {
-      const realPath = path.join(realModelsDir, file.name);
-      const identity = modelFileIdentity(realPath, process.platform);
-      candidates.push({ ...file, identity, sourceDirectory: modelsDir, sourceIndex });
+      candidates.push({
+        ...file,
+        identity: modelFileIdentity(file.path, process.platform),
+        realIdentity: modelFileIdentity(path.join(realModelsDir, file.name), process.platform),
+        sourceDirectory: modelsDir,
+        sourceIndex,
+      });
     }
   }
 

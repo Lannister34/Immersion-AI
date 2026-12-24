@@ -244,6 +244,23 @@ describe('runtime control routes', () => {
     });
   });
 
+  it('marks only the started name active when a link to a nested folder lists its model under two names', async (context) => {
+    const modelsDir = path.join(api().dataRoot, 'Модели');
+    const folder = path.join(modelsDir, 'Автор', 'Гемма');
+    const link = path.join(api().dataRoot, 'Ссылка на Гемму');
+    await fs.mkdir(folder, { recursive: true });
+    await fs.writeFile(path.join(folder, 'Гемма-12B.gguf'), 'gguf');
+    await linkDirectory(context, folder, link);
+    await scanModelsIn(modelsDir, link);
+
+    runBuiltinServer(path.join(folder, 'Гемма-12B.gguf'));
+
+    expect(await readActiveModels()).toEqual({
+      'Автор/Гемма/Гемма-12B.gguf': true,
+      'Гемма-12B.gguf': false,
+    });
+  });
+
   it('marks no listed model active while the runtime runs a file outside the scanned folders', async () => {
     const modelsDir = await writeTwoModelsSharingAFileName();
     await scanModelsIn(modelsDir);
