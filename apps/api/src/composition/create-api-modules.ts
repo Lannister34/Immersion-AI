@@ -45,6 +45,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     libraryPromptStore,
     lorebookStore,
     modelScanner,
+    runtimeConfig,
     runtimeProcess,
     scenarioStore,
     tokenCounter,
@@ -56,7 +57,6 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
   const trackedCompletions = new InFlightChatCompletionClient(dependencies.chatCompletionClient);
   const settings = createSettingsModule({ logger, userSettings });
   const runtime = createRuntimeModule({
-    dataRoot: config.dataRoot,
     generationActivity: {
       hasActiveGeneration: () => trackedCompletions.hasInFlightCompletion() || generationJobs.hasActiveJob(),
     },
@@ -65,8 +65,8 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     },
     logger,
     modelScanner,
+    runtimeConfig,
     runtimeProcess,
-    settingsDocument: userSettings,
   });
   const providers = createProvidersModule({
     httpFetch,

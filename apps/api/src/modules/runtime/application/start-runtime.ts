@@ -3,9 +3,9 @@ import path from 'node:path';
 
 import type { RuntimeOverviewResponse, RuntimeStartCommand } from '@immersion/contracts/runtime';
 
+import { DEFAULT_RUNTIME_CONTEXT_SIZE } from '../domain/runtime-config-defaults.js';
 import { isSameModelFile } from '../domain/same-model-file.js';
 import { type GetRuntimeOverviewDependencies, getRuntimeOverview } from './get-runtime-overview.js';
-import { DEFAULT_RUNTIME_CONTEXT_SIZE } from './runtime-config.js';
 import {
   RuntimeBinaryMissingError,
   RuntimeModelNotFoundError,

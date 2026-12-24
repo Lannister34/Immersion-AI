@@ -1,7 +1,7 @@
 import { InvalidJsonTextError, parseJsonText } from '../../../platform/storage/json-text.js';
+import { isStoredObject } from '../../../platform/storage/stored-object.js';
 import type { UserSettingsDecodeFailureReason } from '../application/unreadable-user-settings-error.js';
 import type { UserSettingsRecord } from '../application/user-settings-document.js';
-import { isStoredObject } from './stored-object.js';
 
 export type DecodedUserSettings =
   | { readonly ok: true; readonly document: UserSettingsRecord }
