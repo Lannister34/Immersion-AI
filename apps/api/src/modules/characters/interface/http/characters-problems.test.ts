@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { InvalidCharacterCardError } from '../../application/extract-png-character-card.js';
 import { CharacterNotFoundError } from '../../application/get-character-avatar.js';
+import { InvalidCharacterCardError } from '../../domain/png-character-card.js';
 import { charactersProblems } from './characters-problems.js';
 
 describe('charactersProblems', () => {
