@@ -66,6 +66,20 @@ describe('chat attachments', () => {
     expect(download.headers['content-type']).toBe('image/png');
   });
 
+  it('rejects an image whose base64 holds no bytes with its empty-file message', async () => {
+    const { app } = api();
+    const chat = await createChat(app);
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/chats/${chat.id}/attachments`,
+      payload: { contentBase64: '====', mimeType: 'image/png' },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ code: 'invalid_chat_attachment', message: 'Файл изображения пуст.' });
+  });
+
   it('rejects an image one byte over the image upload limit with its size message', async () => {
     const { app } = api();
     const chat = await createChat(app);
@@ -94,7 +108,10 @@ describe('chat attachments', () => {
     });
 
     expect(response.statusCode).toBe(400);
-    expect(response.json()).toMatchObject({ code: 'invalid_chat_attachment' });
+    expect(response.json()).toEqual({
+      code: 'invalid_chat_attachment',
+      message: 'Содержимое файла не совпадает с заявленным форматом изображения.',
+    });
   });
 
   it('answers chat_not_found for an upload to a missing chat before looking at the image bytes', async () => {
