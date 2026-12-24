@@ -81,7 +81,11 @@ describe('decodeRuntimeConfig', () => {
   it('skips the models directory entries that do not decode and keeps the others, trimmed', () => {
     expect(decodeSection({ ...STORED, modelsDirs: [' D:/Модели ', 7, '   ', null, 'модели'] })).toEqual({
       config: { ...STORED, modelsDirs: ['D:/Модели', 'модели'] },
-      ignoredFields: ['llmServerConfig.modelsDirs.1', 'llmServerConfig.modelsDirs.2', 'llmServerConfig.modelsDirs.3'],
+      ignoredFields: [
+        { path: 'llmServerConfig.modelsDirs.1', entry: 7 },
+        { path: 'llmServerConfig.modelsDirs.2', entry: '   ' },
+        { path: 'llmServerConfig.modelsDirs.3', entry: null },
+      ],
     });
   });
 

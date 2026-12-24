@@ -30,6 +30,18 @@ describe('SamplerSettingsRepository', () => {
     expect(JSON.stringify(logs.lines)).not.toContain('сколько угодно');
   });
 
+  it('logs another bad entry at a position it already reported, never its content', async () => {
+    const { document, logs, repository } = repositoryOver({ samplerPresets: [{ id: 'тёплый', name: '' }] });
+
+    repository.read();
+    repository.read();
+    await document.update(() => ({ samplerPresets: ['другая запись'] }));
+    repository.read();
+
+    expect(logs.lines.map((line) => line.fields)).toEqual([['samplerPresets.0'], ['samplerPresets.0']]);
+    expect(JSON.stringify(logs.lines)).not.toMatch(/тёплый|другая запись/u);
+  });
+
   it('logs nothing for settings that decode', () => {
     const { logs, repository } = repositoryOver({ samplerPresets: [storedSamplerPreset('тёплый', 'Тёплый')] });
 

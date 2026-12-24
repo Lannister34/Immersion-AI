@@ -1,10 +1,12 @@
 import type { z } from 'zod';
 
+import type { IgnoredField } from './ignored-field.js';
+
 export function readStoredField<T>(
   schema: z.ZodType<T>,
   value: unknown,
   field: string,
-  ignoredFields: string[],
+  ignoredFields: IgnoredField[],
 ): T | undefined {
   if (value === undefined) return undefined;
 
