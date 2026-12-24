@@ -10,16 +10,16 @@ import {
   useState,
 } from 'react';
 
-import { Topbar } from '../../../app/layout/topbar';
 import { useUiShellStore } from '../../../app/store/ui-shell';
 import { isApiProblem } from '../../../shared/api/api-error';
 import { apiClient } from '../../../shared/api/app-api-client';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { useDebouncedValue } from '../../../shared/hooks/use-debounced-value';
+import { useMediaQuery } from '../../../shared/hooks/use-media-query';
 import { NARROW_VIEWPORT_QUERY, TOUCH_ONLY_QUERY } from '../../../shared/lib/media-queries';
-import { useDebouncedValue } from '../../../shared/lib/use-debounced-value';
-import { useMediaQuery } from '../../../shared/lib/use-media-query';
 import { ErrorBanner } from '../../../shared/ui/error-banner';
 import { DownloadIcon, SparkleIcon, TrashIcon } from '../../../shared/ui/icons';
+import { Topbar } from '../../../shared/ui/topbar';
 import {
   chatReplyPromptPreviewQueryOptions,
   describeVisionSupport,

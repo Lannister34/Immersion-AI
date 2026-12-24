@@ -199,12 +199,26 @@ describe('prompt library routes', () => {
     expect(await readPrompt(created.id)).toEqual(LibraryPromptDetailResponseSchema.parse(winner?.json()).prompt);
   });
 
-  it('gives two prompts created at once with the same name two files', async () => {
-    const [first, second] = await Promise.all([createPrompt('Близнец', 'Один.'), createPrompt('Близнец', 'Два.')]);
+  it('two concurrent creates of one name keep both prompts', async () => {
+    const [first, second] = await Promise.all([createPrompt('Эля', 'Один.'), createPrompt('Эля', 'Два.')]);
 
     expect(first.id).not.toBe(second.id);
-    expect((await readPrompt(first.id)).text).toBe('Один.');
-    expect((await readPrompt(second.id)).text).toBe('Два.');
+    expect(await readPrompt(first.id)).toMatchObject({ name: 'Эля', text: 'Один.' });
+    expect(await readPrompt(second.id)).toMatchObject({ name: 'Эля', text: 'Два.' });
+    expect((await fs.readdir(promptsDirectory())).sort()).toEqual([first.id, second.id].sort());
+  });
+
+  it('never replaces a file that appeared on disk after the list was read', async () => {
+    const byHand = JSON.stringify({ name: 'Эля', text: 'Написано вручную.' });
+    expect((await listPrompts()).map((item) => item.id)).toEqual([BUILT_IN_ID]);
+    await writePromptFile('Эля.json', byHand);
+
+    const created = await createPrompt('Эля', 'Из приложения.');
+
+    expect(created.id).toMatch(/^Эля-[0-9a-f]{8}\.json$/);
+    expect(await fs.readFile(path.join(promptsDirectory(), 'Эля.json'), 'utf8')).toBe(byHand);
+    expect(await readPrompt(created.id)).toMatchObject({ name: 'Эля', text: 'Из приложения.' });
+    expect((await listPrompts()).map((item) => item.id).sort()).toEqual([BUILT_IN_ID, 'Эля.json', created.id].sort());
   });
 
   it('refuses a save based on a deleted prompt after another one is created under the same name', async () => {

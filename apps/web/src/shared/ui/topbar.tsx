@@ -1,15 +1,13 @@
-import { Link } from '@tanstack/react-router';
+import { Link, type LinkProps } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 
-import { ChevronRightIcon } from '../../shared/ui/icons';
 import { useMobileNavStore } from '../store/mobile-nav';
-
-type CrumbPath = '/chat' | '/characters' | '/scenarios' | '/lorebooks' | '/prompts' | '/settings' | '/server';
+import { ChevronRightIcon } from './icons';
 
 interface TopbarCrumb {
   label: string;
   strong?: boolean;
-  to?: CrumbPath;
+  to?: LinkProps['to'];
 }
 
 interface CrumbProps {

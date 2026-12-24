@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { mediaQueryStub } from '../../test-support/media-query-stub';
-import { NARROW_VIEWPORT_QUERY, TOUCH_ONLY_QUERY } from './media-queries';
+import { NARROW_VIEWPORT_QUERY, TOUCH_ONLY_QUERY } from '../lib/media-queries';
 import { useMediaQuery } from './use-media-query';
 
 describe('useMediaQuery', () => {
