@@ -8,7 +8,7 @@ export interface CharacterCardPngOptions {
 }
 
 export function buildCharacterCardPng(
-  card: Readonly<Record<string, unknown>>,
+  card: unknown,
   { keyword = 'chara', chunkType = 'tEXt' }: CharacterCardPngOptions = {},
 ): Buffer {
   const text = Buffer.from(JSON.stringify(card), 'utf8').toString('base64');
