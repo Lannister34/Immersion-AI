@@ -36,7 +36,6 @@ import { createApiDependencies } from './api-dependencies.js';
 import { createApiModules } from './create-api-modules.js';
 
 const projectRoot = path.join(os.tmpdir(), 'Проекты', 'Immersion AI');
-const CONCURRENT_DISK_APPENDS_TIMEOUT_MS = 30_000;
 
 async function claimConfig(): Promise<ApiConfig> {
   const project = await createTemporaryProject('empty');
@@ -414,34 +413,30 @@ describe('createApiDependencies', () => {
     expect(firstSession?.messages.map((message) => message.content)).toEqual(['Только в первом', 'Ждёт']);
   });
 
-  it(
-    'concurrent appends to one chat through one app are serialized',
-    async () => {
-      const config = await claimConfig();
-      const dependencies = createApiDependencies(config, {
-        clock: createManualClock(),
-        logger: createCapturingLogger().logger,
-      });
-      const modules = createApiModules(dependencies);
-      const chat = await dependencies.chatRepository.createGenericChat({
-        createdAt: '2026-10-01T00:00:00.000Z',
-        id: 'busy-chat',
-        title: 'Очередь',
-        userName: 'Тестер',
-      });
-      const contents = Array.from({ length: 12 }, (_, index) => `реплика ${index.toString().padStart(2, '0')}`);
+  it('concurrent appends to one chat through one app are serialized', async () => {
+    const config = await claimConfig();
+    const dependencies = createApiDependencies(config, {
+      clock: createManualClock(),
+      logger: createCapturingLogger().logger,
+    });
+    const modules = createApiModules(dependencies);
+    const chat = await dependencies.chatRepository.createGenericChat({
+      createdAt: '2026-10-01T00:00:00.000Z',
+      id: 'busy-chat',
+      title: 'Очередь',
+      userName: 'Тестер',
+    });
+    const contents = Array.from({ length: 12 }, (_, index) => `реплика ${index.toString().padStart(2, '0')}`);
 
-      await Promise.all(
-        contents.map((content, index) =>
-          modules.chats.appendChatMessages(chat.id, [
-            { content, createdAt: `2026-10-01T00:00:${(index + 1).toString().padStart(2, '0')}.000Z`, role: 'user' },
-          ]),
-        ),
-      );
+    await Promise.all(
+      contents.map((content, index) =>
+        modules.chats.appendChatMessages(chat.id, [
+          { content, createdAt: `2026-10-01T00:00:${(index + 1).toString().padStart(2, '0')}.000Z`, role: 'user' },
+        ]),
+      ),
+    );
 
-      const stored = await readStoredChatFile(chatFilePath(config, 'busy-chat'));
-      expect(stored.messages.map((message) => message.mes)).toEqual(contents);
-    },
-    CONCURRENT_DISK_APPENDS_TIMEOUT_MS,
-  );
+    const stored = await readStoredChatFile(chatFilePath(config, 'busy-chat'));
+    expect(stored.messages.map((message) => message.mes)).toEqual(contents);
+  });
 });

@@ -33,8 +33,6 @@ async function readDirectoryTree(directory: string): Promise<Record<string, stri
   return tree;
 }
 
-const CONCURRENT_DISK_APPENDS_TIMEOUT_MS = 30_000;
-
 type StoredMessage = Pick<ChatMessageRecord, 'content' | 'role'>;
 
 interface ReplaceGuardCase {
@@ -129,59 +127,55 @@ describe('FileChatRepository', () => {
     return path.join(chatsDirectory, `${chatId}.jsonl`);
   }
 
-  it(
-    'serializes concurrent appends and leaves a coherent JSONL chat file',
-    async () => {
-      const chatId = 'concurrent-chat';
-      const repository = createRepository();
-      const expectedMessages = Array.from({ length: 24 }, (_, index) => ({
-        content: `message-${index.toString().padStart(2, '0')}`,
-        createdAt: `2026-01-01T00:00:${index.toString().padStart(2, '0')}.000Z`,
-      }));
+  it('serializes concurrent appends and leaves a coherent JSONL chat file', async () => {
+    const chatId = 'concurrent-chat';
+    const repository = createRepository();
+    const expectedMessages = Array.from({ length: 24 }, (_, index) => ({
+      content: `message-${index.toString().padStart(2, '0')}`,
+      createdAt: `2026-01-01T00:00:${index.toString().padStart(2, '0')}.000Z`,
+    }));
 
-      await repository.createGenericChat({
-        id: chatId,
-        title: 'Concurrent chat',
-        userName: 'Tester',
-        createdAt: '2026-01-01T00:00:00.000Z',
-      });
+    await repository.createGenericChat({
+      id: chatId,
+      title: 'Concurrent chat',
+      userName: 'Tester',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
 
-      await Promise.all(
-        expectedMessages.map((message) =>
-          repository.appendGenericChatMessages(chatId, [
-            {
-              role: 'user',
-              content: message.content,
-              createdAt: message.createdAt,
-            },
-          ]),
-        ),
-      );
+    await Promise.all(
+      expectedMessages.map((message) =>
+        repository.appendGenericChatMessages(chatId, [
+          {
+            role: 'user',
+            content: message.content,
+            createdAt: message.createdAt,
+          },
+        ]),
+      ),
+    );
 
-      const session = await repository.getGenericChatSession(chatId);
+    const session = await repository.getGenericChatSession(chatId);
 
-      if (!session) {
-        throw new Error('Expected chat session to exist after concurrent appends.');
-      }
+    if (!session) {
+      throw new Error('Expected chat session to exist after concurrent appends.');
+    }
 
-      expect(session.messages.map((message) => message.content)).toEqual(
-        expectedMessages.map((message) => message.content),
-      );
-      expect(session.chat.messageCount).toBe(expectedMessages.length);
-      expect(session.chat.lastMessagePreview).toBe(expectedMessages.at(-1)?.content);
-      expect(session.chat.updatedAt).toBe(expectedMessages.at(-1)?.createdAt);
+    expect(session.messages.map((message) => message.content)).toEqual(
+      expectedMessages.map((message) => message.content),
+    );
+    expect(session.chat.messageCount).toBe(expectedMessages.length);
+    expect(session.chat.lastMessagePreview).toBe(expectedMessages.at(-1)?.content);
+    expect(session.chat.updatedAt).toBe(expectedMessages.at(-1)?.createdAt);
 
-      const chatFilePath = resolveChatFilePath(chatId);
-      const storedChat = await readStoredChatFile(chatFilePath);
+    const chatFilePath = resolveChatFilePath(chatId);
+    const storedChat = await readStoredChatFile(chatFilePath);
 
-      expect(storedChat.header.chat_metadata.title).toBe('Concurrent chat');
-      expect(storedChat.messages.map((line) => line.mes)).toEqual(expectedMessages.map((message) => message.content));
+    expect(storedChat.header.chat_metadata.title).toBe('Concurrent chat');
+    expect(storedChat.messages.map((line) => line.mes)).toEqual(expectedMessages.map((message) => message.content));
 
-      const directoryEntries = await fs.readdir(path.dirname(chatFilePath));
-      expect(directoryEntries.filter((entry) => entry.endsWith('.tmp'))).toEqual([]);
-    },
-    CONCURRENT_DISK_APPENDS_TIMEOUT_MS,
-  );
+    const directoryEntries = await fs.readdir(path.dirname(chatFilePath));
+    expect(directoryEntries.filter((entry) => entry.endsWith('.tmp'))).toEqual([]);
+  });
 
   it('rewrites a single message content and preserves siblings and ordering', async () => {
     const chatId = 'edit-chat';
