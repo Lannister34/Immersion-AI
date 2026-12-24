@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import type { JSX, ReactNode } from 'react';
 
-import { Topbar } from '../../app/layout/topbar';
 import { CodeIcon, CpuIcon, type IconProps, SlidersIcon, UserIcon } from '../../shared/ui/icons';
+import { Topbar } from '../../shared/ui/topbar';
 import { ModelBindingsCard } from './components/model-bindings-card';
 import { ProfileCard } from './components/profile-card';
 import { SamplerCard } from './components/sampler-card';

@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router';
+import { Link, type LinkProps } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useRef } from 'react';
 
 import {
@@ -28,12 +28,16 @@ interface PersonaBadge {
   name: string;
 }
 
-type SidebarLinkPath = '/chat' | '/characters' | '/scenarios' | '/lorebooks' | '/prompts' | '/settings' | '/server';
+type WorkspacePath = '/chat' | '/characters' | '/scenarios' | '/lorebooks' | '/prompts';
 
 interface SidebarNavItem {
-  to: SidebarLinkPath;
+  to: NonNullable<LinkProps['to']>;
   label: string;
   icon: (props: IconProps) => ReactNode;
+}
+
+interface WorkspaceNavItem extends SidebarNavItem {
+  to: WorkspacePath;
 }
 
 interface SidebarLinkProps {
@@ -55,7 +59,7 @@ function SidebarLink({ item, count, onNavigate }: SidebarLinkProps) {
   );
 }
 
-const workspaceItems: SidebarNavItem[] = [
+const workspaceItems: WorkspaceNavItem[] = [
   { to: '/chat', label: 'Чаты', icon: ChatIcon },
   { to: '/characters', label: 'Персонажи', icon: UserIcon },
   { to: '/scenarios', label: 'Сценарии', icon: TheaterIcon },
@@ -73,7 +77,7 @@ interface SidebarProps {
   onMobileClose: () => void;
   runtime: RuntimeBadge;
   persona?: PersonaBadge | undefined;
-  workspaceCounts?: Partial<Record<SidebarLinkPath, number | undefined>> | undefined;
+  workspaceCounts?: Partial<Record<WorkspacePath, number | undefined>> | undefined;
 }
 
 const dotClassByStatus: Record<RuntimeBadgeStatus, string> = {

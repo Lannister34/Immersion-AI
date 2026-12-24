@@ -118,14 +118,6 @@ export function ChevronRightIcon(props: IconProps) {
   );
 }
 
-export function ChevronLeftIcon(props: IconProps) {
-  return (
-    <BaseIcon {...props}>
-      <path d="m15 6-6 6 6 6" />
-    </BaseIcon>
-  );
-}
-
 export function SendIcon(props: IconProps) {
   return (
     <BaseIcon {...props}>
@@ -156,14 +148,6 @@ export function XIcon(props: IconProps) {
   return (
     <BaseIcon {...props}>
       <path d="M18 6 6 18M6 6l12 12" />
-    </BaseIcon>
-  );
-}
-
-export function FilterIcon(props: IconProps) {
-  return (
-    <BaseIcon {...props}>
-      <path d="M22 3H2l8 9.5V19l4 2v-8.5z" />
     </BaseIcon>
   );
 }
@@ -267,42 +251,10 @@ export function SlidersIcon(props: IconProps) {
   );
 }
 
-export function PinIcon(props: IconProps) {
-  return (
-    <BaseIcon {...props}>
-      <path d="M12 17v5M9 10.76V6l-2-1V3h10v2l-2 1v4.76a4 4 0 0 0 1.5 3.12l1.5 1.12H6l1.5-1.12A4 4 0 0 0 9 10.76z" />
-    </BaseIcon>
-  );
-}
-
 export function SparkleIcon(props: IconProps) {
   return (
     <BaseIcon {...props}>
       <path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8" />
-    </BaseIcon>
-  );
-}
-
-export function TagIcon(props: IconProps) {
-  return (
-    <BaseIcon {...props}>
-      <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01" />
-    </BaseIcon>
-  );
-}
-
-export function LayersIcon(props: IconProps) {
-  return (
-    <BaseIcon {...props}>
-      <path d="m12 2 9 5-9 5-9-5 9-5zM3 12l9 5 9-5M3 17l9 5 9-5" />
-    </BaseIcon>
-  );
-}
-
-export function EyeIcon(props: IconProps) {
-  return (
-    <BaseIcon {...props}>
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />
     </BaseIcon>
   );
 }
@@ -319,14 +271,6 @@ export function FolderIcon(props: IconProps) {
   return (
     <BaseIcon {...props}>
       <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-    </BaseIcon>
-  );
-}
-
-export function GlobeIcon(props: IconProps) {
-  return (
-    <BaseIcon {...props}>
-      <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z" />
     </BaseIcon>
   );
 }
@@ -371,14 +315,6 @@ export function PaperclipIcon(props: IconProps) {
   );
 }
 
-export function HistoryIcon(props: IconProps) {
-  return (
-    <BaseIcon {...props}>
-      <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" />
-    </BaseIcon>
-  );
-}
-
 export function SaveIcon(props: IconProps) {
   return (
     <BaseIcon {...props}>
@@ -399,22 +335,6 @@ export function CheckIcon(props: IconProps) {
   return (
     <BaseIcon {...props}>
       <path d="m20 6-11 11-5-5" />
-    </BaseIcon>
-  );
-}
-
-export function InfoIcon(props: IconProps) {
-  return (
-    <BaseIcon {...props}>
-      <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 16v-4M12 8h.01" />
-    </BaseIcon>
-  );
-}
-
-export function BoltIcon(props: IconProps) {
-  return (
-    <BaseIcon {...props}>
-      <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" />
     </BaseIcon>
   );
 }
