@@ -17,10 +17,11 @@ import {
 } from '../../../platform/storage/listed-file-name-filter.js';
 import type { CharacterFields, CharacterStore, CharacterSummaryRecord } from '../application/character-store.js';
 import {
-  extractPngCharacterCard,
   InvalidCharacterCardError,
-  pngContainsCharacterCard,
-} from '../application/extract-png-character-card.js';
+  type PngCharacterCard,
+  pngCarriesCharacterCard,
+  readPngCharacterCard,
+} from '../domain/png-character-card.js';
 
 const JSON_EXTENSION = '.json';
 const AVATAR_FILE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp'] as const;
@@ -150,11 +151,11 @@ async function migrateLegacyPngCharacterCards(
     } catch {
       continue;
     }
-    if (!pngContainsCharacterCard(buffer)) continue;
+    if (!pngCarriesCharacterCard(buffer)) continue;
 
-    let card: ReturnType<typeof extractPngCharacterCard>;
+    let card: PngCharacterCard;
     try {
-      card = extractPngCharacterCard(buffer);
+      card = readPngCharacterCard(buffer);
     } catch (error) {
       if (error instanceof InvalidCharacterCardError) continue;
       throw error;

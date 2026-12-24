@@ -7,7 +7,18 @@ import {
   ChatSessionDtoSchema,
   ChatSummaryDtoSchema,
 } from '../chats/index.js';
-import { CHAT_MESSAGE_MAX_ATTACHMENTS, ReplyTokenLimitSchema } from '../fields/index.js';
+import {
+  CHARACTER_FIELD_MAX_LENGTH,
+  CHAT_MESSAGE_MAX_ATTACHMENTS,
+  LOREBOOK_ENTRY_CONTENT_MAX_LENGTH,
+  LOREBOOK_ENTRY_KEY_MAX_COUNT,
+  LOREBOOK_ENTRY_KEY_MAX_LENGTH,
+  LOREBOOK_NAME_MAX_LENGTH,
+  ReplyTokenLimitSchema,
+  SCENARIO_FIELD_MAX_LENGTH,
+  TAG_LIST_MAX_COUNT,
+  TAG_MAX_LENGTH,
+} from '../fields/index.js';
 import { ApiProblemSchema } from '../problems/index.js';
 import { ProviderModeSchema, ProviderTypeSchema } from '../providers/settings.js';
 import { RuntimeContextSizeSchema, RuntimeServerStatusSchema } from '../runtime/overview.js';
@@ -275,12 +286,12 @@ export type CharacterDraftFieldName = z.infer<typeof CharacterDraftFieldNameSche
 
 export const CharacterDraftFieldsSchema = z
   .object({
-    description: z.string().max(20_000),
-    exampleDialogue: z.string().max(20_000),
-    firstMessage: z.string().max(20_000),
-    name: z.string().max(200),
-    personality: z.string().max(5_000),
-    scenario: z.string().max(5_000),
+    description: z.string().max(CHARACTER_FIELD_MAX_LENGTH.description),
+    exampleDialogue: z.string().max(CHARACTER_FIELD_MAX_LENGTH.exampleDialogue),
+    firstMessage: z.string().max(CHARACTER_FIELD_MAX_LENGTH.firstMessage),
+    name: z.string().max(CHARACTER_FIELD_MAX_LENGTH.name),
+    personality: z.string().max(CHARACTER_FIELD_MAX_LENGTH.personality),
+    scenario: z.string().max(CHARACTER_FIELD_MAX_LENGTH.scenario),
   })
   .partial();
 export type CharacterDraftFields = z.infer<typeof CharacterDraftFieldsSchema>;
@@ -292,13 +303,13 @@ export const GenerateCharacterDraftCommandSchema = z.object({
 export type GenerateCharacterDraftCommand = z.infer<typeof GenerateCharacterDraftCommandSchema>;
 
 export const GenerateCharacterDraftResponseSchema = z.object({
-  description: z.string().max(20_000),
-  exampleDialogue: z.string().max(20_000),
-  firstMessage: z.string().max(20_000),
-  name: z.string().min(1).max(200),
-  personality: z.string().max(5_000),
-  scenario: z.string().max(5_000),
-  tags: z.array(z.string().min(1).max(60)).max(50),
+  description: z.string().max(CHARACTER_FIELD_MAX_LENGTH.description),
+  exampleDialogue: z.string().max(CHARACTER_FIELD_MAX_LENGTH.exampleDialogue),
+  firstMessage: z.string().max(CHARACTER_FIELD_MAX_LENGTH.firstMessage),
+  name: z.string().min(1).max(CHARACTER_FIELD_MAX_LENGTH.name),
+  personality: z.string().max(CHARACTER_FIELD_MAX_LENGTH.personality),
+  scenario: z.string().max(CHARACTER_FIELD_MAX_LENGTH.scenario),
+  tags: z.array(z.string().min(1).max(TAG_MAX_LENGTH)).max(TAG_LIST_MAX_COUNT),
 });
 export type GenerateCharacterDraftResponse = z.infer<typeof GenerateCharacterDraftResponseSchema>;
 
@@ -309,8 +320,12 @@ export const GenerateCharacterFieldCommandSchema = z.object({
 });
 export type GenerateCharacterFieldCommand = z.infer<typeof GenerateCharacterFieldCommandSchema>;
 
+const CHARACTER_DRAFT_FIELD_VALUE_MAX_LENGTH = Math.max(
+  ...CharacterDraftFieldNameSchema.options.map((field) => CHARACTER_FIELD_MAX_LENGTH[field]),
+);
+
 export const GenerateCharacterFieldResponseSchema = z.object({
-  value: z.string().min(1).max(20_000),
+  value: z.string().min(1).max(CHARACTER_DRAFT_FIELD_VALUE_MAX_LENGTH),
 });
 export type GenerateCharacterFieldResponse = z.infer<typeof GenerateCharacterFieldResponseSchema>;
 
@@ -326,34 +341,34 @@ export type GenerateCharacterAvatarPromptResponse = z.infer<typeof GenerateChara
 
 export const GenerateScenarioDraftCommandSchema = z.object({
   concept: z.string().trim().min(1).max(2_000),
-  name: z.string().trim().min(1).max(200).optional(),
+  name: z.string().trim().min(1).max(SCENARIO_FIELD_MAX_LENGTH.name).optional(),
 });
 export type GenerateScenarioDraftCommand = z.infer<typeof GenerateScenarioDraftCommandSchema>;
 
 export const GenerateScenarioDraftResponseSchema = z.object({
-  content: z.string().min(1).max(20_000),
-  firstMessage: z.string().max(20_000),
-  name: z.string().min(1).max(200),
-  tags: z.array(z.string().min(1).max(60)).max(50),
+  content: z.string().min(1).max(SCENARIO_FIELD_MAX_LENGTH.content),
+  firstMessage: z.string().max(SCENARIO_FIELD_MAX_LENGTH.firstMessage),
+  name: z.string().min(1).max(SCENARIO_FIELD_MAX_LENGTH.name),
+  tags: z.array(z.string().min(1).max(TAG_MAX_LENGTH)).max(TAG_LIST_MAX_COUNT),
 });
 export type GenerateScenarioDraftResponse = z.infer<typeof GenerateScenarioDraftResponseSchema>;
 
 export const GenerateScenarioFirstMessageCommandSchema = z.object({
   concept: z.string().trim().min(1).max(2_000),
-  content: z.string().trim().max(20_000).optional(),
-  name: z.string().trim().min(1).max(200).optional(),
+  content: z.string().trim().max(SCENARIO_FIELD_MAX_LENGTH.content).optional(),
+  name: z.string().trim().min(1).max(SCENARIO_FIELD_MAX_LENGTH.name).optional(),
 });
 export type GenerateScenarioFirstMessageCommand = z.infer<typeof GenerateScenarioFirstMessageCommandSchema>;
 
 export const GenerateScenarioFirstMessageResponseSchema = z.object({
-  value: z.string().min(1).max(20_000),
+  value: z.string().min(1).max(SCENARIO_FIELD_MAX_LENGTH.firstMessage),
 });
 export type GenerateScenarioFirstMessageResponse = z.infer<typeof GenerateScenarioFirstMessageResponseSchema>;
 
 export const GeneratedLorebookEntryDraftSchema = z.object({
   comment: z.string().min(1).max(200).optional(),
-  content: z.string().min(1).max(20_000),
-  keys: z.array(z.string().min(1).max(200)).max(100),
+  content: z.string().min(1).max(LOREBOOK_ENTRY_CONTENT_MAX_LENGTH),
+  keys: z.array(z.string().min(1).max(LOREBOOK_ENTRY_KEY_MAX_LENGTH)).max(LOREBOOK_ENTRY_KEY_MAX_COUNT),
 });
 export type GeneratedLorebookEntryDraft = z.infer<typeof GeneratedLorebookEntryDraftSchema>;
 
@@ -365,7 +380,7 @@ export type GenerateLorebookDraftCommand = z.infer<typeof GenerateLorebookDraftC
 
 export const GenerateLorebookDraftResponseSchema = z.object({
   entries: z.array(GeneratedLorebookEntryDraftSchema).min(1).max(20),
-  name: z.string().min(1).max(200),
+  name: z.string().min(1).max(LOREBOOK_NAME_MAX_LENGTH),
 });
 export type GenerateLorebookDraftResponse = z.infer<typeof GenerateLorebookDraftResponseSchema>;
 

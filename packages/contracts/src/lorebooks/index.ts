@@ -1,5 +1,15 @@
 import { z } from 'zod';
 
+import {
+  LOREBOOK_ENTRY_CONTENT_MAX_LENGTH,
+  LOREBOOK_ENTRY_KEY_MAX_COUNT,
+  LOREBOOK_ENTRY_KEY_MAX_LENGTH,
+  LOREBOOK_ENTRY_MAX_COUNT,
+  LOREBOOK_ENTRY_PRIORITY_MAX,
+  LOREBOOK_ENTRY_PRIORITY_MIN,
+  LOREBOOK_NAME_MAX_LENGTH,
+} from '../fields/library-limits.js';
+import { TagListSchema } from '../fields/tag-list.js';
 import { createFileIdSchema } from '../file-ids/file-id-schema.js';
 
 export const LorebookIdSchema = createFileIdSchema('Lorebook id');
@@ -43,16 +53,19 @@ export const LorebookDetailResponseSchema = z.object({
 export type LorebookDetailResponse = z.infer<typeof LorebookDetailResponseSchema>;
 
 export const SaveLorebookEntryCommandSchema = z.object({
-  content: z.string().max(20_000).default(''),
+  content: z.string().max(LOREBOOK_ENTRY_CONTENT_MAX_LENGTH).default(''),
   enabled: z.boolean().default(true),
-  keys: z.array(z.string().trim().min(1).max(200)).max(100).default([]),
-  priority: z.number().int().min(-100).max(100).default(0),
+  keys: z
+    .array(z.string().trim().min(1).max(LOREBOOK_ENTRY_KEY_MAX_LENGTH))
+    .max(LOREBOOK_ENTRY_KEY_MAX_COUNT)
+    .default([]),
+  priority: z.number().int().min(LOREBOOK_ENTRY_PRIORITY_MIN).max(LOREBOOK_ENTRY_PRIORITY_MAX).default(0),
 });
 export type SaveLorebookEntryCommand = z.infer<typeof SaveLorebookEntryCommandSchema>;
 
 export const SaveLorebookCommandSchema = z.object({
-  entries: z.array(SaveLorebookEntryCommandSchema).max(500).default([]),
-  name: z.string().trim().min(1).max(200),
-  tags: z.array(z.string().trim().min(1).max(60)).max(50).default([]),
+  entries: z.array(SaveLorebookEntryCommandSchema).max(LOREBOOK_ENTRY_MAX_COUNT).default([]),
+  name: z.string().trim().min(1).max(LOREBOOK_NAME_MAX_LENGTH),
+  tags: TagListSchema.default([]),
 });
 export type SaveLorebookCommand = z.infer<typeof SaveLorebookCommandSchema>;

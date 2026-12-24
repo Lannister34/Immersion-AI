@@ -1,3 +1,4 @@
+import { CHARACTER_FIELD_MAX_LENGTH } from '@immersion/contracts/fields';
 import {
   type CharacterDraftFieldName,
   type CharacterDraftFields,
@@ -16,14 +17,6 @@ import type { DraftGenerationDependencies, GenerationOptions } from './generatio
 import { SKIP_THINKING_SERVER_EXTENSIONS } from './skip-thinking-server-extensions.js';
 
 const CHARACTER_FIELD_MAX_TOKENS = 1024;
-const FIELD_MAX_LENGTHS: Record<CharacterDraftFieldName, number> = {
-  description: 20_000,
-  exampleDialogue: 20_000,
-  firstMessage: 20_000,
-  name: 200,
-  personality: 5_000,
-  scenario: 5_000,
-};
 const REGENERATION_MIN_TEMPERATURE = 1.1;
 const PREVIOUS_VALUE_EXCERPT_LENGTH = 2_000;
 
@@ -147,7 +140,7 @@ export async function generateCharacterField(
     serverExtensions: SKIP_THINKING_SERVER_EXTENSIONS,
     signal: options.signal,
   });
-  const value = normalizeDraftText(completion.content, FIELD_MAX_LENGTHS[command.field]);
+  const value = normalizeDraftText(completion.content, CHARACTER_FIELD_MAX_LENGTH[command.field]);
 
   if (value.length === 0) {
     throw new ProviderGenerationError('Модель вернула пустое значение поля персонажа. Попробуйте ещё раз.');
