@@ -17,7 +17,7 @@ import { type ChatIndex, InMemoryChatIndex } from '../modules/indexing/index.js'
 import { createFileLorebookStore } from '../modules/lorebooks/index.js';
 import { heuristicTokenCounter } from '../modules/prompting/index.js';
 import type { VisionProbe } from '../modules/providers/index.js';
-import { LlmProcessManager, ModelDirectoryScanner } from '../modules/runtime/index.js';
+import { LlmProcessManager, ModelDirectoryScanner, type RuntimeConfigStore } from '../modules/runtime/index.js';
 import { createFileScenarioStore } from '../modules/scenarios/index.js';
 import { UserSettingsFile } from '../modules/settings/index.js';
 import type { Clock } from '../platform/clock/clock.js';
@@ -97,6 +97,17 @@ describe('createApiDependencies', () => {
     const scenarioStore = createFileScenarioStore({ directory: path.join(projectRoot, 'сценарии'), logger });
     const userSettings = createInMemoryUserSettings();
     const runtimeProcess = new FakeRuntimeProcess({ defaultModelsDir: path.join(projectRoot, 'models') });
+    const runtimeConfig: RuntimeConfigStore = {
+      merge: () => Promise.resolve(),
+      read: () => ({
+        contextSize: 8192,
+        flashAttention: false,
+        gpuLayers: 0,
+        modelsDirs: [],
+        port: 5001,
+        threads: 0,
+      }),
+    };
     const modelScanner = new ModelDirectoryScanner({ clock, logger });
 
     const dependencies = createApiDependencies(parseApiConfig({}, projectRoot), {
@@ -111,6 +122,7 @@ describe('createApiDependencies', () => {
       logger,
       lorebookStore,
       modelScanner,
+      runtimeConfig,
       runtimeProcess,
       scenarioStore,
       tokenCounter: heuristicTokenCounter,
@@ -133,6 +145,7 @@ describe('createApiDependencies', () => {
     expect(dependencies.scenarioStore).toBe(scenarioStore);
     expect(dependencies.userSettings).toBe(userSettings);
     expect(dependencies.runtimeProcess).toBe(runtimeProcess);
+    expect(dependencies.runtimeConfig).toBe(runtimeConfig);
     expect(dependencies.modelScanner).toBe(modelScanner);
   });
 
@@ -243,6 +256,27 @@ describe('createApiDependencies', () => {
     });
     expect(runtimeProcess.getState()).toMatchObject({ status: 'idle', pid: null });
     await expect(fs.stat(path.join(config.dataRoot, '.llm-server.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('reads the stored runtime config of one app through one repository, for its routes and its token counter alike', async () => {
+    const { logger, lines } = createCapturingLogger();
+    const runtimeProcess = new FakeRuntimeProcess({ defaultModelsDir: path.join(projectRoot, 'models') });
+    runtimeProcess.runAs({ modelPath: path.join(projectRoot, 'models', 'Квен.gguf'), port: 6012 });
+    const http = createHttpStub();
+    http.on('POST', 'http://127.0.0.1:6012/tokenize', () => Response.json({ tokens: [1, 2] }));
+    const dependencies = createApiDependencies(parseApiConfig({}, projectRoot), {
+      httpFetch: http.fetch,
+      logger,
+      runtimeProcess,
+      userSettings: createInMemoryUserSettings({ backendMode: 'builtin', llmServerConfig: { threads: -1 } }),
+    });
+    const modules = createApiModules(dependencies);
+
+    await modules.runtime.getRuntimeOverview();
+    const counted = await dependencies.tokenCounter.countTokens(['Привет.']);
+
+    expect(counted.counts).toEqual([2]);
+    expect(lines.map((line) => line.fields)).toEqual([['llmServerConfig.threads']]);
   });
 
   it('resolves the generation provider from the overridden settings document', async () => {

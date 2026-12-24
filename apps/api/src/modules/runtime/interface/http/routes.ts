@@ -13,7 +13,7 @@ import { applyRuntimeContext } from '../../application/apply-runtime-context.js'
 import { getRuntimeLogs } from '../../application/get-runtime-logs.js';
 import { type GetRuntimeOverviewDependencies, getRuntimeOverview } from '../../application/get-runtime-overview.js';
 import type { ModelScanner } from '../../application/model-scanner.js';
-import type { RuntimeConfigRepository } from '../../application/runtime-config-repository.js';
+import type { RuntimeConfigStore } from '../../application/runtime-config-store.js';
 import type { GenerationActivity, LaunchContextSource } from '../../application/runtime-ports.js';
 import type { RuntimeProcess } from '../../application/runtime-process.js';
 import { startRuntime } from '../../application/start-runtime.js';
@@ -26,7 +26,7 @@ export interface RuntimeRoutesDependencies extends GetRuntimeOverviewDependencie
   readonly launchContext: LaunchContextSource;
   readonly lifecycle: SerialQueue;
   readonly modelScanner: ModelScanner;
-  readonly runtimeConfig: RuntimeConfigRepository;
+  readonly runtimeConfig: RuntimeConfigStore;
   readonly runtimeProcess: RuntimeProcess;
 }
 

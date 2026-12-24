@@ -145,6 +145,52 @@ describe('runtime control routes', () => {
     });
   });
 
+  it('serves the overview and saves one field when other stored runtime values are out of range, keeping those values', async () => {
+    const { app, dataRoot, logs, settings } = api();
+    const modelsDir = path.join(dataRoot, 'Модели');
+    const damaged = { contextSize: -1, modelsDirs: ['Модели', 7], port: 'пять тысяч', splitMode: 'row', threads: 8 };
+    await fs.mkdir(modelsDir, { recursive: true });
+    await fs.writeFile(path.join(modelsDir, 'Квен-14B.Q4_K_M.gguf'), 'gguf');
+    await settings.writeRaw(Buffer.from(JSON.stringify({ userName: 'Тестер', llmServerConfig: damaged })));
+
+    const read = await app.inject({ method: 'GET', url: '/api/runtime/overview' });
+    const save = await app.inject({ method: 'PUT', url: '/api/runtime/config', payload: { gpuLayers: 12 } });
+    const overview = RuntimeOverviewResponseSchema.parse(read.json());
+
+    expect(read.statusCode, read.body).toBe(200);
+    expect(overview.serverConfig).toEqual({
+      ...RUNTIME_CONFIG,
+      modelsDirs: [modelsDir],
+      threads: 8,
+    });
+    expect(overview.models.map((model) => model.name)).toEqual(['Квен-14B.Q4_K_M.gguf']);
+    expect(save.statusCode, save.body).toBe(200);
+    expect(JSON.parse(await fs.readFile(settings.path, 'utf8'))).toEqual({
+      userName: 'Тестер',
+      llmServerConfig: { ...damaged, gpuLayers: 12 },
+    });
+    expect(logs.lines.filter((line) => line.level === 'warn').map((line) => line.fields)).toEqual([
+      [
+        'llmServerConfig.modelsDirs.1',
+        'llmServerConfig.port',
+        'llmServerConfig.contextSize',
+        'llmServerConfig.splitMode',
+      ],
+    ]);
+  });
+
+  it('shows the default port while none is stored, whatever port the running server took', async () => {
+    api()
+      .fakeRuntime()
+      .runAs({ modelPath: path.join(api().dataRoot, 'Квен-14B.Q4_K_M.gguf'), port: 6011 });
+
+    const response = await api().app.inject({ method: 'GET', url: '/api/runtime/overview' });
+    const overview = RuntimeOverviewResponseSchema.parse(response.json());
+
+    expect(overview.serverStatus.port).toBe(6011);
+    expect(overview.serverConfig.port).toBe(5001);
+  });
+
   it('dedupes updated modelsDirs, scans their models, and marks missing directories without failing the overview', async () => {
     const { app, dataRoot } = api();
     const modelsDir = path.join(dataRoot, 'gguf-models');

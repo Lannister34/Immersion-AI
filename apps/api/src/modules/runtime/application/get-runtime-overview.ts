@@ -5,11 +5,13 @@ import {
 } from '@immersion/contracts/runtime';
 
 import { isScannedModelFile } from './is-scanned-model-file.js';
-import type { ScannedModelSummary } from './model-scanner.js';
+import type { ModelScanner, ScannedModelSummary } from './model-scanner.js';
+import type { RuntimeConfigStore } from './runtime-config-store.js';
 import type { RuntimeProcess } from './runtime-process.js';
-import { type ScanConfiguredModelsDependencies, scanConfiguredModels } from './scan-configured-models.js';
 
-export interface GetRuntimeOverviewDependencies extends ScanConfiguredModelsDependencies {
+export interface GetRuntimeOverviewDependencies {
+  readonly modelScanner: Pick<ModelScanner, 'scan'>;
+  readonly runtimeConfig: Pick<RuntimeConfigStore, 'read'>;
   readonly runtimeProcess: Pick<RuntimeProcess, 'getEngineInfo' | 'getState'>;
 }
 
@@ -20,17 +22,20 @@ function markActiveModel(models: ScannedModelSummary[], activeModelPath: string 
   }));
 }
 
-export async function getRuntimeOverview(
-  dependencies: GetRuntimeOverviewDependencies,
-): Promise<RuntimeOverviewResponse> {
-  const engine = dependencies.runtimeProcess.getEngineInfo();
-  const serverStatus = dependencies.runtimeProcess.getState();
-  const { config, scan } = await scanConfiguredModels(dependencies);
+export async function getRuntimeOverview({
+  modelScanner,
+  runtimeConfig,
+  runtimeProcess,
+}: GetRuntimeOverviewDependencies): Promise<RuntimeOverviewResponse> {
+  const engine = runtimeProcess.getEngineInfo();
+  const serverStatus = runtimeProcess.getState();
+  const serverConfig = runtimeConfig.read();
+  const scan = await modelScanner.scan(serverConfig.modelsDirs);
 
   return RuntimeOverviewResponseSchema.parse({
     engine,
     serverStatus,
-    serverConfig: config,
+    serverConfig,
     models: markActiveModel(scan.models, serverStatus.modelPath),
     modelsDirsStatus: scan.directories,
   });

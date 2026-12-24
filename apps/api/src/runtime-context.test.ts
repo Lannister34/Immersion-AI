@@ -199,6 +199,37 @@ describe('the preset context drives the built-in runtime', () => {
     });
   });
 
+  it('starts the model and generates with it while a stored runtime value is out of range, reporting it once', async () => {
+    await api().settings.patch({ llmServerConfig: { contextSize: -1, modelsDirs: [modelsDirectory()] } });
+    api().http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('Ответ.'));
+    const chat = await createChat();
+
+    const start = await api().app.inject({
+      method: 'POST',
+      url: '/api/runtime/start',
+      payload: { flashAttention: false, gpuLayers: 0, modelPath: modelPath(), port: PORT, threads: 0 },
+    });
+    const reply = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-jobs',
+      payload: { chatId: chat.id, message: 'Привет.' },
+    });
+
+    expect(start.statusCode, start.body).toBe(200);
+    expect(reply.statusCode, reply.body).toBe(202);
+    await waitForGenerationJob(
+      api(),
+      StartChatReplyGenerationJobResponseSchema.parse(reply.json()).job.id,
+      'completed',
+    );
+    expect(api().http.requestLines()).toContain(`POST ${COMPLETIONS_URL}`);
+    expect(
+      api()
+        .logs.lines.filter((line) => Array.isArray(line.fields))
+        .map((line) => line.fields),
+    ).toEqual([['llmServerConfig.contextSize']]);
+  });
+
   describe('a context that waits to be applied', () => {
     it('budgets against the context the server runs and reports the preset context as pending', async () => {
       await api().settings.patch({ activePresetId: 'artemis' });
