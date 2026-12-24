@@ -1,6 +1,7 @@
-type MessageListener = (message: MessageEvent) => void;
+type EventSourcePort = Pick<EventSource, 'addEventListener' | 'close' | 'onerror' | 'url'>;
+type MessageListener = ((message: MessageEvent) => void) | EventListenerObject;
 
-export class FakeEventSource {
+export class FakeEventSource implements EventSourcePort {
   isClosed = false;
   onerror: (() => void) | null = null;
   readonly url: string;
@@ -26,12 +27,20 @@ export class FakeEventSource {
     if (this.isClosed) {
       return;
     }
+    const message = new MessageEvent(type, { data });
     for (const listener of this.listeners.get(type) ?? []) {
-      listener(new MessageEvent(type, { data }));
+      if (typeof listener === 'function') {
+        listener(message);
+      } else {
+        listener.handleEvent(message);
+      }
     }
   }
 
   fail(): void {
+    if (this.isClosed) {
+      return;
+    }
     this.onerror?.();
   }
 }

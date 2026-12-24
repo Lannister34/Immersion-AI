@@ -1,10 +1,13 @@
-import { act } from '@testing-library/react';
+import { useQuery } from '@tanstack/react-query';
+import { act, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { buildChatSession } from '../../../test-support/chat-session-fixture';
 import { buildRunningJob } from '../../../test-support/generation-job-fixture';
 import { renderHookWithProviders } from '../../../test-support/render-with-providers';
 import { type EventSourceStub, stubEventSource } from '../../../test-support/stub-event-source';
 import { stubFetch } from '../../../test-support/stub-fetch';
+import { chatSessionQueryOptions } from '../../chats/queries/chat-session-query';
 import { createStreamedReplyStore, type StreamedReplyStore } from './streamed-reply-store';
 import { type GenerationJobConnection, useGenerationJobEvents } from './use-generation-job-events';
 
@@ -141,6 +144,22 @@ describe('useGenerationJobEvents', () => {
 
     watch(NEXT_JOB_ID);
     expect(connection().isLost).toBe(false);
+  });
+
+  it('the final job event refreshes the transcript while the job is still watched', async () => {
+    let transcript = ['Что на маяке?'];
+    stubFetch().mockImplementation(async () => Response.json(buildChatSession(CHAT_ID, transcript)));
+    const store = createStreamedReplyStore();
+    const { result } = await renderHookWithProviders(() => {
+      useGenerationJobEvents(CHAT_ID, JOB_ID, store);
+      return useQuery(chatSessionQueryOptions(CHAT_ID));
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    transcript = ['Что на маяке?', 'Сохранённая часть ответа'];
+    act(() => eventSources.latest().emit('generation.job.updated', { job: { ...RUNNING_JOB, status: 'failed' } }));
+
+    await waitFor(() => expect(result.current.data?.messages.map((message) => message.content)).toEqual(transcript));
   });
 
   it('a malformed event is reported without its content and the stream goes on', async () => {

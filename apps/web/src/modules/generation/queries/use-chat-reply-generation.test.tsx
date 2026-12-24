@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { act, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { buildChatReplyPromptPreview } from '../../../test-support/chat-reply-prompt-preview-fixture';
 import { buildChatSession } from '../../../test-support/chat-session-fixture';
 import { buildRunningJob } from '../../../test-support/generation-job-fixture';
 import { renderHookWithProviders } from '../../../test-support/render-with-providers';
@@ -11,6 +12,7 @@ import { type EventSourceStub, stubEventSource } from '../../../test-support/stu
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { disabledWorldNotes } from '../../../test-support/world-notes-fixture';
 import { chatSessionQueryKey, chatSessionQueryOptions } from '../../chats/queries/chat-session-query';
+import { chatReplyPromptPreviewQueryOptions } from './chat-reply-prompt-preview-query';
 import { chatGenerationJobsQueryKey } from './generation-jobs-query';
 import { useChatReplyGeneration } from './use-chat-reply-generation';
 
@@ -147,12 +149,13 @@ const NEXT_JOB: GenerationJobDto = {
 const TRANSCRIPT = ['Что на маяке?', 'Прежний ответ'];
 
 interface GenerationServer {
+  isSessionHeld: boolean;
   jobs: GenerationJobDto[];
   transcript: string[];
 }
 
 function serveGeneration(): GenerationServer {
-  const server: GenerationServer = { jobs: [FIRST_JOB], transcript: TRANSCRIPT };
+  const server: GenerationServer = { isSessionHeld: false, jobs: [FIRST_JOB], transcript: TRANSCRIPT };
 
   stubFetch().mockImplementation(async (input, init) => {
     const { pathname } = new URL(String(input), 'http://web.test');
@@ -160,7 +163,20 @@ function serveGeneration(): GenerationServer {
       return Response.json({ items: server.jobs });
     }
     if (pathname === `/api/chats/${CHAT_ID}`) {
-      return Response.json(buildChatSession(CHAT_ID, server.transcript));
+      return server.isSessionHeld
+        ? new Promise<Response>(() => {})
+        : Response.json(buildChatSession(CHAT_ID, server.transcript));
+    }
+    if (pathname === '/api/generation/chat-reply-preview') {
+      return Response.json(
+        buildChatReplyPromptPreview({
+          budgetStatus: 'fits',
+          maxContextLength: 8192,
+          maxTokens: 512,
+          transcriptMessageCount: server.transcript.length,
+          trimmedMessageCount: 0,
+        }),
+      );
     }
     if (pathname === `/api/generation/jobs/${FIRST_JOB.id}/cancel`) {
       server.jobs = [{ ...FIRST_JOB, status: 'canceled' }];
@@ -179,21 +195,66 @@ function serveGeneration(): GenerationServer {
 async function renderStreamingChat(eventSources: EventSourceStub) {
   const { queryClient, result } = await renderHookWithProviders(() => ({
     generation: useChatReplyGeneration(CHAT_ID),
+    preview: useQuery(chatReplyPromptPreviewQueryOptions(CHAT_ID)),
     session: useQuery(chatSessionQueryOptions(CHAT_ID)),
   }));
   await waitFor(() => expect(eventSources.opened).toHaveLength(1));
   await waitFor(() => expect(result.current.session.isSuccess).toBe(true));
+  await waitFor(() => expect(result.current.preview.isSuccess).toBe(true));
 
   return {
     generation: () => result.current.generation,
     messages: () => result.current.session.data?.messages.map((message) => message.content),
+    previewedMessageCount: () => result.current.preview.data?.diagnostics.transcriptMessageCount,
     refetchJobs: () => act(() => queryClient.invalidateQueries({ queryKey: chatGenerationJobsQueryKey(CHAT_ID) })),
     streamDelta: (job: GenerationJobDto, delta: string, channel = 'reply') =>
       act(() => eventSources.latest().emit('chat.reply.delta', { channel, delta, job })),
+    streamSavedReply: (job: GenerationJobDto, transcript: string[]) =>
+      act(() =>
+        eventSources.latest().emit('chat.session.updated', {
+          job: { ...job, status: 'completed' },
+          session: buildChatSession(CHAT_ID, transcript),
+        }),
+      ),
   };
 }
 
 describe('useChatReplyGeneration streamed reply', () => {
+  it('a finished reply is shown from its event without a refetch and refreshes the prompt preview', async () => {
+    const eventSources = stubEventSource();
+    const server = serveGeneration();
+    const chat = await renderStreamingChat(eventSources);
+    chat.streamDelta(FIRST_JOB, 'Новый от');
+    expect(chat.previewedMessageCount()).toBe(2);
+
+    server.isSessionHeld = true;
+    server.jobs = [{ ...FIRST_JOB, status: 'completed' }];
+    server.transcript = [...TRANSCRIPT, 'Новый ответ'];
+    chat.streamSavedReply(FIRST_JOB, server.transcript);
+
+    await waitFor(() => expect(chat.messages()).toEqual([...TRANSCRIPT, 'Новый ответ']));
+    await waitFor(() => expect(chat.previewedMessageCount()).toBe(3));
+    expect(chat.generation().activeJob).toBeUndefined();
+    expect(chat.generation().streamedReply).toBe('');
+  });
+
+  it('a stale jobs answer that calls a finished job running does not bring its text back', async () => {
+    const eventSources = stubEventSource();
+    const server = serveGeneration();
+    const chat = await renderStreamingChat(eventSources);
+    chat.streamDelta(FIRST_JOB, 'Новая мысль', 'reasoning');
+    chat.streamDelta(FIRST_JOB, 'Новый ответ');
+    server.transcript = [...TRANSCRIPT, 'Новый ответ'];
+    chat.streamSavedReply(FIRST_JOB, server.transcript);
+    await waitFor(() => expect(chat.generation().activeJob).toBeUndefined());
+
+    await chat.refetchJobs();
+    await waitFor(() => expect(chat.generation().activeJob?.id).toBe(FIRST_JOB.id));
+
+    expect(chat.generation().streamedReply).toBe('');
+    expect(chat.generation().streamedReasoning).toBe('');
+  });
+
   it('a reply after an API restart does not start with the text of the lost job', async () => {
     const eventSources = stubEventSource();
     const server = serveGeneration();

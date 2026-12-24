@@ -76,7 +76,6 @@ export function useGenerationJobEvents(
 
       updateJobCache(event.job);
       if (event.type === 'chat.session.updated') {
-        streamedReplyStore.dispatch({ jobId: event.job.id, type: 'finished' });
         queryClient.setQueryData<ChatSessionDto>(chatSessionQueryKey(chatId), event.session);
         refreshPromptPreview();
       }
