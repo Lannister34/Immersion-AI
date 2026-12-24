@@ -4,10 +4,11 @@ import type {
   ChatReplyPromptPreviewRendererDiagnostics,
   ChatReplyPromptPreviewSource,
 } from '@immersion/contracts/generation';
-import type { ContextTrimStrategy } from '@immersion/contracts/settings';
+import type { ContextTrimStrategy, ResponseLanguage } from '@immersion/contracts/settings';
 import type {
   ReplyTokenLimit as DomainReplyTokenLimit,
   PromptContextTrimStrategy,
+  PromptResponseLanguage,
   PromptTemplateDiagnostics,
   PromptTemplateSourceKind,
   PromptTranscriptRole,
@@ -32,6 +33,10 @@ describe('prompt types shared by the domain and the preview contract', () => {
 
   it('the trim strategies match the sampler preset contract', () => {
     expectTypeOf<PromptContextTrimStrategy>().toEqualTypeOf<ContextTrimStrategy>();
+  });
+
+  it('the response languages match the settings contract', () => {
+    expectTypeOf<PromptResponseLanguage>().toEqualTypeOf<ResponseLanguage>();
   });
 
   it('the reply token limit matches the contract: a token count or unlimited', () => {

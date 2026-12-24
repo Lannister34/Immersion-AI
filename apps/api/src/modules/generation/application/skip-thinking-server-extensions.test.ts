@@ -9,6 +9,7 @@ import {
   type InMemoryUserSettings,
 } from '../../../test-support/in-memory-user-settings.js';
 import { openAiChatCompletion } from '../../../test-support/provider-responses.js';
+import { REPLY_EVERY_DRAFT_ACCEPTS } from '../../../test-support/reply-every-draft-accepts.js';
 import { resolveChatGenerationSettings } from '../../prompting/index.js';
 import { createProvidersModule } from '../../providers/index.js';
 import { createSettingsModule, type UserSettingsRecord } from '../../settings/index.js';
@@ -34,13 +35,6 @@ const CLOUD_PROVIDER_SETTINGS = {
   backendMode: 'external',
   providerConfigs: { openai: { apiKey: 'test-key', model: 'gpt-4o', url: 'https://api.openai.com/v1' } },
 };
-
-const REPLY_EVERY_DRAFT_ACCEPTS = JSON.stringify({
-  content: 'Мастерская гончара на окраине приморского города.',
-  entries: [{ content: 'Глину везут из старого карьера за маяком.', keys: ['глина'] }],
-  name: 'Ария Глинская',
-  prompt: 'portrait of a potter, masterpiece, best quality',
-});
 
 const CONCEPT = 'Гончар из приморского города, который лепит амфоры для {{user}}';
 

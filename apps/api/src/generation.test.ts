@@ -1804,6 +1804,32 @@ describe('generation routes', () => {
     expect(trailingInstruction?.content).toContain('Write the continuation in Russian.');
   });
 
+  it.each([
+    ['ru', 'Write the continuation in Russian.'],
+    ['en', 'Write the continuation in English.'],
+    ['none', 'Write the continuation in the same language as your previous reply.'],
+  ])('names the language of a continuation: %s', async (responseLanguage, languageSentence) => {
+    await api().settings.patch({ responseLanguage });
+    answerWith('и это делает её прочной.');
+    const chat = await createChat();
+    await api().modules.chats.appendChatMessages(chat.id, [
+      { role: 'user', content: 'Расскажи про обжиг.', createdAt: '2026-01-01T00:00:00.000Z' },
+      { role: 'assistant', content: 'Обжиг спекает глину,', createdAt: '2026-01-01T00:00:01.000Z' },
+    ]);
+
+    const response = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-jobs',
+      payload: { chatId: chat.id, mode: 'continue' },
+    });
+    const { job } = StartChatReplyGenerationJobResponseSchema.parse(response.json());
+    await waitForGenerationJob(api(), job.id, 'completed');
+
+    expect(sentBody().messages.at(-1)?.content).toBe(
+      `Continue your previous reply exactly from the point where it stops. Do not repeat or rephrase anything you already wrote, and do not add any preamble or commentary: output only the continuation text. ${languageSentence}`,
+    );
+  });
+
   it('counts the continue instruction inside the context budget, trimming older messages to fit it', async () => {
     answerWith('и это делает её прочной.');
     const chat = await createChat();
