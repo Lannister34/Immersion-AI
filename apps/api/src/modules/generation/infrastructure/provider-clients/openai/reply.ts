@@ -1,5 +1,9 @@
 import { splitReply } from '@immersion/domain/generation';
-import type { ChatCompletionResponse } from '../../../application/chat-completion-client.js';
+import type {
+  ChatCompletionFinishReason,
+  ChatCompletionResponse,
+  ChatCompletionUsage,
+} from '../../../application/chat-completion-client.js';
 import { ProviderGenerationError } from '../../../application/generation-errors.js';
 import { parseStreamFrame } from '../parse-stream-frame.js';
 import type { ProviderStreamSink } from '../reply-reader.js';
@@ -10,12 +14,25 @@ import {
   OpenAiChatCompletionReplySchema,
   OpenAiStreamChunkSchema,
   OpenAiStreamErrorSchema,
+  type OpenAiUsage,
 } from './response-wire.js';
 
-const OPENAI_TOKEN_LIMIT_FINISH_REASON = 'length';
+const OPENAI_FINISH_REASONS: ReadonlyMap<string, ChatCompletionFinishReason> = new Map([
+  ['content_filter', 'content_filter'],
+  ['length', 'length'],
+  ['stop', 'stop'],
+]);
 const OPENAI_STREAM_END = '[DONE]';
 const LLAMA_SERVER_ERROR_FIELD = 'error';
 const STREAM_ERROR_FALLBACK_MESSAGE = 'Provider stream reported an error.';
+
+function toFinishReason(finishReason: string | null | undefined): ChatCompletionFinishReason | null {
+  return OPENAI_FINISH_REASONS.get(finishReason ?? '') ?? null;
+}
+
+function toUsage(usage: OpenAiUsage): ChatCompletionUsage {
+  return { completionTokens: usage.completion_tokens, promptTokens: usage.prompt_tokens };
+}
 
 function parseJson(text: string): unknown {
   try {
@@ -79,8 +96,14 @@ export function readOpenAiStreamEvent(event: ServerSentEvent, sink: ProviderStre
     sink.reply(contentDelta);
   }
 
-  if (choice?.finish_reason === OPENAI_TOKEN_LIMIT_FINISH_REASON) {
-    sink.stoppedAtTokenLimit();
+  const finishReason = toFinishReason(choice?.finish_reason);
+
+  if (finishReason !== null) {
+    sink.finishReason(finishReason);
+  }
+
+  if (parsed.data.usage) {
+    sink.usage(toUsage(parsed.data.usage));
   }
 
   if (choice?.finish_reason !== null && choice?.finish_reason !== undefined) {
@@ -112,7 +135,8 @@ export async function readOpenAiJsonReply(response: Response): Promise<ChatCompl
 
   return {
     content: split.content,
+    finishReason: toFinishReason(choice?.finish_reason),
     reasoning,
-    stoppedAtTokenLimit: choice?.finish_reason === OPENAI_TOKEN_LIMIT_FINISH_REASON,
+    usage: payload.usage ? toUsage(payload.usage) : null,
   };
 }
