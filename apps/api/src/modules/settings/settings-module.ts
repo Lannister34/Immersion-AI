@@ -2,12 +2,13 @@ import type { SamplerPresetSummary, SettingsOverviewResponse } from '@immersion/
 import type { FastifyPluginAsync } from 'fastify';
 
 import type { LogPort } from '../../platform/logging/log-port.js';
-import { resolveSamplerPresetForModel } from './application/active-sampler-preset.js';
-import { getProfileUserName } from './application/get-profile-user-name.js';
 import { getSettingsOverview } from './application/get-settings-overview.js';
 import type { UserSettingsDocument } from './application/user-settings-document.js';
+import { resolveSamplerPresetForModel } from './domain/sampler-settings.js';
+import { ProfileSettingsRepository } from './infrastructure/profile-settings-repository.js';
 import { SamplerSettingsRepository } from './infrastructure/sampler-settings-repository.js';
-import { createSettingsRoutes, type SettingsRoutesDependencies } from './interface/http/routes.js';
+import { StoredSettingsReader } from './infrastructure/stored-settings-reader.js';
+import { createSettingsRoutes } from './interface/http/routes.js';
 
 export interface SettingsModuleDependencies {
   readonly logger: LogPort;
@@ -23,15 +24,15 @@ export interface SettingsModule {
 }
 
 export function createSettingsModule({ logger, userSettings }: SettingsModuleDependencies): SettingsModule {
+  const profileSettings = new ProfileSettingsRepository({ document: userSettings, logger });
   const samplerSettings = new SamplerSettingsRepository({ document: userSettings, logger });
-  const dependencies: SettingsRoutesDependencies = { samplerSettings, userSettings };
+  const settingsReader = new StoredSettingsReader({ document: userSettings, profileSettings, samplerSettings });
 
   return {
-    routes: createSettingsRoutes(dependencies),
-    getSettingsOverview: () => getSettingsOverview(dependencies),
-    getProfileUserName: () => getProfileUserName(dependencies),
+    routes: createSettingsRoutes({ profileSettings, samplerSettings, settingsReader }),
+    getSettingsOverview: () => getSettingsOverview({ settingsReader }),
+    getProfileUserName: () => profileSettings.read().userName,
     findSamplerPreset: (presetId) => samplerSettings.read().presets.find((preset) => preset.id === presetId) ?? null,
-    resolveSamplerPresetForModel: (modelName) =>
-      resolveSamplerPresetForModel(getSettingsOverview(dependencies), modelName),
+    resolveSamplerPresetForModel: (modelName) => resolveSamplerPresetForModel(samplerSettings.read(), modelName),
   };
 }

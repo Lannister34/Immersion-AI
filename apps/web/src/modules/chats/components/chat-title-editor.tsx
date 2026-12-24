@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 
 import { SparkleIcon } from '../../../shared/ui/icons';
+import { CHAT_TEXT_LIMITS } from '../view-models/chat-text-limits';
 
 export interface ChatTitleEditorProps {
   canGenerateTitle: boolean;
@@ -48,6 +49,7 @@ export function ChatTitleEditor({
         autoFocus
         className="input chat-title-editor__input"
         disabled={isRenaming}
+        maxLength={CHAT_TEXT_LIMITS.title}
         onBlur={commit}
         onChange={(event) => {
           const { value } = event.currentTarget;

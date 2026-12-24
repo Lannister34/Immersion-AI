@@ -51,7 +51,12 @@ describe('decodeSamplerSettings', () => {
     ['an empty list', { samplerPresets: [] }],
   ])('materializes the Default preset when %s is stored', (_label, document) => {
     expect(decodeSamplerSettings(document)).toEqual({
-      settings: { presets: [DEFAULT_PRESET], chosenPresetId: null, modelBindings: new Map() },
+      settings: {
+        presets: [DEFAULT_PRESET],
+        nonPresetEntryIds: new Set(),
+        chosenPresetId: null,
+        modelBindings: new Map(),
+      },
       ignoredFields: [],
     });
   });
@@ -62,7 +67,10 @@ describe('decodeSamplerSettings', () => {
     });
 
     expect(settings.presets.map((preset) => preset.id)).toEqual(['тёплый']);
-    expect(ignoredFields).toEqual(UNDECODABLE_ENTRIES.map((_entry, index) => `samplerPresets.${index}`));
+    expect(settings.nonPresetEntryIds).toEqual(new Set(['безымянный']));
+    expect(ignoredFields).toEqual(
+      UNDECODABLE_ENTRIES.map((entry, index) => ({ path: `samplerPresets.${index}`, entry })),
+    );
   });
 
   it('keeps ids and names with surrounding spaces as stored', () => {
@@ -76,12 +84,13 @@ describe('decodeSamplerSettings', () => {
   });
 
   it('keeps the first of two entries with the same id', () => {
+    const shadowed = storedSamplerPreset('тёплый', 'Второй');
     const { settings, ignoredFields } = decodeSamplerSettings({
-      samplerPresets: [storedSamplerPreset('тёплый', 'Первый'), storedSamplerPreset('тёплый', 'Второй')],
+      samplerPresets: [storedSamplerPreset('тёплый', 'Первый'), shadowed],
     });
 
     expect(settings.presets.map((preset) => preset.name)).toEqual(['Первый']);
-    expect(ignoredFields).toEqual(['samplerPresets.1']);
+    expect(ignoredFields).toEqual([{ path: 'samplerPresets.1', entry: shadowed }]);
   });
 
   it('falls back per field to the default values, reporting present values but not absent ones', () => {
@@ -132,7 +141,12 @@ describe('decodeSamplerSettings', () => {
 
   it('reads sections of the wrong type as empty and reports them', () => {
     expect(decodeSamplerSettings({ modelPresetMap: ['a'], samplerPresets: { a: 1 } })).toEqual({
-      settings: { presets: [DEFAULT_PRESET], chosenPresetId: null, modelBindings: new Map() },
+      settings: {
+        presets: [DEFAULT_PRESET],
+        nonPresetEntryIds: new Set(),
+        chosenPresetId: null,
+        modelBindings: new Map(),
+      },
       ignoredFields: ['samplerPresets', 'modelPresetMap'],
     });
   });

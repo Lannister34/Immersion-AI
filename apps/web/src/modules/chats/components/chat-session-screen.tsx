@@ -1,13 +1,14 @@
 import type { ChatMessageDto } from '@immersion/contracts/chats';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useState } from 'react';
 
 import { isApiProblem } from '../../../shared/api/api-error';
 import { apiClient } from '../../../shared/api/app-api-client';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { useDebouncedValue } from '../../../shared/hooks/use-debounced-value';
 import { useMediaQuery } from '../../../shared/hooks/use-media-query';
+import { useStickToBottom } from '../../../shared/hooks/use-stick-to-bottom';
 import { NARROW_VIEWPORT_QUERY, TOUCH_ONLY_QUERY } from '../../../shared/lib/media-queries';
 import { ErrorBanner } from '../../../shared/ui/error-banner';
 import { DownloadIcon, SparkleIcon, TrashIcon } from '../../../shared/ui/icons';
@@ -74,6 +75,7 @@ function describeGenerateTitleError(error: unknown): string | null {
 
 const ignoreErrorShownByGenerationState = (): void => undefined;
 const NO_MESSAGES: ChatMessageDto[] = [];
+const TRANSCRIPT_BOTTOM_THRESHOLD_PX = 80;
 
 export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const [editing, setEditing] = useState<MessageEditTarget | null>(null);
@@ -121,30 +123,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const generateTitleMutation = useGenerateChatTitle(chatId);
   const generateFirstMessageMutation = useGenerateFirstMessage(chatId);
 
-  const transcriptRef = useRef<HTMLDivElement | null>(null);
-  const stickToBottomRef = useRef(true);
-  const transcriptMessageCount = chatSessionQuery.data?.messages.length;
-  const transcriptHeightSignature = [
-    transcriptMessageCount ?? -1,
-    chatSessionQuery.data?.messages.at(-1)?.content.length ?? 0,
-    chatReplyGeneration.activeJob ? 1 : 0,
-  ].join(':');
-
-  const handleTranscriptScroll = () => {
-    const element = transcriptRef.current;
-    if (!element) {
-      return;
-    }
-    stickToBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
-  };
-
-  useEffect(() => {
-    const element = transcriptRef.current;
-    if (transcriptHeightSignature.startsWith('-1:') || !stickToBottomRef.current || !element) {
-      return;
-    }
-    element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
-  }, [transcriptHeightSignature]);
+  const transcript = useStickToBottom(TRANSCRIPT_BOTTOM_THRESHOLD_PX);
 
   if (chatSessionQuery.isLoading) {
     return (
@@ -429,8 +408,8 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
               updatedAt={lastUpdated}
             />
           )}
-          <div className="chat-screen__transcript" onScroll={handleTranscriptScroll} ref={transcriptRef}>
-            <div className="chat-screen__transcript-column">
+          <div className="chat-screen__transcript" ref={transcript.containerRef}>
+            <div className="chat-screen__transcript-column" ref={transcript.contentRef}>
               {session.messages.length === 0 ? (
                 <div className="empty">
                   <h2>В этом чате пока нет сообщений</h2>

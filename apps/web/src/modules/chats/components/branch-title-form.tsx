@@ -1,5 +1,7 @@
 import type { KeyboardEvent } from 'react';
 
+import { CHAT_TEXT_LIMITS } from '../view-models/chat-text-limits';
+
 export interface BranchTitleFormProps {
   canSubmit: boolean;
   isBusy: boolean;
@@ -30,6 +32,7 @@ export function BranchTitleForm({ canSubmit, isBusy, onCancel, onSubmit, onTitle
         autoComplete="off"
         autoFocus
         className="input bubble-row__branch-input"
+        maxLength={CHAT_TEXT_LIMITS.branchTitle}
         onChange={(event) => onTitleChange(event.currentTarget.value)}
         onFocus={(event) => event.currentTarget.select()}
         onKeyDown={handleKeyDown}

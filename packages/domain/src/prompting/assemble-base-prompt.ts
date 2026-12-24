@@ -43,9 +43,8 @@ function freezeSource(source: PromptTemplateSourceSelection): PromptTemplateSour
 
 export function assembleBasePrompt(snapshot: PromptInputSnapshot): BasePromptAssemblyResult {
   const source = resolvePromptTemplateSource({
-    chatSystemPrompt: snapshot.chat.customSystemPrompt,
+    chatSystemPrompt: snapshot.chatSystemPrompt,
     defaultSystemPromptTemplate: snapshot.settings.defaultSystemPromptTemplate,
-    knownDefaultSystemPromptTemplates: snapshot.settings.knownDefaultSystemPromptTemplates,
     settingsSystemPromptTemplate: snapshot.settings.systemPromptTemplate,
     ...(snapshot.character ? { characterSystemPrompt: snapshot.character.systemPrompt } : {}),
   });

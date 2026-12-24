@@ -14,21 +14,10 @@ describe('assemble base prompt', () => {
         personality: 'Reserved',
         systemPrompt: '{{char}} is wary of {{user}}.',
       },
-      chat: {
-        customSystemPrompt: '  {{char}} watches {{user}}.\n\n\n{{#if userPersona}}Persona: {{userPersona}}{{/if}}  ',
-        id: 'chat-1',
-      },
-      generation: {
-        maxContextTokens: 8192,
-        replyMaxTokens: 600,
-        trimStrategy: 'trim_middle',
-      },
+      chatSystemPrompt: '  {{char}} watches {{user}}.\n\n\n{{#if userPersona}}Persona: {{userPersona}}{{/if}}  ',
       settings: {
         defaultSystemPromptTemplate: 'DEFAULT_PROMPT',
-        knownDefaultSystemPromptTemplates: ['DEFAULT_PROMPT'],
-        responseLanguage: 'ru',
         systemPromptTemplate: 'SETTINGS_PROMPT',
-        thinkingEnabled: true,
       },
       user: {
         name: 'Alex',
@@ -63,44 +52,6 @@ describe('assemble base prompt', () => {
     });
   });
 
-  it('uses the built-in default template when settings still point at a known default', () => {
-    const snapshot = buildPromptInputSnapshot({
-      character: {
-        description: 'Private detective.',
-        mesExample: null,
-        name: 'Morgan',
-        personality: 'Reserved',
-        systemPrompt: null,
-      },
-      chat: {
-        id: 'chat-2',
-      },
-      generation: {
-        maxContextTokens: 8192,
-        replyMaxTokens: 600,
-        trimStrategy: 'trim_middle',
-      },
-      settings: {
-        defaultSystemPromptTemplate: 'Hello {{char}} and {{user}}.',
-        knownDefaultSystemPromptTemplates: ['Hello {{char}} and {{user}}.', 'LEGACY_PROMPT'],
-        responseLanguage: 'en',
-        systemPromptTemplate: 'LEGACY_PROMPT',
-        thinkingEnabled: true,
-      },
-      user: {
-        name: 'Alex',
-      },
-    });
-
-    const result = assembleBasePrompt(snapshot);
-
-    expect(result.source).toEqual({
-      kind: 'default-template',
-      template: 'Hello {{char}} and {{user}}.',
-    });
-    expect(result.prompt).toBe('Hello Morgan and Alex.');
-  });
-
   it('uses the character override when chat overrides are absent', () => {
     const snapshot = buildPromptInputSnapshot({
       character: {
@@ -110,20 +61,9 @@ describe('assemble base prompt', () => {
         personality: 'Reserved',
         systemPrompt: '{{char}} distrusts {{user}}.',
       },
-      chat: {
-        id: 'chat-character-override',
-      },
-      generation: {
-        maxContextTokens: 8192,
-        replyMaxTokens: 600,
-        trimStrategy: 'trim_middle',
-      },
       settings: {
         defaultSystemPromptTemplate: 'DEFAULT_PROMPT',
-        knownDefaultSystemPromptTemplates: ['DEFAULT_PROMPT'],
-        responseLanguage: 'en',
         systemPromptTemplate: 'SETTINGS_PROMPT',
-        thinkingEnabled: true,
       },
       user: {
         name: 'Alex',
@@ -139,7 +79,7 @@ describe('assemble base prompt', () => {
     expect(result.prompt).toBe('Morgan distrusts Alex.');
   });
 
-  it('uses the custom settings template when it is not a known default', () => {
+  it('uses the settings template when neither the chat nor the character overrides it', () => {
     const snapshot = buildPromptInputSnapshot({
       character: {
         description: 'Private detective.',
@@ -148,20 +88,9 @@ describe('assemble base prompt', () => {
         personality: 'Reserved',
         systemPrompt: null,
       },
-      chat: {
-        id: 'chat-settings-template',
-      },
-      generation: {
-        maxContextTokens: 8192,
-        replyMaxTokens: 600,
-        trimStrategy: 'trim_middle',
-      },
       settings: {
         defaultSystemPromptTemplate: 'DEFAULT_PROMPT',
-        knownDefaultSystemPromptTemplates: ['DEFAULT_PROMPT', 'LEGACY_PROMPT'],
-        responseLanguage: 'en',
         systemPromptTemplate: 'Settings: {{char}} meets {{user}}.',
-        thinkingEnabled: true,
       },
       user: {
         name: 'Alex',
@@ -186,21 +115,10 @@ describe('assemble base prompt', () => {
         personality: 'Reserved',
         systemPrompt: '{{char}} distrusts {{user}}.',
       },
-      chat: {
-        customSystemPrompt: '',
-        id: 'chat-empty-override',
-      },
-      generation: {
-        maxContextTokens: 8192,
-        replyMaxTokens: 600,
-        trimStrategy: 'trim_middle',
-      },
+      chatSystemPrompt: '',
       settings: {
         defaultSystemPromptTemplate: 'DEFAULT_PROMPT',
-        knownDefaultSystemPromptTemplates: ['DEFAULT_PROMPT'],
-        responseLanguage: 'en',
         systemPromptTemplate: 'SETTINGS_PROMPT',
-        thinkingEnabled: true,
       },
       user: {
         name: 'Alex',
@@ -218,18 +136,8 @@ describe('assemble base prompt', () => {
 
   it('preserves renderer diagnostics for unresolved variables', () => {
     const snapshot = buildPromptInputSnapshot({
-      chat: {
-        id: 'chat-3',
-      },
-      generation: {
-        maxContextTokens: 8192,
-        replyMaxTokens: 600,
-        trimStrategy: 'trim_middle',
-      },
       settings: {
         defaultSystemPromptTemplate: 'Hello {{future.variable}} and {{user}}.',
-        responseLanguage: 'en',
-        thinkingEnabled: true,
       },
       user: {
         name: 'Alex',
@@ -244,19 +152,9 @@ describe('assemble base prompt', () => {
 
   it('throws when the selected template is structurally invalid', () => {
     const snapshot = buildPromptInputSnapshot({
-      chat: {
-        customSystemPrompt: '{{#if user}}broken',
-        id: 'chat-4',
-      },
-      generation: {
-        maxContextTokens: 8192,
-        replyMaxTokens: 600,
-        trimStrategy: 'trim_middle',
-      },
+      chatSystemPrompt: '{{#if user}}broken',
       settings: {
         defaultSystemPromptTemplate: 'DEFAULT_PROMPT',
-        responseLanguage: 'en',
-        thinkingEnabled: true,
       },
       user: {
         name: 'Alex',
@@ -268,18 +166,8 @@ describe('assemble base prompt', () => {
 
   it('freezes the assembled result graph', () => {
     const snapshot = buildPromptInputSnapshot({
-      chat: {
-        id: 'chat-5',
-      },
-      generation: {
-        maxContextTokens: 8192,
-        replyMaxTokens: 600,
-        trimStrategy: 'trim_middle',
-      },
       settings: {
         defaultSystemPromptTemplate: 'Hello {{user}}.',
-        responseLanguage: 'en',
-        thinkingEnabled: true,
       },
       user: {
         name: 'Alex',
