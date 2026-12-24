@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { base64LengthFor } from '../fields/base64-length.js';
+import { ImageMimeTypeSchema } from '../fields/image-mime-type.js';
 import { CHARACTER_FIELD_MAX_LENGTH } from '../fields/library-limits.js';
 import { TagListSchema } from '../fields/tag-list.js';
 import { IMAGE_UPLOAD_MAX_BYTES } from '../fields/upload-limits.js';
@@ -53,9 +54,6 @@ export const ImportCharacterCardCommandSchema = z.object({
 });
 export type ImportCharacterCardCommand = z.infer<typeof ImportCharacterCardCommandSchema>;
 
-export const CharacterAvatarMimeTypeSchema = z.enum(['image/png', 'image/jpeg', 'image/webp']);
-export type CharacterAvatarMimeType = z.infer<typeof CharacterAvatarMimeTypeSchema>;
-
 export const CharacterAvatarQuerySchema = z.object({
   v: z
     .string()
@@ -66,7 +64,7 @@ export type CharacterAvatarQuery = z.infer<typeof CharacterAvatarQuerySchema>;
 
 export const UploadCharacterAvatarCommandSchema = z.object({
   contentBase64: z.string().min(1).max(base64LengthFor(IMAGE_UPLOAD_MAX_BYTES)),
-  mimeType: CharacterAvatarMimeTypeSchema,
+  mimeType: ImageMimeTypeSchema,
 });
 export type UploadCharacterAvatarCommand = z.infer<typeof UploadCharacterAvatarCommandSchema>;
 

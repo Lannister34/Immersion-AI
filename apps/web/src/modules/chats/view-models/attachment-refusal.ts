@@ -1,9 +1,8 @@
-import { ChatAttachmentMimeTypeSchema } from '@immersion/contracts/chats';
-import {
-  CHAT_MESSAGE_MAX_ATTACHMENTS,
-  IMAGE_UPLOAD_MAX_BYTES,
-  IMAGE_UPLOAD_MAX_MEGABYTES,
-} from '@immersion/contracts/fields';
+import { CHAT_MESSAGE_MAX_ATTACHMENTS, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/fields';
+
+import { findImageUploadRefusal } from '../../../shared/lib/image-upload-refusal';
+
+const TOO_LARGE_MESSAGE = `Изображение больше ${IMAGE_UPLOAD_MAX_MEGABYTES} МБ.`;
 
 export interface AttachmentRefusalInput {
   attachedCount: number;
@@ -13,12 +12,10 @@ export interface AttachmentRefusalInput {
 
 export function findAttachmentRefusal({ attachedCount, files, uploadingCount }: AttachmentRefusalInput): string | null {
   for (const file of files) {
-    if (!ChatAttachmentMimeTypeSchema.safeParse(file.type).success) {
-      return 'Поддерживаются только PNG, JPEG и WebP.';
-    }
+    const refusal = findImageUploadRefusal(file, { tooLargeMessage: TOO_LARGE_MESSAGE });
 
-    if (file.size > IMAGE_UPLOAD_MAX_BYTES) {
-      return `Изображение больше ${IMAGE_UPLOAD_MAX_MEGABYTES} МБ.`;
+    if (refusal) {
+      return refusal;
     }
   }
 

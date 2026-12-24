@@ -1,15 +1,15 @@
 import path from 'node:path';
 
+import { IMAGE_FILE_EXTENSIONS, imageMimeTypeOfFileName } from '../../../platform/images/image-file-extensions.js';
+
 export const CARD_FILE_EXTENSION = '.json';
-const AVATAR_FILE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp'] as const;
 
 export function isCardFileName(fileName: string): boolean {
   return fileName.toLowerCase().endsWith(CARD_FILE_EXTENSION);
 }
 
 export function isAvatarFileName(fileName: string): boolean {
-  const lower = fileName.toLowerCase();
-  return AVATAR_FILE_EXTENSIONS.some((extension) => lower.endsWith(extension));
+  return imageMimeTypeOfFileName(fileName) !== null;
 }
 
 export function baseNameOf(fileName: string): string {
@@ -18,5 +18,5 @@ export function baseNameOf(fileName: string): string {
 
 export function avatarFileNamesOf(characterFileName: string): string[] {
   const base = baseNameOf(characterFileName);
-  return AVATAR_FILE_EXTENSIONS.map((extension) => `${base}${extension}`);
+  return IMAGE_FILE_EXTENSIONS.map((extension) => `${base}${extension}`);
 }
