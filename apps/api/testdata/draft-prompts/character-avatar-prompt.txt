@@ -1,0 +1,89 @@
+=== ru: empty card
+{"maxTokens":512,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are an expert at writing Stable Diffusion image generation prompts. Return ONLY valid JSON.
+--- user
+Generate a Stable Diffusion portrait prompt for this character:
+Name: 
+Description: 
+Personality: 
+
+Return JSON:
+{
+  "prompt": "comma-separated SD tags: subject description, art style (anime/realistic), quality tags like (masterpiece, best quality, detailed), lighting, colors"
+}
+
+=== ru: filled card
+{"maxTokens":512,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are an expert at writing Stable Diffusion image generation prompts. Return ONLY valid JSON.
+--- user
+Generate a Stable Diffusion portrait prompt for this character:
+Name: Ария
+Description:  Высокая, седые волосы. 
+Personality: Тихая.
+
+Return JSON:
+{
+  "prompt": "comma-separated SD tags: subject description, art style (anime/realistic), quality tags like (masterpiece, best quality, detailed), lighting, colors"
+}
+
+=== en: empty card
+{"maxTokens":512,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are an expert at writing Stable Diffusion image generation prompts. Return ONLY valid JSON.
+--- user
+Generate a Stable Diffusion portrait prompt for this character:
+Name: 
+Description: 
+Personality: 
+
+Return JSON:
+{
+  "prompt": "comma-separated SD tags: subject description, art style (anime/realistic), quality tags like (masterpiece, best quality, detailed), lighting, colors"
+}
+
+=== en: filled card
+{"maxTokens":512,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are an expert at writing Stable Diffusion image generation prompts. Return ONLY valid JSON.
+--- user
+Generate a Stable Diffusion portrait prompt for this character:
+Name: Ария
+Description:  Высокая, седые волосы. 
+Personality: Тихая.
+
+Return JSON:
+{
+  "prompt": "comma-separated SD tags: subject description, art style (anime/realistic), quality tags like (masterpiece, best quality, detailed), lighting, colors"
+}
+
+=== none: empty card
+{"maxTokens":512,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are an expert at writing Stable Diffusion image generation prompts. Return ONLY valid JSON.
+--- user
+Generate a Stable Diffusion portrait prompt for this character:
+Name: 
+Description: 
+Personality: 
+
+Return JSON:
+{
+  "prompt": "comma-separated SD tags: subject description, art style (anime/realistic), quality tags like (masterpiece, best quality, detailed), lighting, colors"
+}
+
+=== none: filled card
+{"maxTokens":512,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are an expert at writing Stable Diffusion image generation prompts. Return ONLY valid JSON.
+--- user
+Generate a Stable Diffusion portrait prompt for this character:
+Name: Ария
+Description:  Высокая, седые волосы. 
+Personality: Тихая.
+
+Return JSON:
+{
+  "prompt": "comma-separated SD tags: subject description, art style (anime/realistic), quality tags like (masterpiece, best quality, detailed), lighting, colors"
+}

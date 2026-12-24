@@ -8,6 +8,7 @@ export {
 export {
   buildPromptInputSnapshot,
   type PromptCharacterSnapshot,
+  type PromptResponseLanguage,
   type PromptTranscriptRole,
 } from './prompt-input-snapshot.js';
 export type { PromptTemplateSourceKind } from './prompt-source.js';
