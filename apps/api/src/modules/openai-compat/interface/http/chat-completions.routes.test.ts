@@ -4,9 +4,20 @@ import {
   OpenAiChatCompletionChunkFixtureSchema,
   OpenAiErrorFixtureSchema,
 } from '../../../../test-support/openai-response-fixture-schemas.js';
-import { openAiChatStream } from '../../../../test-support/provider-responses.js';
+import { readProviderChatRequest } from '../../../../test-support/provider-chat-request.js';
+import {
+  anthropicMessageStream,
+  eventStream,
+  openAiChatCompletion,
+  openAiChatStream,
+} from '../../../../test-support/provider-responses.js';
 import { createServerSentEventDataDecoder } from '../../../../test-support/server-sent-event-data.js';
 import { useTestApi } from '../../../../test-support/use-test-api.js';
+import {
+  OpenAiChatCompletionChunkSchema,
+  OpenAiChatCompletionResponseSchema,
+} from '../../domain/openai-chat-completion-response-schema.js';
+import { OpenAiModelListSchema } from '../../domain/openai-model-list-schema.js';
 
 const PROVIDER_URL = 'http://127.0.0.1:6016';
 const CHAT_COMPLETIONS_URL = `${PROVIDER_URL}/v1/chat/completions`;
@@ -87,5 +98,127 @@ describe('OpenAI-compatible chat completions route', () => {
       type: 'upstream_error',
     });
     expect(lines.at(-1)).toBe('[DONE]');
+  });
+
+  async function postChat(fields: Record<string, unknown> = {}) {
+    const response = await api().app.inject({
+      method: 'POST',
+      payload: { messages: [{ content: 'Привет.', role: 'user' }], ...fields },
+      url: '/v1/chat/completions',
+    });
+
+    expect(response.statusCode, response.body).toBe(200);
+
+    return response;
+  }
+
+  async function streamedChunks(fields: Record<string, unknown> = {}) {
+    const lines = dataLinesOf((await postChat({ ...fields, stream: true })).body);
+
+    expect(lines.at(-1)).toBe('[DONE]');
+
+    return lines.slice(0, -1).map((line) => OpenAiChatCompletionChunkSchema.parse(JSON.parse(line)));
+  }
+
+  it.each([
+    'length',
+    'content_filter',
+  ] as const)('reports the provider finish reason %s of a reply with content, streamed and not', async (finishReason) => {
+    api().http.once('POST', CHAT_COMPLETIONS_URL, () => openAiChatCompletion('Оборванный отв', finishReason));
+    api().http.once('POST', CHAT_COMPLETIONS_URL, () =>
+      eventStream([
+        JSON.stringify({ choices: [{ delta: { content: 'Оборванный отв' }, finish_reason: null }] }),
+        JSON.stringify({ choices: [{ delta: {}, finish_reason: finishReason }] }),
+        '[DONE]',
+      ]),
+    );
+
+    const plain = OpenAiChatCompletionResponseSchema.parse((await postChat()).json());
+    const chunks = await streamedChunks();
+
+    expect(plain.choices).toEqual([
+      { finish_reason: finishReason, index: 0, message: { content: 'Оборванный отв', role: 'assistant' } },
+    ]);
+    expect(chunks.at(-1)?.choices).toEqual([{ delta: {}, finish_reason: finishReason, index: 0 }]);
+    expect(chunks.slice(0, -1).every((chunk) => chunk.choices[0]?.finish_reason === null)).toBe(true);
+  });
+
+  it('reports stop for a reply with content whose provider names a reason /v1 does not know', async () => {
+    api().http.on('POST', CHAT_COMPLETIONS_URL, () =>
+      Response.json({ choices: [{ finish_reason: 'eos_token', message: { content: 'Готово.' } }] }),
+    );
+
+    const plain = OpenAiChatCompletionResponseSchema.parse((await postChat()).json());
+
+    expect(plain.choices[0]?.finish_reason).toBe('stop');
+  });
+
+  it('answers with the usage the provider reports', async () => {
+    api().http.on('POST', CHAT_COMPLETIONS_URL, () =>
+      Response.json({
+        choices: [{ finish_reason: 'stop', message: { content: 'Готово.' } }],
+        usage: { completion_tokens: 4, prompt_tokens: 1200, total_tokens: 1204 },
+      }),
+    );
+
+    const plain = OpenAiChatCompletionResponseSchema.parse((await postChat()).json());
+
+    expect(plain.usage).toEqual({ completion_tokens: 4, prompt_tokens: 1200, total_tokens: 1204 });
+  });
+
+  it('ends a stream with a usage chunk without choices only when stream_options asks for it', async () => {
+    api().http.on('POST', CHAT_COMPLETIONS_URL, () =>
+      eventStream([
+        JSON.stringify({ choices: [{ delta: { content: 'Готово.' }, finish_reason: 'stop' }] }),
+        JSON.stringify({ choices: [], usage: { completion_tokens: 4, prompt_tokens: 1200 } }),
+        '[DONE]',
+      ]),
+    );
+
+    const unasked = await streamedChunks();
+    const asked = await streamedChunks({ stream_options: { include_usage: true } });
+
+    expect(readProviderChatRequest(api().http, 0)).not.toHaveProperty('stream_options');
+    expect(readProviderChatRequest(api().http, 1)).toMatchObject({ stream_options: { include_usage: true } });
+    expect(unasked.every((chunk) => chunk.choices.length === 1 && chunk.usage === undefined)).toBe(true);
+    expect(asked.map((chunk) => chunk.choices.length)).toEqual([1, 1, 1, 0]);
+    expect(asked.at(-1)).toEqual({
+      choices: [],
+      created: asked[0]?.created,
+      id: asked[0]?.id,
+      model: 'fixture-model',
+      object: 'chat.completion.chunk',
+      usage: { completion_tokens: 4, prompt_tokens: 1200, total_tokens: 1204 },
+    });
+  });
+
+  it('reports the stop reason and usage of an Anthropic stream', async () => {
+    await api().settings.patch({
+      activeProvider: 'anthropic',
+      providerConfigs: {
+        anthropic: { apiKey: 'sk-ant-test', model: 'claude-sonnet-4-5', url: 'https://api.anthropic.com/v1' },
+      },
+    });
+    api().http.on('POST', 'https://api.anthropic.com/v1/messages', () =>
+      anthropicMessageStream([
+        { message: { usage: { input_tokens: 25, output_tokens: 1 } }, type: 'message_start' },
+        { delta: { text: 'Оборв', type: 'text_delta' }, type: 'content_block_delta' },
+        { delta: { stop_reason: 'max_tokens' }, type: 'message_delta', usage: { output_tokens: 8 } },
+        { type: 'message_stop' },
+      ]),
+    );
+
+    const chunks = await streamedChunks({ max_tokens: 8, stream_options: { include_usage: true } });
+
+    expect(chunks.at(-2)?.choices).toEqual([{ delta: {}, finish_reason: 'length', index: 0 }]);
+    expect(chunks.at(-1)?.usage).toEqual({ completion_tokens: 8, prompt_tokens: 25, total_tokens: 33 });
+  });
+
+  it('lists the models in the declared shape', async () => {
+    api().http.on('GET', `${PROVIDER_URL}/v1/models`, () => Response.json({ data: [{ id: 'qwen3' }] }));
+
+    const response = await api().app.inject({ method: 'GET', url: '/v1/models' });
+
+    expect(OpenAiModelListSchema.parse(response.json()).data.map((model) => model.id)).toEqual(['qwen3']);
   });
 });

@@ -21,7 +21,7 @@ const REQUEST: ChatCompletionRequest = {
   sampling: { minP: 0, presencePenalty: 0, repeatPenalty: 1, repeatPenaltyRange: 0, temperature: 1, topK: 0, topP: 1 },
 };
 
-const REPLY: ChatCompletionResponse = { content: 'Ответ.', reasoning: '', stoppedAtTokenLimit: false };
+const REPLY: ChatCompletionResponse = { content: 'Ответ.', finishReason: 'stop', reasoning: '', usage: null };
 
 describe('InFlightChatCompletionClient', () => {
   it('reports a completion in flight from the call until it settles, whoever the caller is', async () => {
