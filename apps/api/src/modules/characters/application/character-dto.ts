@@ -1,15 +1,15 @@
-import type { CharacterDetailDto, CharacterSummaryDto } from '@immersion/contracts/characters';
+import { type CharacterDetailDto, type CharacterSummaryDto, characterAvatarUrl } from '@immersion/contracts/characters';
 
 import type { CharacterCardSummary, CharacterRecord } from './character-card-store.js';
 import type { CharacterChatUsageRecord } from './character-chat-stats.js';
 
-export function characterAvatarUrl(id: string, version: number | null): string | null {
-  return version === null ? null : `/api/characters/${encodeURIComponent(id)}/avatar?v=${version}`;
+function avatarUrlOf(characterId: string, avatarVersion: number | null): string | null {
+  return avatarVersion === null ? null : characterAvatarUrl(characterId, avatarVersion);
 }
 
 export function toCharacterDetailDto(record: CharacterRecord, avatarVersion: number | null): CharacterDetailDto {
   return {
-    avatarUrl: characterAvatarUrl(record.id, avatarVersion),
+    avatarUrl: avatarUrlOf(record.id, avatarVersion),
     createdAt: record.createdAt,
     description: record.description,
     exampleDialogue: record.exampleDialogue,
@@ -30,7 +30,7 @@ export function toCharacterSummaryDto(
   usage: CharacterChatUsageRecord,
 ): CharacterSummaryDto {
   return {
-    avatarUrl: characterAvatarUrl(summary.id, avatarVersion),
+    avatarUrl: avatarUrlOf(summary.id, avatarVersion),
     chatCount: usage.chatCount,
     id: summary.id,
     lastChatAt: usage.lastChatAt,

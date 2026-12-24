@@ -1,66 +1,24 @@
-import type { SettingsOverviewResponse, UpdateSettingsProfileCommand } from '@immersion/contracts/settings';
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type SettingsOverviewResponse, UpdateSettingsProfileCommandSchema } from '@immersion/contracts/settings';
+import { useMemo } from 'react';
+import { FormProvider } from 'react-hook-form';
 
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { useEntityForm } from '../../../shared/forms/use-entity-form';
+import { maxLengthOf } from '../../../shared/lib/schema-limits';
 import { ErrorBanner } from '../../../shared/ui/error-banner';
+import { Field } from '../../../shared/ui/field';
+import { fieldErrorId } from '../../../shared/ui/field-error-id';
+import { profileFormSchema } from '../forms/profile-form';
+import { toProfileFormValues } from '../forms/profile-form-values';
 import { useUpdateSettingsProfile } from '../mutations/use-update-settings-profile';
 import { PromptTemplateCard } from './prompt-template-card';
 import { ToggleRow } from './toggle-row';
 
+const NAME_MAX_LENGTH = maxLengthOf(UpdateSettingsProfileCommandSchema.shape.userName) ?? undefined;
+const PERSONA_MAX_LENGTH = maxLengthOf(UpdateSettingsProfileCommandSchema.shape.userPersona) ?? undefined;
+
 export interface ProfileCardProps {
   data: SettingsOverviewResponse;
-}
-
-interface ProfileFormState {
-  userName: string;
-  userPersona: string;
-  systemPromptTemplate: string;
-  responseLanguage: 'ru' | 'en' | 'none';
-  streamingEnabled: boolean;
-  thinkingEnabled: boolean;
-  actionsItalic: boolean;
-  quotesHighlighted: boolean;
-}
-
-function profileToFormState(profile: SettingsOverviewResponse['profile']): ProfileFormState {
-  return {
-    userName: profile.userName,
-    userPersona: profile.userPersona,
-    systemPromptTemplate: profile.systemPromptTemplate,
-    responseLanguage: profile.responseLanguage,
-    streamingEnabled: profile.streamingEnabled,
-    thinkingEnabled: profile.thinkingEnabled,
-    actionsItalic: profile.messageFormatting.actionsItalic,
-    quotesHighlighted: profile.messageFormatting.quotesHighlighted,
-  };
-}
-
-function profileFormsEqual(left: ProfileFormState, right: ProfileFormState): boolean {
-  return (
-    left.userName === right.userName &&
-    left.userPersona === right.userPersona &&
-    left.systemPromptTemplate === right.systemPromptTemplate &&
-    left.responseLanguage === right.responseLanguage &&
-    left.streamingEnabled === right.streamingEnabled &&
-    left.thinkingEnabled === right.thinkingEnabled &&
-    left.actionsItalic === right.actionsItalic &&
-    left.quotesHighlighted === right.quotesHighlighted
-  );
-}
-
-function profileFormToCommand(form: ProfileFormState): UpdateSettingsProfileCommand {
-  return {
-    userName: form.userName.trim(),
-    userPersona: form.userPersona,
-    systemPromptTemplate: form.systemPromptTemplate,
-    responseLanguage: form.responseLanguage,
-    streamingEnabled: form.streamingEnabled,
-    thinkingEnabled: form.thinkingEnabled,
-    messageFormatting: {
-      actionsItalic: form.actionsItalic,
-      quotesHighlighted: form.quotesHighlighted,
-    },
-  };
 }
 
 export function ProfileCard({ data }: ProfileCardProps) {
@@ -68,41 +26,29 @@ export function ProfileCard({ data }: ProfileCardProps) {
     () => (data.profile.userName.trim() || 'Я').slice(0, 1).toUpperCase(),
     [data.profile.userName],
   );
-  const baseline = useMemo(() => profileToFormState(data.profile), [data.profile]);
-  const [form, setForm] = useState<ProfileFormState>(baseline);
-  const [savedAt, setSavedAt] = useState<number | null>(null);
-  const appliedBaselineRef = useRef(baseline);
-
-  useEffect(() => {
-    const previousBaseline = appliedBaselineRef.current;
-    appliedBaselineRef.current = baseline;
-    setForm((current) => (profileFormsEqual(current, previousBaseline) ? baseline : current));
-  }, [baseline]);
-
+  const values = useMemo(() => toProfileFormValues(data.profile), [data.profile]);
+  const { discard, form, isDirty, rebase, submit } = useEntityForm({ schema: profileFormSchema, values });
   const mutation = useUpdateSettingsProfile({
-    onSuccess: () => {
-      setSavedAt(Date.now());
-    },
+    onSuccess: (response) => rebase(toProfileFormValues(response.profile)),
   });
+  const { errors } = form.formState;
+  const nameField = form.register('userName');
+  const personaField = form.register('userPersona');
+  const languageField = form.register('responseLanguage');
 
-  const isDirty = !profileFormsEqual(form, baseline);
-  const canSave = isDirty && form.userName.trim().length > 0 && !mutation.isPending;
-
-  const setField = <K extends keyof ProfileFormState>(field: K, value: ProfileFormState[K]) => {
-    setForm((current) => ({ ...current, [field]: value }));
-  };
-
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!canSave) return;
-    mutation.mutate(profileFormToCommand(form));
-  };
+  const onSubmit = submit((command) => mutation.mutate(command));
 
   const errorMessage = mutation.error ? getApiErrorMessage(mutation.error, 'Не удалось сохранить настройки.') : null;
 
   return (
-    <>
-      <form className="card" id="profile" onSubmit={onSubmit} style={{ padding: 18, display: 'grid', gap: 14 }}>
+    <FormProvider {...form}>
+      <form
+        className="card"
+        id="profile"
+        noValidate
+        onSubmit={onSubmit}
+        style={{ padding: 18, display: 'grid', gap: 14 }}
+      >
         <div className="between settings-card__head">
           <h2 style={{ margin: 0, fontSize: 'var(--fz-xl)', fontWeight: 600 }}>Профиль / Persona</h2>
           <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
@@ -117,108 +63,100 @@ export function ProfileCard({ data }: ProfileCardProps) {
             {initial}
           </div>
           <div className="col">
-            <div className="field">
-              <label htmlFor="profile-user-name">Имя</label>
+            <Field error={errors.userName?.message} id="profile-user-name" label="Имя">
               <input
+                name={nameField.name}
+                onBlur={nameField.onBlur}
+                onChange={nameField.onChange}
+                ref={nameField.ref}
+                aria-describedby={errors.userName ? fieldErrorId('profile-user-name') : undefined}
+                aria-invalid={errors.userName ? true : undefined}
                 autoComplete="off"
                 className="input"
                 id="profile-user-name"
-                maxLength={120}
-                onChange={(event) => setField('userName', event.currentTarget.value)}
+                maxLength={NAME_MAX_LENGTH}
                 placeholder="Например: Миша"
-                value={form.userName}
               />
-            </div>
-            <div className="field">
-              <label htmlFor="profile-user-persona">Описание персоны</label>
+            </Field>
+            <Field error={errors.userPersona?.message} id="profile-user-persona" label="Описание персоны">
               <textarea
+                name={personaField.name}
+                onBlur={personaField.onBlur}
+                onChange={personaField.onChange}
+                ref={personaField.ref}
+                aria-describedby={errors.userPersona ? fieldErrorId('profile-user-persona') : undefined}
+                aria-invalid={errors.userPersona ? true : undefined}
                 autoComplete="off"
                 className="textarea"
                 id="profile-user-persona"
-                maxLength={20_000}
-                onChange={(event) => setField('userPersona', event.currentTarget.value)}
+                maxLength={PERSONA_MAX_LENGTH}
                 placeholder="Как модель должна представлять пользователя"
                 rows={4}
-                value={form.userPersona}
               />
-            </div>
+            </Field>
           </div>
         </div>
         <div className="divider" />
         <div className="settings-card__pair">
-          <div className="field">
-            <label htmlFor="profile-response-language">Язык ответа модели</label>
+          <Field error={errors.responseLanguage?.message} id="profile-response-language" label="Язык ответа модели">
             <select
+              name={languageField.name}
+              onBlur={languageField.onBlur}
+              onChange={languageField.onChange}
+              ref={languageField.ref}
               autoComplete="off"
               className="input"
               id="profile-response-language"
-              onChange={(event) =>
-                setField('responseLanguage', event.currentTarget.value as ProfileFormState['responseLanguage'])
-              }
-              value={form.responseLanguage}
             >
               <option value="ru">RU</option>
               <option value="en">EN</option>
               <option value="none">не задавать</option>
             </select>
-          </div>
+          </Field>
         </div>
         <div className="divider" />
         <div className="col gap-12">
           <ToggleRow
-            checked={form.streamingEnabled}
             hint="токены приходят по мере генерации"
             id="profile-streaming"
             label="Стриминг ответа"
-            onChange={(value) => setForm((current) => ({ ...current, streamingEnabled: value }))}
+            registration={form.register('streamingEnabled')}
           />
           <ToggleRow
-            checked={form.thinkingEnabled}
             hint="отдельный блок «размышления» под ответом"
             id="profile-thinking"
             label="Показывать reasoning"
-            onChange={(value) => setForm((current) => ({ ...current, thinkingEnabled: value }))}
+            registration={form.register('thinkingEnabled')}
           />
           <ToggleRow
-            checked={form.actionsItalic}
             hint="текст в *звёздочках* показывается курсивом"
             id="profile-actions-italic"
             label="Действия курсивом"
-            onChange={(value) => setForm((current) => ({ ...current, actionsItalic: value }))}
+            registration={form.register('actionsItalic')}
           />
           <ToggleRow
-            checked={form.quotesHighlighted}
             hint="реплики в кавычках выделяются цветом"
             id="profile-quotes-highlighted"
             label="Подсветка речи"
-            onChange={(value) => setForm((current) => ({ ...current, quotesHighlighted: value }))}
+            registration={form.register('quotesHighlighted')}
           />
         </div>
         {errorMessage ? <ErrorBanner>{errorMessage}</ErrorBanner> : null}
         <div className="row gap-8" style={{ justifyContent: 'flex-end', alignItems: 'center' }}>
-          {savedAt && !isDirty ? (
+          {mutation.isSuccess && !isDirty ? (
             <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
               сохранено
             </span>
           ) : null}
-          <button
-            className="btn"
-            disabled={!isDirty || mutation.isPending}
-            onClick={() => setForm(baseline)}
-            type="button"
-          >
+          <button className="btn" disabled={!isDirty || mutation.isPending} onClick={discard} type="button">
             Отменить
           </button>
-          <button className="btn btn--primary" disabled={!canSave} type="submit">
+          <button className="btn btn--primary" disabled={!isDirty || mutation.isPending} type="submit">
             {mutation.isPending ? 'Сохраняем…' : 'Сохранить профиль'}
           </button>
         </div>
       </form>
-      <PromptTemplateCard
-        disabled={mutation.isPending}
-        onChange={(value) => setForm((current) => ({ ...current, systemPromptTemplate: value }))}
-        value={form.systemPromptTemplate}
-      />
-    </>
+      <PromptTemplateCard disabled={mutation.isPending} />
+    </FormProvider>
   );
 }

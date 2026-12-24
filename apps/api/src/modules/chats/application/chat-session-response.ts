@@ -1,3 +1,4 @@
+import { characterAvatarUrl } from '@immersion/contracts/characters';
 import {
   type ChatGenerationSettingsDto,
   type ChatSummaryDto,
@@ -15,14 +16,9 @@ import { toChatMessageAttachmentDto } from './chat-attachment-dto.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
 import { isWorldNotesBehindTranscript } from './world-notes-coverage.js';
 
-function buildCharacterAvatarUrl(characterId: string | null): string | null {
-  if (!characterId) return null;
-  return `/api/characters/${encodeURIComponent(characterId)}/avatar`;
-}
-
 export function toChatSummaryDto(summary: ChatSummaryRecord): ChatSummaryDto {
   return {
-    characterAvatarUrl: buildCharacterAvatarUrl(summary.characterId),
+    characterAvatarUrl: summary.characterId ? characterAvatarUrl(summary.characterId) : null,
     characterId: summary.characterId,
     characterName: summary.characterName,
     createdAt: summary.createdAt,

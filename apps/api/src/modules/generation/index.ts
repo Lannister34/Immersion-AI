@@ -4,6 +4,7 @@ export type {
   ChatCompletionRequest,
   ChatCompletionResponse,
   ChatCompletionSamplingOptions,
+  ChatCompletionUsage,
 } from './application/chat-completion-client.js';
 export { ProviderGenerationError } from './application/generation-errors.js';
 export type { GenerationJobRegistry } from './application/generation-job-registry.js';

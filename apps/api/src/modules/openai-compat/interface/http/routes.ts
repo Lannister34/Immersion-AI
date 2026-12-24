@@ -10,6 +10,7 @@ import {
 import { parseRequest } from '../../../../platform/http/parse-request.js';
 import { installNotFoundHandler, installProblemHandler } from '../../../../platform/http/problem-handler.js';
 import { openSseStream, type SseStream } from '../../../../platform/http/sse-stream.js';
+import type { ChatCompletionUsage } from '../../../generation/index.js';
 import { GenerationProviderUnavailableError } from '../../../providers/index.js';
 import {
   createOpenAiChatCompletion,
@@ -23,7 +24,10 @@ import type {
   OpenAiChatCompletionDelta,
   OpenAiChatCompletionResponse,
   OpenAiFinishReason,
-} from '../../domain/openai-chat-completion-response.js';
+  OpenAiUsage,
+} from '../../domain/openai-chat-completion-response-schema.js';
+import type { OpenAiModelList } from '../../domain/openai-model-list-schema.js';
+import { requestsStreamUsage } from '../../domain/requests-stream-usage.js';
 import { openAiCompatProblems, toUnexpectedOpenAiProblem } from './openai-compat-problems.js';
 import { type OpenAiErrorEnvelope, toOpenAiErrorEnvelope } from './openai-error-envelope.js';
 
@@ -37,8 +41,12 @@ interface CompletionIdentity {
   id: string;
 }
 
-function toFinishReason(result: OpenAiChatCompletionResult): OpenAiFinishReason {
-  return result.content ? 'stop' : 'length';
+function toUsage({ completionTokens, promptTokens }: ChatCompletionUsage): OpenAiUsage {
+  return {
+    completion_tokens: completionTokens,
+    prompt_tokens: promptTokens,
+    total_tokens: promptTokens + completionTokens,
+  };
 }
 
 function toChatCompletionResponse(
@@ -48,7 +56,7 @@ function toChatCompletionResponse(
   return {
     choices: [
       {
-        finish_reason: toFinishReason(result),
+        finish_reason: result.finishReason,
         index: 0,
         message: {
           content: result.content,
@@ -61,11 +69,7 @@ function toChatCompletionResponse(
     id: identity.id,
     model: result.model,
     object: 'chat.completion',
-    usage: {
-      completion_tokens: result.usage.completionTokens,
-      prompt_tokens: result.usage.promptTokens,
-      total_tokens: result.usage.promptTokens + result.usage.completionTokens,
-    },
+    usage: toUsage(result.usage),
   };
 }
 
@@ -81,6 +85,17 @@ function toChatCompletionChunk(
     id: identity.id,
     model,
     object: 'chat.completion.chunk',
+  };
+}
+
+function toUsageChunk(identity: CompletionIdentity, result: OpenAiChatCompletionResult): OpenAiChatCompletionChunk {
+  return {
+    choices: [],
+    created: identity.created,
+    id: identity.id,
+    model: result.model,
+    object: 'chat.completion.chunk',
+    usage: toUsage(result.usage),
   };
 }
 
@@ -131,7 +146,7 @@ export function createOpenAiCompatRoutes(dependencies: OpenAiCompatRoutesDepende
       return {
         data: models.map((id) => ({ created, id, object: 'model', owned_by: 'immersion' })),
         object: 'list',
-      };
+      } satisfies OpenAiModelList;
     });
 
     app.post('/chat/completions', async (request, reply) => {
@@ -190,7 +205,11 @@ export function createOpenAiCompatRoutes(dependencies: OpenAiCompatRoutesDepende
           sendChunk(stream, result.model, { content: result.content });
         }
 
-        sendChunk(stream, result.model, {}, toFinishReason(result));
+        sendChunk(stream, result.model, {}, result.finishReason);
+
+        if (requestsStreamUsage(command)) {
+          sendPayload(stream, toUsageChunk(identity, result));
+        }
       } catch (error) {
         if (opened.stream === undefined) {
           throw error;

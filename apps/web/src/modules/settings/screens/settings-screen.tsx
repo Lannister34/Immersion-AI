@@ -1,20 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import type { JSX, ReactNode } from 'react';
 
-import { CodeIcon, CpuIcon, type IconProps, SlidersIcon, UserIcon } from '../../shared/ui/icons';
-import { Topbar } from '../../shared/ui/topbar';
-import { ModelBindingsCard } from './components/model-bindings-card';
-import { ProfileCard } from './components/profile-card';
-import { SamplerCard } from './components/sampler-card';
-import { settingsOverviewQueryOptions } from './queries/settings-overview-query';
-
-export { getSettingsOverview } from './api/get-settings-overview';
-export { useCreateSamplerPreset } from './mutations/use-sampler-preset-mutations';
-export { settingsOverviewQueryKey, settingsOverviewQueryOptions } from './queries/settings-overview-query';
-export { CONTEXT_TRIM_FIELD } from './view-models/context-trim-field';
-export { DEFAULT_REPLY_TOKEN_LIMIT } from './view-models/default-reply-token-limit';
-export { describeReplyBudget, type ReplyBudgetHint } from './view-models/reply-budget-hint';
-export { SAMPLER_PARAMETER_FIELDS, type SamplerParameterField } from './view-models/sampler-parameter-fields';
+import { CodeIcon, CpuIcon, type IconProps, SlidersIcon, UserIcon } from '../../../shared/ui/icons';
+import { Topbar } from '../../../shared/ui/topbar';
+import { ModelBindingsCard } from '../components/model-bindings-card';
+import { ProfileCard } from '../components/profile-card';
+import { SamplerCard } from '../components/sampler-card';
+import { settingsOverviewQueryOptions } from '../queries/settings-overview-query';
 
 interface SettingsSection {
   id: string;
@@ -22,7 +14,7 @@ interface SettingsSection {
   icon: (props: IconProps) => JSX.Element;
 }
 
-const SECTIONS: SettingsSection[] = [
+const SECTIONS: readonly SettingsSection[] = [
   { id: 'profile', label: 'Профиль / Persona', icon: UserIcon },
   { id: 'prompts', label: 'System Prompt', icon: CodeIcon },
   { id: 'sampler', label: 'Sampler Presets', icon: SlidersIcon },

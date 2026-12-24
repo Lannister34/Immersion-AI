@@ -9,7 +9,7 @@ import { pluralRu } from '../../shared/lib/plural';
 import { ErrorBanner } from '../../shared/ui/error-banner';
 import { CpuIcon, PlayIcon, PowerIcon, SearchIcon, SlidersIcon } from '../../shared/ui/icons';
 import { Topbar } from '../../shared/ui/topbar';
-import { describeVisionSupport, generationReadinessQueryOptions } from '../generation';
+import { describeVisionSupport, generationReadinessQueryKey, generationReadinessQueryOptions } from '../generation';
 import { saveProviderSettings } from './api/save-provider-settings';
 import { startRuntime } from './api/start-runtime';
 import { stopRuntime } from './api/stop-runtime';
@@ -84,8 +84,9 @@ export function ServerControlScreen() {
   const saveProviderMutation = useMutation({
     mutationFn: (command: PatchProviderSettingsCommand) => saveProviderSettings(command),
     onSuccess: async (snapshot) => {
+      await queryClient.cancelQueries({ queryKey: providerSettingsQueryKey });
       queryClient.setQueryData(providerSettingsQueryKey, snapshot);
-      await queryClient.invalidateQueries({ queryKey: ['providers', 'overview'] });
+      void queryClient.invalidateQueries({ queryKey: generationReadinessQueryKey });
     },
   });
 
@@ -111,7 +112,7 @@ export function ServerControlScreen() {
   const generationReadinessQuery = useQuery(generationReadinessQueryOptions());
   const overview = runtimeOverviewQuery.data;
   const status = overview?.serverStatus.status ?? 'idle';
-  const activeMode: ProviderMode = snapshot?.mode ?? 'builtin';
+  const activeMode = snapshot?.mode;
 
   const handleModeChange = async (mode: ProviderMode) => {
     if (!snapshot || mode === activeMode || saveProviderMutation.isPending) return;
@@ -152,10 +153,27 @@ export function ServerControlScreen() {
   if (snapshot) {
     runtimeSubtitle =
       activeMode === 'builtin' ? `Локальный KoboldCpp · ${RUNTIME_STATUS_LABELS[status]}` : 'Внешний API провайдер';
+  } else if (providerSettingsQuery.isError) {
+    runtimeSubtitle = 'Режим неизвестен';
   }
 
   let runtimeFallback: ReactNode;
-  if (activeMode === 'builtin') {
+  if (!snapshot) {
+    runtimeFallback = providerSettingsQuery.isError ? (
+      <ErrorBanner>
+        <div className="between">
+          <span>{getApiErrorMessage(providerSettingsQuery.error, 'Не удалось загрузить настройки провайдера.')}</span>
+          <button className="btn btn--xs" onClick={() => void providerSettingsQuery.refetch()} type="button">
+            Повторить
+          </button>
+        </div>
+      </ErrorBanner>
+    ) : (
+      <div className="empty" style={{ padding: 60 }}>
+        <p>Загрузка настроек провайдера…</p>
+      </div>
+    );
+  } else if (activeMode === 'builtin') {
     runtimeFallback = (
       <div className="empty" style={{ padding: 60 }}>
         <h2>{runtimeOverviewQuery.isError ? 'Не удалось загрузить runtime' : 'Загрузка runtime'}</h2>

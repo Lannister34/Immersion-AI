@@ -1,8 +1,8 @@
-import { RouteStatusScreen } from '../shared/ui/route-status-screen';
+import { PlaceholderScreen } from '../shared/ui/placeholder-screen';
 
 export function NotFoundRouteComponent() {
   return (
-    <RouteStatusScreen
+    <PlaceholderScreen
       description="Проверьте адрес или вернитесь в доступные разделы приложения."
       eyebrow="маршрут"
       title="Страница не найдена"

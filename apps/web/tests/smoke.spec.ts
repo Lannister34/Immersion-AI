@@ -155,6 +155,23 @@ test('renders editable profile and sampler sections on /settings', async ({ page
   await expect(page.getByRole('heading', { name: 'Model Bindings' })).toBeVisible();
 });
 
+test('saves the profile and keeps the saved note', async ({ page }) => {
+  await page.goto('/settings');
+  await page.getByLabel('Имя', { exact: true }).fill('Тестер Два');
+  await page.getByPlaceholder(/Reply as/).fill('Пиши кратко.');
+
+  const saveResponse = page.waitForResponse(
+    (response) => response.url().includes('/api/settings/profile') && response.request().method() === 'PUT',
+  );
+  await page.getByRole('button', { name: 'Сохранить профиль' }).click();
+  expect((await saveResponse).status()).toBe(200);
+  await expect(page.getByText('сохранено', { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByLabel('Имя', { exact: true })).toHaveValue('Тестер Два');
+  await expect(page.getByPlaceholder(/Reply as/)).toHaveValue('Пиши кратко.');
+});
+
 test('saves the Default preset with values off the old step grid', async ({ page }) => {
   await page.goto('/settings');
   await page.getByRole('button', { exact: true, name: 'Default' }).click();
@@ -496,4 +513,45 @@ test('drops the fetched model list when another provider is selected', async ({ 
 
   await page.locator('#provider-type').selectOption('koboldcpp');
   await expect(page.locator('#provider-models option')).toHaveCount(0);
+});
+
+function providerSettingsPatch(page: Page) {
+  return page.waitForResponse(
+    (response) => response.url().includes('/api/providers/settings') && response.request().method() === 'PATCH',
+  );
+}
+
+test('saves the external provider as a patch that names only that provider', async ({ page }) => {
+  await page.goto('/server');
+  await page.locator('#provider-type').selectOption('anthropic');
+  await page.locator('#provider-model').fill(' claude-smoke ');
+
+  const saved = providerSettingsPatch(page);
+  await page.getByRole('button', { name: 'Сохранить' }).click();
+  const response = await saved;
+
+  expect(response.ok()).toBe(true);
+  expect(response.request().postDataJSON()).toEqual({
+    activeProvider: 'anthropic',
+    config: { model: 'claude-smoke', url: 'https://api.anthropic.com/v1' },
+  });
+  await expect(page.getByText('Настройки внешнего API сохранены.')).toBeVisible();
+  await expect(page.locator('#provider-model')).toHaveValue('claude-smoke');
+
+  await page.reload();
+  await expect(page.locator('#provider-type')).toHaveValue('anthropic');
+  await expect(page.locator('#provider-model')).toHaveValue('claude-smoke');
+});
+
+test('switches the provider mode with a patch that carries only the mode', async ({ page }) => {
+  await page.goto('/server');
+  await expect(page.locator('#provider-type')).toBeVisible();
+
+  const switched = providerSettingsPatch(page);
+  await page.getByRole('button', { name: 'Встроенный' }).click();
+  const response = await switched;
+
+  expect(response.ok()).toBe(true);
+  expect(response.request().postDataJSON()).toEqual({ mode: 'builtin' });
+  await expect(page.getByRole('heading', { exact: true, name: 'Модели' })).toBeVisible();
 });

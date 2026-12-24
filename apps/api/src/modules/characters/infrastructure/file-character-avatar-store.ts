@@ -1,3 +1,4 @@
+import type { Stats } from 'node:fs';
 import fs from 'node:fs/promises';
 
 import { hasErrnoCode } from '../../../platform/errno.js';
@@ -10,6 +11,10 @@ import { avatarFileNamesOf, baseNameOf } from './character-file-names.js';
 export interface FileCharacterAvatarStoreOptions {
   readonly directory: string;
   readonly logger: LogPort;
+}
+
+function versionFrom(stats: Stats): number {
+  return Math.max(0, Math.trunc(stats.mtimeMs));
 }
 
 export function createFileCharacterAvatarStore({
@@ -42,7 +47,7 @@ export function createFileCharacterAvatarStore({
       const avatarFilePath = await findAvatarFilePath(characterId);
       if (!avatarFilePath) return null;
       try {
-        return Math.trunc((await fs.stat(avatarFilePath)).mtimeMs);
+        return versionFrom(await fs.stat(avatarFilePath));
       } catch {
         return null;
       }
@@ -50,7 +55,14 @@ export function createFileCharacterAvatarStore({
 
     async read(characterId) {
       const avatarFilePath = await findAvatarFilePath(characterId);
-      return avatarFilePath ? fs.readFile(avatarFilePath) : null;
+      if (!avatarFilePath) return null;
+      const handle = await fs.open(avatarFilePath, 'r');
+      try {
+        const version = versionFrom(await handle.stat());
+        return { bytes: await handle.readFile(), version };
+      } finally {
+        await handle.close();
+      }
     },
 
     async write(characterId, bytes, extension) {

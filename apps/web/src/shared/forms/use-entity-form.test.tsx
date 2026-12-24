@@ -21,6 +21,22 @@ function renderShipForm(initial: ShipValues) {
   });
 }
 
+interface CargoValues {
+  hold: { limit: string; unlimited: boolean };
+  name: string;
+}
+
+const cargoSchema = z.object({
+  hold: z.object({ limit: decimalTextSchema(z.number().int().positive()), unlimited: z.boolean() }),
+  name: z.string().trim().min(1),
+});
+
+function renderCargoForm(initial: CargoValues) {
+  return renderHook(({ values }) => useEntityForm({ schema: cargoSchema, values }), {
+    initialProps: { values: initial },
+  });
+}
+
 describe('useEntityForm', () => {
   it('a save that canonicalizes values leaves the form clean after rebase', async () => {
     const view = renderShipForm({ crew: '12', name: 'Маяк' });
@@ -35,6 +51,52 @@ describe('useEntityForm', () => {
 
     await waitFor(() => expect(view.result.current.form.getValues()).toEqual(saved));
     expect(view.result.current.isDirty).toBe(false);
+  });
+
+  it('rebase keeps the fields edited after the submit and takes the saved value for the rest', async () => {
+    const view = renderShipForm({ crew: '12', name: 'Маяк' });
+    act(() => view.result.current.form.setValue('name', ' Шхуна ', { shouldDirty: true }));
+    await act(() => view.result.current.submit(() => {})());
+    act(() => view.result.current.form.setValue('crew', '40', { shouldDirty: true }));
+
+    act(() => view.result.current.rebase({ crew: '12', name: 'Шхуна' }));
+
+    await waitFor(() => expect(view.result.current.form.getValues()).toEqual({ crew: '40', name: 'Шхуна' }));
+    expect(view.result.current.isDirty).toBe(true);
+
+    view.rerender({ values: { crew: '30', name: 'Гавань' } });
+    await waitFor(() => expect(view.result.current.form.getValues()).toEqual({ crew: '40', name: 'Гавань' }));
+
+    act(() => view.result.current.discard());
+    await waitFor(() => expect(view.result.current.form.getValues()).toEqual({ crew: '30', name: 'Гавань' }));
+  });
+
+  it('rebase keeps a nested field edited after the submit and takes the saved value for its sibling', async () => {
+    const view = renderCargoForm({ hold: { limit: '600', unlimited: false }, name: 'Маяк' });
+    act(() => view.result.current.form.setValue('hold.limit', ' 700 ', { shouldDirty: true }));
+    await act(() => view.result.current.submit(() => {})());
+    act(() => view.result.current.form.setValue('hold.unlimited', true, { shouldDirty: true }));
+
+    const saved = { hold: { limit: '700', unlimited: false }, name: 'Маяк' };
+    act(() => view.result.current.rebase(saved));
+
+    await waitFor(() => expect(view.result.current.form.getValues('hold')).toEqual({ limit: '700', unlimited: true }));
+    expect(view.result.current.isDirty).toBe(true);
+
+    act(() => view.result.current.discard());
+    await waitFor(() => expect(view.result.current.form.getValues()).toEqual(saved));
+  });
+
+  it('rebase keeps a nested field that was submitted and then edited again', async () => {
+    const view = renderCargoForm({ hold: { limit: '600', unlimited: false }, name: 'Маяк' });
+    act(() => view.result.current.form.setValue('hold.limit', '700', { shouldDirty: true }));
+    await act(() => view.result.current.submit(() => {})());
+    act(() => view.result.current.form.setValue('hold.limit', '800', { shouldDirty: true }));
+
+    act(() => view.result.current.rebase({ hold: { limit: '700', unlimited: false }, name: 'Маяк' }));
+
+    await waitFor(() => expect(view.result.current.form.getValues('hold.limit')).toBe('800'));
+    expect(view.result.current.isDirty).toBe(true);
   });
 
   it('new server values replace untouched fields and keep edited ones', async () => {
@@ -92,7 +154,7 @@ describe('useEntityForm', () => {
     const submitted: unknown[] = [];
 
     act(() => view.result.current.form.setValue('crew', '0040', { shouldDirty: true }));
-    await act(() => view.result.current.form.handleSubmit((command) => void submitted.push(command))());
+    await act(() => view.result.current.submit((command) => void submitted.push(command))());
 
     expect(submitted).toEqual([{ crew: 40, name: 'Маяк' }]);
   });
