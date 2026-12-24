@@ -57,7 +57,10 @@ function onProviderSettings(chatCompletionClient: ChatCompletionClient): DraftGe
       runtimeEndpoint: { getRunningEndpoint: () => Promise.resolve(null) },
       settingsDocument: storedProviderSettings,
     }),
-    settings: createSettingsModule({ userSettings: storedProviderSettings }),
+    settings: createSettingsModule({
+      logger: createCapturingLogger().logger,
+      userSettings: storedProviderSettings,
+    }),
   };
 }
 

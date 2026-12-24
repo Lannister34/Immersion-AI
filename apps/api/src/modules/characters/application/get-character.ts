@@ -1,17 +1,10 @@
 import type { CharacterDetailDto } from '@immersion/contracts/characters';
 
-import type { CharacterStore } from './character-store.js';
-import { CharacterNotFoundError } from './get-character-avatar.js';
+import { CharacterNotFoundError } from './character-errors.js';
+import { type FindCharacterDependencies, findCharacter } from './find-character.js';
 
-export interface GetCharacterDependencies {
-  readonly characterStore: Pick<CharacterStore, 'readCharacterDetail'>;
-}
-
-export async function getCharacter(
-  id: string,
-  { characterStore }: GetCharacterDependencies,
-): Promise<CharacterDetailDto> {
-  const detail = await characterStore.readCharacterDetail(id);
+export async function getCharacter(id: string, dependencies: FindCharacterDependencies): Promise<CharacterDetailDto> {
+  const detail = await findCharacter(id, dependencies);
   if (!detail) {
     throw new CharacterNotFoundError(id);
   }

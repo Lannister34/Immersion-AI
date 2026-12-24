@@ -33,8 +33,6 @@ async function readDirectoryTree(directory: string): Promise<Record<string, stri
   return tree;
 }
 
-const CONCURRENT_DISK_APPENDS_TIMEOUT_MS = 30_000;
-
 type StoredMessage = Pick<ChatMessageRecord, 'content' | 'role'>;
 
 interface ReplaceGuardCase {
@@ -129,59 +127,55 @@ describe('FileChatRepository', () => {
     return path.join(chatsDirectory, `${chatId}.jsonl`);
   }
 
-  it(
-    'serializes concurrent appends and leaves a coherent JSONL chat file',
-    async () => {
-      const chatId = 'concurrent-chat';
-      const repository = createRepository();
-      const expectedMessages = Array.from({ length: 24 }, (_, index) => ({
-        content: `message-${index.toString().padStart(2, '0')}`,
-        createdAt: `2026-01-01T00:00:${index.toString().padStart(2, '0')}.000Z`,
-      }));
+  it('serializes concurrent appends and leaves a coherent JSONL chat file', async () => {
+    const chatId = 'concurrent-chat';
+    const repository = createRepository();
+    const expectedMessages = Array.from({ length: 24 }, (_, index) => ({
+      content: `message-${index.toString().padStart(2, '0')}`,
+      createdAt: `2026-01-01T00:00:${index.toString().padStart(2, '0')}.000Z`,
+    }));
 
-      await repository.createGenericChat({
-        id: chatId,
-        title: 'Concurrent chat',
-        userName: 'Tester',
-        createdAt: '2026-01-01T00:00:00.000Z',
-      });
+    await repository.createGenericChat({
+      id: chatId,
+      title: 'Concurrent chat',
+      userName: 'Tester',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
 
-      await Promise.all(
-        expectedMessages.map((message) =>
-          repository.appendGenericChatMessages(chatId, [
-            {
-              role: 'user',
-              content: message.content,
-              createdAt: message.createdAt,
-            },
-          ]),
-        ),
-      );
+    await Promise.all(
+      expectedMessages.map((message) =>
+        repository.appendGenericChatMessages(chatId, [
+          {
+            role: 'user',
+            content: message.content,
+            createdAt: message.createdAt,
+          },
+        ]),
+      ),
+    );
 
-      const session = await repository.getGenericChatSession(chatId);
+    const session = await repository.getGenericChatSession(chatId);
 
-      if (!session) {
-        throw new Error('Expected chat session to exist after concurrent appends.');
-      }
+    if (!session) {
+      throw new Error('Expected chat session to exist after concurrent appends.');
+    }
 
-      expect(session.messages.map((message) => message.content)).toEqual(
-        expectedMessages.map((message) => message.content),
-      );
-      expect(session.chat.messageCount).toBe(expectedMessages.length);
-      expect(session.chat.lastMessagePreview).toBe(expectedMessages.at(-1)?.content);
-      expect(session.chat.updatedAt).toBe(expectedMessages.at(-1)?.createdAt);
+    expect(session.messages.map((message) => message.content)).toEqual(
+      expectedMessages.map((message) => message.content),
+    );
+    expect(session.chat.messageCount).toBe(expectedMessages.length);
+    expect(session.chat.lastMessagePreview).toBe(expectedMessages.at(-1)?.content);
+    expect(session.chat.updatedAt).toBe(expectedMessages.at(-1)?.createdAt);
 
-      const chatFilePath = resolveChatFilePath(chatId);
-      const storedChat = await readStoredChatFile(chatFilePath);
+    const chatFilePath = resolveChatFilePath(chatId);
+    const storedChat = await readStoredChatFile(chatFilePath);
 
-      expect(storedChat.header.chat_metadata.title).toBe('Concurrent chat');
-      expect(storedChat.messages.map((line) => line.mes)).toEqual(expectedMessages.map((message) => message.content));
+    expect(storedChat.header.chat_metadata.title).toBe('Concurrent chat');
+    expect(storedChat.messages.map((line) => line.mes)).toEqual(expectedMessages.map((message) => message.content));
 
-      const directoryEntries = await fs.readdir(path.dirname(chatFilePath));
-      expect(directoryEntries.filter((entry) => entry.endsWith('.tmp'))).toEqual([]);
-    },
-    CONCURRENT_DISK_APPENDS_TIMEOUT_MS,
-  );
+    const directoryEntries = await fs.readdir(path.dirname(chatFilePath));
+    expect(directoryEntries.filter((entry) => entry.endsWith('.tmp'))).toEqual([]);
+  });
 
   it('rewrites a single message content and preserves siblings and ordering', async () => {
     const chatId = 'edit-chat';
@@ -1683,7 +1677,10 @@ describe('FileChatRepository', () => {
 
     for (let read = 0; read < 3; read += 1) {
       for (const chatId of ['first-bad', 'second-bad']) {
-        expect((await repository.readChatSummaryWithSearchText(chatId))?.summary.id).toBe(chatId);
+        expect(await repository.readChatIndexEntry(chatId)).toMatchObject({
+          kind: 'entry',
+          entry: { summary: { id: chatId } },
+        });
       }
       expect((await repository.getGenericChatSession('first-bad'))?.generationSettings).toMatchObject({
         samplerPresetId: null,
@@ -1723,6 +1720,61 @@ describe('FileChatRepository', () => {
     expect(exported?.body).toContain('Последнее слово.');
     expect(exported?.body).toBe(await fs.readFile(resolveChatFilePath('export-chat'), 'utf8'));
     await expect(repository.readChatExport('never-existed')).resolves.toBeNull();
+  });
+
+  describe('readChatIndexEntry', () => {
+    it('reads the summary with lower-cased search text', async () => {
+      const repository = createRepository();
+      await repository.createGenericChat({
+        createdAt: '2026-01-01T00:00:00.000Z',
+        id: 'readable',
+        title: 'Студия Керамики',
+        userName: 'Tester',
+      });
+      await repository.appendGenericChatMessages('readable', [
+        { content: 'Расскажи про ПЕЧЬ', createdAt: '2026-01-01T00:00:01.000Z', role: 'user' },
+      ]);
+
+      expect(await repository.readChatIndexEntry('readable')).toMatchObject({
+        kind: 'entry',
+        entry: {
+          searchText: {
+            characterNameLower: null,
+            messageTextsLower: ['расскажи про печь'],
+            titleLower: 'студия керамики',
+          },
+          summary: { id: 'readable', messageCount: 1, title: 'Студия Керамики' },
+        },
+      });
+    });
+
+    it('answers missing for a chat without a file', async () => {
+      await expect(createRepository().readChatIndexEntry('never-existed')).resolves.toEqual({ kind: 'missing' });
+    });
+
+    it.each([
+      { name: 'an empty file', content: '', expected: { reason: 'empty-file', lineNumber: null } },
+      {
+        name: 'a torn line',
+        content: '{"user_name":"Тестер"}\n{"mes":"обор',
+        expected: { reason: 'invalid-json', lineNumber: 2 },
+      },
+    ])('answers malformed with the reason and the line for $name', async ({ content, expected }) => {
+      const repository = createRepository();
+      await fs.mkdir(chatsDirectory, { recursive: true });
+      await fs.writeFile(resolveChatFilePath('broken'), content, 'utf8');
+
+      await expect(repository.readChatIndexEntry('broken')).resolves.toEqual({ kind: 'malformed', ...expected });
+    });
+
+    it.each(['EBUSY', 'EPERM', 'EMFILE'])('rejects when the disk refuses the read with %s', async (code) => {
+      const repository = createRepository();
+      await fs.mkdir(chatsDirectory, { recursive: true });
+      await fs.writeFile(resolveChatFilePath('locked'), '{"user_name":"Тестер"}\n', 'utf8');
+      vi.spyOn(fs, 'readFile').mockRejectedValueOnce(errnoError(code, 'open'));
+
+      await expect(repository.readChatIndexEntry('locked')).rejects.toMatchObject({ code });
+    });
   });
 
   describe('listChatFileStats', () => {
