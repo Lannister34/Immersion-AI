@@ -133,9 +133,8 @@ export async function previewChatReplyPrompt(
     settings: dependencies.settings.getSettingsOverview(),
     tokenCounter: dependencies.tokenCounter,
   });
-  const systemMessageCount = generationPlan.providerRequest.messages.filter(
-    (message) => message.role === 'system',
-  ).length;
+  const { systemMessageIncluded } = generationPlan.prompt.diagnostics;
+  const systemMessageCount = systemMessageIncluded ? 1 : 0;
 
   return ChatReplyPromptPreviewResponseSchema.parse({
     chatId: command.chatId,
@@ -148,7 +147,7 @@ export async function previewChatReplyPrompt(
       },
       renderer: generationPlan.prompt.diagnostics.renderer,
       systemMessageCount,
-      systemPromptIncluded: systemMessageCount > 0,
+      systemPromptIncluded: systemMessageIncluded,
       systemPromptText: generationPlan.prompt.diagnostics.systemPromptText,
       tokenCountMethod: generationPlan.prompt.diagnostics.tokenCountMethod,
       tokenEstimate: generationPlan.prompt.diagnostics.tokenEstimate,

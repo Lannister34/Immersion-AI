@@ -53,7 +53,8 @@ export function ChatActionsMenu({
       return;
     }
     const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) {
+      const isInside = event.target instanceof Node && rootRef.current?.contains(event.target);
+      if (!isInside) {
         close();
       }
     };

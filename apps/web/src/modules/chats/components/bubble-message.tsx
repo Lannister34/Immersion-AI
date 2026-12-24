@@ -1,168 +1,91 @@
-import type { ChatMessageAttachmentDto } from '@immersion/contracts/chats';
+import type { ChatMessageDto, ChatMessageRole } from '@immersion/contracts/chats';
 import type { MessageFormatting } from '@immersion/contracts/settings';
 import { useState } from 'react';
-import { apiClient } from '../../../shared/api/app-api-client';
-import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { avatarInitial } from '../../../shared/lib/avatar';
 import { Avatar } from '../../../shared/ui/avatar';
-import { BranchIcon, CopyIcon, EditIcon, RefreshIcon, TrashIcon } from '../../../shared/ui/icons';
-import { renderMessageContent } from '../view-models/message-content';
-import { planMessageEditSave } from '../view-models/message-edit-save';
-import { AttachmentViewer } from './attachment-viewer';
-import { CutOffReplyMark } from './cut-off-reply-mark';
-import { ReasoningBlock } from './reasoning-block';
+import { MessageActionBar } from './message-action-bar';
+import { MessageEditor } from './message-editor';
+import { MessageView } from './message-view';
 
 export interface BubbleMessageProps {
   branchTitleDefault: string;
   canChangeMessages: boolean;
   canRegenerate: boolean;
-  attachments: ChatMessageAttachmentDto[];
   characterAvatarUrl: string | null;
-  reasoning: string | null;
-  showReasoning: boolean;
   formatting: MessageFormatting;
   isEditing: boolean;
-  isSystem: boolean;
-  isUser: boolean;
+  message: ChatMessageDto;
   onBranch: (title?: string) => Promise<void>;
   onDelete: () => Promise<void>;
   onEndEdit: () => void;
   onRegenerate: () => Promise<void>;
   onSave: (content: string) => Promise<void>;
   onStartEdit: () => void;
-  stoppedAtTokenLimit: boolean;
-  text: string;
+  showReasoning: boolean;
   time: string;
   who: string;
 }
 
+interface SpeakerLook {
+  bubbleClassName: string;
+  errorAlign: 'left' | 'right';
+  headingJustify: 'flex-end' | 'flex-start';
+  rowClassName: string;
+}
+
+const SPEAKER_LOOKS: Record<Exclude<ChatMessageRole, 'system'>, SpeakerLook> = {
+  assistant: {
+    bubbleClassName: 'bubble',
+    errorAlign: 'left',
+    headingJustify: 'flex-start',
+    rowClassName: 'bubble-row',
+  },
+  user: {
+    bubbleClassName: 'bubble bubble--user',
+    errorAlign: 'right',
+    headingJustify: 'flex-end',
+    rowClassName: 'bubble-row bubble-row--user',
+  },
+};
+
 export function BubbleMessage({
-  attachments,
-  reasoning,
-  showReasoning,
   branchTitleDefault,
   canChangeMessages,
   canRegenerate,
   characterAvatarUrl,
   formatting,
   isEditing,
-  isSystem,
-  isUser,
+  message,
   onBranch,
   onDelete,
   onEndEdit,
   onRegenerate,
   onSave,
   onStartEdit,
-  stoppedAtTokenLimit,
-  text,
+  showReasoning,
   time,
   who,
 }: BubbleMessageProps) {
-  const [draft, setDraft] = useState(text);
-  const [branchDraft, setBranchDraft] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [viewedAttachmentUrl, setViewedAttachmentUrl] = useState<string | null>(null);
+  const [draft, setDraft] = useState(message.content);
+  const [branchTitle, setBranchTitle] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  if (isSystem) {
-    return <div className="bubble--system bubble">{text}</div>;
+  if (message.role === 'system') {
+    return <div className="bubble--system bubble">{message.content}</div>;
   }
 
+  const look = SPEAKER_LOOKS[message.role];
+  const isActionsPinned = isEditing || branchTitle !== null;
+
   const handleStartEdit = () => {
-    setDraft(text);
+    setDraft(message.content);
     setActionError(null);
     onStartEdit();
   };
 
-  const handleSave = async () => {
-    const plan = planMessageEditSave({ draft, isSaving: busy, savedContent: text });
-    if (plan.kind === 'ignore') {
-      return;
-    }
-    if (plan.kind === 'close') {
-      onEndEdit();
-      return;
-    }
-    setBusy(true);
-    setActionError(null);
-    try {
-      await onSave(plan.content);
-      onEndEdit();
-    } catch (error) {
-      setActionError(getApiErrorMessage(error, 'Не удалось сохранить сообщение.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleCancel = () => {
-    if (busy) {
-      return;
-    }
-    setActionError(null);
-    onEndEdit();
-  };
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // TODO: tell the user when the browser refuses the clipboard write
-    }
-  };
-
-  const handleDelete = async () => {
-    setBusy(true);
-    setActionError(null);
-    try {
-      await onDelete();
-    } catch (error) {
-      setActionError(getApiErrorMessage(error, 'Не удалось удалить сообщение.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRegenerate = async () => {
-    setBusy(true);
-    try {
-      await onRegenerate();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleBranchOpen = () => {
-    setBranchDraft(branchTitleDefault);
-  };
-
-  const handleBranchCancel = () => {
-    setBranchDraft(null);
-  };
-
-  const handleBranchSubmit = async () => {
-    const title = (branchDraft ?? '').trim();
-    setBusy(true);
-    setActionError(null);
-    try {
-      await onBranch(title.length > 0 ? title : undefined);
-      setBranchDraft(null);
-    } catch (error) {
-      setActionError(getApiErrorMessage(error, 'Не удалось создать ветку.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const isActionsPinned = isEditing || branchDraft !== null;
-
   return (
-    <div
-      className={isUser ? 'bubble-row bubble-row--user' : 'bubble-row'}
-      data-actions={isActionsPinned ? 'pinned' : 'auto'}
-    >
-      {isUser ? (
+    <div className={look.rowClassName} data-actions={isActionsPinned ? 'pinned' : 'auto'}>
+      {message.role === 'user' ? (
         <div className="avatar avatar--36" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
           {avatarInitial(who)}
         </div>
@@ -172,174 +95,46 @@ export function BubbleMessage({
       <div className={isEditing ? 'bubble-row__body bubble-row__body--editing' : 'bubble-row__body'}>
         <div
           className="row gap-8"
-          style={{
-            justifyContent: isUser ? 'flex-end' : 'flex-start',
-            fontSize: 'var(--fz-xs)',
-            color: 'var(--muted)',
-          }}
+          style={{ justifyContent: look.headingJustify, fontSize: 'var(--fz-xs)', color: 'var(--muted)' }}
         >
           <strong style={{ color: 'var(--text)' }}>{who}</strong>
           <span className="mono">{time}</span>
         </div>
         {isEditing ? (
-          <div className={isUser ? 'bubble bubble--user' : 'bubble'} style={{ display: 'grid', gap: 8, padding: 10 }}>
-            <textarea
-              autoComplete="off"
-              autoFocus
-              className="textarea"
-              onChange={(event) => setDraft(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') {
-                  event.preventDefault();
-                  handleCancel();
-                } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-                  event.preventDefault();
-                  void handleSave();
-                }
-              }}
-              rows={Math.min(18, Math.max(4, draft.split('\n').length + 1))}
-              style={{ minHeight: 120, width: '100%', background: 'transparent', border: '1px solid var(--hairline)' }}
-              value={draft}
-            />
-            <div className="row gap-6" style={{ alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-              <span className="muted bubble-row__edit-hint">
-                <span className="kbd">Ctrl</span>+<span className="kbd">Enter</span> сохранить ·{' '}
-                <span className="kbd">Esc</span> отменить
-              </span>
-              <button className="btn btn--xs btn--ghost-bordered" disabled={busy} onClick={handleCancel} type="button">
-                Отменить
-              </button>
-              <button
-                className="btn btn--xs btn--primary"
-                disabled={busy || draft.trim().length === 0}
-                onClick={() => void handleSave()}
-                type="button"
-              >
-                Сохранить
-              </button>
-            </div>
-          </div>
+          <MessageEditor
+            bubbleClassName={look.bubbleClassName}
+            draft={draft}
+            onDraftChange={setDraft}
+            onEndEdit={onEndEdit}
+            onError={setActionError}
+            onSave={onSave}
+            savedContent={message.content}
+          />
         ) : (
           <>
-            {showReasoning && reasoning ? <ReasoningBlock text={reasoning} /> : null}
-            <div className={isUser ? 'bubble bubble--user' : 'bubble'}>
-              {attachments.length > 0 ? (
-                <div className="bubble__images">
-                  {attachments.map((attachment) => (
-                    <button
-                      aria-label="Открыть вложение"
-                      className="bubble__image-button"
-                      key={attachment.id}
-                      onClick={() => setViewedAttachmentUrl(apiClient.url(attachment.url))}
-                      type="button"
-                    >
-                      <img alt="Вложение сообщения" className="bubble__image" src={apiClient.url(attachment.url)} />
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              {renderMessageContent(text, formatting)}
-            </div>
-            {stoppedAtTokenLimit && !isUser ? <CutOffReplyMark /> : null}
-            {viewedAttachmentUrl ? (
-              <AttachmentViewer onClose={() => setViewedAttachmentUrl(null)} url={viewedAttachmentUrl} />
-            ) : null}
+            <MessageView
+              bubbleClassName={look.bubbleClassName}
+              formatting={formatting}
+              message={message}
+              showReasoning={showReasoning}
+            />
+            <MessageActionBar
+              branchTitle={branchTitle}
+              branchTitleDefault={branchTitleDefault}
+              canChangeMessages={canChangeMessages}
+              canRegenerate={canRegenerate}
+              content={message.content}
+              onBranch={onBranch}
+              onBranchTitleChange={setBranchTitle}
+              onDelete={onDelete}
+              onError={setActionError}
+              onRegenerate={onRegenerate}
+              onStartEdit={handleStartEdit}
+            />
           </>
         )}
-        {isEditing ? null : (
-          <div className="row gap-4 bubble-row__actions">
-            {canRegenerate ? (
-              <button
-                className="btn btn--xs"
-                disabled={!canChangeMessages || busy}
-                onClick={() => void handleRegenerate()}
-                title="Перегенерировать"
-                type="button"
-              >
-                <RefreshIcon size={12} />
-              </button>
-            ) : null}
-            <button className="btn btn--xs" onClick={() => void handleCopy()} title="Копировать" type="button">
-              <CopyIcon size={12} />
-            </button>
-            <button
-              className="btn btn--xs"
-              disabled={!canChangeMessages || busy}
-              onClick={handleStartEdit}
-              title="Редактировать"
-              type="button"
-            >
-              <EditIcon size={12} />
-            </button>
-            <button
-              className="btn btn--xs"
-              disabled={!canChangeMessages || busy}
-              onClick={() => void handleDelete()}
-              title="Удалить сообщение"
-              type="button"
-            >
-              <TrashIcon size={12} />
-            </button>
-            {branchDraft !== null ? (
-              <>
-                <input
-                  autoComplete="off"
-                  autoFocus
-                  className="input bubble-row__branch-input"
-                  onChange={(event) => setBranchDraft(event.currentTarget.value)}
-                  onFocus={(event) => event.currentTarget.select()}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') {
-                      event.preventDefault();
-                      handleBranchCancel();
-                    } else if (event.key === 'Enter') {
-                      event.preventDefault();
-                      void handleBranchSubmit();
-                    }
-                  }}
-                  placeholder="Название ветки"
-                  value={branchDraft}
-                />
-                <button
-                  className="btn btn--xs btn--primary"
-                  disabled={!canChangeMessages || busy}
-                  onClick={() => void handleBranchSubmit()}
-                  title="Создать ветку"
-                  type="button"
-                >
-                  Создать
-                </button>
-                <button
-                  className="btn btn--xs"
-                  disabled={busy}
-                  onClick={handleBranchCancel}
-                  title="Отменить"
-                  type="button"
-                >
-                  Отменить
-                </button>
-              </>
-            ) : (
-              <button
-                className="btn btn--xs"
-                disabled={!canChangeMessages || busy}
-                onClick={handleBranchOpen}
-                title="Разветвить с этой реплики"
-                type="button"
-              >
-                <BranchIcon size={12} />
-              </button>
-            )}
-          </div>
-        )}
         {actionError ? (
-          <div
-            style={{
-              color: 'var(--danger)',
-              fontSize: 'var(--fz-2xs)',
-              textAlign: isUser ? 'right' : 'left',
-            }}
-          >
+          <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-2xs)', textAlign: look.errorAlign }}>
             {actionError}
           </div>
         ) : null}
