@@ -16,7 +16,7 @@ import { LorebookEditorRouteComponent } from '../../routes/lorebook-editor-route
 import { LorebookNewRouteComponent } from '../../routes/lorebook-new-route-component';
 import { NotFoundRouteComponent } from '../../routes/not-found-route-component';
 import { PromptLibraryRouteComponent } from '../../routes/prompt-library-route-component';
-import { RouteErrorComponent } from '../../routes/route-error-component';
+import { RouteErrorScreen } from '../../routes/route-error-screen';
 import { ScenarioEditorRouteComponent } from '../../routes/scenario-editor-route-component';
 import { ScenarioNewRouteComponent } from '../../routes/scenario-new-route-component';
 import { RootLayout } from '../layout/root-layout';
@@ -27,7 +27,6 @@ interface AppRouterContext {
 
 const rootRoute = createRootRouteWithContext<AppRouterContext>()({
   component: RootLayout,
-  errorComponent: RouteErrorComponent,
   notFoundComponent: NotFoundRouteComponent,
 });
 
@@ -174,6 +173,7 @@ export function createAppRouter(queryClient: QueryClient): AppRouter {
     context: {
       queryClient,
     },
+    defaultErrorComponent: RouteErrorScreen,
     defaultPreload: 'intent',
   });
 }

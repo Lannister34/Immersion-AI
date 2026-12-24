@@ -1,11 +1,10 @@
 import type { ChatGenerationSettingsDto } from '@immersion/contracts/chats';
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
-import type { PointerEvent as ReactPointerEvent } from 'react';
 
-import type { ChatRightPanelTab } from '../../../app/store/ui-shell';
 import { XIcon } from '../../../shared/ui/icons';
 import { useAutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
 import type { WorldNotesEditor } from '../mutations/use-world-notes-editor';
+import type { ChatPanelTab } from '../store/create-chat-panel-store';
 import { isContextDraftSaved } from '../view-models/context-draft-saved';
 import type { PendingRuntimeContext } from '../view-models/pending-runtime-context';
 import type { InheritedSampling } from '../view-models/sampling-overrides';
@@ -13,6 +12,7 @@ import { systemPromptMode } from '../view-models/system-prompt-link';
 import { ContextTab } from './context-tab';
 import { MarkDot } from './mark-dot';
 import { ModelTab } from './model-tab';
+import { PanelResizeHandle } from './panel-resize-handle';
 
 export interface RightPanelProps {
   assembledPrompt: string | undefined;
@@ -25,16 +25,15 @@ export interface RightPanelProps {
   lorebookIds: string[];
   modelBindingPresetId: string | null;
   onClose: () => void;
-  onResizeStart: (event: ReactPointerEvent<HTMLElement>) => void;
-  onTabChange: (tab: ChatRightPanelTab) => void;
+  onTabChange: (tab: ChatPanelTab) => void;
   pendingRuntimeContext?: PendingRuntimeContext | null;
   scenarioName: string | null;
   settingsOverview?: SettingsOverviewResponse | undefined;
-  tab: ChatRightPanelTab;
+  tab: ChatPanelTab;
   worldNotes: WorldNotesEditor;
 }
 
-const TABS: { id: ChatRightPanelTab; label: string }[] = [
+const TABS: { id: ChatPanelTab; label: string }[] = [
   { id: 'model', label: 'Модель' },
   { id: 'context', label: 'Контекст' },
 ];
@@ -50,7 +49,6 @@ export function RightPanel({
   lorebookIds,
   modelBindingPresetId,
   onClose,
-  onResizeStart,
   onTabChange,
   pendingRuntimeContext = null,
   scenarioName,
@@ -67,15 +65,7 @@ export function RightPanel({
       <div className="rp__head">
         <strong style={{ fontSize: 'var(--fz-md)' }}>Настройки чата</strong>
         <div className="row gap-4" style={{ alignItems: 'center' }}>
-          <span
-            aria-hidden="true"
-            className="rp__resize"
-            onPointerDown={onResizeStart}
-            title="Потянуть, чтобы изменить ширину"
-          >
-            <span />
-            <span />
-          </span>
+          <PanelResizeHandle />
           <button className="btn btn--icon" onClick={onClose} title="Скрыть панель" type="button">
             <XIcon size={14} />
           </button>

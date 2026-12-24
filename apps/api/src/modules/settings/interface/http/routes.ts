@@ -16,11 +16,13 @@ import {
   setActiveSamplerPreset,
   updateSamplerPreset,
 } from '../../application/sampler-preset-mutations.js';
+import type { SamplerSettingsStore } from '../../application/sampler-settings-store.js';
 import { updateSettingsProfile } from '../../application/update-settings-profile.js';
 import type { UserSettingsDocument } from '../../application/user-settings-document.js';
 import { ModelBindingRouteParamsSchema, PresetRouteParamsSchema } from './request-schemas.js';
 
 export interface SettingsRoutesDependencies {
+  readonly samplerSettings: SamplerSettingsStore;
   readonly userSettings: UserSettingsDocument;
 }
 

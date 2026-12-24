@@ -1,9 +1,9 @@
 import { useRouter } from '@tanstack/react-router';
 import { useEffect } from 'react';
 
+import { useChatPanelStore } from '../../modules/chats';
 import { NARROW_VIEWPORT_QUERY } from '../../shared/lib/media-queries';
 import { useMobileNavStore } from '../../shared/store/mobile-nav';
-import { useUiShellStore } from '../store/ui-shell';
 
 export interface MobileNavigationOverlays {
   closeMobileNav: () => void;
@@ -13,7 +13,7 @@ export interface MobileNavigationOverlays {
 export function useMobileNavigationOverlays(): MobileNavigationOverlays {
   const isMobileNavOpen = useMobileNavStore((state) => state.isOpen);
   const closeMobileNav = useMobileNavStore((state) => state.close);
-  const closeChatRightPanel = useUiShellStore((state) => state.closeChatRightPanel);
+  const closeChatPanel = useChatPanelStore((state) => state.close);
   const router = useRouter();
 
   useEffect(
@@ -24,10 +24,10 @@ export function useMobileNavigationOverlays(): MobileNavigationOverlays {
         }
         closeMobileNav();
         if (window.matchMedia(NARROW_VIEWPORT_QUERY).matches) {
-          closeChatRightPanel();
+          closeChatPanel();
         }
       }),
-    [closeChatRightPanel, closeMobileNav, router],
+    [closeChatPanel, closeMobileNav, router],
   );
 
   useEffect(() => {
