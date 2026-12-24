@@ -32,6 +32,25 @@ describe('replacePlayerName', () => {
     expect(replacePlayerName('Едва ли Ли придёт.', 'Ли')).toBe('Едва ли {{user}} придёт.');
   });
 
+  it('leaves the particle ли alone for a name typed as ли', () => {
+    expect(replacePlayerName('Едва ли Ли придёт.', 'ли')).toBe('Едва ли {{user}} придёт.');
+  });
+
+  it.each([
+    ['Шарль де Голль', 'Шарль де Голль вошёл. Он ждал Шарля де Голля.', '{{user}} вошёл. Он ждал {{user}}.'],
+    ['Салах ад-Дин', 'Салах ад-Дин вошёл. САЛАХ АД-ДИН!', '{{user}} вошёл. {{user}}!'],
+    ['Мастер на Час', 'Мастер на Час вошёл.', '{{user}} вошёл.'],
+    ['Ло де Ли', 'Ло де Ли вошёл.', '{{user}} вошёл.'],
+  ])('replaces %s with its lowercase short word', (name, text, expected) => {
+    expect(replacePlayerName(text, name)).toBe(expected);
+  });
+
+  it('leaves the preposition с alone for the name Анна С', () => {
+    expect(replacePlayerName('Анна С вошла. Анна с подругой ушла.', 'Анна С')).toBe(
+      '{{user}} вошла. Анна с подругой ушла.',
+    );
+  });
+
   it('replaces every declined word of Мария Ивановна', () => {
     const text = 'Мария Ивановна ждёт. Он писал Марии Ивановне и гулял с Марией\nИвановной.';
 

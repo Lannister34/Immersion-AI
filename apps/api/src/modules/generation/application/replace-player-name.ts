@@ -9,15 +9,16 @@ function isReplaceableName(name: string): boolean {
   return /[\p{L}\p{N}]/u.test(name) && !isOneCyrillicLetter;
 }
 
-function nameWordPattern(word: string): string {
+function nameWordPattern(word: string, isWholeName: boolean): string {
   if (!/^\p{Script=Cyrillic}+$/u.test(word)) {
     return word.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
   }
 
   if (word.length < DECLINED_WORD_MIN_LENGTH) {
     const capitalized = word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    const spellings = [capitalized, word.toUpperCase(), ...(isWholeName ? [] : [word])];
 
-    return `(?-i:${capitalized}|${word.toUpperCase()})`;
+    return `(?-i:${spellings.join('|')})`;
   }
 
   const stem = word.replace(/[аяоеёиыйьую]$/iu, '');
@@ -32,7 +33,7 @@ function playerNamePattern(name: string): string {
       return '-';
     }
 
-    return /^\s+$/u.test(part) ? '\\s+' : nameWordPattern(part);
+    return /^\s+$/u.test(part) ? '\\s+' : nameWordPattern(part, part === name);
   });
 
   return `(?<![\\p{L}\\p{N}])${words.join('')}(?![\\p{L}\\p{N}])`;
