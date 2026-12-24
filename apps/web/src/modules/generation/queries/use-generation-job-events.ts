@@ -38,11 +38,9 @@ export function useGenerationJobEvents(
     let failedConnectionsInRow = 0;
     let hasSeenJobEnd = false;
 
-    const refreshTranscript = () => {
+    const refreshSavedReply = () => {
       void queryClient.invalidateQueries({ queryKey: chatListQueryKey });
       void queryClient.invalidateQueries({ queryKey: chatSessionQueryKey(chatId) });
-    };
-    const refreshPromptPreview = () => {
       void queryClient.invalidateQueries({ queryKey: chatReplyPromptPreviewQueryBaseKey(chatId) });
     };
     const isStillActive = () =>
@@ -57,7 +55,7 @@ export function useGenerationJobEvents(
       if (!isActiveGenerationJob(job)) {
         hasSeenJobEnd = true;
         streamedReplyStore.dispatch({ jobId: job.id, type: 'finished' });
-        refreshTranscript();
+        refreshSavedReply();
       }
     };
     const handleEvent = (event: GenerationJobEvent) => {
@@ -77,7 +75,6 @@ export function useGenerationJobEvents(
       updateJobCache(event.job);
       if (event.type === 'chat.session.updated') {
         queryClient.setQueryData<ChatSessionDto>(chatSessionQueryKey(chatId), event.session);
-        refreshPromptPreview();
       }
     };
     const reportInvalidEvent = ({ reason, type }: InvalidGenerationJobEvent) => {
@@ -105,8 +102,7 @@ export function useGenerationJobEvents(
       }
       closeStream?.();
       if (!hasSeenJobEnd && !isStillActive()) {
-        refreshTranscript();
-        refreshPromptPreview();
+        refreshSavedReply();
       }
     };
   }, [chatId, jobId, queryClient, streamedReplyStore]);

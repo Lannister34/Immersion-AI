@@ -2,7 +2,7 @@ import type { ChatMessageAttachmentDto, ChatSessionDto } from '@immersion/contra
 import type { GenerationJobDto } from '@immersion/contracts/generation';
 import { useQuery } from '@tanstack/react-query';
 import { act, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { buildChatReplyPromptPreview } from '../../../test-support/chat-reply-prompt-preview-fixture';
 import { buildChatSession } from '../../../test-support/chat-session-fixture';
@@ -219,6 +219,20 @@ async function renderStreamingChat(eventSources: EventSourceStub) {
   };
 }
 
+async function loseStreamAndReconnect(eventSources: EventSourceStub): Promise<void> {
+  const openedBefore = eventSources.opened.length;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+
+  act(() => eventSources.latest().fail());
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  vi.useRealTimers();
+
+  expect(eventSources.opened).toHaveLength(openedBefore + 1);
+}
+
 describe('useChatReplyGeneration streamed reply', () => {
   it('a finished reply is shown from its event without a refetch and refreshes the prompt preview', async () => {
     const eventSources = stubEventSource();
@@ -305,5 +319,39 @@ describe('useChatReplyGeneration streamed reply', () => {
 
     await waitFor(() => expect(chat.messages()).toEqual([...TRANSCRIPT, 'Сохранённый ответ']));
     expect(chat.generation().isStreamLost).toBe(false);
+  });
+
+  it('a reopened stream that reports the job completed refreshes the transcript and the prompt preview', async () => {
+    const eventSources = stubEventSource();
+    const server = serveGeneration();
+    const chat = await renderStreamingChat(eventSources);
+
+    await loseStreamAndReconnect(eventSources);
+    expect(chat.generation().activeJob?.id).toBe(FIRST_JOB.id);
+    expect(chat.previewedMessageCount()).toBe(2);
+    server.jobs = [{ ...FIRST_JOB, status: 'completed' }];
+    server.transcript = [...TRANSCRIPT, 'Сохранённый ответ'];
+    act(() => eventSources.latest().emit('generation.job.snapshot', { job: { ...FIRST_JOB, status: 'completed' } }));
+
+    await waitFor(() => expect(chat.messages()).toEqual([...TRANSCRIPT, 'Сохранённый ответ']));
+    await waitFor(() => expect(chat.previewedMessageCount()).toBe(3));
+  });
+
+  it('a final job event after a malformed saved reply refreshes the transcript and the prompt preview', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const eventSources = stubEventSource();
+    const server = serveGeneration();
+    const chat = await renderStreamingChat(eventSources);
+
+    server.jobs = [{ ...FIRST_JOB, status: 'completed' }];
+    server.transcript = [...TRANSCRIPT, 'Сохранённый ответ'];
+    act(() => {
+      eventSources.latest().emitText('chat.session.updated', '{"session":{"messages":["Сохранённый');
+      eventSources.latest().emit('generation.job.updated', { job: { ...FIRST_JOB, status: 'completed' } });
+    });
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(chat.messages()).toEqual([...TRANSCRIPT, 'Сохранённый ответ']));
+    await waitFor(() => expect(chat.previewedMessageCount()).toBe(3));
   });
 });
