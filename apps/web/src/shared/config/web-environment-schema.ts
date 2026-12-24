@@ -1,15 +1,11 @@
 import { z } from 'zod';
 
+import { parseHttpUrl } from '../lib/parse-http-url';
+
 function isHttpOrigin(value: string): boolean {
-  let url: URL;
+  const url = parseHttpUrl(value);
 
-  try {
-    url = new URL(value);
-  } catch {
-    return false;
-  }
-
-  return (url.protocol === 'http:' || url.protocol === 'https:') && url.href === `${url.origin}/`;
+  return url !== null && url.href === `${url.origin}/`;
 }
 
 const ApiOriginSchema = z

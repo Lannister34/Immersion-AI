@@ -119,6 +119,7 @@ export function ProviderConnectionForm({
           className="input"
           id="provider-url"
           placeholder={urlField?.placeholder ?? urlField?.defaultValue}
+          readOnly={isBusy}
           type="url"
         />
         {savedKeyMayBeDropped ? (
@@ -143,11 +144,12 @@ export function ProviderConnectionForm({
               disabled={current.clearApiKey}
               id="provider-api-key"
               placeholder={describeApiKeyPlaceholder(current.clearApiKey, apiKeySaved, apiKeyField.placeholder)}
+              readOnly={isBusy}
               style={{ flex: 1 }}
               type="password"
             />
             {apiKeySaved ? (
-              <button className="btn btn--ghost-bordered" onClick={toggleKeyRemoval} type="button">
+              <button className="btn btn--ghost-bordered" disabled={isBusy} onClick={toggleKeyRemoval} type="button">
                 {current.clearApiKey ? 'Не удалять' : 'Удалить ключ'}
               </button>
             ) : null}
@@ -169,6 +171,7 @@ export function ProviderConnectionForm({
               id="provider-model"
               list="provider-models"
               placeholder={modelField.placeholder ?? 'опционально'}
+              readOnly={isBusy}
               style={{ flex: 1 }}
             />
             <button

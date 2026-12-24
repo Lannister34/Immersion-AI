@@ -273,6 +273,30 @@ describe('ExternalProviderForm', () => {
     expect(fieldValue('Модель')).toBe('gpt-4.1');
   });
 
+  it('takes no edits while a save is running, because its answer replaces every field', async () => {
+    const { keyInput, onSave } = await renderForm(OPENAI_WITH_SAVED_KEY);
+    let finishSave: (saved: ProviderSettingsSnapshot) => void = () => undefined;
+    onSave.mockReturnValue(
+      new Promise<ProviderSettingsSnapshot>((resolve) => {
+        finishSave = resolve;
+      }),
+    );
+    const inputs = [
+      screen.getByLabelText<HTMLInputElement>('Base URL'),
+      keyInput,
+      screen.getByLabelText<HTMLInputElement>('Модель'),
+    ];
+
+    changeModel('gpt-4.1');
+    clickButton('Сохранить');
+
+    await waitFor(() => expect(inputs.map((input) => input.readOnly)).toEqual([true, true, true]));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Удалить ключ' }).disabled).toBe(true);
+
+    finishSave(OPENAI_WITH_SAVED_KEY);
+    await waitFor(() => expect(inputs.map((input) => input.readOnly)).toEqual([false, false, false]));
+  });
+
   it('switching provider loads its stored config and drops the unsaved edits', async () => {
     const { keyInput } = await renderForm(TWO_PROVIDERS);
     changeModel('gpt-4.1');
@@ -328,7 +352,7 @@ describe('ExternalProviderForm', () => {
     changeUrl('127.0.0.1:5001');
     clickButton('Сохранить');
 
-    expect((await screen.findByRole('alert')).textContent).toMatch(/вместе со схемой/u);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/с http:\/\/ или https:\/\//u);
     expect(screen.getByLabelText('Base URL').getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id);
     expect(onSave).not.toHaveBeenCalled();
   });

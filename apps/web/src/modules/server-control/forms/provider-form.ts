@@ -6,6 +6,7 @@ import {
 } from '@immersion/contracts/providers';
 import { z } from 'zod';
 
+import { parseHttpUrl } from '../../../shared/lib/parse-http-url';
 import { type ProviderKeyDraft, toProviderKeyChange } from './provider-key-change';
 
 export interface ProviderFormValues extends ProviderKeyDraft {
@@ -13,7 +14,7 @@ export interface ProviderFormValues extends ProviderKeyDraft {
   url: string;
 }
 
-export type ProviderConfigPatch = NonNullable<PatchProviderSettingsCommand['config']>;
+type ProviderConfigPatch = NonNullable<PatchProviderSettingsCommand['config']>;
 
 const CONFIG_FIELDS = PatchProviderSettingsCommandSchema.shape.config.unwrap().shape;
 
@@ -32,7 +33,10 @@ export const providerFormSchema: z.ZodType<ProviderConfigPatch, ProviderFormValu
     newApiKey: newApiKeySchema,
     url: CONFIG_FIELDS.url
       .unwrap()
-      .refine((url) => URL.canParse(url), 'Введите полный адрес вместе со схемой, например http://127.0.0.1:5001'),
+      .refine(
+        (url) => parseHttpUrl(url) !== null,
+        'Введите полный адрес с http:// или https://, например http://127.0.0.1:5001',
+      ),
   })
   .transform(({ clearApiKey, model, newApiKey, url }) => ({
     model,

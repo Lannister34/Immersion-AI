@@ -85,6 +85,7 @@ function settingsIn(mode: ProviderMode): ProviderSettingsSnapshot {
 interface FakeServerApi {
   countOf: (request: string) => number;
   patches: unknown[];
+  heldSettingsAnswer: Promise<Response> | null;
   readinessHangs: boolean;
   settings: ProviderSettingsSnapshot;
   settingsLoadFails: boolean;
@@ -118,6 +119,7 @@ function arrangeServerApi(mode: ProviderMode): FakeServerApi {
   const requests: string[] = [];
   const api: FakeServerApi = {
     countOf: (request) => requests.filter((seen) => seen === request).length,
+    heldSettingsAnswer: null,
     patches: [],
     readinessHangs: false,
     settings: settingsIn(mode),
@@ -130,6 +132,7 @@ function arrangeServerApi(mode: ProviderMode): FakeServerApi {
 
     switch (request) {
       case 'GET /api/providers/settings':
+        if (api.heldSettingsAnswer) return api.heldSettingsAnswer;
         return api.settingsLoadFails
           ? Response.json({ code: 'internal_error', message: 'Internal server error' }, { status: 500 })
           : Response.json(api.settings);
@@ -188,6 +191,30 @@ describe('ServerControlScreen provider settings', () => {
     expect(queryClient.getQueryState(providerSettingsQueryKey)?.status).toBe('error');
     expect(screen.getByLabelText<HTMLInputElement>('Модель').value).toBe('черновик');
     expect(screen.queryByText(LOAD_ERROR)).toBeNull();
+  });
+
+  it('a settings read that started before the save does not bring the old values back', async () => {
+    const api = arrangeServerApi('external');
+    const { queryClient } = await renderWithProviders(<ServerControlScreen />);
+    const modelInput = await screen.findByLabelText<HTMLInputElement>('Модель');
+    const settingsBeforeSave = api.settings;
+    let answerRead: (response: Response) => void = () => undefined;
+    api.heldSettingsAnswer = new Promise<Response>((resolve) => {
+      answerRead = resolve;
+    });
+
+    const read = queryClient.refetchQueries({ queryKey: providerSettingsQueryKey });
+    await waitFor(() => expect(api.countOf('GET /api/providers/settings')).toBe(2));
+    fireEvent.change(modelInput, { target: { value: 'новая-модель' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(await screen.findByText(SAVED_NOTE)).toBeDefined();
+
+    answerRead(Response.json(settingsBeforeSave));
+    await read;
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    expect(modelInput.value).toBe('новая-модель');
+    expect(api.countOf('GET /api/providers/settings')).toBe(2);
   });
 
   it('switching mode sends a PATCH with only the mode', async () => {

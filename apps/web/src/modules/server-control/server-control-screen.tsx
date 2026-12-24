@@ -83,7 +83,8 @@ export function ServerControlScreen() {
 
   const saveProviderMutation = useMutation({
     mutationFn: (command: PatchProviderSettingsCommand) => saveProviderSettings(command),
-    onSuccess: (snapshot) => {
+    onSuccess: async (snapshot) => {
+      await queryClient.cancelQueries({ queryKey: providerSettingsQueryKey });
       queryClient.setQueryData(providerSettingsQueryKey, snapshot);
       void queryClient.invalidateQueries({ queryKey: generationReadinessQueryKey });
     },
