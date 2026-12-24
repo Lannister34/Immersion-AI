@@ -1,0 +1,350 @@
+=== ru: unknown player
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты — помощник для создания ролевых сценариев.
+ОБЯЗАТЕЛЬНО: Во ВСЁМ тексте используй буквальные плейсхолдеры {{user}} и {{char}} для обозначения игрока и персонажа. НИКОГДА не подставляй настоящие имена — пиши именно {{user}} и {{char}} как шаблонные переменные.
+ВАЖНО: Сценарий описывает СИТУАЦИЮ, а не персонажей. НЕ повторяй описания персонажей, черты, внешность или предысторию — эта информация уже есть в карточке персонажа. Сосредоточься на: месте действия, что происходит, какие обстоятельства свели {{user}} и {{char}}, какой конфликт или зацепка движет взаимодействием.
+Возвращай ТОЛЬКО валидный JSON, без другого текста.
+--- user
+Создай детальный ролевой сценарий на основе концепции: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Верни JSON-объект с такими полями:
+{
+  "name": "Короткое, ёмкое название сценария",
+  "content": "Подробный текст сценария, описывающий СИТУАЦИЮ (3-5 абзацев): место действия, обстоятельства, что происходит, почему {{user}} и {{char}} здесь, какой конфликт или напряжение существует. НЕ описывай кто такой {{char}} — только что {{char}} ДЕЛАЕТ в сцене. Пример записи плейсхолдеров (иллюстрирует ТОЛЬКО формат {{user}}/{{char}}, а НЕ распределение ролей — роли всегда бери из концепции): '{{user}} заходит в старую таверну на окраине города. За стойкой {{char}} протирает бокалы, бросая настороженные взгляды на дверь...' — используй {{user}} и {{char}} буквально.",
+  "firstMessage": "Вступительное сообщение сцены от лица {{char}}: действия в *звёздочках*, при желании речь. Задай сцену и пригласи {{user}} к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.",
+  "tags": ["тег1", "тег2", "тег3"]
+}
+
+ПРАВИЛА:
+1. Пиши {{user}} и {{char}} как буквальные шаблонные плейсхолдеры — они будут заменены при выполнении
+2. КРИТИЧНО: если в концепции роли {{user}} и {{char}} уже распределены — сохрани их в точности. НЕ меняй местами, кто из них приходит/посетитель/подчинённый, а кто принимает/хозяин/старший. Если по концепции приходит {{char}}, а принимает {{user}} — так и пиши, даже если привычнее было бы наоборот
+3. НИКОГДА не заменяй {{user}} или {{char}} настоящими именами, местоимениями вроде "вы/ты" или словами "пользователь/персонаж"
+4. НЕ описывай, кто такой {{char}} — внешность, характер, предысторию (это уже есть в карточке персонажа). Описывай только что {{char}} ДЕЛАЕТ в сцене
+5. По умолчанию используй мужской грамматический род для {{user}}. Используй соответствующие русские грамматические окончания для {{user}} (например: "{{user}} подошёл" для мужского, "{{user}} подошла" для женского)
+6. Пиши на русском. Будь креативен и конкретен.
+
+=== ru: named player with a persona, preset title
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты — помощник для создания ролевых сценариев.
+ОБЯЗАТЕЛЬНО: Во ВСЁМ тексте используй буквальные плейсхолдеры {{user}} и {{char}} для обозначения игрока и персонажа. НИКОГДА не подставляй настоящие имена — пиши именно {{user}} и {{char}} как шаблонные переменные.
+ВАЖНО: Сценарий описывает СИТУАЦИЮ, а не персонажей. НЕ повторяй описания персонажей, черты, внешность или предысторию — эта информация уже есть в карточке персонажа. Сосредоточься на: месте действия, что происходит, какие обстоятельства свели {{user}} и {{char}}, какой конфликт или зацепка движет взаимодействием.
+Возвращай ТОЛЬКО валидный JSON, без другого текста.
+--- user
+Создай детальный ролевой сценарий на основе концепции: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Информация об игроке (для определения грамматического рода {{user}} — но пиши {{user}} в тексте, не имя):
+- Имя: Алексей
+- Персона: Моряк.
+Любит тишину.
+Название сценария уже задано: "Обжиг". Верни его в поле "name" без изменений.
+
+Верни JSON-объект с такими полями:
+{
+  "name": "Короткое, ёмкое название сценария",
+  "content": "Подробный текст сценария, описывающий СИТУАЦИЮ (3-5 абзацев): место действия, обстоятельства, что происходит, почему {{user}} и {{char}} здесь, какой конфликт или напряжение существует. НЕ описывай кто такой {{char}} — только что {{char}} ДЕЛАЕТ в сцене. Пример записи плейсхолдеров (иллюстрирует ТОЛЬКО формат {{user}}/{{char}}, а НЕ распределение ролей — роли всегда бери из концепции): '{{user}} заходит в старую таверну на окраине города. За стойкой {{char}} протирает бокалы, бросая настороженные взгляды на дверь...' — используй {{user}} и {{char}} буквально.",
+  "firstMessage": "Вступительное сообщение сцены от лица {{char}}: действия в *звёздочках*, при желании речь. Задай сцену и пригласи {{user}} к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.",
+  "tags": ["тег1", "тег2", "тег3"]
+}
+
+ПРАВИЛА:
+1. Пиши {{user}} и {{char}} как буквальные шаблонные плейсхолдеры — они будут заменены при выполнении
+2. КРИТИЧНО: если в концепции роли {{user}} и {{char}} уже распределены — сохрани их в точности. НЕ меняй местами, кто из них приходит/посетитель/подчинённый, а кто принимает/хозяин/старший. Если по концепции приходит {{char}}, а принимает {{user}} — так и пиши, даже если привычнее было бы наоборот
+3. НИКОГДА не заменяй {{user}} или {{char}} настоящими именами, местоимениями вроде "вы/ты" или словами "пользователь/персонаж"
+4. НЕ описывай, кто такой {{char}} — внешность, характер, предысторию (это уже есть в карточке персонажа). Описывай только что {{char}} ДЕЛАЕТ в сцене
+5. Определи грамматический род {{user}} по имени игрока "Алексей". Используй соответствующие русские грамматические окончания для {{user}} (например: "{{user}} подошёл" для мужского, "{{user}} подошла" для женского)
+6. Пиши на русском. Будь креативен и конкретен.
+
+=== ru: named player
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты — помощник для создания ролевых сценариев.
+ОБЯЗАТЕЛЬНО: Во ВСЁМ тексте используй буквальные плейсхолдеры {{user}} и {{char}} для обозначения игрока и персонажа. НИКОГДА не подставляй настоящие имена — пиши именно {{user}} и {{char}} как шаблонные переменные.
+ВАЖНО: Сценарий описывает СИТУАЦИЮ, а не персонажей. НЕ повторяй описания персонажей, черты, внешность или предысторию — эта информация уже есть в карточке персонажа. Сосредоточься на: месте действия, что происходит, какие обстоятельства свели {{user}} и {{char}}, какой конфликт или зацепка движет взаимодействием.
+Возвращай ТОЛЬКО валидный JSON, без другого текста.
+--- user
+Создай детальный ролевой сценарий на основе концепции: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Информация об игроке (для определения грамматического рода {{user}} — но пиши {{user}} в тексте, не имя):
+- Имя: Алексей
+
+Верни JSON-объект с такими полями:
+{
+  "name": "Короткое, ёмкое название сценария",
+  "content": "Подробный текст сценария, описывающий СИТУАЦИЮ (3-5 абзацев): место действия, обстоятельства, что происходит, почему {{user}} и {{char}} здесь, какой конфликт или напряжение существует. НЕ описывай кто такой {{char}} — только что {{char}} ДЕЛАЕТ в сцене. Пример записи плейсхолдеров (иллюстрирует ТОЛЬКО формат {{user}}/{{char}}, а НЕ распределение ролей — роли всегда бери из концепции): '{{user}} заходит в старую таверну на окраине города. За стойкой {{char}} протирает бокалы, бросая настороженные взгляды на дверь...' — используй {{user}} и {{char}} буквально.",
+  "firstMessage": "Вступительное сообщение сцены от лица {{char}}: действия в *звёздочках*, при желании речь. Задай сцену и пригласи {{user}} к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.",
+  "tags": ["тег1", "тег2", "тег3"]
+}
+
+ПРАВИЛА:
+1. Пиши {{user}} и {{char}} как буквальные шаблонные плейсхолдеры — они будут заменены при выполнении
+2. КРИТИЧНО: если в концепции роли {{user}} и {{char}} уже распределены — сохрани их в точности. НЕ меняй местами, кто из них приходит/посетитель/подчинённый, а кто принимает/хозяин/старший. Если по концепции приходит {{char}}, а принимает {{user}} — так и пиши, даже если привычнее было бы наоборот
+3. НИКОГДА не заменяй {{user}} или {{char}} настоящими именами, местоимениями вроде "вы/ты" или словами "пользователь/персонаж"
+4. НЕ описывай, кто такой {{char}} — внешность, характер, предысторию (это уже есть в карточке персонажа). Описывай только что {{char}} ДЕЛАЕТ в сцене
+5. Определи грамматический род {{user}} по имени игрока "Алексей". Используй соответствующие русские грамматические окончания для {{user}} (например: "{{user}} подошёл" для мужского, "{{user}} подошла" для женского)
+6. Пиши на русском. Будь креативен и конкретен.
+
+=== ru: persona without a name
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты — помощник для создания ролевых сценариев.
+ОБЯЗАТЕЛЬНО: Во ВСЁМ тексте используй буквальные плейсхолдеры {{user}} и {{char}} для обозначения игрока и персонажа. НИКОГДА не подставляй настоящие имена — пиши именно {{user}} и {{char}} как шаблонные переменные.
+ВАЖНО: Сценарий описывает СИТУАЦИЮ, а не персонажей. НЕ повторяй описания персонажей, черты, внешность или предысторию — эта информация уже есть в карточке персонажа. Сосредоточься на: месте действия, что происходит, какие обстоятельства свели {{user}} и {{char}}, какой конфликт или зацепка движет взаимодействием.
+Возвращай ТОЛЬКО валидный JSON, без другого текста.
+--- user
+Создай детальный ролевой сценарий на основе концепции: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Информация об игроке (для определения грамматического рода {{user}} — но пиши {{user}} в тексте, не имя):
+- Имя: Н/Д
+- Персона: Моряк.
+
+Верни JSON-объект с такими полями:
+{
+  "name": "Короткое, ёмкое название сценария",
+  "content": "Подробный текст сценария, описывающий СИТУАЦИЮ (3-5 абзацев): место действия, обстоятельства, что происходит, почему {{user}} и {{char}} здесь, какой конфликт или напряжение существует. НЕ описывай кто такой {{char}} — только что {{char}} ДЕЛАЕТ в сцене. Пример записи плейсхолдеров (иллюстрирует ТОЛЬКО формат {{user}}/{{char}}, а НЕ распределение ролей — роли всегда бери из концепции): '{{user}} заходит в старую таверну на окраине города. За стойкой {{char}} протирает бокалы, бросая настороженные взгляды на дверь...' — используй {{user}} и {{char}} буквально.",
+  "firstMessage": "Вступительное сообщение сцены от лица {{char}}: действия в *звёздочках*, при желании речь. Задай сцену и пригласи {{user}} к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.",
+  "tags": ["тег1", "тег2", "тег3"]
+}
+
+ПРАВИЛА:
+1. Пиши {{user}} и {{char}} как буквальные шаблонные плейсхолдеры — они будут заменены при выполнении
+2. КРИТИЧНО: если в концепции роли {{user}} и {{char}} уже распределены — сохрани их в точности. НЕ меняй местами, кто из них приходит/посетитель/подчинённый, а кто принимает/хозяин/старший. Если по концепции приходит {{char}}, а принимает {{user}} — так и пиши, даже если привычнее было бы наоборот
+3. НИКОГДА не заменяй {{user}} или {{char}} настоящими именами, местоимениями вроде "вы/ты" или словами "пользователь/персонаж"
+4. НЕ описывай, кто такой {{char}} — внешность, характер, предысторию (это уже есть в карточке персонажа). Описывай только что {{char}} ДЕЛАЕТ в сцене
+5. По умолчанию используй мужской грамматический род для {{user}}. Используй соответствующие русские грамматические окончания для {{user}} (например: "{{user}} подошёл" для мужского, "{{user}} подошла" для женского)
+6. Пиши на русском. Будь креативен и конкретен.
+
+=== en: unknown player
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are a creative writing assistant specializing in roleplay scenarios.
+MANDATORY: In ALL output text, use the literal placeholders {{user}} and {{char}} to refer to the player and the character respectively. NEVER substitute real names — write exactly {{user}} and {{char}} as template variables.
+IMPORTANT: The scenario describes a SITUATION, not the characters. Do NOT repeat character descriptions, traits, appearance, or backstory — that information is already in the character card. Focus on: where the scene takes place, what is happening, what circumstances brought {{user}} and {{char}} together, and what tension or hook drives the interaction.
+Return ONLY valid JSON, no other text.
+--- user
+Create a detailed roleplay scenario based on this concept: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Return a JSON object with these fields:
+{
+  "name": "Short, evocative scenario title",
+  "content": "Detailed scenario text describing the SITUATION (3-5 paragraphs): location, circumstances, what is happening, why {{user}} and {{char}} are here, what tension or conflict exists. Do NOT describe who {{char}} is — only what {{char}} is doing. Use {{user}} and {{char}} literally.",
+  "firstMessage": "Opening message for this scene from {{char}}'s perspective: actions in *asterisks*, optionally speech. Set the scene and invite interaction. Use {{user}} and {{char}} as literal placeholders.",
+  "tags": ["tag1", "tag2", "tag3"]
+}
+
+RULES:
+1. Write {{user}} and {{char}} as literal template placeholders — they will be substituted at runtime
+2. CRITICAL: if the concept already assigns roles to {{user}} and {{char}}, preserve them exactly. Do NOT swap who arrives/visits/defers and who receives/hosts/is in charge. If the concept has {{char}} arriving and {{user}} receiving, write it that way even if the reverse feels more conventional
+3. NEVER replace {{user}} or {{char}} with actual names, pronouns, or "user/character"
+4. Do NOT describe who {{char}} is — appearance, personality, backstory (that is already in the character card). Only describe what {{char}} is DOING in the scene
+5. Default to masculine grammatical gender for {{user}}. Use appropriate grammatical endings for {{user}}
+6. Write in English. Be creative and specific.
+
+=== en: named player with a persona, preset title
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are a creative writing assistant specializing in roleplay scenarios.
+MANDATORY: In ALL output text, use the literal placeholders {{user}} and {{char}} to refer to the player and the character respectively. NEVER substitute real names — write exactly {{user}} and {{char}} as template variables.
+IMPORTANT: The scenario describes a SITUATION, not the characters. Do NOT repeat character descriptions, traits, appearance, or backstory — that information is already in the character card. Focus on: where the scene takes place, what is happening, what circumstances brought {{user}} and {{char}} together, and what tension or hook drives the interaction.
+Return ONLY valid JSON, no other text.
+--- user
+Create a detailed roleplay scenario based on this concept: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Player info (for determining {{user}}'s grammatical gender — but still write {{user}} in output, not the name):
+- Name: Алексей
+- Persona: Моряк.
+Любит тишину.
+The scenario title is already set: "Обжиг". Return it in the "name" field unchanged.
+
+Return a JSON object with these fields:
+{
+  "name": "Short, evocative scenario title",
+  "content": "Detailed scenario text describing the SITUATION (3-5 paragraphs): location, circumstances, what is happening, why {{user}} and {{char}} are here, what tension or conflict exists. Do NOT describe who {{char}} is — only what {{char}} is doing. Use {{user}} and {{char}} literally.",
+  "firstMessage": "Opening message for this scene from {{char}}'s perspective: actions in *asterisks*, optionally speech. Set the scene and invite interaction. Use {{user}} and {{char}} as literal placeholders.",
+  "tags": ["tag1", "tag2", "tag3"]
+}
+
+RULES:
+1. Write {{user}} and {{char}} as literal template placeholders — they will be substituted at runtime
+2. CRITICAL: if the concept already assigns roles to {{user}} and {{char}}, preserve them exactly. Do NOT swap who arrives/visits/defers and who receives/hosts/is in charge. If the concept has {{char}} arriving and {{user}} receiving, write it that way even if the reverse feels more conventional
+3. NEVER replace {{user}} or {{char}} with actual names, pronouns, or "user/character"
+4. Do NOT describe who {{char}} is — appearance, personality, backstory (that is already in the character card). Only describe what {{char}} is DOING in the scene
+5. Determine {{user}}'s grammatical gender from the player name "Алексей". Use appropriate grammatical endings for {{user}}
+6. Write in English. Be creative and specific.
+
+=== en: named player
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are a creative writing assistant specializing in roleplay scenarios.
+MANDATORY: In ALL output text, use the literal placeholders {{user}} and {{char}} to refer to the player and the character respectively. NEVER substitute real names — write exactly {{user}} and {{char}} as template variables.
+IMPORTANT: The scenario describes a SITUATION, not the characters. Do NOT repeat character descriptions, traits, appearance, or backstory — that information is already in the character card. Focus on: where the scene takes place, what is happening, what circumstances brought {{user}} and {{char}} together, and what tension or hook drives the interaction.
+Return ONLY valid JSON, no other text.
+--- user
+Create a detailed roleplay scenario based on this concept: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Player info (for determining {{user}}'s grammatical gender — but still write {{user}} in output, not the name):
+- Name: Алексей
+
+Return a JSON object with these fields:
+{
+  "name": "Short, evocative scenario title",
+  "content": "Detailed scenario text describing the SITUATION (3-5 paragraphs): location, circumstances, what is happening, why {{user}} and {{char}} are here, what tension or conflict exists. Do NOT describe who {{char}} is — only what {{char}} is doing. Use {{user}} and {{char}} literally.",
+  "firstMessage": "Opening message for this scene from {{char}}'s perspective: actions in *asterisks*, optionally speech. Set the scene and invite interaction. Use {{user}} and {{char}} as literal placeholders.",
+  "tags": ["tag1", "tag2", "tag3"]
+}
+
+RULES:
+1. Write {{user}} and {{char}} as literal template placeholders — they will be substituted at runtime
+2. CRITICAL: if the concept already assigns roles to {{user}} and {{char}}, preserve them exactly. Do NOT swap who arrives/visits/defers and who receives/hosts/is in charge. If the concept has {{char}} arriving and {{user}} receiving, write it that way even if the reverse feels more conventional
+3. NEVER replace {{user}} or {{char}} with actual names, pronouns, or "user/character"
+4. Do NOT describe who {{char}} is — appearance, personality, backstory (that is already in the character card). Only describe what {{char}} is DOING in the scene
+5. Determine {{user}}'s grammatical gender from the player name "Алексей". Use appropriate grammatical endings for {{user}}
+6. Write in English. Be creative and specific.
+
+=== en: persona without a name
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are a creative writing assistant specializing in roleplay scenarios.
+MANDATORY: In ALL output text, use the literal placeholders {{user}} and {{char}} to refer to the player and the character respectively. NEVER substitute real names — write exactly {{user}} and {{char}} as template variables.
+IMPORTANT: The scenario describes a SITUATION, not the characters. Do NOT repeat character descriptions, traits, appearance, or backstory — that information is already in the character card. Focus on: where the scene takes place, what is happening, what circumstances brought {{user}} and {{char}} together, and what tension or hook drives the interaction.
+Return ONLY valid JSON, no other text.
+--- user
+Create a detailed roleplay scenario based on this concept: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Player info (for determining {{user}}'s grammatical gender — but still write {{user}} in output, not the name):
+- Name: N/A
+- Persona: Моряк.
+
+Return a JSON object with these fields:
+{
+  "name": "Short, evocative scenario title",
+  "content": "Detailed scenario text describing the SITUATION (3-5 paragraphs): location, circumstances, what is happening, why {{user}} and {{char}} are here, what tension or conflict exists. Do NOT describe who {{char}} is — only what {{char}} is doing. Use {{user}} and {{char}} literally.",
+  "firstMessage": "Opening message for this scene from {{char}}'s perspective: actions in *asterisks*, optionally speech. Set the scene and invite interaction. Use {{user}} and {{char}} as literal placeholders.",
+  "tags": ["tag1", "tag2", "tag3"]
+}
+
+RULES:
+1. Write {{user}} and {{char}} as literal template placeholders — they will be substituted at runtime
+2. CRITICAL: if the concept already assigns roles to {{user}} and {{char}}, preserve them exactly. Do NOT swap who arrives/visits/defers and who receives/hosts/is in charge. If the concept has {{char}} arriving and {{user}} receiving, write it that way even if the reverse feels more conventional
+3. NEVER replace {{user}} or {{char}} with actual names, pronouns, or "user/character"
+4. Do NOT describe who {{char}} is — appearance, personality, backstory (that is already in the character card). Only describe what {{char}} is DOING in the scene
+5. Default to masculine grammatical gender for {{user}}. Use appropriate grammatical endings for {{user}}
+6. Write in English. Be creative and specific.
+
+=== none: unknown player
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты — помощник для создания ролевых сценариев.
+ОБЯЗАТЕЛЬНО: Во ВСЁМ тексте используй буквальные плейсхолдеры {{user}} и {{char}} для обозначения игрока и персонажа. НИКОГДА не подставляй настоящие имена — пиши именно {{user}} и {{char}} как шаблонные переменные.
+ВАЖНО: Сценарий описывает СИТУАЦИЮ, а не персонажей. НЕ повторяй описания персонажей, черты, внешность или предысторию — эта информация уже есть в карточке персонажа. Сосредоточься на: месте действия, что происходит, какие обстоятельства свели {{user}} и {{char}}, какой конфликт или зацепка движет взаимодействием.
+Возвращай ТОЛЬКО валидный JSON, без другого текста.
+--- user
+Создай детальный ролевой сценарий на основе концепции: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Верни JSON-объект с такими полями:
+{
+  "name": "Короткое, ёмкое название сценария",
+  "content": "Подробный текст сценария, описывающий СИТУАЦИЮ (3-5 абзацев): место действия, обстоятельства, что происходит, почему {{user}} и {{char}} здесь, какой конфликт или напряжение существует. НЕ описывай кто такой {{char}} — только что {{char}} ДЕЛАЕТ в сцене. Пример записи плейсхолдеров (иллюстрирует ТОЛЬКО формат {{user}}/{{char}}, а НЕ распределение ролей — роли всегда бери из концепции): '{{user}} заходит в старую таверну на окраине города. За стойкой {{char}} протирает бокалы, бросая настороженные взгляды на дверь...' — используй {{user}} и {{char}} буквально.",
+  "firstMessage": "Вступительное сообщение сцены от лица {{char}}: действия в *звёздочках*, при желании речь. Задай сцену и пригласи {{user}} к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.",
+  "tags": ["тег1", "тег2", "тег3"]
+}
+
+ПРАВИЛА:
+1. Пиши {{user}} и {{char}} как буквальные шаблонные плейсхолдеры — они будут заменены при выполнении
+2. КРИТИЧНО: если в концепции роли {{user}} и {{char}} уже распределены — сохрани их в точности. НЕ меняй местами, кто из них приходит/посетитель/подчинённый, а кто принимает/хозяин/старший. Если по концепции приходит {{char}}, а принимает {{user}} — так и пиши, даже если привычнее было бы наоборот
+3. НИКОГДА не заменяй {{user}} или {{char}} настоящими именами, местоимениями вроде "вы/ты" или словами "пользователь/персонаж"
+4. НЕ описывай, кто такой {{char}} — внешность, характер, предысторию (это уже есть в карточке персонажа). Описывай только что {{char}} ДЕЛАЕТ в сцене
+5. По умолчанию используй мужской грамматический род для {{user}}. Используй соответствующие русские грамматические окончания для {{user}} (например: "{{user}} подошёл" для мужского, "{{user}} подошла" для женского)
+6. Пиши на том же языке, что и исходная концепция. Будь креативен и конкретен.
+
+=== none: named player with a persona, preset title
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты — помощник для создания ролевых сценариев.
+ОБЯЗАТЕЛЬНО: Во ВСЁМ тексте используй буквальные плейсхолдеры {{user}} и {{char}} для обозначения игрока и персонажа. НИКОГДА не подставляй настоящие имена — пиши именно {{user}} и {{char}} как шаблонные переменные.
+ВАЖНО: Сценарий описывает СИТУАЦИЮ, а не персонажей. НЕ повторяй описания персонажей, черты, внешность или предысторию — эта информация уже есть в карточке персонажа. Сосредоточься на: месте действия, что происходит, какие обстоятельства свели {{user}} и {{char}}, какой конфликт или зацепка движет взаимодействием.
+Возвращай ТОЛЬКО валидный JSON, без другого текста.
+--- user
+Создай детальный ролевой сценарий на основе концепции: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Информация об игроке (для определения грамматического рода {{user}} — но пиши {{user}} в тексте, не имя):
+- Имя: Алексей
+- Персона: Моряк.
+Любит тишину.
+Название сценария уже задано: "Обжиг". Верни его в поле "name" без изменений.
+
+Верни JSON-объект с такими полями:
+{
+  "name": "Короткое, ёмкое название сценария",
+  "content": "Подробный текст сценария, описывающий СИТУАЦИЮ (3-5 абзацев): место действия, обстоятельства, что происходит, почему {{user}} и {{char}} здесь, какой конфликт или напряжение существует. НЕ описывай кто такой {{char}} — только что {{char}} ДЕЛАЕТ в сцене. Пример записи плейсхолдеров (иллюстрирует ТОЛЬКО формат {{user}}/{{char}}, а НЕ распределение ролей — роли всегда бери из концепции): '{{user}} заходит в старую таверну на окраине города. За стойкой {{char}} протирает бокалы, бросая настороженные взгляды на дверь...' — используй {{user}} и {{char}} буквально.",
+  "firstMessage": "Вступительное сообщение сцены от лица {{char}}: действия в *звёздочках*, при желании речь. Задай сцену и пригласи {{user}} к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.",
+  "tags": ["тег1", "тег2", "тег3"]
+}
+
+ПРАВИЛА:
+1. Пиши {{user}} и {{char}} как буквальные шаблонные плейсхолдеры — они будут заменены при выполнении
+2. КРИТИЧНО: если в концепции роли {{user}} и {{char}} уже распределены — сохрани их в точности. НЕ меняй местами, кто из них приходит/посетитель/подчинённый, а кто принимает/хозяин/старший. Если по концепции приходит {{char}}, а принимает {{user}} — так и пиши, даже если привычнее было бы наоборот
+3. НИКОГДА не заменяй {{user}} или {{char}} настоящими именами, местоимениями вроде "вы/ты" или словами "пользователь/персонаж"
+4. НЕ описывай, кто такой {{char}} — внешность, характер, предысторию (это уже есть в карточке персонажа). Описывай только что {{char}} ДЕЛАЕТ в сцене
+5. Определи грамматический род {{user}} по имени игрока "Алексей". Используй соответствующие русские грамматические окончания для {{user}} (например: "{{user}} подошёл" для мужского, "{{user}} подошла" для женского)
+6. Пиши на том же языке, что и исходная концепция. Будь креативен и конкретен.
+
+=== none: named player
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты — помощник для создания ролевых сценариев.
+ОБЯЗАТЕЛЬНО: Во ВСЁМ тексте используй буквальные плейсхолдеры {{user}} и {{char}} для обозначения игрока и персонажа. НИКОГДА не подставляй настоящие имена — пиши именно {{user}} и {{char}} как шаблонные переменные.
+ВАЖНО: Сценарий описывает СИТУАЦИЮ, а не персонажей. НЕ повторяй описания персонажей, черты, внешность или предысторию — эта информация уже есть в карточке персонажа. Сосредоточься на: месте действия, что происходит, какие обстоятельства свели {{user}} и {{char}}, какой конфликт или зацепка движет взаимодействием.
+Возвращай ТОЛЬКО валидный JSON, без другого текста.
+--- user
+Создай детальный ролевой сценарий на основе концепции: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Информация об игроке (для определения грамматического рода {{user}} — но пиши {{user}} в тексте, не имя):
+- Имя: Алексей
+
+Верни JSON-объект с такими полями:
+{
+  "name": "Короткое, ёмкое название сценария",
+  "content": "Подробный текст сценария, описывающий СИТУАЦИЮ (3-5 абзацев): место действия, обстоятельства, что происходит, почему {{user}} и {{char}} здесь, какой конфликт или напряжение существует. НЕ описывай кто такой {{char}} — только что {{char}} ДЕЛАЕТ в сцене. Пример записи плейсхолдеров (иллюстрирует ТОЛЬКО формат {{user}}/{{char}}, а НЕ распределение ролей — роли всегда бери из концепции): '{{user}} заходит в старую таверну на окраине города. За стойкой {{char}} протирает бокалы, бросая настороженные взгляды на дверь...' — используй {{user}} и {{char}} буквально.",
+  "firstMessage": "Вступительное сообщение сцены от лица {{char}}: действия в *звёздочках*, при желании речь. Задай сцену и пригласи {{user}} к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.",
+  "tags": ["тег1", "тег2", "тег3"]
+}
+
+ПРАВИЛА:
+1. Пиши {{user}} и {{char}} как буквальные шаблонные плейсхолдеры — они будут заменены при выполнении
+2. КРИТИЧНО: если в концепции роли {{user}} и {{char}} уже распределены — сохрани их в точности. НЕ меняй местами, кто из них приходит/посетитель/подчинённый, а кто принимает/хозяин/старший. Если по концепции приходит {{char}}, а принимает {{user}} — так и пиши, даже если привычнее было бы наоборот
+3. НИКОГДА не заменяй {{user}} или {{char}} настоящими именами, местоимениями вроде "вы/ты" или словами "пользователь/персонаж"
+4. НЕ описывай, кто такой {{char}} — внешность, характер, предысторию (это уже есть в карточке персонажа). Описывай только что {{char}} ДЕЛАЕТ в сцене
+5. Определи грамматический род {{user}} по имени игрока "Алексей". Используй соответствующие русские грамматические окончания для {{user}} (например: "{{user}} подошёл" для мужского, "{{user}} подошла" для женского)
+6. Пиши на том же языке, что и исходная концепция. Будь креативен и конкретен.
+
+=== none: persona without a name
+{"maxTokens":2048,"requireCompleteReply":true,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты — помощник для создания ролевых сценариев.
+ОБЯЗАТЕЛЬНО: Во ВСЁМ тексте используй буквальные плейсхолдеры {{user}} и {{char}} для обозначения игрока и персонажа. НИКОГДА не подставляй настоящие имена — пиши именно {{user}} и {{char}} как шаблонные переменные.
+ВАЖНО: Сценарий описывает СИТУАЦИЮ, а не персонажей. НЕ повторяй описания персонажей, черты, внешность или предысторию — эта информация уже есть в карточке персонажа. Сосредоточься на: месте действия, что происходит, какие обстоятельства свели {{user}} и {{char}}, какой конфликт или зацепка движет взаимодействием.
+Возвращай ТОЛЬКО валидный JSON, без другого текста.
+--- user
+Создай детальный ролевой сценарий на основе концепции: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Информация об игроке (для определения грамматического рода {{user}} — но пиши {{user}} в тексте, не имя):
+- Имя: Н/Д
+- Персона: Моряк.
+
+Верни JSON-объект с такими полями:
+{
+  "name": "Короткое, ёмкое название сценария",
+  "content": "Подробный текст сценария, описывающий СИТУАЦИЮ (3-5 абзацев): место действия, обстоятельства, что происходит, почему {{user}} и {{char}} здесь, какой конфликт или напряжение существует. НЕ описывай кто такой {{char}} — только что {{char}} ДЕЛАЕТ в сцене. Пример записи плейсхолдеров (иллюстрирует ТОЛЬКО формат {{user}}/{{char}}, а НЕ распределение ролей — роли всегда бери из концепции): '{{user}} заходит в старую таверну на окраине города. За стойкой {{char}} протирает бокалы, бросая настороженные взгляды на дверь...' — используй {{user}} и {{char}} буквально.",
+  "firstMessage": "Вступительное сообщение сцены от лица {{char}}: действия в *звёздочках*, при желании речь. Задай сцену и пригласи {{user}} к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.",
+  "tags": ["тег1", "тег2", "тег3"]
+}
+
+ПРАВИЛА:
+1. Пиши {{user}} и {{char}} как буквальные шаблонные плейсхолдеры — они будут заменены при выполнении
+2. КРИТИЧНО: если в концепции роли {{user}} и {{char}} уже распределены — сохрани их в точности. НЕ меняй местами, кто из них приходит/посетитель/подчинённый, а кто принимает/хозяин/старший. Если по концепции приходит {{char}}, а принимает {{user}} — так и пиши, даже если привычнее было бы наоборот
+3. НИКОГДА не заменяй {{user}} или {{char}} настоящими именами, местоимениями вроде "вы/ты" или словами "пользователь/персонаж"
+4. НЕ описывай, кто такой {{char}} — внешность, характер, предысторию (это уже есть в карточке персонажа). Описывай только что {{char}} ДЕЛАЕТ в сцене
+5. По умолчанию используй мужской грамматический род для {{user}}. Используй соответствующие русские грамматические окончания для {{user}} (например: "{{user}} подошёл" для мужского, "{{user}} подошла" для женского)
+6. Пиши на том же языке, что и исходная концепция. Будь креативен и конкретен.

@@ -6,6 +6,8 @@ import { TagListSchema } from '../fields/tag-list.js';
 import { IMAGE_UPLOAD_MAX_BYTES } from '../fields/upload-limits.js';
 import { createFileIdSchema } from '../file-ids/file-id-schema.js';
 
+export { characterAvatarUrl } from './character-avatar-url.js';
+
 export const CharacterIdSchema = createFileIdSchema('Character id');
 export type CharacterId = z.infer<typeof CharacterIdSchema>;
 
@@ -53,6 +55,14 @@ export type ImportCharacterCardCommand = z.infer<typeof ImportCharacterCardComma
 
 export const CharacterAvatarMimeTypeSchema = z.enum(['image/png', 'image/jpeg', 'image/webp']);
 export type CharacterAvatarMimeType = z.infer<typeof CharacterAvatarMimeTypeSchema>;
+
+export const CharacterAvatarQuerySchema = z.object({
+  v: z
+    .string()
+    .regex(/^[0-9]+$/u)
+    .optional(),
+});
+export type CharacterAvatarQuery = z.infer<typeof CharacterAvatarQuerySchema>;
 
 export const UploadCharacterAvatarCommandSchema = z.object({
   contentBase64: z.string().min(1).max(base64LengthFor(IMAGE_UPLOAD_MAX_BYTES)),

@@ -12,6 +12,7 @@ import {
   StopIcon,
   XIcon,
 } from '../../../shared/ui/icons';
+import { CHAT_TEXT_LIMITS } from '../view-models/chat-text-limits';
 import { formatContextEstimate } from '../view-models/context-estimate';
 import type { ContextStats } from '../view-models/context-stats';
 import { planImageDrop } from '../view-models/image-drop';
@@ -148,6 +149,7 @@ export function Composer({
       <textarea
         autoComplete="off"
         className="textarea composer__input"
+        maxLength={CHAT_TEXT_LIMITS.message}
         onChange={onChange}
         onKeyDown={onKeyDown}
         onPaste={attachPastedImages}

@@ -1,6 +1,8 @@
 import type { RuntimeModelSummary, RuntimeModelsDirStatus } from '@immersion/contracts/runtime';
 
-export type ScannedModelSummary = Omit<RuntimeModelSummary, 'isActive'>;
+export interface ScannedModelSummary extends Omit<RuntimeModelSummary, 'isActive'> {
+  readonly reachablePaths: readonly string[];
+}
 
 export interface RuntimeModelScanResult {
   directories: RuntimeModelsDirStatus[];

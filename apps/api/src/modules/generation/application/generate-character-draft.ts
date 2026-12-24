@@ -1,30 +1,18 @@
 import { CHARACTER_FIELD_MAX_LENGTH } from '@immersion/contracts/fields';
 import {
+  type CharacterDraftFieldName,
+  CharacterDraftFieldNameSchema,
   type CharacterDraftFields,
   type GenerateCharacterDraftCommand,
   type GenerateCharacterDraftResponse,
   GenerateCharacterDraftResponseSchema,
 } from '@immersion/contracts/generation';
 
-import {
-  type DraftGenerationContext,
-  normalizeDraftTags,
-  normalizeDraftText,
-  resolveDraftGenerationContext,
-} from './draft-generation-support.js';
-import { ProviderGenerationError } from './generation-errors.js';
+import { completeJsonDraft, type JsonDraftCompletionSpec, requireDraftText } from './draft-completion.js';
+import { type DraftPromptLanguage, normalizeDraftTags, normalizeDraftText } from './draft-generation-support.js';
 import type { DraftGenerationDependencies, GenerationOptions } from './generation-ports.js';
-import { asJsonRecord, extractJsonFromModelOutput } from './model-json-output.js';
-import { SKIP_THINKING_SERVER_EXTENSIONS } from './skip-thinking-server-extensions.js';
 
-const CHARACTER_DRAFT_MAX_TOKENS = 2048;
-
-const CHARACTER_DRAFT_SYSTEM_INSTRUCTION = {
-  en: 'You are a character card writer for a roleplay chat app. Return ONLY valid JSON, no other text.',
-  ru: 'Ты составляешь карточки персонажей для ролевого чат-приложения. Возвращай ТОЛЬКО валидный JSON, без другого текста.',
-} as const;
-
-const CHARACTER_DRAFT_FIELD_LABELS: Record<keyof CharacterDraftFields, { en: string; ru: string }> = {
+const CHARACTER_FIELD_LABELS: Record<CharacterDraftFieldName, Record<DraftPromptLanguage, string>> = {
   description: { en: 'Description', ru: 'Описание' },
   exampleDialogue: { en: 'Example dialogue', ru: 'Пример диалога' },
   firstMessage: { en: 'First message', ru: 'Первое сообщение' },
@@ -33,50 +21,38 @@ const CHARACTER_DRAFT_FIELD_LABELS: Record<keyof CharacterDraftFields, { en: str
   scenario: { en: 'Scenario', ru: 'Сценарий' },
 };
 
-function buildProvidedFieldsBlock(fields: CharacterDraftFields | undefined, language: 'en' | 'ru'): string {
-  const providedEntries = Object.entries(fields ?? {}).filter(
-    (entry): entry is [keyof CharacterDraftFields, string] =>
-      typeof entry[1] === 'string' && entry[1].trim().length > 0,
+const PROVIDED_FIELDS_HEADINGS: Record<DraftPromptLanguage, string> = {
+  en: 'Already filled fields (keep the draft consistent with them, do not contradict them):',
+  ru: 'Уже заполненные поля (сохрани их смысл и согласованность, не противоречь им):',
+};
+
+function readProvidedFields(fields: CharacterDraftFields = {}): Array<[CharacterDraftFieldName, string]> {
+  return CharacterDraftFieldNameSchema.options.flatMap((field): Array<[CharacterDraftFieldName, string]> => {
+    const value = fields[field];
+
+    return value !== undefined && value.trim().length > 0 ? [[field, value]] : [];
+  });
+}
+
+function buildProvidedFieldsBlock(fields: CharacterDraftFields | undefined, language: DraftPromptLanguage): string {
+  const lines = readProvidedFields(fields).map(
+    ([field, value]) => `- ${CHARACTER_FIELD_LABELS[field][language]}: ${value.trim()}`,
   );
 
-  if (providedEntries.length === 0) {
-    return '';
-  }
-
-  const lines = providedEntries
-    .map(([field, value]) => `- ${CHARACTER_DRAFT_FIELD_LABELS[field][language]}: ${value.trim()}`)
-    .join('\n');
-
-  return language === 'ru'
-    ? `\n\nУже заполненные поля (сохрани их смысл и согласованность, не противоречь им):\n${lines}\n`
-    : `\n\nAlready filled fields (keep the draft consistent with them, do not contradict them):\n${lines}\n`;
+  return lines.length > 0 ? `\n\n${PROVIDED_FIELDS_HEADINGS[language]}\n${lines.join('\n')}\n` : '';
 }
 
-function buildCharacterDraftPrompt(
-  concept: string,
-  fields: CharacterDraftFields | undefined,
-  languageSentence: string,
-  language: 'en' | 'ru',
-): string {
-  if (language === 'ru') {
-    return `Концепция персонажа: ${concept}${buildProvidedFieldsBlock(fields, language)}
-
-Верни JSON-объект с такими полями:
-{
-  "name": "Полное имя персонажа",
-  "description": "Внешность + статус/роль. Кратко и по существу, как справочная карточка — НЕ литературный текст. Укажи: волосы, глаза, рост, телосложение, заметные физические особенности, типичная одежда/стиль, социальная роль или занятие (например: школьница, официантка, детектив). Максимум 1-2 коротких абзаца.",
-  "personality": "Ключевые черты характера, манера речи, привычки, особенности. Компактный список или 1-2 коротких абзаца.",
-  "scenario": "Ситуация по умолчанию для ролевой сцены: где происходит действие и что свело {{user}} и {{char}}. 1-2 коротких абзаца, используй буквальные плейсхолдеры {{user}} и {{char}}.",
-  "firstMessage": "Вступительное сообщение от лица персонажа: действия в *звёздочках*, при желании речь. Задай сцену и пригласи к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.",
-  "exampleDialogue": "<START>\\n{{user}}: пример сообщения\\n{{char}}: пример ответа\\n<START>\\n{{user}}: ещё пример\\n{{char}}: ещё ответ",
-  "tags": ["тег1", "тег2", "тег3"]
-}
-
-ВАЖНО: "description" — это НЕ биография и НЕ предыстория. Это визуальная справочная карточка. НЕ включай историю, мотивации или художественную прозу.
-${languageSentence} Конкретно и кратко.`;
-  }
-
-  return `Character concept: ${concept}${buildProvidedFieldsBlock(fields, language)}
+const CHARACTER_DRAFT: JsonDraftCompletionSpec<GenerateCharacterDraftCommand> = {
+  expectedOutput: 'черновика персонажа',
+  maxTokens: 2048,
+  prompts: {
+    en: {
+      systemInstruction:
+        'You are a character card writer for a roleplay chat app. Return ONLY valid JSON, no other text.',
+      userPrompt: (
+        command,
+        context,
+      ) => `Character concept: ${command.concept}${buildProvidedFieldsBlock(command.fields, context.language)}
 
 Return a JSON object with these exact fields:
 {
@@ -90,14 +66,37 @@ Return a JSON object with these exact fields:
 }
 
 IMPORTANT: "description" is NOT a backstory or biography. It is a physical/visual reference card. Do NOT include history, motivations, or narrative prose.
-${languageSentence} Be specific but brief.`;
+${context.languageSentence} Be specific but brief.`,
+    },
+    ru: {
+      systemInstruction:
+        'Ты составляешь карточки персонажей для ролевого чат-приложения. Возвращай ТОЛЬКО валидный JSON, без другого текста.',
+      userPrompt: (
+        command,
+        context,
+      ) => `Концепция персонажа: ${command.concept}${buildProvidedFieldsBlock(command.fields, context.language)}
+
+Верни JSON-объект с такими полями:
+{
+  "name": "Полное имя персонажа",
+  "description": "Внешность + статус/роль. Кратко и по существу, как справочная карточка — НЕ литературный текст. Укажи: волосы, глаза, рост, телосложение, заметные физические особенности, типичная одежда/стиль, социальная роль или занятие (например: школьница, официантка, детектив). Максимум 1-2 коротких абзаца.",
+  "personality": "Ключевые черты характера, манера речи, привычки, особенности. Компактный список или 1-2 коротких абзаца.",
+  "scenario": "Ситуация по умолчанию для ролевой сцены: где происходит действие и что свело {{user}} и {{char}}. 1-2 коротких абзаца, используй буквальные плейсхолдеры {{user}} и {{char}}.",
+  "firstMessage": "Вступительное сообщение от лица персонажа: действия в *звёздочках*, при желании речь. Задай сцену и пригласи к взаимодействию. Используй {{user}} и {{char}} как буквальные плейсхолдеры.",
+  "exampleDialogue": "<START>\\n{{user}}: пример сообщения\\n{{char}}: пример ответа\\n<START>\\n{{user}}: ещё пример\\n{{char}}: ещё ответ",
+  "tags": ["тег1", "тег2", "тег3"]
 }
 
+ВАЖНО: "description" — это НЕ биография и НЕ предыстория. Это визуальная справочная карточка. НЕ включай историю, мотивации или художественную прозу.
+${context.languageSentence} Конкретно и кратко.`,
+    },
+  },
+};
+
 function normalizeCharacterDraft(
-  parsed: unknown,
+  record: Record<string, unknown>,
   fields: CharacterDraftFields | undefined,
 ): GenerateCharacterDraftResponse {
-  const record = asJsonRecord(parsed, 'черновика персонажа');
   const draft = {
     description: normalizeDraftText(record.description, CHARACTER_FIELD_MAX_LENGTH.description),
     exampleDialogue: normalizeDraftText(
@@ -111,17 +110,14 @@ function normalizeCharacterDraft(
     tags: normalizeDraftTags(record.tags),
   };
 
-  for (const [field, value] of Object.entries(fields ?? {})) {
-    if (typeof value === 'string' && value.trim().length > 0) {
-      draft[field as keyof CharacterDraftFields] = value;
-    }
+  for (const [field, value] of readProvidedFields(fields)) {
+    draft[field] = value;
   }
 
-  if (draft.name.trim().length === 0) {
-    throw new ProviderGenerationError('Модель вернула черновик персонажа без имени. Попробуйте ещё раз.');
-  }
-
-  return GenerateCharacterDraftResponseSchema.parse(draft);
+  return GenerateCharacterDraftResponseSchema.parse({
+    ...draft,
+    name: requireDraftText(draft.name, 'черновик персонажа без имени'),
+  });
 }
 
 export async function generateCharacterDraft(
@@ -129,25 +125,7 @@ export async function generateCharacterDraft(
   dependencies: DraftGenerationDependencies,
   options: GenerationOptions = {},
 ): Promise<GenerateCharacterDraftResponse> {
-  const context: DraftGenerationContext = await resolveDraftGenerationContext(dependencies);
-  const completion = await dependencies.chatCompletionClient.completeChat({
-    endpoint: context.endpoint,
-    maxTokens: CHARACTER_DRAFT_MAX_TOKENS,
-    messages: [
-      {
-        role: 'system',
-        content: CHARACTER_DRAFT_SYSTEM_INSTRUCTION[context.language],
-      },
-      {
-        role: 'user',
-        content: buildCharacterDraftPrompt(command.concept, command.fields, context.languageSentence, context.language),
-      },
-    ],
-    requireCompleteReply: true,
-    sampling: context.sampling,
-    serverExtensions: SKIP_THINKING_SERVER_EXTENSIONS,
-    signal: options.signal,
-  });
+  const { record } = await completeJsonDraft(CHARACTER_DRAFT, command, dependencies, options);
 
-  return normalizeCharacterDraft(extractJsonFromModelOutput(completion.content), command.fields);
+  return normalizeCharacterDraft(record, command.fields);
 }

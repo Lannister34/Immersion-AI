@@ -2,9 +2,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
+import { linkDirectory } from '../../../test-support/link-directory.js';
 import { createManualClock } from '../../../test-support/manual-clock.js';
 import { ModelDirectoryScanner } from './model-directory-scanner.js';
 
@@ -64,6 +65,7 @@ describe('ModelDirectoryScanner', () => {
       {
         name: 'Автор Моделей/Квен 14B/Квен-14B.Q4_K_M.gguf',
         path: modelPath,
+        reachablePaths: [modelPath],
         size: 4,
         sourceDirectory: root,
         visionProjectorPath: null,
@@ -127,6 +129,112 @@ describe('ModelDirectoryScanner', () => {
     await expect(scanNames([qwenFolder, root])).resolves.toEqual(['qwen.gguf']);
   });
 
+  it('lists a model whose extension is in upper or mixed case and pairs it with its projector', async () => {
+    const modelPath = await writeModel('Гемма', 'Гемма-12B.Q4_K_M.GGUF');
+    const projectorPath = await writeModel('Гемма', 'mmproj-F16.Gguf');
+    await writeModel('Гемма', 'Гемма-12B.GGUF.part');
+
+    const scan = await createScanner().scanner.scan([root]);
+
+    expect(scan.models.map((model) => [model.name, model.path, model.visionProjectorPath])).toEqual([
+      ['Гемма/Гемма-12B.Q4_K_M.GGUF', modelPath, projectorPath],
+    ]);
+  });
+
+  it('lists each model once, under its unchanged name, when two configured directories are the same folder', async (context) => {
+    await writeModel('Модели', 'Квен-14B.gguf');
+    await writeModel('Модели', 'Автор', 'Гемма', 'Гемма-12B.gguf');
+    const folder = path.join(root, 'Модели');
+    const link = path.join(root, 'Ссылка на модели');
+    const alone = await scanNames([folder]);
+    await linkDirectory(context, folder, link);
+
+    for (const modelsDirs of [
+      [folder, link],
+      [link, folder],
+    ]) {
+      const [first = ''] = modelsDirs;
+      const scan = await createScanner().scanner.scan(modelsDirs);
+
+      expect(scan.models.map((model) => model.name)).toEqual(alone);
+      expect(scan.models.map((model) => model.path)).toEqual(alone.map((name) => path.join(first, name)));
+      expect(scan.models.map((model) => model.sourceDirectory)).toEqual(alone.map(() => first));
+      expect(scan.directories).toEqual(modelsDirs.map((directory) => ({ path: directory, exists: true })));
+    }
+  });
+
+  it('keeps both names of a model in a nested folder that is also configured through a link', async (context) => {
+    await writeModel('Модели', 'Автор', 'Гемма', 'Гемма-12B.gguf');
+    const modelsRoot = path.join(root, 'Модели');
+    const link = path.join(root, 'Ссылка на Гемму');
+    await linkDirectory(context, path.join(modelsRoot, 'Автор', 'Гемма'), link);
+
+    for (const modelsDirs of [
+      [modelsRoot, link],
+      [link, modelsRoot],
+    ]) {
+      const scan = await createScanner().scanner.scan(modelsDirs);
+
+      expect(scan.models.map((model) => [model.name, model.reachablePaths])).toEqual([
+        ['Автор/Гемма/Гемма-12B.gguf', [path.join(modelsRoot, 'Автор', 'Гемма', 'Гемма-12B.gguf')]],
+        ['Гемма-12B.gguf', [path.join(link, 'Гемма-12B.gguf')]],
+      ]);
+    }
+  });
+
+  it('reports a link whose target is gone as missing without failing the others', async (context) => {
+    await writeModel('Модели', 'Квен-14B.gguf');
+    const removed = path.join(root, 'Удалённая папка');
+    const link = path.join(root, 'Ссылка в никуда');
+    await fs.mkdir(removed);
+    await linkDirectory(context, removed, link);
+    await fs.rmdir(removed);
+    const folder = path.join(root, 'Модели');
+
+    const scan = await createScanner().scanner.scan([link, folder]);
+
+    expect(scan.directories).toEqual([
+      { path: link, exists: false },
+      { path: folder, exists: true },
+    ]);
+    expect(scan.models.map((model) => model.name)).toEqual(['Квен-14B.gguf']);
+  });
+
+  it('lists a readable folder whose real path cannot be resolved as configured and logs it once per distinct state', async () => {
+    const modelPath = await writeModel('Модели', 'Квен-14B.gguf');
+    const folder = path.join(root, 'Модели');
+    const { capture, clock, scanner } = createScanner();
+    const realpath = vi.spyOn(fs, 'realpath');
+    const failWith = (code: string) => realpath.mockRejectedValue(Object.assign(new Error(code), { code }));
+
+    failWith('EACCES');
+    const scan = await scanner.scan([folder]);
+    clock.advance(10_000);
+    await scanner.scan([folder]);
+    failWith('EIO');
+    clock.advance(10_000);
+    await scanner.scan([folder]);
+
+    expect(scan.directories).toEqual([{ path: folder, exists: true }]);
+    expect(scan.models.map((model) => [model.name, model.path])).toEqual([['Квен-14B.gguf', modelPath]]);
+    expect(capture.lines.filter((line) => line.level === 'warn')).toMatchObject([
+      { unresolved: [{ directory: folder, code: 'EACCES' }] },
+      { unresolved: [{ directory: folder, code: 'EIO' }] },
+    ]);
+  });
+
+  it('does not warn about duplicate models for a folder it could not open', async () => {
+    const folder = path.join(root, 'Закрытая папка');
+    const { capture, scanner } = createScanner();
+    vi.spyOn(fs, 'opendir').mockRejectedValue(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+    vi.spyOn(fs, 'realpath').mockRejectedValue(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+
+    const scan = await scanner.scan([folder]);
+
+    expect(scan).toEqual({ directories: [{ path: folder, exists: false }], models: [] });
+    expect(capture.lines).toEqual([]);
+  });
+
   it('does not follow a junction, so a link back to the root cannot loop', async () => {
     await writeModel('author', 'model.gguf');
     await fs.symlink(root, path.join(root, 'author', 'loop'), 'junction');
@@ -146,12 +254,14 @@ describe('ModelDirectoryScanner', () => {
     await writeModel('model.gguf');
     const missing = path.join(root, 'нет такой папки');
 
-    const scan = await createScanner().scanner.scan([missing, root]);
+    const { capture, scanner } = createScanner();
+    const scan = await scanner.scan([missing, root]);
 
     expect(scan.directories).toEqual([
       { path: missing, exists: false },
       { path: root, exists: true },
     ]);
     expect(scan.models.map((model) => model.name)).toEqual(['model.gguf']);
+    expect(capture.lines).toEqual([]);
   });
 });

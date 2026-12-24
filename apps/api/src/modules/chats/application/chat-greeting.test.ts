@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { renderChatGreeting } from './application/chat-greeting.js';
+import { renderChatGreeting } from './chat-greeting.js';
 
 describe('renderChatGreeting', () => {
   it('substitutes the user and character names', () => {

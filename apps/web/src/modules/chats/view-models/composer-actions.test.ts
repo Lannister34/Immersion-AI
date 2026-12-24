@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { EMPTY_CHAT_DRAFT, restoreFailedChatDraftSend, setChatDraftText } from '../drafts/chat-draft';
+import { CHAT_TEXT_LIMITS } from './chat-text-limits';
 import { deriveComposerActions, IMAGES_NEED_VISION_MODEL } from './composer-actions';
 
 const IDLE = {
@@ -74,6 +76,42 @@ describe('deriveComposerActions', () => {
     expect(deriveComposerActions({ ...IDLE, modelAcceptsImages: false })).toMatchObject({
       canSend: true,
       sendRefusal: null,
+    });
+  });
+
+  it('blocks send above the contract message length and names the limit', () => {
+    const atLimit = 'ё'.repeat(CHAT_TEXT_LIMITS.message);
+
+    expect(deriveComposerActions({ ...IDLE, text: atLimit })).toMatchObject({ canSend: true, sendRefusal: null });
+    expect(deriveComposerActions({ ...IDLE, text: `${atLimit}ё` })).toMatchObject({
+      canSend: false,
+      sendRefusal: `Сообщение длиннее ${CHAT_TEXT_LIMITS.message.toLocaleString('ru-RU')} символов. Сократите его, чтобы отправить.`,
+    });
+  });
+
+  it('measures the message as the contract does, without the blank space around it', () => {
+    const padded = ` \n${'ё'.repeat(CHAT_TEXT_LIMITS.message)}\n `;
+
+    expect(deriveComposerActions({ ...IDLE, text: padded })).toMatchObject({ canSend: true, sendRefusal: null });
+  });
+
+  it('blocks send when a failed send joined its text with newly typed text past the limit', () => {
+    const sent = { attachments: [], text: 'ё'.repeat(CHAT_TEXT_LIMITS.message) };
+    const typedSince = setChatDraftText(EMPTY_CHAT_DRAFT, 'И ещё одно слово');
+    const { text } = restoreFailedChatDraftSend(typedSince, sent, 'Сервер недоступен.');
+
+    expect(deriveComposerActions({ ...IDLE, text })).toMatchObject({
+      canSend: false,
+      sendRefusal: expect.stringContaining('Сообщение длиннее'),
+    });
+  });
+
+  it('names the images first when both the images and the length are refused', () => {
+    const text = 'ё'.repeat(CHAT_TEXT_LIMITS.message + 1);
+
+    expect(deriveComposerActions({ ...IDLE, attachmentCount: 1, modelAcceptsImages: false, text })).toMatchObject({
+      canSend: false,
+      sendRefusal: IMAGES_NEED_VISION_MODEL,
     });
   });
 

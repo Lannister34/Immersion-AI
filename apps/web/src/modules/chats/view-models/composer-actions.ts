@@ -1,3 +1,5 @@
+import { CHAT_TEXT_LIMITS } from './chat-text-limits';
+
 interface ComposerActionsInput {
   attachmentCount: number;
   blockReason: string | undefined;
@@ -20,6 +22,13 @@ export interface ComposerActions {
 export const IMAGES_NEED_VISION_MODEL =
   'Загруженная модель работает только с текстом. Уберите изображения, чтобы отправить сообщение, или запустите модель, которая их принимает.';
 
+const MESSAGE_TOO_LONG = `Сообщение длиннее ${CHAT_TEXT_LIMITS.message.toLocaleString('ru-RU')} символов. Сократите его, чтобы отправить.`;
+
+function describeSendRefusal(imagesRefused: boolean, isTooLong: boolean): string | null {
+  if (imagesRefused) return IMAGES_NEED_VISION_MODEL;
+  return isTooLong ? MESSAGE_TOO_LONG : null;
+}
+
 export function deriveComposerActions({
   attachmentCount,
   blockReason,
@@ -32,7 +41,9 @@ export function deriveComposerActions({
   modelAcceptsImages,
   text,
 }: ComposerActionsInput): ComposerActions {
-  const hasContent = text.trim().length > 0 || attachmentCount > 0;
+  const messageLength = text.trim().length;
+  const hasContent = messageLength > 0 || attachmentCount > 0;
+  const isTooLong = messageLength > CHAT_TEXT_LIMITS.message;
   const imagesRefused = attachmentCount > 0 && !modelAcceptsImages;
 
   return {
@@ -40,12 +51,13 @@ export function deriveComposerActions({
     canSend:
       hasContent &&
       !imagesRefused &&
+      !isTooLong &&
       !isUploadingAttachment &&
       !isReplyStarting &&
       !hasActiveJob &&
       !isGeneratingFirstMessage &&
       !isEditingMessage &&
       !blockReason,
-    sendRefusal: imagesRefused ? IMAGES_NEED_VISION_MODEL : null,
+    sendRefusal: describeSendRefusal(imagesRefused, isTooLong),
   };
 }

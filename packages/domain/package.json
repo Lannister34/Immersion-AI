@@ -8,10 +8,12 @@
   ],
   "exports": {
     "./generation": {
+      "source": "./src/generation/index.ts",
       "types": "./dist/generation/index.d.ts",
       "default": "./dist/generation/index.js"
     },
     "./prompting": {
+      "source": "./src/prompting/index.ts",
       "types": "./dist/prompting/index.d.ts",
       "default": "./dist/prompting/index.js"
     }

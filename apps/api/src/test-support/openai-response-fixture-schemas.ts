@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const FinishReasonFixtureSchema = z.enum(['length', 'stop']);
+const FinishReasonFixtureSchema = z.enum(['content_filter', 'length', 'stop']);
 
 export const OpenAiChatCompletionFixtureSchema = z.looseObject({
   id: z.string().startsWith('chatcmpl-'),
