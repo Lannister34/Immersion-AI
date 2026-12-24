@@ -1,16 +1,17 @@
 import type { RuntimeServerStatus } from '@immersion/contracts/runtime';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { pollingInterval } from '../../shared/api/poll-backoff';
 import { useCopyFeedback } from '../../shared/hooks/use-copy-feedback';
+import { useStickToBottom } from '../../shared/hooks/use-stick-to-bottom';
 import { pluralRu } from '../../shared/lib/plural';
 import { ChevronDownIcon, ChevronRightIcon, CopyIcon } from '../../shared/ui/icons';
 import { runtimeLogsQueryOptions } from './queries/runtime-logs-query';
 
 const pollRuntimeLogs = pollingInterval(2_000);
 
-const STICKY_BOTTOM_THRESHOLD_PX = 40;
+const LOGS_BOTTOM_THRESHOLD_PX = 40;
 
 interface ServerLogsCardProps {
   status: RuntimeServerStatus;
@@ -20,8 +21,7 @@ export function ServerLogsCard({ status }: ServerLogsCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [lastStatus, setLastStatus] = useState<RuntimeServerStatus>(status);
   const copyFeedback = useCopyFeedback();
-  const scrollRef = useRef<HTMLPreElement>(null);
-  const stickToBottomRef = useRef(true);
+  const logsScroll = useStickToBottom(LOGS_BOTTOM_THRESHOLD_PX);
 
   if (status !== lastStatus) {
     setLastStatus(status);
@@ -38,21 +38,6 @@ export function ServerLogsCard({ status }: ServerLogsCardProps) {
 
   const lines = logsQuery.data?.lines ?? [];
   const lineCount = lines.length;
-
-  useEffect(() => {
-    if (lines.length === 0) return;
-    const element = scrollRef.current;
-    if (element && stickToBottomRef.current) {
-      element.scrollTop = element.scrollHeight;
-    }
-  }, [lines]);
-
-  const handleLogsScroll = () => {
-    const element = scrollRef.current;
-    if (!element) return;
-    const distanceToBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
-    stickToBottomRef.current = distanceToBottom <= STICKY_BOTTOM_THRESHOLD_PX;
-  };
 
   let logsBody: string;
   if (lineCount > 0) {
@@ -113,8 +98,7 @@ export function ServerLogsCard({ status }: ServerLogsCardProps) {
       {expanded ? (
         <pre
           className="mono"
-          onScroll={handleLogsScroll}
-          ref={scrollRef}
+          ref={logsScroll.containerRef}
           style={{
             margin: 0,
             padding: '12px 14px',
@@ -129,7 +113,9 @@ export function ServerLogsCard({ status }: ServerLogsCardProps) {
             whiteSpace: 'pre',
           }}
         >
-          {logsBody}
+          <span ref={logsScroll.contentRef} style={{ display: 'block' }}>
+            {logsBody}
+          </span>
         </pre>
       ) : null}
     </section>
