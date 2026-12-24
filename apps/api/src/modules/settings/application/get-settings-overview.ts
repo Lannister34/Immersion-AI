@@ -1,25 +1,14 @@
-import {
-  type ContextTrimStrategy,
-  DEFAULT_SAMPLING_PARAMETERS,
-  type ModelPresetBindingDto,
-  type SamplerPresetSummary,
-  type SettingsOverviewResponse,
-  SettingsOverviewResponseSchema,
-} from '@immersion/contracts/settings';
+import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 
 import { DEFAULT_USER_NAME } from './get-profile-user-name.js';
-import { readStoredReplyTokenLimit } from './stored-reply-token-limit.js';
+import type { SamplerSettingsStore } from './sampler-settings-store.js';
+import { toSettingsSamplerOverview } from './settings-sampler-overview.js';
 import type { UserSettingsDocument } from './user-settings-document.js';
 
 export interface GetSettingsOverviewDependencies {
+  readonly samplerSettings: Pick<SamplerSettingsStore, 'read'>;
   readonly userSettings: Pick<UserSettingsDocument, 'read'>;
 }
-
-const DEFAULT_SAMPLER_PRESET = {
-  id: 'default',
-  name: 'Default',
-  ...DEFAULT_SAMPLING_PARAMETERS,
-} satisfies SamplerPresetSummary;
 
 function getString(value: unknown, fallback = '') {
   return typeof value === 'string' ? value : fallback;
@@ -42,93 +31,13 @@ function getResponseLanguage(value: unknown) {
   return value === 'en' || value === 'none' ? value : 'ru';
 }
 
-function getFiniteNumber(value: unknown, fallback: number) {
-  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
-}
-
-function getNonNegativeInteger(value: unknown, fallback: number) {
-  const parsed = getFiniteNumber(value, fallback);
-
-  return Number.isInteger(parsed) && parsed >= 0 ? parsed : fallback;
-}
-
-function getNonNegativeNumber(value: unknown, fallback: number) {
-  const parsed = getFiniteNumber(value, fallback);
-
-  return parsed >= 0 ? parsed : fallback;
-}
-
-function getContextTrimStrategy(value: unknown): ContextTrimStrategy {
-  return value === 'trim_start' ? 'trim_start' : 'trim_middle';
-}
-
-function getModelBindings(value: unknown, presets: SamplerPresetSummary[]): ModelPresetBindingDto[] {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return [];
-  }
-
-  const presetIds = new Set(presets.map((preset) => preset.id));
-
-  return Object.entries(value).flatMap(([rawModelName, rawPresetId]) => {
-    const modelName = rawModelName.trim();
-    const presetId = getString(rawPresetId).trim();
-
-    if (!modelName || !presetId || !presetIds.has(presetId)) {
-      return [];
-    }
-
-    return [
-      {
-        modelName,
-        presetId,
-      },
-    ];
-  });
-}
-
-export function getSettingsOverview({ userSettings }: GetSettingsOverviewDependencies): SettingsOverviewResponse {
+export function getSettingsOverview({
+  samplerSettings,
+  userSettings,
+}: GetSettingsOverviewDependencies): SettingsOverviewResponse {
   const source = userSettings.read();
 
-  const samplerPresets = Array.isArray(source.samplerPresets) ? source.samplerPresets : [];
-  const presets = samplerPresets.flatMap((preset) => {
-    if (!preset || typeof preset !== 'object' || Array.isArray(preset)) {
-      return [];
-    }
-
-    const candidate = preset as Record<string, unknown>;
-    const id = getString(candidate.id);
-    const name = getString(candidate.name);
-
-    if (!id || !name) {
-      return [];
-    }
-
-    return [
-      {
-        contextTrimStrategy: getContextTrimStrategy(candidate.context_trim_strategy),
-        id,
-        maxContextLength: getNonNegativeInteger(candidate.max_context_length, DEFAULT_SAMPLER_PRESET.maxContextLength),
-        maxTokens: readStoredReplyTokenLimit(candidate.max_length) ?? DEFAULT_SAMPLER_PRESET.maxTokens,
-        minP: getNonNegativeNumber(candidate.min_p, DEFAULT_SAMPLER_PRESET.minP),
-        name,
-        presencePenalty: getFiniteNumber(candidate.presence_penalty, DEFAULT_SAMPLER_PRESET.presencePenalty),
-        repeatPenalty: getNonNegativeNumber(candidate.rep_pen, DEFAULT_SAMPLER_PRESET.repeatPenalty),
-        repeatPenaltyRange: getNonNegativeInteger(candidate.rep_pen_range, DEFAULT_SAMPLER_PRESET.repeatPenaltyRange),
-        temperature: getNonNegativeNumber(candidate.temperature, DEFAULT_SAMPLER_PRESET.temperature),
-        topK: getNonNegativeInteger(candidate.top_k, DEFAULT_SAMPLER_PRESET.topK),
-        topP: getNonNegativeNumber(candidate.top_p, DEFAULT_SAMPLER_PRESET.topP),
-      },
-    ];
-  });
-  const normalizedPresets = presets.length > 0 ? presets : [DEFAULT_SAMPLER_PRESET];
-
-  const modelBindings = getModelBindings(source.modelPresetMap, normalizedPresets);
-  const requestedActivePresetId = getString(source.activePresetId);
-  const activePresetId = normalizedPresets.some((preset) => preset.id === requestedActivePresetId)
-    ? requestedActivePresetId
-    : normalizedPresets[0]!.id;
-
-  return SettingsOverviewResponseSchema.parse({
+  return {
     profile: {
       userName: getString(source.userName, DEFAULT_USER_NAME),
       userPersona: getString(source.userPersona),
@@ -138,11 +47,6 @@ export function getSettingsOverview({ userSettings }: GetSettingsOverviewDepende
       thinkingEnabled: getBoolean(source.thinkingEnabled, true),
       messageFormatting: getMessageFormatting(source.messageFormatting),
     },
-    sampler: {
-      activePresetId,
-      modelBindings,
-      presets: normalizedPresets,
-      modelBindingCount: modelBindings.length,
-    },
-  });
+    sampler: toSettingsSamplerOverview(samplerSettings.read()),
+  };
 }

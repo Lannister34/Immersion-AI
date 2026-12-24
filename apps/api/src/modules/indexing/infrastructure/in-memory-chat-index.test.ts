@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { createKeyedSerialQueue } from '../../../platform/concurrency/keyed-serial-queue.js';
 import { createSerialQueue } from '../../../platform/concurrency/serial-queue.js';
 import { type CapturingLogger, createCapturingLogger } from '../../../test-support/capturing-logger.js';
+import { createDeferred } from '../../../test-support/deferred.js';
 import { createTemporaryProject } from '../../../test-support/temporary-project.js';
 import { FileChatRepository } from '../../chats/index.js';
 import type { ChatIndexSource } from '../application/chat-index-source.js';
@@ -68,13 +69,35 @@ describe('InMemoryChatIndex', () => {
     const parsedChatIds: string[] = [];
     const source: ChatIndexSource = {
       listChatFileStats: () => repository.listChatFileStats(),
-      readChatSummaryWithSearchText: async (chatId) => {
+      readChatIndexEntry: async (chatId) => {
         parsedChatIds.push(chatId);
-        return repository.readChatSummaryWithSearchText(chatId);
+        return repository.readChatIndexEntry(chatId);
       },
     };
 
     return { parsedChatIds, source };
+  }
+
+  function createLockableSource() {
+    const failures = new Map<string, Error>();
+    const source: ChatIndexSource = {
+      listChatFileStats: () => repository.listChatFileStats(),
+      readChatIndexEntry: async (chatId) => {
+        const failure = failures.get(chatId);
+        if (failure) {
+          failures.delete(chatId);
+          throw failure;
+        }
+        return repository.readChatIndexEntry(chatId);
+      },
+    };
+
+    return {
+      failNextReadOf: (chatId: string): void => {
+        failures.set(chatId, Object.assign(new Error('EBUSY: resource busy or locked, open'), { code: 'EBUSY' }));
+      },
+      source,
+    };
   }
 
   it('parses every chat on the first query and nothing when files are unchanged', async () => {
@@ -171,17 +194,105 @@ describe('InMemoryChatIndex', () => {
     const missedOnce = new Set<string>();
     const index = createIndex({
       listChatFileStats: () => repository.listChatFileStats(),
-      readChatSummaryWithSearchText: async (chatId) => {
+      readChatIndexEntry: async (chatId) => {
         if (!missedOnce.has(chatId)) {
           missedOnce.add(chatId);
-          return null;
+          return { kind: 'missing' };
         }
-        return repository.readChatSummaryWithSearchText(chatId);
+        return repository.readChatIndexEntry(chatId);
       },
     });
 
     expect((await index.listChatSummaries()).map((summary) => summary.id)).toEqual([]);
     expect((await index.listChatSummaries()).map((summary) => summary.id)).toEqual(['flaky']);
+  });
+
+  it('retries a chat whose read failed transiently on the next query, without waiting for a change', async () => {
+    await writeChatFile('steady', {
+      createdAt: '2026-01-01T00:00:00.000Z',
+      messages: [{ content: 'На месте', isUser: true, sentAt: '2026-01-01T00:00:01.000Z' }],
+      title: 'Доступный',
+      updatedAt: '2026-01-01T00:00:01.000Z',
+    });
+    await writeChatFile('locked', {
+      createdAt: '2026-01-02T00:00:00.000Z',
+      messages: [{ content: 'Занят антивирусом', isUser: true, sentAt: '2026-01-02T00:00:01.000Z' }],
+      title: 'Занятый',
+      updatedAt: '2026-01-02T00:00:01.000Z',
+    });
+    const { failNextReadOf, source } = createLockableSource();
+    const index = createIndex(source);
+    failNextReadOf('locked');
+
+    expect((await index.listChatSummaries()).map((summary) => summary.id)).toEqual(['steady']);
+    expect(logs.lines).toContainEqual(
+      expect.objectContaining({ chatId: 'locked', err: expect.objectContaining({ code: 'EBUSY' }), level: 'warn' }),
+    );
+
+    expect((await index.listChatSummaries()).map((summary) => summary.id)).toEqual(['locked', 'steady']);
+  });
+
+  it('keeps the last good summary while a re-read fails transiently, then picks up the change', async () => {
+    const chat: ChatFileInput = {
+      characterId: 'Aria.json',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      messages: [{ content: 'Старый текст', isUser: true, sentAt: '2026-01-01T00:00:01.000Z' }],
+      title: 'Изменяемый',
+      updatedAt: '2026-01-01T00:00:01.000Z',
+    };
+    await writeChatFile('edited', chat);
+    const { failNextReadOf, source } = createLockableSource();
+    const index = createIndex(source);
+    const [lastGood] = await index.listChatSummaries();
+
+    await writeChatFile('edited', {
+      ...chat,
+      messages: [...chat.messages, { content: 'Новый текст', isUser: false, sentAt: '2026-01-01T00:00:02.000Z' }],
+    });
+    failNextReadOf('edited');
+
+    expect(await index.listChatSummaries()).toEqual([lastGood]);
+    failNextReadOf('edited');
+    expect((await index.getCharacterChatStats()).get('Aria.json')).toEqual({
+      chatCount: 1,
+      lastChatAt: '2026-01-01T00:00:01.000Z',
+    });
+
+    expect(await index.listChatSummaries()).toMatchObject([
+      { id: 'edited', lastMessagePreview: 'Новый текст', messageCount: 2 },
+    ]);
+  });
+
+  it('reads at most 16 chat files at once and still reads every one', async () => {
+    const chatIds = Array.from({ length: 40 }, (_, index) => `chat-${index}`);
+    const gate = createDeferred();
+    const limitReached = createDeferred();
+    let reading = 0;
+    let mostAtOnce = 0;
+    const readChatIds: string[] = [];
+    const index = createIndex({
+      listChatFileStats: async () => chatIds.map((chatId) => ({ chatId, fileMtimeMs: 1, fileSize: 1 })),
+      readChatIndexEntry: async (chatId) => {
+        readChatIds.push(chatId);
+        reading += 1;
+        mostAtOnce = Math.max(mostAtOnce, reading);
+        if (reading === 16) {
+          limitReached.resolve();
+        }
+        await gate.promise;
+        reading -= 1;
+
+        return { kind: 'missing' };
+      },
+    });
+
+    const listing = index.listChatSummaries();
+    await limitReached.promise;
+    gate.resolve();
+    await listing;
+
+    expect(mostAtOnce).toBe(16);
+    expect(readChatIds).toEqual(chatIds);
   });
 
   it('parses each changed file once when queries arrive concurrently', async () => {
@@ -295,7 +406,9 @@ describe('InMemoryChatIndex', () => {
 
     expect((await index.listChatSummaries()).map((summary) => summary.id)).toEqual(['healthy']);
     expect(parsedChatIds).toHaveLength(2);
-    expect(logs.lines).toContainEqual(expect.objectContaining({ chatId: 'broken', level: 'warn' }));
+    expect(logs.lines).toContainEqual(
+      expect.objectContaining({ chatId: 'broken', level: 'warn', lineNumber: 2, reason: 'invalid-json' }),
+    );
 
     expect((await index.listChatSummaries()).map((summary) => summary.id)).toEqual(['healthy']);
     expect(parsedChatIds).toHaveLength(2);

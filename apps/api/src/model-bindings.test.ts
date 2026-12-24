@@ -1,6 +1,7 @@
 import { ModelBindingMutationResponseSchema } from '@immersion/contracts/settings';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { snapshotDataRoot } from './test-support/data-root-snapshot.js';
 import { storedSamplerPreset } from './test-support/stored-sampler-preset.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
@@ -93,5 +94,38 @@ describe('model binding routes', () => {
       expect.objectContaining({ code: 'model_binding_not_found', level: 'info', statusCode: 404 }),
     );
     expect(api().logs.lines.filter((line) => line.level === 'error')).toEqual([]);
+  });
+
+  it('answers 404 to DELETE /bindings/constructor and writes nothing', async () => {
+    const { app, dataRoot } = api();
+    const before = await snapshotDataRoot(dataRoot);
+
+    const response = await app.inject({ method: 'DELETE', url: '/api/settings/sampler/bindings/constructor' });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ code: 'model_binding_not_found' });
+    expect(await snapshotDataRoot(dataRoot)).toEqual(before);
+  });
+});
+
+describe('model binding on a fresh install', () => {
+  const api = useTestApi();
+
+  it('binds a model to Default and stores both the preset and the binding', async () => {
+    const { app, settings } = api();
+    const response = await app.inject({
+      method: 'PUT',
+      url: `/api/settings/sampler/bindings/${encodeURIComponent('Квен-14B.gguf')}`,
+      payload: { presetId: 'default' },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(ModelBindingMutationResponseSchema.parse(response.json()).sampler.modelBindings).toEqual([
+      { modelName: 'Квен-14B.gguf', presetId: 'default' },
+    ]);
+    expect(await settings.read()).toEqual({
+      modelPresetMap: { 'Квен-14B.gguf': 'default' },
+      samplerPresets: [storedSamplerPreset('default', 'Default', { max_length: 'unlimited' })],
+    });
   });
 });

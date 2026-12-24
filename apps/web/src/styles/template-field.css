@@ -2,6 +2,11 @@
   position: relative;
 }
 
+.tpl-field__backdrop,
+.tpl-field__input {
+  scrollbar-gutter: stable;
+}
+
 .tpl-field__backdrop {
   position: absolute;
   inset: 0;
@@ -15,6 +20,7 @@
 }
 
 .tpl-field__input {
+  display: block;
   position: relative;
   background: transparent;
 }

@@ -147,3 +147,46 @@ describe('CharacterEditorScreen drafts', () => {
     expect(server.creates).toBe(1);
   });
 });
+
+describe('CharacterEditorScreen chat start', () => {
+  function refuseChatStart(readEntity: () => Response): unknown[] {
+    const commands: unknown[] = [];
+    stubFetch().mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/chats') && init?.method === 'POST') {
+        commands.push(JSON.parse(String(init.body)));
+        return Promise.resolve(
+          Response.json({ code: 'character_not_found', message: 'Персонаж не найден.' }, { status: 404 }),
+        );
+      }
+      if (url.endsWith(`/api/characters/${CREATED_CHARACTER.id}`)) return Promise.resolve(readEntity());
+      return new Promise<Response>(() => {});
+    });
+    return commands;
+  }
+
+  it('shows why the chat did not start and offers the button again', async () => {
+    const commands = refuseChatStart(() => Response.json({ character: CREATED_CHARACTER }));
+    await renderWithProviders(<CharacterEditorScreen characterId={CREATED_CHARACTER.id} />);
+    await screen.findByRole('heading', { level: 1, name: 'Шкипер' });
+    const start = screen.getByTitle<HTMLButtonElement>('Создать новый чат с этим персонажем');
+
+    fireEvent.click(start);
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Персонаж не найден.');
+    expect(start.disabled).toBe(false);
+    expect(commands).toEqual([{ characterId: CREATED_CHARACTER.id }]);
+  });
+
+  it('shows a failed start even when the character itself could not be loaded', async () => {
+    refuseChatStart(() =>
+      Response.json({ code: 'character_not_found', message: 'Персонаж не найден.' }, { status: 404 }),
+    );
+    await renderWithProviders(<CharacterEditorScreen characterId={CREATED_CHARACTER.id} />);
+    await screen.findByRole('heading', { level: 2, name: 'Не удалось загрузить карточку' });
+
+    fireEvent.click(screen.getByTitle('Создать новый чат с этим персонажем'));
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Персонаж не найден.');
+  });
+});
