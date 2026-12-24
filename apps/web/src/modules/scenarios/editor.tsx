@@ -12,8 +12,7 @@ import { Field } from '../../shared/ui/field';
 import { ChatIcon, SparkleIcon, TrashIcon } from '../../shared/ui/icons';
 import { TemplateTextarea } from '../../shared/ui/template-textarea';
 import { Topbar } from '../../shared/ui/topbar';
-import { createChat } from '../chats/api/create-chat';
-import { chatListQueryKey } from '../chats/queries/chat-list-query';
+import { StartChatError, useStartChat } from '../chat-start';
 import { generateScenarioDraft, generateScenarioFirstMessage, useGenerationAvailability } from '../generation';
 import { createScenario, updateScenario } from './api/save-scenario';
 import { useDeleteScenario } from './mutations/use-delete-scenario';
@@ -136,18 +135,7 @@ export function ScenarioEditorScreen({ scenarioId }: ScenarioEditorScreenProps) 
     },
   });
 
-  const startChatMutation = useMutation({
-    mutationFn: () => {
-      if (isNew || !scenarioId) {
-        throw new Error('Need a saved scenario first.');
-      }
-      return createChat({ scenarioId });
-    },
-    onSuccess: async (response) => {
-      await queryClient.invalidateQueries({ queryKey: chatListQueryKey });
-      await navigate({ to: '/chat/$chatId', params: { chatId: response.chat.id } });
-    },
-  });
+  const startChat = useStartChat();
 
   const generationAvailability = useGenerationAvailability();
 
@@ -235,12 +223,12 @@ export function ScenarioEditorScreen({ scenarioId }: ScenarioEditorScreenProps) 
       <>
         <button
           className="btn btn--primary"
-          disabled={startChatMutation.isPending || saveMutation.isPending || deleteMutation.isPending || isDirty}
-          onClick={() => startChatMutation.mutate()}
+          disabled={startChat.isPending || saveMutation.isPending || deleteMutation.isPending || isDirty}
+          onClick={() => startChat.start({ scenarioId })}
           title={isDirty ? 'Сначала сохрани изменения' : 'Создать новый чат с этим сценарием'}
           type="button"
         >
-          <ChatIcon size={14} /> <span className="btn__label">{startChatMutation.isPending ? '…' : 'Начать чат'}</span>
+          <ChatIcon size={14} /> <span className="btn__label">{startChat.isPending ? '…' : 'Начать чат'}</span>
         </button>
         <button
           className="btn"
@@ -306,6 +294,7 @@ export function ScenarioEditorScreen({ scenarioId }: ScenarioEditorScreenProps) 
             <div>
               <h1 className="page__title">{isNew ? 'Новый сценарий' : (detail?.name ?? 'Загрузка…')}</h1>
               <div className="page__sub">{subtitle}</div>
+              <StartChatError message={startChat.errorMessage} />
             </div>
           </div>
         </div>

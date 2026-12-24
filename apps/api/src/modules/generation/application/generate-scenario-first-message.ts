@@ -9,8 +9,7 @@ import {
   buildGenderHint,
   buildPlayerContextBlock,
   type DraftGenerationContext,
-  normalizeDraftText,
-  replaceNamesWithPlaceholders,
+  normalizeDraftSceneText,
   resolveDraftGenerationContext,
 } from './draft-generation-support.js';
 import { ProviderGenerationError } from './generation-errors.js';
@@ -85,11 +84,7 @@ export async function generateScenarioFirstMessage(
     serverExtensions: SKIP_THINKING_SERVER_EXTENSIONS,
     signal: options.signal,
   });
-  const value = replaceNamesWithPlaceholders(
-    normalizeDraftText(completion.content, SCENARIO_FIELD_MAX_LENGTH.firstMessage),
-    null,
-    context.userName,
-  );
+  const value = normalizeDraftSceneText(completion.content, context.userName, SCENARIO_FIELD_MAX_LENGTH.firstMessage);
 
   if (value.length === 0) {
     throw new ProviderGenerationError('Модель вернула пустое первое сообщение сценария. Попробуйте ещё раз.');

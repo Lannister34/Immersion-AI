@@ -99,7 +99,7 @@ describe('user-settings.json writes', () => {
     const stored = await settings.read();
     const names = (stored.samplerPresets ?? []).map((preset) => preset.name).sort();
 
-    expect(names).toEqual(['Preset A', 'Preset B', 'Preset C']);
+    expect(names).toEqual(['Default', 'Preset A', 'Preset B', 'Preset C']);
   });
 
   it('degrades to defaults instead of failing when user-settings.json is malformed', async () => {

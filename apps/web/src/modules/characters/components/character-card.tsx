@@ -5,6 +5,7 @@ import { apiClient } from '../../../shared/api/app-api-client';
 import { avatarColor, avatarInitial } from '../../../shared/lib/avatar';
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { ChatIcon } from '../../../shared/ui/icons';
+import { StartChatError, useStartChat } from '../../chat-start';
 import { useCharacterActions } from '../mutations/use-character-actions';
 import { characterChatsLabel } from '../view-models/character-chats-label';
 import { CharacterDeleteControls } from './character-delete-controls';
@@ -17,6 +18,7 @@ export function CharacterCard({ character }: CharacterCardProps) {
   const color = avatarColor(character.name);
   const initial = avatarInitial(character.name);
   const actions = useCharacterActions(character);
+  const startChat = useStartChat();
   const revealActionsOnHover = !actions.confirmDelete;
 
   return (
@@ -90,23 +92,23 @@ export function CharacterCard({ character }: CharacterCardProps) {
           )}
         </div>
       </div>
-      <div
-        className="between"
-        style={{ padding: '8px 12px', borderTop: '1px solid var(--hairline)', background: 'var(--bg-2)' }}
-      >
-        <span className="muted mono" style={{ fontSize: 'var(--fz-xs)' }}>
-          {formatRelative(character.updatedAt)}
-        </span>
-        <button
-          className="btn btn--xs btn--primary"
-          disabled={actions.startChatMutation.isPending}
-          onClick={actions.handleStartChat}
-          style={{ position: 'relative', zIndex: 2 }}
-          title="Начать новый чат с этим персонажем"
-          type="button"
-        >
-          <ChatIcon size={11} /> {actions.startChatMutation.isPending ? '…' : 'Чат'}
-        </button>
+      <div style={{ padding: '8px 12px', borderTop: '1px solid var(--hairline)', background: 'var(--bg-2)' }}>
+        <div className="between">
+          <span className="muted mono" style={{ fontSize: 'var(--fz-xs)' }}>
+            {formatRelative(character.updatedAt)}
+          </span>
+          <button
+            className="btn btn--xs btn--primary"
+            disabled={startChat.isPending}
+            onClick={() => startChat.start({ characterId: character.id })}
+            style={{ position: 'relative', zIndex: 2 }}
+            title="Начать новый чат с этим персонажем"
+            type="button"
+          >
+            <ChatIcon size={11} /> {startChat.isPending ? '…' : 'Чат'}
+          </button>
+        </div>
+        <StartChatError message={startChat.errorMessage} />
       </div>
     </div>
   );

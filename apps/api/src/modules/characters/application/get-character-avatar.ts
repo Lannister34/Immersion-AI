@@ -4,8 +4,9 @@ import type { CharacterCardStore } from './character-card-store.js';
 import { CharacterAvatarNotFoundError, CharacterNotFoundError } from './character-errors.js';
 
 export interface CharacterAvatarPayload {
-  body: Buffer;
-  contentType: string;
+  readonly bytes: Buffer;
+  readonly contentType: string;
+  readonly version: number;
 }
 
 export interface GetCharacterAvatarDependencies {
@@ -22,12 +23,13 @@ export async function getCharacterAvatar(
     throw new CharacterNotFoundError(characterId);
   }
 
-  const body = await characterAvatars.read(summary.id);
-  if (!body) {
+  const avatar = await characterAvatars.read(summary.id);
+  if (!avatar) {
     throw new CharacterAvatarNotFoundError(characterId);
   }
   return {
-    body,
-    contentType: avatarContentTypeOf(body),
+    bytes: avatar.bytes,
+    contentType: avatarContentTypeOf(avatar.bytes),
+    version: avatar.version,
   };
 }

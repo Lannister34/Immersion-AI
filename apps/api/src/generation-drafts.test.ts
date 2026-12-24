@@ -551,6 +551,43 @@ describe('generation draft routes', () => {
       expect(SaveScenarioCommandSchema.safeParse(draft).success).toBe(true);
     });
 
+    it('cuts the text after the player name became {{user}}, so a name shorter than the placeholder stays within the save limits', async () => {
+      await api().settings.patch({ userName: 'Оля' });
+      const content = `Оля ждёт. ${'я'.repeat(20_000)}`.slice(0, 20_000);
+      const firstMessage = `Оля, ты здесь! ${'ю'.repeat(20_000)}`.slice(0, 20_000);
+      answerWith(fenced({ name: 'Встреча', content, firstMessage, tags: [] }));
+      const response = await api().app.inject({
+        method: 'POST',
+        url: '/api/generation/scenario',
+        payload: { concept: 'Встреча на рынке' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      const draft = GenerateScenarioDraftResponseSchema.parse(response.json());
+      expect(draft.content).toBe(content.replace('Оля', '{{user}}').slice(0, 20_000));
+      expect(draft.firstMessage).toBe(firstMessage.replace('Оля', '{{user}}').slice(0, 20_000));
+      expect(SaveScenarioCommandSchema.safeParse(draft).success).toBe(true);
+    });
+
+    it('drops a {{user}} or an emoji that the save limit would split', async () => {
+      await api().settings.patch({ userName: 'Оля' });
+      const beforeName = `${'я'.repeat(19_996)} `;
+      const beforeEmoji = 'ю'.repeat(19_999);
+      answerWith(
+        fenced({ name: 'Встреча', content: `${beforeName}Оля`, firstMessage: `${beforeEmoji}🌸🌸`, tags: [] }),
+      );
+      const response = await api().app.inject({
+        method: 'POST',
+        url: '/api/generation/scenario',
+        payload: { concept: 'Встреча на рынке' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      const draft = GenerateScenarioDraftResponseSchema.parse(response.json());
+      expect(draft.content).toBe(beforeName);
+      expect(draft.firstMessage).toBe(beforeEmoji);
+    });
+
     it('returns 502 provider_generation_failed for unparseable provider output', async () => {
       answerWith('Сценарий: жили-были, без JSON.');
       const response = await api().app.inject({
@@ -663,6 +700,21 @@ describe('generation draft routes', () => {
       const { value } = GenerateScenarioFirstMessageResponseSchema.parse(response.json());
       expect(SaveScenarioCommandSchema.safeParse({ firstMessage: value, name: 'Сцена' }).success).toBe(true);
       expect(SaveScenarioCommandSchema.safeParse({ firstMessage: `${value}!`, name: 'Сцена' }).success).toBe(false);
+    });
+
+    it('cuts the text after the player name became {{user}}, so a name shorter than the placeholder stays within the save limit', async () => {
+      await api().settings.patch({ userName: 'Оля' });
+      const greeting = `Оля, ты здесь! ${'ю'.repeat(20_000)}`.slice(0, 20_000);
+      answerWith(greeting);
+      const response = await api().app.inject({
+        method: 'POST',
+        url: '/api/generation/scenario-first-message',
+        payload: { concept: 'Встреча на рынке' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      const { value } = GenerateScenarioFirstMessageResponseSchema.parse(response.json());
+      expect(value).toBe(greeting.replace('Оля', '{{user}}').slice(0, 20_000));
     });
 
     it('returns 502 provider_generation_failed when the provider fails', async () => {

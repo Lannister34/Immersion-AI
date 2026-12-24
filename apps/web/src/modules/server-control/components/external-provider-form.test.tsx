@@ -34,11 +34,59 @@ const OPENAI_WITHOUT_KEY: ProviderSettingsSnapshot = {
   providerConfigs: { openai: { apiKeyConfigured: false, model: 'gpt-4o', url: 'https://api.openai.com/v1' } },
 };
 
-async function renderForm(snapshot: ProviderSettingsSnapshot) {
-  const onSave = vi.fn<(command: PatchProviderSettingsCommand) => Promise<unknown>>().mockResolvedValue(undefined);
-  await renderWithProviders(<ExternalProviderForm isSaving={false} onSave={onSave} snapshot={snapshot} />);
+const TWO_PROVIDERS: ProviderSettingsSnapshot = {
+  ...OPENAI_WITH_SAVED_KEY,
+  providerConfigs: {
+    ...OPENAI_WITH_SAVED_KEY.providerConfigs,
+    custom: { apiKeyConfigured: false, model: 'Артемида', url: 'http://127.0.0.1:8080' },
+  },
+  providerDefinitions: [
+    ...OPENAI_WITH_SAVED_KEY.providerDefinitions,
+    {
+      apiKind: 'openai-compatible',
+      fields: [
+        { key: 'url', placeholder: 'http://127.0.0.1:5001', required: true, type: 'text' },
+        { key: 'apiKey', required: false, type: 'password' },
+        { defaultValue: 'local-model', key: 'model', required: false, type: 'text' },
+      ],
+      label: 'OpenAI-совместимый API',
+      type: 'custom',
+    },
+  ],
+};
 
-  return { keyInput: screen.getByLabelText<HTMLInputElement>('API-ключ'), onSave };
+const SAVED_NOTE = 'Настройки внешнего API сохранены.';
+
+type SaveProvider = (command: PatchProviderSettingsCommand) => Promise<ProviderSettingsSnapshot>;
+
+async function renderForm(snapshot: ProviderSettingsSnapshot) {
+  const onSave = vi.fn<SaveProvider>().mockResolvedValue(snapshot);
+  const formOver = (current: ProviderSettingsSnapshot) => (
+    <ExternalProviderForm isSaving={false} onSave={onSave} snapshot={current} />
+  );
+  const { rerender } = await renderWithProviders(formOver(snapshot));
+
+  return {
+    keyInput: screen.getByLabelText<HTMLInputElement>('API-ключ'),
+    onSave,
+    showSnapshot: (next: ProviderSettingsSnapshot) => rerender(formOver(next)),
+  };
+}
+
+function fieldValue(label: string): string {
+  return screen.getByLabelText<HTMLInputElement>(label).value;
+}
+
+function changeUrl(value: string) {
+  fireEvent.change(screen.getByLabelText('Base URL'), { target: { value } });
+}
+
+function selectProvider(type: string) {
+  fireEvent.change(screen.getByLabelText('Провайдер'), { target: { value: type } });
+}
+
+function clickButton(name: string) {
+  fireEvent.click(screen.getByRole('button', { name }));
 }
 
 function changeModel(value: string) {
@@ -194,5 +242,143 @@ describe('ExternalProviderForm', () => {
       provider: 'openai',
       url: 'https://api.openai.com/v1',
     });
+  });
+
+  it('the confirmation disappears after the next edit', async () => {
+    const { onSave } = await renderForm(OPENAI_WITH_SAVED_KEY);
+    onSave.mockResolvedValue({
+      ...OPENAI_WITH_SAVED_KEY,
+      providerConfigs: { openai: { apiKeyConfigured: true, model: 'gpt-4.1', url: 'https://api.openai.com/v1' } },
+    });
+
+    changeModel(' gpt-4.1 ');
+    clickButton('Сохранить');
+
+    expect(await screen.findByText(SAVED_NOTE)).toBeDefined();
+    expect(fieldValue('Модель')).toBe('gpt-4.1');
+
+    changeModel('gpt-4.1-mini');
+    expect(screen.queryByText(SAVED_NOTE)).toBeNull();
+  });
+
+  it('shows no confirmation when the save fails', async () => {
+    const { onSave } = await renderForm(OPENAI_WITH_SAVED_KEY);
+    onSave.mockRejectedValue(new Error('offline'));
+
+    changeModel('gpt-4.1');
+    clickButton('Сохранить');
+
+    expect(await screen.findByText('Не удалось сохранить настройки внешнего API.')).toBeDefined();
+    expect(screen.queryByText(SAVED_NOTE)).toBeNull();
+    expect(fieldValue('Модель')).toBe('gpt-4.1');
+  });
+
+  it('takes no edits while a save is running, because its answer replaces every field', async () => {
+    const { keyInput, onSave } = await renderForm(OPENAI_WITH_SAVED_KEY);
+    let finishSave: (saved: ProviderSettingsSnapshot) => void = () => undefined;
+    onSave.mockReturnValue(
+      new Promise<ProviderSettingsSnapshot>((resolve) => {
+        finishSave = resolve;
+      }),
+    );
+    const inputs = [
+      screen.getByLabelText<HTMLInputElement>('Base URL'),
+      keyInput,
+      screen.getByLabelText<HTMLInputElement>('Модель'),
+    ];
+
+    changeModel('gpt-4.1');
+    clickButton('Сохранить');
+
+    await waitFor(() => expect(inputs.map((input) => input.readOnly)).toEqual([true, true, true]));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Удалить ключ' }).disabled).toBe(true);
+
+    finishSave(OPENAI_WITH_SAVED_KEY);
+    await waitFor(() => expect(inputs.map((input) => input.readOnly)).toEqual([false, false, false]));
+  });
+
+  it('switching provider loads its stored config and drops the unsaved edits', async () => {
+    const { keyInput } = await renderForm(TWO_PROVIDERS);
+    changeModel('gpt-4.1');
+    fireEvent.change(keyInput, { target: { value: 'sk-for-openai' } });
+
+    selectProvider('custom');
+
+    expect(fieldValue('Base URL')).toBe('http://127.0.0.1:8080');
+    expect(fieldValue('Модель')).toBe('Артемида');
+    expect(fieldValue('API-ключ')).toBe('');
+
+    selectProvider('openai');
+    expect(fieldValue('Модель')).toBe('gpt-4o');
+  });
+
+  it('activates another provider with its stored config unchanged', async () => {
+    const { onSave } = await renderForm(TWO_PROVIDERS);
+
+    selectProvider('custom');
+    clickButton('Сохранить');
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0]?.[0]).toEqual({
+      activeProvider: 'custom',
+      config: { model: 'Артемида', url: 'http://127.0.0.1:8080' },
+    });
+  });
+
+  it('cancelling returns to the active provider and its saved fields', async () => {
+    await renderForm(TWO_PROVIDERS);
+
+    changeModel('gpt-4.1');
+    clickButton('Отменить');
+    expect(fieldValue('Модель')).toBe('gpt-4o');
+
+    selectProvider('custom');
+    clickButton('Отменить');
+    expect(fieldValue('Провайдер')).toBe('openai');
+    expect(fieldValue('Модель')).toBe('gpt-4o');
+  });
+
+  it('takes the address placeholder from the provider catalog', async () => {
+    await renderForm(TWO_PROVIDERS);
+    expect(screen.getByLabelText<HTMLInputElement>('Base URL').placeholder).toBe('https://api.openai.com/v1');
+
+    selectProvider('custom');
+    expect(screen.getByLabelText<HTMLInputElement>('Base URL').placeholder).toBe('http://127.0.0.1:5001');
+  });
+
+  it('refuses an address without a scheme on its field and sends nothing', async () => {
+    const { onSave } = await renderForm(OPENAI_WITH_SAVED_KEY);
+
+    changeUrl('127.0.0.1:5001');
+    clickButton('Сохранить');
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/со схемой http или https/u);
+    expect(screen.getByLabelText('Base URL').getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('a refetch replaces the untouched fields and keeps the edited ones', async () => {
+    const { showSnapshot } = await renderForm(OPENAI_WITH_SAVED_KEY);
+    changeModel('черновик');
+
+    showSnapshot({
+      ...OPENAI_WITH_SAVED_KEY,
+      providerConfigs: { openai: { apiKeyConfigured: true, model: 'gpt-5', url: 'https://proxy.example/v1' } },
+    });
+
+    await waitFor(() => expect(fieldValue('Base URL')).toBe('https://proxy.example/v1'));
+    expect(fieldValue('Модель')).toBe('черновик');
+  });
+
+  it('shows why the model list failed until the settings are saved', async () => {
+    stubFetch().mockRejectedValue(new TypeError('Failed to fetch'));
+    await renderForm(OPENAI_WITH_SAVED_KEY);
+
+    clickButton('Список моделей');
+    expect(await screen.findByText('Не удалось получить список моделей.')).toBeDefined();
+
+    changeModel('gpt-4.1');
+    clickButton('Сохранить');
+    await waitFor(() => expect(screen.queryByText('Не удалось получить список моделей.')).toBeNull());
   });
 });
