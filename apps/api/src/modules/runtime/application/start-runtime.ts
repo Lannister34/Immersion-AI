@@ -3,8 +3,8 @@ import path from 'node:path';
 
 import type { RuntimeOverviewResponse, RuntimeStartCommand } from '@immersion/contracts/runtime';
 
-import { isSameModelFile } from '../domain/same-model-file.js';
 import { type GetRuntimeOverviewDependencies, getRuntimeOverview } from './get-runtime-overview.js';
+import { isScannedModelFile } from './is-scanned-model-file.js';
 import { DEFAULT_RUNTIME_CONTEXT_SIZE } from './runtime-config.js';
 import {
   RuntimeBinaryMissingError,
@@ -13,6 +13,7 @@ import {
 } from './runtime-errors.js';
 import type { LaunchContextSource } from './runtime-ports.js';
 import type { RuntimeProcess } from './runtime-process.js';
+import { scanConfiguredModels } from './scan-configured-models.js';
 
 export interface StartRuntimeDependencies extends GetRuntimeOverviewDependencies {
   readonly launchContext: LaunchContextSource;
@@ -20,8 +21,8 @@ export interface StartRuntimeDependencies extends GetRuntimeOverviewDependencies
 }
 
 async function resolveLaunchContextSize(modelPath: string, dependencies: StartRuntimeDependencies): Promise<number> {
-  const overview = await getRuntimeOverview(dependencies);
-  const model = overview.models.find((candidate) => isSameModelFile(candidate.path, modelPath, process.platform));
+  const { scan } = await scanConfiguredModels(dependencies);
+  const model = scan.models.find((candidate) => isScannedModelFile(candidate, modelPath));
   const contextSize = dependencies.launchContext.contextSizeForModel(model?.name ?? path.basename(modelPath));
 
   return contextSize > 0 ? contextSize : DEFAULT_RUNTIME_CONTEXT_SIZE;

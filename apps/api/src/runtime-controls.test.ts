@@ -8,6 +8,7 @@ import {
 } from '@immersion/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
+import { linkDirectory } from './test-support/link-directory.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
 const RUNTIME_CONFIG = { port: 5001, gpuLayers: 0, contextSize: 8192, flashAttention: false, threads: 0 };
@@ -23,11 +24,11 @@ describe('runtime control routes', () => {
     api().fakeRuntime().runAs({ modelPath, port: 5001 });
   }
 
-  async function scanModelsIn(modelsDir: string) {
+  async function scanModelsIn(...modelsDirs: string[]) {
     const response = await api().app.inject({
       method: 'PUT',
       url: '/api/runtime/config',
-      payload: { ...RUNTIME_CONFIG, modelsDirs: [modelsDir] },
+      payload: { ...RUNTIME_CONFIG, modelsDirs },
     });
 
     expect(response.statusCode).toBe(200);
@@ -226,6 +227,37 @@ describe('runtime control routes', () => {
     expect(await readActiveModels()).toEqual({
       'qwen/Квен-14B.Q4_K_M.gguf': true,
       'Квен-14B.Q4_K_M.gguf': false,
+    });
+  });
+
+  it('marks the one listed model active when it was started through the other link to its folder', async (context) => {
+    const modelsDir = await writeTwoModelsSharingAFileName();
+    const link = path.join(api().dataRoot, 'Ссылка на модели');
+    await linkDirectory(context, modelsDir, link);
+    await scanModelsIn(modelsDir, link);
+
+    runBuiltinServer(path.join(link, 'qwen', 'Квен-14B.Q4_K_M.gguf'));
+
+    expect(await readActiveModels()).toEqual({
+      'qwen/Квен-14B.Q4_K_M.gguf': true,
+      'Квен-14B.Q4_K_M.gguf': false,
+    });
+  });
+
+  it('marks only the started name active when a link to a nested folder lists its model under two names', async (context) => {
+    const modelsDir = path.join(api().dataRoot, 'Модели');
+    const folder = path.join(modelsDir, 'Автор', 'Гемма');
+    const link = path.join(api().dataRoot, 'Ссылка на Гемму');
+    await fs.mkdir(folder, { recursive: true });
+    await fs.writeFile(path.join(folder, 'Гемма-12B.gguf'), 'gguf');
+    await linkDirectory(context, folder, link);
+    await scanModelsIn(modelsDir, link);
+
+    runBuiltinServer(path.join(folder, 'Гемма-12B.gguf'));
+
+    expect(await readActiveModels()).toEqual({
+      'Автор/Гемма/Гемма-12B.gguf': true,
+      'Гемма-12B.gguf': false,
     });
   });
 
