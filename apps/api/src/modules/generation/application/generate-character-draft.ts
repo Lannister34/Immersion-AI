@@ -1,3 +1,4 @@
+import { CHARACTER_FIELD_MAX_LENGTH } from '@immersion/contracts/fields';
 import {
   type CharacterDraftFields,
   type GenerateCharacterDraftCommand,
@@ -98,12 +99,15 @@ function normalizeCharacterDraft(
 ): GenerateCharacterDraftResponse {
   const record = asJsonRecord(parsed, 'черновика персонажа');
   const draft = {
-    description: normalizeDraftText(record.description, 20_000),
-    exampleDialogue: normalizeDraftText(record.exampleDialogue ?? record.mes_example, 20_000),
-    firstMessage: normalizeDraftText(record.firstMessage ?? record.first_mes, 20_000),
-    name: normalizeDraftText(record.name, 200),
-    personality: normalizeDraftText(record.personality, 5_000),
-    scenario: normalizeDraftText(record.scenario, 5_000),
+    description: normalizeDraftText(record.description, CHARACTER_FIELD_MAX_LENGTH.description),
+    exampleDialogue: normalizeDraftText(
+      record.exampleDialogue ?? record.mes_example,
+      CHARACTER_FIELD_MAX_LENGTH.exampleDialogue,
+    ),
+    firstMessage: normalizeDraftText(record.firstMessage ?? record.first_mes, CHARACTER_FIELD_MAX_LENGTH.firstMessage),
+    name: normalizeDraftText(record.name, CHARACTER_FIELD_MAX_LENGTH.name),
+    personality: normalizeDraftText(record.personality, CHARACTER_FIELD_MAX_LENGTH.personality),
+    scenario: normalizeDraftText(record.scenario, CHARACTER_FIELD_MAX_LENGTH.scenario),
     tags: normalizeDraftTags(record.tags),
   };
 
