@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { act, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { apiClient } from '../../../shared/api/app-api-client';
 import { buildChatSession } from '../../../test-support/chat-session-fixture';
 import { buildRunningJob } from '../../../test-support/generation-job-fixture';
 import { renderHookWithProviders } from '../../../test-support/render-with-providers';
@@ -59,7 +60,9 @@ describe('useGenerationJobEvents', () => {
   it('opens the event stream of the active job', async () => {
     await renderJobEvents();
 
-    expect(eventSources.opened.map((stream) => stream.url)).toEqual([`/api/generation/jobs/${JOB_ID}/events`]);
+    expect(eventSources.opened.map((stream) => stream.url)).toEqual([
+      apiClient.url(`/api/generation/jobs/${JOB_ID}/events`),
+    ]);
   });
 
   it('a failing event stream reconnects after a doubling delay', async () => {
