@@ -13,7 +13,7 @@ import { type ChatIndex, InMemoryChatIndex } from '../modules/indexing/index.js'
 import { createFileLorebookStore } from '../modules/lorebooks/index.js';
 import { heuristicTokenCounter } from '../modules/prompting/index.js';
 import type { VisionProbe } from '../modules/providers/index.js';
-import { LlmProcessManager, ModelDirectoryScanner } from '../modules/runtime/index.js';
+import { type DirectoryPicker, LlmProcessManager, ModelDirectoryScanner } from '../modules/runtime/index.js';
 import { createFileScenarioStore } from '../modules/scenarios/index.js';
 import { UserSettingsFile } from '../modules/settings/index.js';
 import type { Clock } from '../platform/clock/clock.js';
@@ -93,6 +93,7 @@ describe('createApiDependencies', () => {
     const userSettings = createInMemoryUserSettings();
     const runtimeProcess = new FakeRuntimeProcess({ defaultModelsDir: path.join(projectRoot, 'models') });
     const modelScanner = new ModelDirectoryScanner({ clock, logger });
+    const directoryPicker: DirectoryPicker = { pick: () => Promise.resolve(null) };
 
     const dependencies = createApiDependencies(parseApiConfig({}, projectRoot), {
       characterStore,
@@ -100,6 +101,7 @@ describe('createApiDependencies', () => {
       chatIndex,
       chatRepository,
       clock,
+      directoryPicker,
       generationJobs,
       httpFetch,
       logger,
@@ -127,6 +129,7 @@ describe('createApiDependencies', () => {
     expect(dependencies.userSettings).toBe(userSettings);
     expect(dependencies.runtimeProcess).toBe(runtimeProcess);
     expect(dependencies.modelScanner).toBe(modelScanner);
+    expect(dependencies.directoryPicker).toBe(directoryPicker);
   });
 
   it('builds library stores, a chat repository, chat index, job registry, token counter and vision probe of its own for every app', () => {

@@ -38,6 +38,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     chatRepository,
     clock,
     config,
+    directoryPicker,
     generationJobs,
     httpFetch,
     logger,
@@ -56,6 +57,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
   const settings = createSettingsModule({ userSettings });
   const runtime = createRuntimeModule({
     dataRoot: config.dataRoot,
+    directoryPicker,
     generationActivity: {
       hasActiveGeneration: () => trackedCompletions.hasInFlightCompletion() || generationJobs.hasActiveJob(),
     },

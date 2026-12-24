@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  PathPickerUnsupportedError,
   RuntimeBinaryMissingError,
   RuntimeModelNotFoundError,
   RuntimeProjectorNotFoundError,
 } from '../../application/runtime-errors.js';
-import { PathPickerUnsupportedError } from '../../infrastructure/directory-picker-invocation.js';
 import { runtimeProblems } from './runtime-problems.js';
 
 describe('runtimeProblems', () => {

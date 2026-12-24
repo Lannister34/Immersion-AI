@@ -10,6 +10,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { SerialQueue } from '../../../../platform/concurrency/serial-queue.js';
 import { parseRequest } from '../../../../platform/http/parse-request.js';
 import { applyRuntimeContext } from '../../application/apply-runtime-context.js';
+import type { DirectoryPicker } from '../../application/directory-picker.js';
 import { getRuntimeLogs } from '../../application/get-runtime-logs.js';
 import { type GetRuntimeOverviewDependencies, getRuntimeOverview } from '../../application/get-runtime-overview.js';
 import type { ModelScanner } from '../../application/model-scanner.js';
@@ -19,9 +20,9 @@ import type { RuntimeProcess } from '../../application/runtime-process.js';
 import { startRuntime } from '../../application/start-runtime.js';
 import { stopRuntime } from '../../application/stop-runtime.js';
 import { updateRuntimeConfig } from '../../application/update-runtime-config.js';
-import { pickNativeDirectory } from '../../infrastructure/native-directory-picker.js';
 
 export interface RuntimeRoutesDependencies extends GetRuntimeOverviewDependencies {
+  readonly directoryPicker: DirectoryPicker;
   readonly generationActivity: GenerationActivity;
   readonly launchContext: LaunchContextSource;
   readonly lifecycle: SerialQueue;
@@ -54,7 +55,7 @@ export function createRuntimeRoutes(dependencies: RuntimeRoutesDependencies): Fa
 
     app.post('/pick-directory', async (request) => {
       const command = parseRequest(PickRuntimeDirectoryCommandSchema, request.body);
-      const path = await pickNativeDirectory(command.initialPath ?? '');
+      const path = await dependencies.directoryPicker.pick(command.initialPath ?? '');
 
       return PickRuntimeDirectoryResponseSchema.parse({ path });
     });

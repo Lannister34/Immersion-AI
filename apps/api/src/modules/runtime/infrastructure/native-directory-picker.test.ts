@@ -1,125 +1,103 @@
-import type { ExecFileException, ExecFileOptions } from 'node:child_process';
+import { describe, expect, it, vi } from 'vitest';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-import { PathPickerUnsupportedError, PICKER_INITIAL_PATH_ENV } from './directory-picker-invocation.js';
-import { pickNativeDirectory } from './native-directory-picker.js';
-
-interface ExecFileResult {
-  stderr: string;
-  stdout: string;
-}
-
-type ExecFileCallback = (error: ExecFileException | null, result?: ExecFileResult) => void;
-
-type ExecFileWithCallback = (
-  file: string,
-  args: readonly string[],
-  options: ExecFileOptions,
-  callback: ExecFileCallback,
-) => void;
-
-const execFileMock = vi.hoisted(() => vi.fn<ExecFileWithCallback>());
-
-vi.mock('node:child_process', () => ({ execFile: execFileMock }));
+import {
+  CommandNotFoundError,
+  type CommandResult,
+  type CommandRunner,
+} from '../../../platform/process/command-runner.js';
+import { PathPickerUnsupportedError } from '../application/runtime-errors.js';
+import { createNativeDirectoryPicker } from './native-directory-picker.js';
 
 const HOSTILE_PATH = `D:/Модели’; Write-Output "INJECTED"; # it's $env:HOME;`;
 
-function answerPickerWith(error: ExecFileException | null, stdout = '') {
-  execFileMock.mockImplementation((_file, _args, _options, callback) => {
-    callback(error, error ? undefined : { stderr: '', stdout });
-  });
+function pickerAnswering(platform: NodeJS.Platform, result: Partial<CommandResult>) {
+  const commandRunner = vi.fn<CommandRunner>().mockResolvedValue({ exitCode: 0, stderr: '', stdout: '', ...result });
+
+  return { commandRunner, picker: createNativeDirectoryPicker({ commandRunner, platform }) };
 }
 
-function exitWith(code: number, stderr = ''): ExecFileException {
-  return Object.assign(new Error(`Command failed with exit code ${code}`), { code, stderr });
+function pickerFailing(platform: NodeJS.Platform, error: Error) {
+  return createNativeDirectoryPicker({ commandRunner: vi.fn<CommandRunner>().mockRejectedValue(error), platform });
 }
 
-beforeEach(() => {
-  execFileMock.mockReset();
-});
+describe('createNativeDirectoryPicker', () => {
+  it.each<[NodeJS.Platform, string]>([
+    ['win32', 'D:\\Модели’\r\n'],
+    ['darwin', '/Users/me/Модели’/\n'],
+    ['linux', '/home/me/Модели’\n'],
+  ])('returns the directory the %s dialog printed', async (platform, stdout) => {
+    const { picker } = pickerAnswering(platform, { stdout });
 
-describe('pickNativeDirectory', () => {
-  it('returns the directory the dialog printed', async () => {
-    answerPickerWith(null, 'D:\\models\n');
-
-    await expect(pickNativeDirectory('', 'win32')).resolves.toBe('D:\\models');
+    await expect(picker.pick('')).resolves.toBe(stdout.trim());
   });
 
-  it('hands the Windows dialog its initial path through the environment, never the command line', async () => {
-    answerPickerWith(null, 'D:\\models\n');
+  it('hands the Windows dialog its initial path through stdin, never the command line', async () => {
+    const { commandRunner, picker } = pickerAnswering('win32', { stdout: 'D:\\models\r\n' });
 
-    await pickNativeDirectory(HOSTILE_PATH, 'win32');
+    await picker.pick(HOSTILE_PATH);
 
-    const [command, args, options] = execFileMock.mock.calls[0] ?? [];
+    const [command, args, options] = commandRunner.mock.calls[0] ?? [];
 
     expect(command).toBe('powershell');
-    expect(args?.some((argument) => argument.includes(HOSTILE_PATH))).toBe(false);
-    expect(options?.env?.[PICKER_INITIAL_PATH_ENV]).toBe(HOSTILE_PATH);
+    expect(args?.join('\n')).not.toContain('INJECTED');
+    expect(Buffer.from(options?.input ?? '', 'base64').toString('utf8')).toBe(HOSTILE_PATH);
   });
 
   it('reads empty output as a cancel on Windows, where the script prints nothing for a closed dialog', async () => {
-    answerPickerWith(null, '\r\n');
-
-    await expect(pickNativeDirectory('', 'win32')).resolves.toBeNull();
+    await expect(pickerAnswering('win32', { stdout: '\r\n' }).picker.pick('')).resolves.toBeNull();
   });
 
-  it('reports a failed PowerShell script on Windows instead of treating it as a cancel', async () => {
-    answerPickerWith(exitWith(1));
+  it('reports a failed PowerShell script on Windows with its message instead of treating it as a cancel', async () => {
+    const { picker } = pickerAnswering('win32', { exitCode: 1, stderr: 'Add-Type : отказано в доступе' });
 
-    await expect(pickNativeDirectory('', 'win32')).rejects.toThrow('exit code 1');
+    await expect(picker.pick('')).rejects.toThrow('exited with code 1: Add-Type : отказано в доступе');
   });
 
   it('reads a user cancel on macOS as a cancel and any other AppleScript error as a failure', async () => {
-    answerPickerWith(exitWith(1, 'execution error: User canceled. (-128)'));
-    await expect(pickNativeDirectory('', 'darwin')).resolves.toBeNull();
+    const canceled = pickerAnswering('darwin', { exitCode: 1, stderr: 'execution error: User canceled. (-128)' });
+    const failed = pickerAnswering('darwin', { exitCode: 1, stderr: 'execution error: Can’t make file. (-1700)' });
 
-    answerPickerWith(exitWith(1, 'execution error: Can’t make file. (-1700)'));
-    await expect(pickNativeDirectory('', 'darwin')).rejects.toThrow('exit code 1');
+    await expect(canceled.picker.pick('')).resolves.toBeNull();
+    await expect(failed.picker.pick('')).rejects.toThrow('exited with code 1');
   });
 
   it('reads the zenity cancel button as a cancel', async () => {
-    answerPickerWith(exitWith(1));
-
-    await expect(pickNativeDirectory('', 'linux')).resolves.toBeNull();
+    await expect(pickerAnswering('linux', { exitCode: 1 }).picker.pick('')).resolves.toBeNull();
   });
 
-  it('reports the picker as unsupported when zenity cannot open a display, in either GTK wording', async () => {
-    answerPickerWith(exitWith(1, 'Gtk-WARNING **: cannot open display: :0'));
-    await expect(pickNativeDirectory('', 'linux')).rejects.toBeInstanceOf(PathPickerUnsupportedError);
+  it.each([
+    'Gtk-WARNING **: cannot open display: :0',
+    'Gtk-WARNING **: 12:00:00: Failed to open display',
+  ])('reports the picker as unsupported when zenity cannot open a display: %s', async (stderr) => {
+    const { picker } = pickerAnswering('linux', { exitCode: 1, stderr });
 
-    answerPickerWith(exitWith(1, 'Gtk-WARNING **: 12:00:00: Failed to open display'));
-    await expect(pickNativeDirectory('', 'linux')).rejects.toBeInstanceOf(PathPickerUnsupportedError);
+    await expect(picker.pick('')).rejects.toBeInstanceOf(PathPickerUnsupportedError);
   });
 
   it('reports a dialog tool that exited with another code instead of treating it as a cancel', async () => {
-    answerPickerWith(exitWith(255));
-
-    await expect(pickNativeDirectory('', 'linux')).rejects.toThrow('exit code 255');
+    await expect(pickerAnswering('linux', { exitCode: 255 }).picker.pick('')).rejects.toThrow('exited with code 255');
   });
 
   it('reports a dialog killed by the timeout instead of treating it as a cancel', async () => {
-    answerPickerWith(
-      Object.assign(new Error('Command failed: zenity'), { code: null, killed: true, signal: 'SIGTERM' as const }),
-    );
+    const killed = Object.assign(new Error('Command failed: zenity'), { killed: true });
 
-    await expect(pickNativeDirectory('', 'linux')).rejects.toThrow('Command failed: zenity');
+    await expect(pickerFailing('linux', killed).pick('')).rejects.toBe(killed);
   });
 
   it('reports a dialog tool that exited without printing a path on Linux instead of treating it as a cancel', async () => {
-    answerPickerWith(null, '');
-
-    await expect(pickNativeDirectory('', 'linux')).rejects.toThrow('without printing a path');
+    await expect(pickerAnswering('linux', {}).picker.pick('')).rejects.toThrow('without printing a path');
   });
 
   it('reports the picker as unsupported when the dialog tool is not installed', async () => {
-    answerPickerWith(Object.assign(new Error('spawn zenity ENOENT'), { code: 'ENOENT' }));
+    const picker = pickerFailing('linux', new CommandNotFoundError('zenity'));
 
-    await expect(pickNativeDirectory('', 'linux')).rejects.toBeInstanceOf(PathPickerUnsupportedError);
+    await expect(picker.pick('')).rejects.toBeInstanceOf(PathPickerUnsupportedError);
   });
 
-  it('reports the picker as unsupported on a platform without a dialog tool, before spawning anything', async () => {
-    await expect(pickNativeDirectory('', 'freebsd')).rejects.toBeInstanceOf(PathPickerUnsupportedError);
-    expect(execFileMock).not.toHaveBeenCalled();
+  it('reports the picker as unsupported on a platform without a dialog tool, before running anything', async () => {
+    const { commandRunner, picker } = pickerAnswering('freebsd', {});
+
+    await expect(picker.pick('')).rejects.toBeInstanceOf(PathPickerUnsupportedError);
+    expect(commandRunner).not.toHaveBeenCalled();
   });
 });

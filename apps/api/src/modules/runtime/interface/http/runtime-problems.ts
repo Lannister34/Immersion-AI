@@ -2,6 +2,7 @@ import { problem } from '../../../../platform/http/problem.js';
 import { createProblemTable, type ProblemTable, problemFor } from '../../../../platform/http/problem-table.js';
 import {
   GenerationInProgressError,
+  PathPickerUnsupportedError,
   RuntimeBinaryMissingError,
   RuntimeContextApplyFailedError,
   RuntimeLaunchUnknownError,
@@ -9,7 +10,6 @@ import {
   RuntimeNotRunningError,
   RuntimeProjectorNotFoundError,
 } from '../../application/runtime-errors.js';
-import { PathPickerUnsupportedError } from '../../infrastructure/directory-picker-invocation.js';
 
 export const runtimeProblems: ProblemTable = createProblemTable(
   problemFor(RuntimeModelNotFoundError, (error) => problem(400, 'runtime_model_not_found', error.message)),

@@ -65,3 +65,10 @@ export class RuntimeContextApplyFailedError extends Error {
     this.name = 'RuntimeContextApplyFailedError';
   }
 }
+
+export class PathPickerUnsupportedError extends Error {
+  constructor() {
+    super('Native directory picker is not available on this platform.');
+    this.name = 'PathPickerUnsupportedError';
+  }
+}

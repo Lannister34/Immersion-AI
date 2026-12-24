@@ -24,6 +24,8 @@ import {
   type VisionProbe,
 } from '../modules/providers/index.js';
 import {
+  createNativeDirectoryPicker,
+  type DirectoryPicker,
   getRunningRuntimeEndpoint,
   LlmProcessManager,
   ModelDirectoryScanner,
@@ -40,6 +42,7 @@ import { createSerialQueue } from '../platform/concurrency/serial-queue.js';
 import { type ApiLogger, createApiLogger } from '../platform/logging/api-logger.js';
 import { globalHttpFetch } from '../platform/outbound-http/global-http-fetch.js';
 import type { HttpFetch } from '../platform/outbound-http/http-fetch.js';
+import { nodeCommandRunner } from '../platform/process/node-command-runner.js';
 import { createBuiltinTokenizeTargetResolver } from './resolve-builtin-tokenize-target.js';
 
 export interface ApiDependencies {
@@ -50,6 +53,7 @@ export interface ApiDependencies {
   readonly userSettings: UserSettingsDocument;
   readonly runtimeProcess: RuntimeProcess;
   readonly modelScanner: ModelScanner;
+  readonly directoryPicker: DirectoryPicker;
   readonly chatCompletionClient: ChatCompletionClient;
   readonly characterStore: CharacterStore;
   readonly lorebookStore: LorebookStore;
@@ -109,6 +113,9 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
     userSettings,
     runtimeProcess,
     modelScanner,
+    directoryPicker:
+      overrides.directoryPicker ??
+      createNativeDirectoryPicker({ commandRunner: nodeCommandRunner, platform: process.platform }),
     chatCompletionClient: overrides.chatCompletionClient ?? createChatCompletionClient({ httpFetch, logger }),
     characterStore:
       overrides.characterStore ??
