@@ -27,9 +27,8 @@ export function ModelDirsCard({ dirsStatus, serverConfig }: ModelDirsCardProps) 
 
   const saveMutation = useMutation({
     mutationFn: (command: RuntimeConfigCommand) => saveRuntimeConfig(command),
-    onSuccess: async (overview: RuntimeOverviewResponse) => {
+    onSuccess: (overview: RuntimeOverviewResponse) => {
       queryClient.setQueryData(runtimeOverviewQueryKey, overview);
-      await queryClient.invalidateQueries({ queryKey: runtimeOverviewQueryKey });
     },
   });
 
