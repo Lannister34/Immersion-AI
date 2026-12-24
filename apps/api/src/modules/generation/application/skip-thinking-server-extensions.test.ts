@@ -12,7 +12,7 @@ import { openAiChatCompletion } from '../../../test-support/provider-responses.j
 import { resolveChatGenerationSettings } from '../../prompting/index.js';
 import { createProvidersModule } from '../../providers/index.js';
 import { createSettingsModule, type UserSettingsRecord } from '../../settings/index.js';
-import { createChatCompletionClient } from '../infrastructure/provider-clients/create-chat-completion-client.js';
+import { ProviderChatCompletionClient } from '../infrastructure/provider-clients/provider-chat-completion-client.js';
 import type { ChatCompletionClient } from './chat-completion-client.js';
 import { generateCharacterAvatarPrompt } from './generate-character-avatar-prompt.js';
 import { generateCharacterDraft } from './generate-character-draft.js';
@@ -134,7 +134,7 @@ describe('llama-server counts reasoning tokens against max_tokens, so drafts ask
     useProviderSettings(LOCAL_PROVIDER_SETTINGS);
     const http = stubProviderReply();
 
-    await generate(createChatCompletionClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }));
+    await generate(new ProviderChatCompletionClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }));
 
     expect(onlyRequestBody(http)).toMatchObject({ chat_template_kwargs: { enable_thinking: false } });
   });
@@ -143,7 +143,7 @@ describe('llama-server counts reasoning tokens against max_tokens, so drafts ask
     useProviderSettings(CLOUD_PROVIDER_SETTINGS);
     const http = stubProviderReply();
 
-    await generate(createChatCompletionClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }));
+    await generate(new ProviderChatCompletionClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }));
 
     expect(onlyRequestBody(http)).not.toHaveProperty('chat_template_kwargs');
   });
