@@ -223,6 +223,18 @@ describe('ModelDirectoryScanner', () => {
     ]);
   });
 
+  it('does not warn about duplicate models for a folder it could not open', async () => {
+    const folder = path.join(root, 'Закрытая папка');
+    const { capture, scanner } = createScanner();
+    vi.spyOn(fs, 'opendir').mockRejectedValue(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+    vi.spyOn(fs, 'realpath').mockRejectedValue(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+
+    const scan = await scanner.scan([folder]);
+
+    expect(scan).toEqual({ directories: [{ path: folder, exists: false }], models: [] });
+    expect(capture.lines).toEqual([]);
+  });
+
   it('does not follow a junction, so a link back to the root cannot loop', async () => {
     await writeModel('author', 'model.gguf');
     await fs.symlink(root, path.join(root, 'author', 'loop'), 'junction');

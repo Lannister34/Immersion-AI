@@ -88,10 +88,12 @@ async function scanModels(modelsDirs: readonly string[]): Promise<ModelDirectori
 
     let realModelsDir = modelsDir;
 
-    try {
-      realModelsDir = (await realDirectoryPath(modelsDir)) ?? modelsDir;
-    } catch (error) {
-      unresolved.push({ directory: modelsDir, code: errnoCodeOf(error) });
+    if (walk.exists) {
+      try {
+        realModelsDir = (await realDirectoryPath(modelsDir)) ?? modelsDir;
+      } catch (error) {
+        unresolved.push({ directory: modelsDir, code: errnoCodeOf(error) });
+      }
     }
 
     for (const file of walk.files) {

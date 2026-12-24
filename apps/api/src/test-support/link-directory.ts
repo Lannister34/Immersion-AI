@@ -1,19 +1,23 @@
 import fs from 'node:fs/promises';
 
-import type { TestContext } from 'vitest';
+import { errnoCodeOf } from '../platform/errno.js';
 
 const LINKS_UNAVAILABLE_CODES = new Set(['EACCES', 'EINVAL', 'ENOSYS', 'ENOTSUP', 'EPERM', 'UNKNOWN']);
 
-export async function linkDirectory(context: Pick<TestContext, 'skip'>, target: string, link: string): Promise<void> {
+export interface SkippableTest {
+  skip(reason: string): never;
+}
+
+export async function linkDirectory(test: SkippableTest, target: string, link: string): Promise<void> {
   try {
     await fs.symlink(target, link, 'junction');
   } catch (error) {
-    const code = error instanceof Error && 'code' in error ? String(error.code) : '';
+    const code = errnoCodeOf(error);
 
-    if (!LINKS_UNAVAILABLE_CODES.has(code)) {
+    if (code === null || !LINKS_UNAVAILABLE_CODES.has(code)) {
       throw error;
     }
 
-    context.skip(`this platform cannot create a directory link in the temporary folder: ${code}`);
+    test.skip(`this platform cannot create a directory link in the temporary folder: ${code}`);
   }
 }
