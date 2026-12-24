@@ -8,11 +8,9 @@ export {
 export {
   buildPromptInputSnapshot,
   type PromptCharacterSnapshot,
-  type PromptResponseLanguage,
-  type PromptTranscriptRole,
 } from './prompt-input-snapshot.js';
 export type { PromptTemplateSourceKind } from './prompt-source.js';
-export type { PromptVariableValues } from './prompt-variable-registry.js';
+export { buildPromptVariableValues, type PromptVariableSource } from './prompt-variable-values.js';
 export { type PromptTemplateDiagnostics, renderPromptTemplate } from './render-prompt-template.js';
 export { type ReplyBudgetSettings, replyLimitExceedsContext } from './reply-limit-exceeds-context.js';
 export type { ReplyTokenLimit } from './reply-token-limit.js';
