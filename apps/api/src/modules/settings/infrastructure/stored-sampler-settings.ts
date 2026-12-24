@@ -76,6 +76,10 @@ function decodePresets(document: UserSettingsRecord, ignoredFields: string[]): S
   return [first, ...rest];
 }
 
+function collectPresetIds(presets: SamplerSettings['presets']): ReadonlySet<string> {
+  return new Set(presets.map((preset) => preset.id));
+}
+
 function decodeChosenPresetId(
   document: UserSettingsRecord,
   presetIds: ReadonlySet<string>,
@@ -88,6 +92,10 @@ function decodeChosenPresetId(
   if (stored !== undefined) ignoredFields.push('activePresetId');
 
   return null;
+}
+
+function resolveBoundPresetId(storedPresetId: string, presetIds: ReadonlySet<string>): string | undefined {
+  return [storedPresetId, storedPresetId.trim()].find((presetId) => presetIds.has(presetId));
 }
 
 function decodeModelBindings(
@@ -111,9 +119,9 @@ function decodeModelBindings(
     }
 
     const modelName = storedModelName.trim();
-    const presetId = storedPresetId.trim();
+    const presetId = resolveBoundPresetId(storedPresetId, presetIds);
 
-    if (modelName.length > 0 && presetIds.has(presetId) && !modelBindings.has(modelName)) {
+    if (modelName.length > 0 && presetId !== undefined && !modelBindings.has(modelName)) {
       modelBindings.set(modelName, presetId);
     }
   }
@@ -124,7 +132,7 @@ function decodeModelBindings(
 export function decodeSamplerSettings(document: UserSettingsRecord): DecodedSamplerSettings {
   const ignoredFields: string[] = [];
   const presets = decodePresets(document, ignoredFields);
-  const presetIds = new Set(presets.map((preset) => preset.id));
+  const presetIds = collectPresetIds(presets);
 
   return {
     settings: {
@@ -166,18 +174,24 @@ function encodePresets({ current, next, document }: EncodeSamplerSettingsInput):
   return [...storedEntries, ...Array.from(unwrittenPresets.values(), encodePreset)];
 }
 
-function findRemovedPresetIds({ current, next }: EncodeSamplerSettingsInput): ReadonlySet<string> {
-  const nextPresetIds = new Set(next.presets.map((preset) => preset.id));
+function isBoundToRemovedPreset(
+  storedPresetId: unknown,
+  currentPresetIds: ReadonlySet<string>,
+  nextPresetIds: ReadonlySet<string>,
+): boolean {
+  if (typeof storedPresetId !== 'string') return false;
 
-  return new Set(current.presets.map((preset) => preset.id).filter((presetId) => !nextPresetIds.has(presetId)));
+  const presetId = resolveBoundPresetId(storedPresetId, currentPresetIds);
+
+  return presetId !== undefined && !nextPresetIds.has(presetId);
 }
 
 function findChangedModelNames(
   { current, next }: EncodeSamplerSettingsInput,
-  removedPresetIds: ReadonlySet<string>,
+  nextPresetIds: ReadonlySet<string>,
 ): ReadonlySet<string> {
   const unboundNames = [...current.modelBindings]
-    .filter(([modelName, presetId]) => !next.modelBindings.has(modelName) && !removedPresetIds.has(presetId))
+    .filter(([modelName, presetId]) => !next.modelBindings.has(modelName) && nextPresetIds.has(presetId))
     .map(([modelName]) => modelName);
   const reboundNames = [...next.modelBindings]
     .filter(([modelName, presetId]) => current.modelBindings.get(modelName) !== presetId)
@@ -187,9 +201,10 @@ function findChangedModelNames(
 }
 
 function encodeModelPresetMap(input: EncodeSamplerSettingsInput): unknown {
-  const { next, document } = input;
-  const removedPresetIds = findRemovedPresetIds(input);
-  const changedModelNames = findChangedModelNames(input, removedPresetIds);
+  const { current, next, document } = input;
+  const currentPresetIds = collectPresetIds(current.presets);
+  const nextPresetIds = collectPresetIds(next.presets);
+  const changedModelNames = findChangedModelNames(input, nextPresetIds);
   const stored = document.modelPresetMap;
 
   if (changedModelNames.size === 0 && !isStoredObject(stored)) return stored;
@@ -197,7 +212,7 @@ function encodeModelPresetMap(input: EncodeSamplerSettingsInput): unknown {
   const encoded = new Map<string, unknown>();
 
   for (const [storedModelName, storedPresetId] of isStoredObject(stored) ? Object.entries(stored) : []) {
-    if (typeof storedPresetId === 'string' && removedPresetIds.has(storedPresetId.trim())) continue;
+    if (isBoundToRemovedPreset(storedPresetId, currentPresetIds, nextPresetIds)) continue;
 
     const modelName = storedModelName.trim();
     const presetId = next.modelBindings.get(modelName);

@@ -226,6 +226,39 @@ describe('encodeSamplerSettings', () => {
     });
   });
 
+  describe('with two presets whose ids are equal after trimming', () => {
+    const samplerPresets = [storedSamplerPreset('x', 'Без пробелов'), storedSamplerPreset(' x ', 'С пробелами')];
+    const document = { modelPresetMap: { 'Гемма.gguf': 'x', 'Квен.gguf': ' x ', 'Фи.gguf': 'x ' }, samplerPresets };
+
+    it('reads a binding as its exact preset and trims the id only when no preset has it', () => {
+      expect(decodeSamplerSettings(document).settings.modelBindings).toEqual(
+        new Map([
+          ['Гемма.gguf', 'x'],
+          ['Квен.gguf', ' x '],
+          ['Фи.gguf', 'x'],
+        ]),
+      );
+    });
+
+    it.each([
+      ['both presets', samplerPresets],
+      ['only the spaced preset', [storedSamplerPreset(' x ', 'С пробелами')]],
+    ])('reads back a binding to the spaced preset with %s stored', (_label, stored) => {
+      const written = changed({ samplerPresets: stored }, (current) => bindModel(current, 'Квен.gguf', ' x '));
+
+      expect(decodeSamplerSettings(written).settings.modelBindings).toEqual(new Map([['Квен.gguf', ' x ']]));
+    });
+
+    it.each([
+      ['x', { 'Квен.gguf': ' x ' }],
+      [' x ', { 'Гемма.gguf': 'x', 'Фи.gguf': 'x ' }],
+    ])('drops only the bindings read as the deleted preset "%s"', (presetId, modelPresetMap) => {
+      expect(changed(document, (current) => removeSamplerPreset(current, presetId)).modelPresetMap).toEqual(
+        modelPresetMap,
+      );
+    });
+  });
+
   describe('with two bindings whose names are equal after trimming', () => {
     const samplerPresets = [storedSamplerPreset('тёплый', 'Тёплый'), storedSamplerPreset('холодный', 'Холодный')];
     const document = { modelPresetMap: { ' Квен.gguf ': 'тёплый', 'Квен.gguf': 'холодный' }, samplerPresets };
