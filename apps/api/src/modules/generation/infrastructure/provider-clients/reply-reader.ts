@@ -1,6 +1,11 @@
 import { createReplySplitter, type ReplyChannel, type ReplyChunk } from '@immersion/domain/generation';
 
-import type { ChatCompletionRequest, ChatCompletionResponse } from '../../application/chat-completion-client.js';
+import type {
+  ChatCompletionFinishReason,
+  ChatCompletionRequest,
+  ChatCompletionResponse,
+  ChatCompletionUsage,
+} from '../../application/chat-completion-client.js';
 import {
   ProviderGenerationError,
   ProviderReplyTruncatedError,
@@ -13,7 +18,8 @@ import { readSseEvents, type ServerSentEvent } from './sse-event-reader.js';
 export interface ProviderStreamSink {
   reasoning(text: string): void;
   reply(text: string): void;
-  stoppedAtTokenLimit(): void;
+  finishReason(reason: ChatCompletionFinishReason): void;
+  usage(counts: Partial<ChatCompletionUsage>): void;
   completed(): void;
 }
 
@@ -22,6 +28,10 @@ export type ProviderStreamEventHandler = (event: ServerSentEvent, sink: Provider
 export interface ProviderReplyReaders {
   readJson(response: Response): Promise<ChatCompletionResponse>;
   readStreamEvent: ProviderStreamEventHandler;
+}
+
+function completeUsage({ completionTokens, promptTokens }: Partial<ChatCompletionUsage>): ChatCompletionUsage | null {
+  return completionTokens === undefined || promptTokens === undefined ? null : { completionTokens, promptTokens };
 }
 
 async function readProviderStream(
@@ -37,7 +47,8 @@ async function readProviderStream(
 
   const splitter = createReplySplitter();
   const collected: Record<ReplyChannel, string> = { reasoning: '', reply: '' };
-  let stoppedAtTokenLimit = false;
+  let finishReason: ChatCompletionFinishReason | null = null;
+  let usage: Partial<ChatCompletionUsage> = {};
   let completed = false;
 
   const emit = (chunks: ReplyChunk[]) => {
@@ -50,8 +61,11 @@ async function readProviderStream(
   const sink: ProviderStreamSink = {
     reasoning: (text) => emit([{ channel: 'reasoning', text }]),
     reply: (text) => emit(splitter.push(text)),
-    stoppedAtTokenLimit: () => {
-      stoppedAtTokenLimit = true;
+    finishReason: (reason) => {
+      finishReason ??= reason;
+    },
+    usage: (counts) => {
+      usage = { ...usage, ...counts };
     },
     completed: () => {
       completed = true;
@@ -68,7 +82,12 @@ async function readProviderStream(
 
   emit(splitter.flush());
 
-  return { content: collected.reply.trim(), reasoning: collected.reasoning.trim(), stoppedAtTokenLimit };
+  return {
+    content: collected.reply.trim(),
+    finishReason,
+    reasoning: collected.reasoning.trim(),
+    usage: completeUsage(usage),
+  };
 }
 
 async function readStreamedReply(
@@ -105,7 +124,7 @@ export async function readProviderReply(
       : await readers.readJson(response);
   const isDisallowedEmpty = !completion.content && !request.allowEmptyContent;
 
-  if (completion.stoppedAtTokenLimit && (isDisallowedEmpty || request.requireCompleteReply)) {
+  if (completion.finishReason === 'length' && (isDisallowedEmpty || request.requireCompleteReply)) {
     throw new ProviderReplyTruncatedError();
   }
 

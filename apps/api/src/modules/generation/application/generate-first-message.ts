@@ -120,7 +120,7 @@ export async function generateFirstMessage(
           role: 'assistant',
           content: completion.content,
           createdAt: dependencies.clock.now().toISOString(),
-          stoppedAtTokenLimit: completion.stoppedAtTokenLimit,
+          stoppedAtTokenLimit: completion.finishReason === 'length',
         },
       ],
       { expected: transcriptPreconditionOf(session.messages) },

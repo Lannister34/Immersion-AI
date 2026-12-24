@@ -42,7 +42,7 @@ export function openAiChatStream(
   ]);
 }
 
-export type OpenAiFinishReason = 'length' | 'stop';
+export type OpenAiFinishReason = 'content_filter' | 'length' | 'stop';
 
 export function openAiChatCompletion(content: string, finishReason: OpenAiFinishReason = 'stop'): Response {
   return Response.json({ choices: [{ finish_reason: finishReason, message: { content } }] });

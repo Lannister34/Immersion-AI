@@ -34,6 +34,7 @@ import {
   ModelDirectoryScanner,
   type ModelScanner,
   RuntimeConfigRepository,
+  type RuntimeConfigStore,
   type RuntimeProcess,
 } from '../modules/runtime/index.js';
 import { createFileScenarioStore, type ScenarioStore } from '../modules/scenarios/index.js';
@@ -54,6 +55,7 @@ export interface ApiDependencies {
   readonly httpFetch: HttpFetch;
   readonly userSettings: UserSettingsDocument;
   readonly runtimeProcess: RuntimeProcess;
+  readonly runtimeConfig: RuntimeConfigStore;
   readonly modelScanner: ModelScanner;
   readonly chatCompletionClient: ChatCompletionClient;
   readonly characterCards: CharacterCardStore;
@@ -92,13 +94,15 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
   const runtimeProcess =
     overrides.runtimeProcess ??
     new LlmProcessManager({ dataRoot: config.dataRoot, httpFetch, logger, projectRoot: config.projectRoot });
+  const runtimeConfig =
+    overrides.runtimeConfig ??
+    new RuntimeConfigRepository({
+      dataRoot: config.dataRoot,
+      defaultModelsDir: () => runtimeProcess.getEngineInfo().defaultModelsDir,
+      document: userSettings,
+      logger,
+    });
   const modelScanner = overrides.modelScanner ?? new ModelDirectoryScanner({ clock, logger });
-  const runtimeEndpoint = {
-    dataRoot: config.dataRoot,
-    modelScanner,
-    runtimeConfig: new RuntimeConfigRepository({ document: userSettings, runtimeProcess }),
-    runtimeProcess,
-  };
   const charactersDirectory = path.join(config.dataRoot, 'characters');
   const chatRepository =
     overrides.chatRepository ??
@@ -115,6 +119,7 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
     httpFetch,
     userSettings,
     runtimeProcess,
+    runtimeConfig,
     modelScanner,
     chatCompletionClient: overrides.chatCompletionClient ?? createChatCompletionClient({ httpFetch, logger }),
     characterCards:
@@ -143,7 +148,9 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
         resolveTokenizeTarget: createBuiltinTokenizeTargetResolver({
           log: logger,
           providers: { getProviderSettings: () => getProviderSettings({ providerSettings }) },
-          runtime: { getRunningRuntimeEndpoint: () => getRunningRuntimeEndpoint(runtimeEndpoint) },
+          runtime: {
+            getRunningRuntimeEndpoint: () => getRunningRuntimeEndpoint({ modelScanner, runtimeConfig, runtimeProcess }),
+          },
         }),
       }),
     visionProbe: overrides.visionProbe ?? new ProviderVisionProbe({ clock, httpFetch }),

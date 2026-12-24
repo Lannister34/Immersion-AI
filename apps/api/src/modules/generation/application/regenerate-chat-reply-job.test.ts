@@ -70,8 +70,9 @@ describe('regenerateChatReplyJob', () => {
     const settled = waitForSettledGenerationJob(registry, started.job.id);
     completion.resolve({
       content: 'Бармен говорит: «Мы улиток не обслуживаем».',
+      finishReason: 'stop',
       reasoning: '',
-      stoppedAtTokenLimit: false,
+      usage: null,
     });
 
     expect(await settled).toMatchObject({
@@ -122,8 +123,9 @@ describe('regenerateChatReplyJob', () => {
           completeChat: () =>
             Promise.resolve({
               content: 'Через неделю улитка возвращается.',
+              finishReason: 'stop',
               reasoning: '',
-              stoppedAtTokenLimit: false,
+              usage: null,
             }),
         },
         chats: chatsHeldAtReplace,

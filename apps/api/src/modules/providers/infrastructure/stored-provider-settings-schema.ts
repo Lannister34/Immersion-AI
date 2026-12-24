@@ -1,8 +1,6 @@
 import { ProviderModeSchema, ProviderTypeSchema } from '@immersion/contracts/providers';
 import { z } from 'zod';
 
-export const StoredObjectSchema = z.record(z.string(), z.unknown());
-
 export const StoredBackendModeSchema = ProviderModeSchema;
 
 export const StoredActiveProviderSchema = ProviderTypeSchema;

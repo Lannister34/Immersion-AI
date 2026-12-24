@@ -389,6 +389,31 @@ describe('ComfyUI node pack replay in external mode: success shapes change only 
       expect(completion.choices[0]).toMatchObject({ finish_reason: 'length', message: { content: '' } });
     });
 
+    it('answers the vision probe with 200 when its 8 tokens cut the reply, and says so in finish_reason', async () => {
+      api().http.on('POST', PROVIDER_CHAT_URL, () => openAiChatCompletion('The image shows a single', 'length'));
+
+      const completion = readAsTheNode(
+        await callAsTheNode('POST', '/v1/chat/completions', visionProbeBody(pngDataUrl(1, 1))),
+        OpenAiChatCompletionFixtureSchema,
+      );
+
+      expect(completion.choices[0]).toMatchObject({
+        finish_reason: 'length',
+        message: { content: 'The image shows a single' },
+      });
+    });
+
+    it('answers a reply the provider filtered away with empty content and finish_reason content_filter, which the nodes report', async () => {
+      api().http.on('POST', PROVIDER_CHAT_URL, () => openAiChatCompletion('', 'content_filter'));
+
+      const completion = readAsTheNode(
+        await callAsTheNode('POST', '/v1/chat/completions', qwenPrompterBody(64)),
+        OpenAiChatCompletionFixtureSchema,
+      );
+
+      expect(completion.choices[0]).toMatchObject({ finish_reason: 'content_filter', message: { content: '' } });
+    });
+
     it('answers a provider failure on /v1 with an error status, so the vision probe reads it as no vision', async () => {
       api().http.on('POST', PROVIDER_CHAT_URL, () => providerFailure());
 

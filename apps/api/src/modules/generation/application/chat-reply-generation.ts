@@ -257,7 +257,7 @@ function assistantReplyOf(
     content: completion.content,
     createdAt: dependencies.clock.now().toISOString(),
     reasoning: completion.reasoning,
-    stoppedAtTokenLimit: completion.stoppedAtTokenLimit,
+    stoppedAtTokenLimit: completion.finishReason === 'length',
   };
 }
 
@@ -373,7 +373,7 @@ export async function completeChatReplyContinuationForSession(
         continuation: continuationResponse.content,
         expectedContentPrefix: lastMessage.content,
         expectedMessageIndex: session.messages.length,
-        stoppedAtTokenLimit: continuationResponse.stoppedAtTokenLimit,
+        stoppedAtTokenLimit: continuationResponse.finishReason === 'length',
         updatedAt: dependencies.clock.now().toISOString(),
       }),
     ),

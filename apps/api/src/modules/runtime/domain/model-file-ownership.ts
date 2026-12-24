@@ -1,8 +1,17 @@
+import { groupByKey } from './group-by-key.js';
+
 export interface OwnedModelFileCandidate {
+  readonly name: string;
   readonly path: string;
+  readonly identity: string;
+  readonly realIdentity: string;
   readonly folderDepth: number;
   readonly sourceIndex: number;
 }
+
+export type OwnedModelFile<TCandidate extends OwnedModelFileCandidate> = TCandidate & {
+  readonly reachablePaths: readonly string[];
+};
 
 export const SINGLE_LEVEL_SCAN_DEPTH = 1;
 
@@ -17,20 +26,18 @@ function outranks(candidate: OwnedModelFileCandidate, current: OwnedModelFileCan
   return candidateReach !== currentReach ? candidateReach < currentReach : candidateSource < currentSource;
 }
 
+function highestRanked<TCandidate extends OwnedModelFileCandidate>(candidates: readonly TCandidate[]): TCandidate {
+  return candidates.reduce((current, candidate) => (outranks(candidate, current) ? candidate : current));
+}
+
 export function pickModelFileOwners<TCandidate extends OwnedModelFileCandidate>(
   candidates: readonly TCandidate[],
-  identify: (filePath: string) => string,
-): TCandidate[] {
-  const owners = new Map<string, TCandidate>();
+): OwnedModelFile<TCandidate>[] {
+  const owners = groupByKey(candidates, (candidate) => candidate.identity).map(highestRanked);
+  const linkedOwners = groupByKey(owners, (owner) => JSON.stringify([owner.realIdentity, owner.name]));
 
-  for (const candidate of candidates) {
-    const identity = identify(candidate.path);
-    const current = owners.get(identity);
-
-    if (current === undefined || outranks(candidate, current)) {
-      owners.set(identity, candidate);
-    }
-  }
-
-  return [...owners.values()];
+  return linkedOwners.map((sameFile) => ({
+    ...highestRanked(sameFile),
+    reachablePaths: sameFile.map((owner) => owner.path),
+  }));
 }

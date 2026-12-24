@@ -1,6 +1,8 @@
 import { type ProviderType, ProviderTypeSchema } from '@immersion/contracts/providers';
-import type { z } from 'zod';
 
+import { readStoredField } from '../../../platform/storage/read-stored-field.js';
+import { storedObjectOrEmpty } from '../../../platform/storage/stored-object-or-empty.js';
+import { StoredObjectSchema } from '../../../platform/storage/stored-object-schema.js';
 import type { UserSettingsRecord } from '../../settings/index.js';
 import { getProviderDefaultModel, getProviderDefaultUrl } from '../domain/provider-catalog.js';
 import {
@@ -17,7 +19,6 @@ import {
   type StoredConnectionPreset,
   StoredConnectionPresetSchema,
   StoredConnectionPresetsSchema,
-  StoredObjectSchema,
   StoredProviderTextSchema,
 } from './stored-provider-settings-schema.js';
 
@@ -33,34 +34,22 @@ interface LegacyConnection {
 
 const DOMAIN_CONFIG_KEYS = new Set(['url', 'apiKey', 'model']);
 
-function readStored<T>(schema: z.ZodType<T>, value: unknown, field: string, ignoredFields: string[]): T | undefined {
-  if (value === undefined) return undefined;
-
-  const parsed = schema.safeParse(value);
-
-  if (parsed.success) return parsed.data;
-
-  ignoredFields.push(field);
-
-  return undefined;
-}
-
 function nonBlankOrNull(text: string | undefined): string | null {
   return text !== undefined && text.trim().length > 0 ? text : null;
 }
 
 function decodeProviderConfig(type: ProviderType, stored: unknown, ignoredFields: string[]): ProviderConnectionConfig {
   const field = `providerConfigs.${type}`;
-  const config = readStored(StoredObjectSchema, stored, field, ignoredFields);
+  const config = readStoredField(StoredObjectSchema, stored, field, ignoredFields);
 
   if (config === undefined) return createDefaultProviderConfig(type);
 
   const url =
     config.url === undefined
       ? getProviderDefaultUrl(type)
-      : (readStored(StoredProviderTextSchema, config.url, `${field}.url`, ignoredFields) ?? '');
-  const apiKey = readStored(StoredProviderTextSchema, config.apiKey, `${field}.apiKey`, ignoredFields);
-  const model = readStored(StoredProviderTextSchema, config.model, `${field}.model`, ignoredFields);
+      : (readStoredField(StoredProviderTextSchema, config.url, `${field}.url`, ignoredFields) ?? '');
+  const apiKey = readStoredField(StoredProviderTextSchema, config.apiKey, `${field}.apiKey`, ignoredFields);
+  const model = readStoredField(StoredProviderTextSchema, config.model, `${field}.model`, ignoredFields);
 
   return {
     url,
@@ -79,7 +68,7 @@ function decodeProviderConfigs(stored: Record<string, unknown>, ignoredFields: s
 }
 
 function readConnectionPresets(document: UserSettingsRecord, ignoredFields: string[]): StoredConnectionPreset[] {
-  const presets = readStored(
+  const presets = readStoredField(
     StoredConnectionPresetsSchema,
     document.connectionPresets,
     'connectionPresets',
@@ -102,7 +91,7 @@ function migrateLegacyConnectionPresets(
   ignoredFields: string[],
 ): LegacyConnection | null {
   const presets = readConnectionPresets(document, ignoredFields);
-  const activeId = readStored(
+  const activeId = readStoredField(
     StoredProviderTextSchema,
     document.activeConnectionPresetId,
     'activeConnectionPresetId',
@@ -133,14 +122,14 @@ function configsWithLegacyConnection(legacy: LegacyConnection | null): ProviderC
 export function decodeProviderSettings(document: UserSettingsRecord): DecodedProviderSettings {
   const ignoredFields: string[] = [];
   const defaults = createDefaultProviderSettings();
-  const mode = readStored(StoredBackendModeSchema, document.backendMode, 'backendMode', ignoredFields);
-  const activeProvider = readStored(
+  const mode = readStoredField(StoredBackendModeSchema, document.backendMode, 'backendMode', ignoredFields);
+  const activeProvider = readStoredField(
     StoredActiveProviderSchema,
     document.activeProvider,
     'activeProvider',
     ignoredFields,
   );
-  const storedConfigs = readStored(StoredObjectSchema, document.providerConfigs, 'providerConfigs', ignoredFields);
+  const storedConfigs = readStoredField(StoredObjectSchema, document.providerConfigs, 'providerConfigs', ignoredFields);
   const legacy = storedConfigs === undefined ? migrateLegacyConnectionPresets(document, ignoredFields) : null;
 
   return {
@@ -154,12 +143,6 @@ export function decodeProviderSettings(document: UserSettingsRecord): DecodedPro
     },
     ignoredFields,
   };
-}
-
-function storedObjectOrEmpty(value: unknown): Record<string, unknown> {
-  const parsed = StoredObjectSchema.safeParse(value);
-
-  return parsed.success ? parsed.data : {};
 }
 
 function encodeProviderConfig(config: ProviderConnectionConfig, stored: unknown): Record<string, unknown> {

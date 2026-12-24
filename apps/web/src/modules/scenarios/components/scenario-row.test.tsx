@@ -65,4 +65,22 @@ describe('ScenarioRow', () => {
     expect(deletes).toHaveLength(1);
     expect(store.read('scenario', 'mayak')).not.toBeNull();
   });
+
+  it('shows why a chat from the scenario did not start and offers the button again', async () => {
+    const commands: unknown[] = [];
+    stubFetch().mockImplementation((_input, init) => {
+      commands.push(JSON.parse(String(init?.body)));
+      return Promise.resolve(
+        Response.json({ code: 'scenario_not_found', message: 'Сценарий не найден.' }, { status: 404 }),
+      );
+    });
+    await renderWithProviders(<ScenarioRow scenario={scenario} />);
+    const start = screen.getByTitle<HTMLButtonElement>('Начать новый чат по сценарию');
+
+    fireEvent.click(start);
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Сценарий не найден.');
+    expect(start.disabled).toBe(false);
+    expect(commands).toEqual([{ scenarioId: scenario.id }]);
+  });
 });

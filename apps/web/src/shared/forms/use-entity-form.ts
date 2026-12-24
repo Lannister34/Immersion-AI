@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { type BaseSyntheticEvent, useCallback, useMemo, useRef } from 'react';
 import { type FieldValues, type UseFormReturn, useForm } from 'react-hook-form';
 import type { z } from 'zod';
 
@@ -13,7 +13,8 @@ export interface EntityForm<TValues extends FieldValues, TCommand> {
   discard: () => void;
   form: UseFormReturn<TValues, unknown, TCommand>;
   isDirty: boolean;
-  rebase: (values: TValues) => void;
+  rebase: (saved: TValues) => void;
+  submit: (send: (command: TCommand) => void) => (event?: BaseSyntheticEvent) => Promise<void>;
 }
 
 function structurallyEqual(left: unknown, right: unknown): boolean {
@@ -45,6 +46,21 @@ function commandsDiffer<TValues extends FieldValues, TCommand>(
   return !structurallyEqual(current, baseline);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function keepLaterEdits(saved: unknown, submitted: unknown, current: unknown): unknown {
+  if (structurallyEqual(current, submitted)) return saved;
+  if (!isRecord(saved) || !isRecord(submitted) || !isRecord(current)) return current;
+
+  const merged = Object.entries(current).map(([key, value]) => [
+    key,
+    keepLaterEdits(saved[key], submitted[key], value),
+  ]);
+  return { ...saved, ...Object.fromEntries(merged) };
+}
+
 export function useEntityForm<TValues extends FieldValues, TCommand>({
   schema,
   values,
@@ -59,9 +75,29 @@ export function useEntityForm<TValues extends FieldValues, TCommand>({
   const current = form.watch();
   const baseline = form.formState.defaultValues ?? values;
   const isDirty = commandsDiffer(schema, current, baseline);
-  const { reset } = form;
-  const rebase = useCallback((next: TValues) => reset(next, { keepDirtyValues: false }), [reset]);
+  const { getValues, handleSubmit, reset } = form;
+  const submittedRef = useRef<TValues | null>(null);
+  const submit = useCallback(
+    (send: (command: TCommand) => void) =>
+      handleSubmit((command) => {
+        submittedRef.current = structuredClone(getValues());
+        send(command);
+      }),
+    [getValues, handleSubmit],
+  );
+  const rebase = useCallback(
+    (saved: TValues) => {
+      const submitted = submittedRef.current;
+      const next = submitted ? (keepLaterEdits(saved, submitted, getValues()) as TValues) : saved;
+      submittedRef.current = null;
+      reset(saved, { keepDirtyValues: false });
+      if (!structurallyEqual(next, saved)) {
+        reset(next, { keepDefaultValues: true, keepDirtyValues: false });
+      }
+    },
+    [getValues, reset],
+  );
   const discard = useCallback(() => reset(undefined, { keepDirtyValues: false }), [reset]);
 
-  return { discard, form, isDirty, rebase };
+  return { discard, form, isDirty, rebase, submit };
 }

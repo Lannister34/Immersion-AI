@@ -264,12 +264,21 @@ describe('readPngCharacterCard', () => {
       description: '',
       exampleDialogue: '',
       firstMessage: '',
-      name: 'Imported character',
+      name: 'Импортированный персонаж',
       personality: '',
       scenario: '',
       systemPrompt: '',
       tags: [],
     });
+  });
+
+  it.each([
+    {},
+    { name: '' },
+    { name: ' \u00A0\n' },
+    { name: null },
+  ])('names a card whose data is %j Импортированный персонаж', (data) => {
+    expect(readPngCharacterCard(buildCharacterCardPng({ data })).name).toBe('Импортированный персонаж');
   });
 
   it('reads the older field name when the current one has the wrong type', () => {

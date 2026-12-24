@@ -1,16 +1,8 @@
 import type { ChatMessageDto } from '@immersion/contracts/chats';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import {
-  type FormEvent,
-  type KeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 
-import { useUiShellStore } from '../../../app/store/ui-shell';
 import { isApiProblem } from '../../../shared/api/api-error';
 import { apiClient } from '../../../shared/api/app-api-client';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
@@ -38,6 +30,7 @@ import { useUpdateChatMessage } from '../mutations/use-update-chat-message';
 import { useUpdateChatTitle } from '../mutations/use-update-chat-title';
 import { useWorldNotesEditor } from '../mutations/use-world-notes-editor';
 import { chatSessionQueryOptions } from '../queries/chat-session-query';
+import { useChatPanelStore } from '../store/chat-panel-store';
 import { deriveComposerActions } from '../view-models/composer-actions';
 import { isSendKeystroke } from '../view-models/composer-keystroke';
 import { toContextStats } from '../view-models/context-stats';
@@ -88,30 +81,16 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const draftMessage = draft.text;
   const [dropNotice, setDropNotice] = useState<string | null>(null);
   const debouncedDraftMessage = useDebouncedValue(draftMessage, 400);
-  const panelTab = useUiShellStore((state) => state.chatRightPanelTab);
-  const setPanelTab = useUiShellStore((state) => state.setChatRightPanelTab);
-  const isPanelOpen = useUiShellStore((state) => state.chatRightPanelOpen);
-  const closePanel = useUiShellStore((state) => state.closeChatRightPanel);
-  const openPanelTab = useUiShellStore((state) => state.openChatRightPanelTab);
-  const panelWidth = useUiShellStore((state) => state.chatPanelWidth);
-  const setPanelWidth = useUiShellStore((state) => state.setChatPanelWidth);
+  const panelTab = useChatPanelStore((state) => state.tab);
+  const setPanelTab = useChatPanelStore((state) => state.setTab);
+  const isPanelOpen = useChatPanelStore((state) => state.isOpen);
+  const closePanel = useChatPanelStore((state) => state.close);
+  const openPanelTab = useChatPanelStore((state) => state.open);
+  const panelWidth = useChatPanelStore((state) => state.width);
   const isNarrowViewport = useMediaQuery(NARROW_VIEWPORT_QUERY);
   const isTouchOnly = useMediaQuery(TOUCH_ONLY_QUERY);
   useNarrowChatSheet({ close: closePanel, isNarrowViewport, isOpen: isPanelOpen });
   const navigate = useNavigate();
-
-  const startPanelResize = (event: ReactPointerEvent<HTMLElement>) => {
-    event.preventDefault();
-    const onPointerMove = (moveEvent: PointerEvent) => {
-      setPanelWidth(window.innerWidth - moveEvent.clientX);
-    };
-    const onPointerUp = () => {
-      document.removeEventListener('pointermove', onPointerMove);
-      document.removeEventListener('pointerup', onPointerUp);
-    };
-    document.addEventListener('pointermove', onPointerMove);
-    document.addEventListener('pointerup', onPointerUp);
-  };
 
   const chatSessionQuery = useQuery(chatSessionQueryOptions(chatId));
   const generationReadinessQuery = useQuery(generationReadinessQueryOptions());
@@ -572,7 +551,6 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
           lorebookIds={session.lorebookIds}
           modelBindingPresetId={promptPreviewQuery.data?.effectiveSettings.modelBindingPresetId ?? null}
           onClose={closePanel}
-          onResizeStart={startPanelResize}
           onTabChange={setPanelTab}
           pendingRuntimeContext={toPendingRuntimeContext(
             promptPreviewQuery.data?.diagnostics.contextWindow,

@@ -2,13 +2,13 @@ import type { RuntimeOverviewResponse } from '@immersion/contracts/runtime';
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { useChatPanelStore } from '../../modules/chats';
 import { NARROW_VIEWPORT_QUERY } from '../../shared/lib/media-queries';
 import { useMobileNavStore } from '../../shared/store/mobile-nav';
 import { Topbar } from '../../shared/ui/topbar';
 import { mediaQueryStub } from '../../test-support/media-query-stub';
 import { renderWithProviders } from '../../test-support/render-with-providers';
 import { stubFetch } from '../../test-support/stub-fetch';
-import { useUiShellStore } from '../store/ui-shell';
 import { RootLayout } from './root-layout';
 
 const MODEL_PATH = 'D:\\Модели\\mistral\\secondary.gguf';
@@ -96,7 +96,7 @@ async function renderShell() {
 describe('RootLayout navigation drawer', () => {
   afterEach(() => {
     useMobileNavStore.setState({ isOpen: false });
-    useUiShellStore.setState({ chatRightPanelOpen: true });
+    useChatPanelStore.setState({ isOpen: true });
   });
 
   it('opens from the topbar menu button with focus inside, and closes on Escape with focus back on the button', async () => {
@@ -142,7 +142,7 @@ describe('RootLayout navigation drawer', () => {
     mediaQueryStub.matchOnly([NARROW_VIEWPORT_QUERY]);
     const { drawer, rendered } = await renderShell();
     await waitFor(() => expect(rendered.router.state.resolvedLocation).toBeDefined());
-    useUiShellStore.setState({ chatRightPanelOpen: true });
+    useChatPanelStore.setState({ isOpen: true });
     fireEvent.click(screen.getByRole('button', { name: 'Открыть меню' }));
 
     const resolvedInPlace = new Promise<void>((resolve) => {
@@ -155,26 +155,26 @@ describe('RootLayout navigation drawer', () => {
     await resolvedInPlace;
 
     expect(drawer.getAttribute('data-mobile-open')).toBe('true');
-    expect(useUiShellStore.getState().chatRightPanelOpen).toBe(true);
+    expect(useChatPanelStore.getState().isOpen).toBe(true);
   });
 
   it('closes the chat sheet after a navigation on a phone', async () => {
     mediaQueryStub.matchOnly([NARROW_VIEWPORT_QUERY]);
     const { rendered } = await renderShell();
-    useUiShellStore.setState({ chatRightPanelOpen: true });
+    useChatPanelStore.setState({ isOpen: true });
 
     await rendered.router.navigate({ to: '/settings' });
 
-    await waitFor(() => expect(useUiShellStore.getState().chatRightPanelOpen).toBe(false));
+    await waitFor(() => expect(useChatPanelStore.getState().isOpen).toBe(false));
   });
 
   it('keeps the docked chat panel open after a navigation on a desktop', async () => {
     const { rendered } = await renderShell();
-    useUiShellStore.setState({ chatRightPanelOpen: true });
+    useChatPanelStore.setState({ isOpen: true });
 
     await rendered.router.navigate({ to: '/settings' });
     await waitFor(() => expect(rendered.router.state.location.pathname).toBe('/settings'));
 
-    expect(useUiShellStore.getState().chatRightPanelOpen).toBe(true);
+    expect(useChatPanelStore.getState().isOpen).toBe(true);
   });
 });

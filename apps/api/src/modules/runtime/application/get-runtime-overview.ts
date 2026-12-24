@@ -1,52 +1,41 @@
-import path from 'node:path';
-
 import {
   type RuntimeModelSummary,
   type RuntimeOverviewResponse,
   RuntimeOverviewResponseSchema,
 } from '@immersion/contracts/runtime';
 
-import { isSameModelFile } from '../domain/same-model-file.js';
+import { isScannedModelFile } from './is-scanned-model-file.js';
 import type { ModelScanner, ScannedModelSummary } from './model-scanner.js';
-import type { RuntimeConfigRepository } from './runtime-config-repository.js';
+import type { RuntimeConfigStore } from './runtime-config-store.js';
 import type { RuntimeProcess } from './runtime-process.js';
 
 export interface GetRuntimeOverviewDependencies {
-  readonly dataRoot: string;
   readonly modelScanner: Pick<ModelScanner, 'scan'>;
-  readonly runtimeConfig: Pick<RuntimeConfigRepository, 'read'>;
+  readonly runtimeConfig: Pick<RuntimeConfigStore, 'read'>;
   readonly runtimeProcess: Pick<RuntimeProcess, 'getEngineInfo' | 'getState'>;
 }
 
 function markActiveModel(models: ScannedModelSummary[], activeModelPath: string | null): RuntimeModelSummary[] {
-  return models.map((model) => ({
+  return models.map(({ reachablePaths, ...model }) => ({
     ...model,
-    isActive: activeModelPath !== null && isSameModelFile(model.path, activeModelPath, process.platform),
+    isActive: activeModelPath !== null && isScannedModelFile({ reachablePaths }, activeModelPath),
   }));
 }
 
 export async function getRuntimeOverview({
-  dataRoot,
   modelScanner,
   runtimeConfig,
   runtimeProcess,
 }: GetRuntimeOverviewDependencies): Promise<RuntimeOverviewResponse> {
   const engine = runtimeProcess.getEngineInfo();
   const serverStatus = runtimeProcess.getState();
-  const config = runtimeConfig.read();
-  const modelsDirs = config.modelsDirs.map((directory) =>
-    path.isAbsolute(directory) ? directory : path.resolve(dataRoot, directory),
-  );
-
-  const scan = await modelScanner.scan(modelsDirs);
+  const serverConfig = runtimeConfig.read();
+  const scan = await modelScanner.scan(serverConfig.modelsDirs);
 
   return RuntimeOverviewResponseSchema.parse({
     engine,
     serverStatus,
-    serverConfig: {
-      ...config,
-      modelsDirs,
-    },
+    serverConfig,
     models: markActiveModel(scan.models, serverStatus.modelPath),
     modelsDirsStatus: scan.directories,
   });
