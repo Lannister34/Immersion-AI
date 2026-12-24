@@ -1,12 +1,13 @@
+import type { UseFormRegisterReturn } from 'react-hook-form';
+
 export interface ToggleRowProps {
-  checked: boolean;
   hint: string;
   id: string;
   label: string;
-  onChange: (value: boolean) => void;
+  registration: UseFormRegisterReturn;
 }
 
-export function ToggleRow({ checked, hint, id, label, onChange }: ToggleRowProps) {
+export function ToggleRow({ hint, id, label, registration }: ToggleRowProps) {
   return (
     <label className="between" htmlFor={id} style={{ cursor: 'pointer' }}>
       <div>
@@ -15,7 +16,7 @@ export function ToggleRow({ checked, hint, id, label, onChange }: ToggleRowProps
           {hint}
         </div>
       </div>
-      <input checked={checked} id={id} onChange={(event) => onChange(event.currentTarget.checked)} type="checkbox" />
+      <input {...registration} id={id} type="checkbox" />
     </label>
   );
 }
