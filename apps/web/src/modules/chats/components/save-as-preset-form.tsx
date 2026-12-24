@@ -4,6 +4,7 @@ import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { SaveIcon } from '../../../shared/ui/icons';
 import { useCreateSamplerPreset } from '../../settings';
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
+import { CHAT_TEXT_LIMITS } from '../view-models/chat-text-limits';
 import { type InheritedSampling, parseSamplingDraft } from '../view-models/sampling-overrides';
 
 export interface SaveAsPresetFormProps {
@@ -100,7 +101,7 @@ export function SaveAsPresetForm({ baselinePresetName, effectiveSampling, form }
           autoFocus
           className="input"
           id="chat-new-preset-name"
-          maxLength={120}
+          maxLength={CHAT_TEXT_LIMITS.presetName}
           onChange={(event) => {
             const { value } = event.currentTarget;
             setName(value);
