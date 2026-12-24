@@ -10,6 +10,7 @@ export default defineConfig({
       '@immersion/domain': fileURLToPath(new URL('../../packages/domain/src', import.meta.url)),
     },
   },
+  ssr: { resolve: { conditions: ['source'] } },
   test: {
     environment: 'node',
     hookTimeout: HANG_DETECTION_TIMEOUT_MS,

@@ -203,7 +203,7 @@ describe('AnthropicClient', () => {
       logger: createCapturingLogger().logger,
     }).completeChat(BASE_REQUEST);
 
-    expect(response).toEqual({ content: 'Ответ.', reasoning: '', stoppedAtTokenLimit: false });
+    expect(response).toEqual({ content: 'Ответ.', finishReason: null, reasoning: '', usage: null });
   });
 
   it('never forwards server extensions, which the Anthropic API would reject', async () => {
@@ -271,7 +271,7 @@ describe('AnthropicClient', () => {
       ['reasoning', 'Прикидываю'],
       ['reply', 'Ответ.'],
     ]);
-    expect(response).toEqual({ content: 'Ответ.', reasoning: 'Прикидываю', stoppedAtTokenLimit: false });
+    expect(response).toEqual({ content: 'Ответ.', finishReason: null, reasoning: 'Прикидываю', usage: null });
   });
 
   it('fails loudly when the stream reports an error event', async () => {
@@ -503,7 +503,7 @@ describe('AnthropicClient reply limit', () => {
       logger: createCapturingLogger().logger,
     }).completeChat(BASE_REQUEST);
 
-    expect(response).toEqual({ content: 'Оборван', reasoning: '', stoppedAtTokenLimit: true });
+    expect(response).toEqual({ content: 'Оборван', finishReason: 'length', reasoning: '', usage: null });
   });
 
   it('reports a streamed reply whose message_delta says max_tokens as cut at the token limit', async () => {
@@ -528,13 +528,19 @@ describe('AnthropicClient reply limit', () => {
       onDelta: () => undefined,
     });
 
-    expect(response).toEqual({ content: 'Оборв', reasoning: '', stoppedAtTokenLimit: true });
+    expect(response).toEqual({ content: 'Оборв', finishReason: 'length', reasoning: '', usage: null });
   });
 
-  it('reports a reply that ended on its own as complete', async () => {
+  it.each([
+    ['end_turn', 'stop'],
+    ['stop_sequence', 'stop'],
+    ['refusal', 'content_filter'],
+    ['tool_use', null],
+    ['constructor', null],
+  ])('reads the stop_reason %s as the finish reason %s', async (stopReason, finishReason) => {
     const http = createHttpStub();
     http.on('POST', MESSAGES_URL, () =>
-      Response.json({ content: [{ text: 'Готово.', type: 'text' }], stop_reason: 'end_turn' }),
+      Response.json({ content: [{ text: 'Готово.', type: 'text' }], stop_reason: stopReason }),
     );
 
     const response = await new AnthropicClient({
@@ -542,6 +548,78 @@ describe('AnthropicClient reply limit', () => {
       logger: createCapturingLogger().logger,
     }).completeChat(BASE_REQUEST);
 
-    expect(response.stoppedAtTokenLimit).toBe(false);
+    expect(response.finishReason).toBe(finishReason);
+  });
+
+  it('combines the input tokens of message_start with the last cumulative output tokens of message_delta', async () => {
+    const http = createHttpStub();
+    http.on('POST', MESSAGES_URL, () =>
+      anthropicMessageStream([
+        { message: { usage: { input_tokens: 25, output_tokens: 1 } }, type: 'message_start' },
+        { delta: { text: 'Ответ.', type: 'text_delta' }, type: 'content_block_delta' },
+        { delta: {}, type: 'message_delta', usage: { output_tokens: 3 } },
+        { delta: { stop_reason: 'end_turn' }, type: 'message_delta', usage: { output_tokens: 7 } },
+        { type: 'message_stop' },
+      ]),
+    );
+
+    const response = await new AnthropicClient({
+      httpFetch: http.fetch,
+      logger: createCapturingLogger().logger,
+    }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined });
+
+    expect(response).toEqual({
+      content: 'Ответ.',
+      finishReason: 'stop',
+      reasoning: '',
+      usage: { completionTokens: 7, promptTokens: 25 },
+    });
+  });
+
+  it('counts cached prompt tokens as prompt tokens, since Anthropic leaves them out of input_tokens', async () => {
+    const http = createHttpStub();
+    http.on('POST', MESSAGES_URL, () =>
+      Response.json({
+        content: [{ text: 'Ответ.', type: 'text' }],
+        usage: {
+          cache_creation_input_tokens: null,
+          cache_read_input_tokens: 100,
+          input_tokens: 25,
+          output_tokens: 7,
+        },
+      }),
+    );
+
+    const response = await new AnthropicClient({
+      httpFetch: http.fetch,
+      logger: createCapturingLogger().logger,
+    }).completeChat(BASE_REQUEST);
+
+    expect(response.usage).toEqual({ completionTokens: 7, promptTokens: 125 });
+  });
+
+  it('keeps the reply and its stop reason when the usage is malformed', async () => {
+    const http = createHttpStub();
+    const expected = { content: 'Оборв', finishReason: 'length', reasoning: '', usage: null };
+    const client = new AnthropicClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger });
+
+    http.once('POST', MESSAGES_URL, () =>
+      Response.json({
+        content: [{ text: 'Оборв', type: 'text' }],
+        stop_reason: 'max_tokens',
+        usage: { input_tokens: '25' },
+      }),
+    );
+    http.once('POST', MESSAGES_URL, () =>
+      anthropicMessageStream([
+        { message: { usage: null }, type: 'message_start' },
+        { delta: { text: 'Оборв', type: 'text_delta' }, type: 'content_block_delta' },
+        { delta: { stop_reason: 'max_tokens' }, type: 'message_delta', usage: { output_tokens: 'пять' } },
+        { type: 'message_stop' },
+      ]),
+    );
+
+    await expect(client.completeChat(BASE_REQUEST)).resolves.toEqual(expected);
+    await expect(client.completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).resolves.toEqual(expected);
   });
 });

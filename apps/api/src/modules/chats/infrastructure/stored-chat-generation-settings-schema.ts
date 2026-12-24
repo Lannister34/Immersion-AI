@@ -3,8 +3,6 @@ import { z } from 'zod';
 
 const sampling = ChatSamplingOverridesDtoSchema.shape;
 
-export const StoredObjectSchema = z.record(z.string(), z.unknown());
-
 export const StoredChatSamplingOverridesSchema = z.object({
   contextTrimStrategy: sampling.contextTrimStrategy.catch(null),
   maxContextLength: sampling.maxContextLength.catch(null),

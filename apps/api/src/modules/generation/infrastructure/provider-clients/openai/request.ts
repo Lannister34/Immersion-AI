@@ -51,6 +51,12 @@ function buildServerExtensions(request: ChatCompletionRequest) {
   return request.serverExtensions;
 }
 
+function buildStreamOptions(request: ChatCompletionRequest) {
+  return request.endpoint.apiKind === 'openai-cloud' && request.onDelta
+    ? { stream_options: { include_usage: true } }
+    : {};
+}
+
 export function buildOpenAiHeaders(apiKey: string | null) {
   return {
     ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
@@ -65,6 +71,7 @@ export function buildOpenAiBody(request: ChatCompletionRequest) {
     model: request.endpoint.model,
     messages: request.messages.map(buildMessagePayload),
     stream: Boolean(request.onDelta),
+    ...buildStreamOptions(request),
     ...buildGenerationPayload(request),
   };
 }

@@ -5,6 +5,7 @@ import viteConfig from './vite.config.js';
 export default mergeConfig(
   viteConfig,
   defineConfig({
+    ssr: { resolve: { conditions: ['source'] } },
     test: {
       env: { TZ: 'Europe/Berlin' },
       maxWorkers: '50%',

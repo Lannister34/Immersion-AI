@@ -5,6 +5,7 @@ import { apiClient } from '../../../shared/api/app-api-client';
 import { avatarColor, avatarInitial } from '../../../shared/lib/avatar';
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { ChatIcon } from '../../../shared/ui/icons';
+import { StartChatError, useStartChat } from '../../chat-start';
 import { useCharacterActions } from '../mutations/use-character-actions';
 import { characterChatsLabel } from '../view-models/character-chats-label';
 import { CharacterDeleteControls } from './character-delete-controls';
@@ -17,6 +18,7 @@ export function CharacterListRow({ character }: CharacterListRowProps) {
   const color = avatarColor(character.name);
   const initial = avatarInitial(character.name);
   const actions = useCharacterActions(character);
+  const startChat = useStartChat();
 
   return (
     <tr>
@@ -66,18 +68,21 @@ export function CharacterListRow({ character }: CharacterListRowProps) {
       <td className="muted mono tnum tbl__secondary" style={{ fontSize: 'var(--fz-xs)' }}>
         {formatRelative(character.updatedAt)}
       </td>
-      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-        <div className="row gap-4" style={{ justifyContent: 'flex-end' }}>
+      <td style={{ textAlign: 'right' }}>
+        <div className="row gap-4" style={{ justifyContent: 'flex-end', whiteSpace: 'nowrap' }}>
           <button
             className="btn btn--xs btn--primary"
-            disabled={actions.startChatMutation.isPending}
-            onClick={actions.handleStartChat}
+            disabled={startChat.isPending}
+            onClick={() => startChat.start({ characterId: character.id })}
             title="Начать новый чат с этим персонажем"
             type="button"
           >
-            <ChatIcon size={11} /> {actions.startChatMutation.isPending ? '…' : 'Чат'}
+            <ChatIcon size={11} /> {startChat.isPending ? '…' : 'Чат'}
           </button>
           <CharacterDeleteControls actions={actions} />
+        </div>
+        <div style={{ marginLeft: 'auto', maxWidth: 180 }}>
+          <StartChatError message={startChat.errorMessage} />
         </div>
       </td>
     </tr>

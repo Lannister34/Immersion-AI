@@ -71,6 +71,14 @@ describe('walkModelTree', () => {
     expect(read).toEqual([folder()]);
   });
 
+  it('lists a .gguf file whatever the letter case of its extension, under the name the folder holds', async () => {
+    const { readFolder } = treeReader({ [folder()]: [file('Модель.GGUF'), file('Модель-2.Gguf')] });
+
+    const walk = await walkModelTree(ROOT, readFolder, WIDE_LIMITS);
+
+    expect(walk.files.map((found) => found.name)).toEqual(['Модель-2.Gguf', 'Модель.GGUF']);
+  });
+
   it('reads a dot-folder directly below the root but skips dot-folders deeper down', async () => {
     const { readFolder, read } = treeReader({
       [folder()]: [directory('.staging'), directory('author')],
