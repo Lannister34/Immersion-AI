@@ -2205,6 +2205,47 @@ describe('generation routes', () => {
     expect(systemMessages[0]?.content).not.toContain('Global template that must not win');
   });
 
+  it.each([
+    { included: true, systemMessageCount: 1, systemPrompt: 'Ты — рассказчик.' },
+    { included: false, systemMessageCount: 0, systemPrompt: null },
+  ])('counts an imported system line as transcript in the preview (system prompt: $systemPrompt)', async ({
+    included,
+    systemMessageCount,
+    systemPrompt,
+  }) => {
+    const chat = await createChat();
+    await api().modules.chats.appendChatMessages(chat.id, [
+      { content: 'Наступает ночь.', createdAt: '2026-01-01T00:00:00.000Z', role: 'system' },
+      { content: 'Кто там?', createdAt: '2026-01-01T00:00:01.000Z', role: 'assistant' },
+    ]);
+    await updateChatGenerationSettings(chat.id, {
+      additionalInstructions: null,
+      samplerPresetId: null,
+      systemPrompt,
+      systemPromptOrigin: null,
+      sampling: NO_SAMPLING_OVERRIDES,
+    });
+
+    const response = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-preview',
+      payload: { chatId: chat.id, draftUserMessage: 'Это я.' },
+    });
+    const { diagnostics, request } = ChatReplyPromptPreviewResponseSchema.parse(response.json());
+
+    expect(diagnostics).toMatchObject({
+      messageCount: systemMessageCount + 3,
+      systemMessageCount,
+      systemPromptIncluded: included,
+      transcriptMessageCount: 3,
+    });
+    expect(request.messages.slice(systemMessageCount)).toEqual([
+      { content: 'Наступает ночь.', role: 'system' },
+      { content: 'Кто там?', role: 'assistant' },
+      { content: 'Это я.', role: 'user' },
+    ]);
+  });
+
   it('applies effective generation settings before prompt context budgeting', async () => {
     await api().settings.patch({
       responseLanguage: 'none',
