@@ -496,6 +496,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
                 <StreamingReply
                   avatarUrl={session.characterAvatarUrl}
                   formatting={settingsOverviewQuery.data?.profile.messageFormatting ?? DEFAULT_MESSAGE_FORMATTING}
+                  isStreamLost={chatReplyGeneration.isStreamLost}
                   reasoning={chatReplyGeneration.streamedReasoning}
                   showReasoning={showReasoning}
                   startedAt={

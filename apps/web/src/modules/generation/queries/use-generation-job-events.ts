@@ -1,107 +1,116 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
-import type { GenerationJobDto, ListGenerationJobsResponse, ReplyChannel } from '@immersion/contracts/generation';
+import type { GenerationJobDto, GenerationJobEvent, ListGenerationJobsResponse } from '@immersion/contracts/generation';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 
 import { nextPollDelay } from '../../../shared/api/poll-backoff';
 import { chatListQueryKey } from '../../chats/queries/chat-list-query';
 import { chatSessionQueryKey } from '../../chats/queries/chat-session-query';
-import { openGenerationJobEventSource, parseGenerationJobEvent } from '../api/watch-generation-job';
+import { openGenerationJobStream } from '../api/generation-job-stream';
+import type { InvalidGenerationJobEvent } from '../api/parse-generation-job-event';
 import { isActiveGenerationJob, upsertGenerationJob } from '../view-models/generation-job-state';
 import { chatReplyPromptPreviewQueryBaseKey } from './chat-reply-prompt-preview-query';
 import { chatGenerationJobsQueryKey } from './generation-jobs-query';
+import type { StreamedReplyStore } from './streamed-reply-store';
 
 const RECONNECT_BASE_DELAY_MS = 1_000;
 
-export interface GenerationJobEventHandlers {
-  onReplyDelta?: (delta: string, channel: ReplyChannel) => void;
-  onReplyFinished?: () => void;
+export interface GenerationJobConnection {
+  isLost: boolean;
 }
 
 export function useGenerationJobEvents(
   chatId: string,
   jobId: string | undefined,
-  handlers: GenerationJobEventHandlers = {},
-): void {
+  streamedReplyStore: StreamedReplyStore,
+): GenerationJobConnection {
   const queryClient = useQueryClient();
-  const handlersRef = useRef(handlers);
-  handlersRef.current = handlers;
+  const [lostJobId, setLostJobId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!jobId) {
       return;
     }
 
-    let eventSource: EventSource | null = null;
+    const jobsKey = chatGenerationJobsQueryKey(chatId);
+    let closeStream: (() => void) | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let failedConnectionsInRow = 0;
+    let hasSeenJobEnd = false;
+
+    const refreshTranscript = () => {
+      void queryClient.invalidateQueries({ queryKey: chatListQueryKey });
+      void queryClient.invalidateQueries({ queryKey: chatSessionQueryKey(chatId) });
+    };
+    const refreshPromptPreview = () => {
+      void queryClient.invalidateQueries({ queryKey: chatReplyPromptPreviewQueryBaseKey(chatId) });
+    };
+    const isStillActive = () =>
+      queryClient
+        .getQueryData<ListGenerationJobsResponse>(jobsKey)
+        ?.items.some((job) => job.id === jobId && isActiveGenerationJob(job)) ?? false;
     const updateJobCache = (job: GenerationJobDto) => {
-      queryClient.setQueryData<ListGenerationJobsResponse>(chatGenerationJobsQueryKey(chatId), (current) => ({
+      queryClient.setQueryData<ListGenerationJobsResponse>(jobsKey, (current) => ({
         items: upsertGenerationJob(current?.items ?? [], job),
       }));
 
       if (!isActiveGenerationJob(job)) {
-        handlersRef.current.onReplyFinished?.();
-        void queryClient.invalidateQueries({
-          queryKey: chatListQueryKey,
-        });
-        void queryClient.invalidateQueries({
-          queryKey: chatSessionQueryKey(chatId),
-        });
+        hasSeenJobEnd = true;
+        streamedReplyStore.dispatch({ jobId: job.id, type: 'finished' });
+        refreshTranscript();
       }
     };
-    const handleJobEvent = (message: MessageEvent) => {
-      const event = parseGenerationJobEvent(message);
-
+    const handleEvent = (event: GenerationJobEvent) => {
       failedConnectionsInRow = 0;
-
-      updateJobCache(event.job);
-    };
-    const handleDeltaEvent = (message: MessageEvent) => {
-      const event = parseGenerationJobEvent(message);
+      setLostJobId(null);
 
       if (event.type === 'chat.reply.delta') {
-        handlersRef.current.onReplyDelta?.(event.delta, event.channel);
+        streamedReplyStore.dispatch({
+          channel: event.channel,
+          delta: event.delta,
+          jobId: event.job.id,
+          type: 'delta',
+        });
+        return;
       }
-    };
-    const handleSessionEvent = (message: MessageEvent) => {
-      const event = parseGenerationJobEvent(message);
 
       updateJobCache(event.job);
       if (event.type === 'chat.session.updated') {
-        handlersRef.current.onReplyFinished?.();
+        streamedReplyStore.dispatch({ jobId: event.job.id, type: 'finished' });
         queryClient.setQueryData<ChatSessionDto>(chatSessionQueryKey(chatId), event.session);
-        void queryClient.invalidateQueries({
-          queryKey: chatReplyPromptPreviewQueryBaseKey(chatId),
-        });
+        refreshPromptPreview();
       }
     };
-
+    const reportInvalidEvent = ({ reason, type }: InvalidGenerationJobEvent) => {
+      console.warn(`Skipped a malformed ${type} event of generation job ${jobId}: ${reason}.`);
+    };
     const connect = () => {
-      const source = openGenerationJobEventSource(jobId);
-
-      source.addEventListener('chat.reply.delta', handleDeltaEvent);
-      source.addEventListener('generation.job.snapshot', handleJobEvent);
-      source.addEventListener('generation.job.updated', handleJobEvent);
-      source.addEventListener('chat.session.updated', handleSessionEvent);
-      source.onerror = () => {
-        source.close();
-        void queryClient.invalidateQueries({
-          queryKey: chatGenerationJobsQueryKey(chatId),
-        });
-        reconnectTimer = setTimeout(connect, nextPollDelay(failedConnectionsInRow, RECONNECT_BASE_DELAY_MS));
-        failedConnectionsInRow += 1;
-      };
-      eventSource = source;
+      closeStream = openGenerationJobStream(jobId, {
+        onConnectionLost: () => {
+          setLostJobId(jobId);
+          void queryClient.invalidateQueries({ queryKey: jobsKey });
+          reconnectTimer = setTimeout(connect, nextPollDelay(failedConnectionsInRow, RECONNECT_BASE_DELAY_MS));
+          failedConnectionsInRow += 1;
+        },
+        onEvent: handleEvent,
+        onInvalidEvent: reportInvalidEvent,
+      });
     };
 
+    streamedReplyStore.dispatch({ jobId, type: 'opened' });
     connect();
 
     return () => {
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer);
       }
-      eventSource?.close();
+      closeStream?.();
+      if (!hasSeenJobEnd && !isStillActive()) {
+        refreshTranscript();
+        refreshPromptPreview();
+      }
     };
-  }, [chatId, jobId, queryClient]);
+  }, [chatId, jobId, queryClient, streamedReplyStore]);
+
+  return { isLost: jobId !== undefined && lostJobId === jobId };
 }
