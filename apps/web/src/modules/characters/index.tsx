@@ -4,6 +4,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { type ChangeEvent, type DragEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 
 import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
+import { readPreference, writePreference } from '../../shared/lib/persisted-preference';
 import { pluralRu } from '../../shared/lib/plural';
 import { readFileAsBase64 } from '../../shared/lib/read-file-as-base64';
 import { GridIcon, ListIcon, PlusIcon, SearchIcon, SortIcon, UploadIcon } from '../../shared/ui/icons';
@@ -21,10 +22,8 @@ function characterCardsLabel(count: number): string {
 
 type CharactersViewMode = 'grid' | 'list';
 
-const VIEW_MODE_STORAGE_KEY = 'immersion.characters.view-mode';
-
 function readStoredViewMode(): CharactersViewMode {
-  return window.localStorage.getItem(VIEW_MODE_STORAGE_KEY) === 'list' ? 'list' : 'grid';
+  return readPreference('immersion.characters.view-mode') === 'list' ? 'list' : 'grid';
 }
 
 const CHARACTER_SKELETON_CARD_COUNT = 5;
@@ -75,7 +74,7 @@ export function CharactersScreen() {
 
   const switchViewMode = (mode: CharactersViewMode) => {
     setViewMode(mode);
-    window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode);
+    writePreference('immersion.characters.view-mode', mode);
   };
   const [isDragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
