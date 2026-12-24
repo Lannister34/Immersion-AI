@@ -1,5 +1,6 @@
 import type { ProviderApiKind, ProviderConnectionResponse } from '@immersion/contracts/providers';
 
+import { fetchFailureCodeOf } from '../../../platform/outbound-http/fetch-failure-code.js';
 import {
   fetchRefusingRedirects,
   RedirectRefusedError,
@@ -14,12 +15,9 @@ function describeFetchFailure(error: unknown): string {
     return 'Провайдер не ответил вовремя.';
   }
 
-  const cause = error instanceof Error ? error.cause : undefined;
-  const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined;
+  const code = fetchFailureCodeOf(error);
 
-  return typeof code === 'string' && /^[A-Z_]+$/u.test(code)
-    ? `Провайдер недоступен (${code}).`
-    : 'Провайдер недоступен.';
+  return code === null ? 'Провайдер недоступен.' : `Провайдер недоступен (${code}).`;
 }
 
 export interface ProviderModelsFetchDependencies {

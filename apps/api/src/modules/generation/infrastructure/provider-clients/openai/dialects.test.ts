@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { createCapturingLogger } from '../../../../../test-support/capturing-logger.js';
 import { chunkedByteStream } from '../../../../../test-support/chunked-byte-stream.js';
 import { createDeferred } from '../../../../../test-support/deferred.js';
-import { createHttpStub } from '../../../../../test-support/http-stub.js';
+import { createHttpStub, type HttpStub } from '../../../../../test-support/http-stub.js';
 import { readProviderChatRequest } from '../../../../../test-support/provider-chat-request.js';
 import {
   bodyHeldUntilAborted,
@@ -18,7 +19,7 @@ import {
   ProviderStreamIncompleteError,
   ProviderStreamMalformedError,
 } from '../../../application/generation-errors.js';
-import { OpenAiClient } from './client.js';
+import { ProviderChatCompletionClient } from '../provider-chat-completion-client.js';
 
 const COMPLETIONS_URL = 'http://127.0.0.1:5001/v1/chat/completions';
 
@@ -43,16 +44,20 @@ const BASE_REQUEST: Omit<ChatCompletionRequest, 'onDelta'> = {
   },
 };
 
+function createClient(http: HttpStub): ProviderChatCompletionClient {
+  return new ProviderChatCompletionClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger });
+}
+
 function encode(text: string): Uint8Array {
   return new TextEncoder().encode(text);
 }
 
-describe('OpenAiClient request body', () => {
+describe('OpenAI dialects: request body', () => {
   it('sends no max_tokens to a local server when the reply has no limit, so llama-server writes until the model stops', async () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('раз'));
 
-    await new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, maxTokens: null });
+    await createClient(http).completeChat({ ...BASE_REQUEST, maxTokens: null });
 
     expect(readProviderChatRequest(http)).not.toHaveProperty('max_tokens');
     expect(readProviderChatRequest(http)).toMatchObject({ min_p: 0, top_k: 0 });
@@ -62,7 +67,7 @@ describe('OpenAiClient request body', () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('раз'));
 
-    await new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    await createClient(http).completeChat({
       ...BASE_REQUEST,
       endpoint: { ...BASE_REQUEST.endpoint, apiKind: 'openai-cloud', model: 'gpt-4o' },
       maxTokens: null,
@@ -76,7 +81,7 @@ describe('OpenAiClient request body', () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('раз'));
 
-    await new OpenAiClient({ httpFetch: http.fetch }).completeChat(BASE_REQUEST);
+    await createClient(http).completeChat(BASE_REQUEST);
 
     expect(readProviderChatRequest(http)).toMatchObject({ max_tokens: 128, min_p: 0, rep_pen: 1, top_k: 0 });
   });
@@ -85,7 +90,7 @@ describe('OpenAiClient request body', () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('раз'));
 
-    await new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    await createClient(http).completeChat({
       ...BASE_REQUEST,
       endpoint: { ...BASE_REQUEST.endpoint, apiKind: 'openai-cloud', model: 'gpt-4o' },
     });
@@ -102,7 +107,7 @@ describe('OpenAiClient request body', () => {
   it('asks the OpenAI cloud for usage only when streaming: a stream leaves it out otherwise, and stream_options without a stream is an error', async () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('раз'));
-    const client = new OpenAiClient({ httpFetch: http.fetch });
+    const client = createClient(http);
     const cloudRequest: ChatCompletionRequest = {
       ...BASE_REQUEST,
       endpoint: { ...BASE_REQUEST.endpoint, apiKind: 'openai-cloud', model: 'gpt-4o' },
@@ -119,7 +124,7 @@ describe('OpenAiClient request body', () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('раз'));
 
-    await new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined });
+    await createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined });
 
     expect(readProviderChatRequest(http)).not.toHaveProperty('stream_options');
   });
@@ -128,7 +133,7 @@ describe('OpenAiClient request body', () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('раз'));
 
-    await new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    await createClient(http).completeChat({
       ...BASE_REQUEST,
       endpoint: { ...BASE_REQUEST.endpoint, apiKind: 'openai-cloud', model: 'o3-mini' },
     });
@@ -144,11 +149,11 @@ describe('OpenAiClient request body', () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('раз'));
 
-    await new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    await createClient(http).completeChat({
       ...BASE_REQUEST,
       serverExtensions: { enable_thinking: false },
     });
-    await new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    await createClient(http).completeChat({
       ...BASE_REQUEST,
       endpoint: { ...BASE_REQUEST.endpoint, apiKind: 'openai-cloud', model: 'gpt-4o' },
       serverExtensions: { enable_thinking: false },
@@ -162,7 +167,7 @@ describe('OpenAiClient request body', () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('раз'));
 
-    await new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    await createClient(http).completeChat({
       ...BASE_REQUEST,
       serverExtensions: { max_tokens: 1, model: 'other-model', stream: true, top_k: 99 },
     });
@@ -176,11 +181,11 @@ describe('OpenAiClient request body', () => {
   });
 });
 
-describe('OpenAiClient replies', () => {
+describe('OpenAI dialects: replies', () => {
   it('fails an empty reply unless the caller allows it, since thinking can use up the whole limit', async () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('<think>Весь лимит ушёл сюда'));
-    const client = new OpenAiClient({ httpFetch: http.fetch });
+    const client = createClient(http);
 
     await expect(client.completeChat(BASE_REQUEST)).rejects.toThrow('Provider returned an empty reply.');
     await expect(client.completeChat({ ...BASE_REQUEST, allowEmptyContent: true })).resolves.toEqual({
@@ -199,7 +204,7 @@ describe('OpenAiClient replies', () => {
       }),
     );
 
-    const completion = new OpenAiClient({ httpFetch: http.fetch }).completeChat(BASE_REQUEST);
+    const completion = createClient(http).completeChat(BASE_REQUEST);
 
     await expect(completion).rejects.toBeInstanceOf(ProviderReplyTruncatedError);
     await expect(completion).rejects.toThrow('Ответ модели упёрся в лимит токенов');
@@ -208,7 +213,7 @@ describe('OpenAiClient replies', () => {
   it('fails a reply cut off at the token limit only when the caller needs it complete', async () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('{"name": "Ари', 'length'));
-    const client = new OpenAiClient({ httpFetch: http.fetch });
+    const client = createClient(http);
 
     await expect(client.completeChat({ ...BASE_REQUEST, requireCompleteReply: true })).rejects.toBeInstanceOf(
       ProviderReplyTruncatedError,
@@ -226,9 +231,7 @@ describe('OpenAiClient replies', () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('{"name": "Ария"}', 'stop'));
 
-    await expect(
-      new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, requireCompleteReply: true }),
-    ).resolves.toEqual({
+    await expect(createClient(http).completeChat({ ...BASE_REQUEST, requireCompleteReply: true })).resolves.toEqual({
       content: '{"name": "Ария"}',
       finishReason: 'stop',
       reasoning: '',
@@ -247,7 +250,7 @@ describe('OpenAiClient replies', () => {
       Response.json({ choices: [{ finish_reason: wireReason, message: { content: 'Начало' } }] }),
     );
 
-    const response = await new OpenAiClient({ httpFetch: http.fetch }).completeChat(BASE_REQUEST);
+    const response = await createClient(http).completeChat(BASE_REQUEST);
 
     expect(response.finishReason).toBe(finishReason);
   });
@@ -261,7 +264,7 @@ describe('OpenAiClient replies', () => {
       }),
     );
 
-    const response = await new OpenAiClient({ httpFetch: http.fetch }).completeChat(BASE_REQUEST);
+    const response = await createClient(http).completeChat(BASE_REQUEST);
 
     expect(response.usage).toEqual({ completionTokens: 2, promptTokens: 5 });
   });
@@ -270,7 +273,7 @@ describe('OpenAiClient replies', () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => new Response('x'.repeat(2000), { status: 500 }));
 
-    await expect(new OpenAiClient({ httpFetch: http.fetch }).completeChat(BASE_REQUEST)).rejects.toThrow(
+    await expect(createClient(http).completeChat(BASE_REQUEST)).rejects.toThrow(
       /^Provider returned HTTP 500: x{500}$/u,
     );
   });
@@ -285,21 +288,21 @@ describe('OpenAiClient replies', () => {
       ),
     );
 
-    const completion = new OpenAiClient({ httpFetch: http.fetch }).completeChat(BASE_REQUEST);
+    const completion = createClient(http).completeChat(BASE_REQUEST);
 
     await expect(completion).rejects.toBeInstanceOf(ProviderGenerationError);
     await expect(completion).rejects.toThrow(/^Модель слишком долго не начинала отвечать/u);
   });
 });
 
-describe('OpenAiClient streaming', () => {
+describe('OpenAI dialects: streaming', () => {
   it('reports every chunk in order and returns the joined reply', async () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () =>
       openAiChatStream([{ content: 'Прив' }, { content: 'ет, ' }, { content: 'мир.' }]),
     );
     const deltas: string[] = [];
-    const client = new OpenAiClient({ httpFetch: http.fetch });
+    const client = createClient(http);
 
     const response = await client.completeChat({ ...BASE_REQUEST, onDelta: (delta) => deltas.push(delta) });
 
@@ -328,7 +331,7 @@ describe('OpenAiClient streaming', () => {
         ),
     );
 
-    const completion = new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    const completion = createClient(http).completeChat({
       ...BASE_REQUEST,
       onDelta: () => undefined,
     });
@@ -340,7 +343,7 @@ describe('OpenAiClient streaming', () => {
     const http = createHttpStub();
     http.once('POST', COMPLETIONS_URL, () => openAiChatStream([{ content: 'раз' }]));
     http.once('POST', COMPLETIONS_URL, () => openAiChatCompletion('раз'));
-    const client = new OpenAiClient({ httpFetch: http.fetch });
+    const client = createClient(http);
 
     await client.completeChat({ ...BASE_REQUEST, onDelta: () => undefined });
     await client.completeChat(BASE_REQUEST);
@@ -353,7 +356,7 @@ describe('OpenAiClient streaming', () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('Целый ответ.'));
     const deltas: string[] = [];
-    const client = new OpenAiClient({ httpFetch: http.fetch });
+    const client = createClient(http);
 
     const response = await client.completeChat({ ...BASE_REQUEST, onDelta: (delta) => deltas.push(delta) });
 
@@ -378,7 +381,7 @@ describe('OpenAiClient streaming', () => {
     );
 
     const deltas: string[] = [];
-    const client = new OpenAiClient({ httpFetch: http.fetch });
+    const client = createClient(http);
     const response = await client.completeChat({ ...BASE_REQUEST, onDelta: (delta) => deltas.push(delta) });
 
     expect(deltas).toEqual(['склеено']);
@@ -396,7 +399,7 @@ describe('OpenAiClient streaming', () => {
     );
     const deltas: string[] = [];
 
-    const completion = new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    const completion = createClient(http).completeChat({
       ...BASE_REQUEST,
       onDelta: (delta) => deltas.push(delta),
     });
@@ -422,9 +425,9 @@ describe('OpenAiClient streaming', () => {
       ),
     );
 
-    await expect(
-      new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined }),
-    ).rejects.toThrow(/out of memory/u);
+    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toThrow(
+      /out of memory/u,
+    );
     expect(canceled).toBe(true);
   });
 
@@ -443,9 +446,9 @@ describe('OpenAiClient streaming', () => {
       ),
     );
 
-    await expect(
-      new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined }),
-    ).rejects.toThrow(/out of memory/u);
+    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toThrow(
+      /out of memory/u,
+    );
   });
 
   it('reads the token-limit finish reason from the final stream chunk', async () => {
@@ -458,18 +461,18 @@ describe('OpenAiClient streaming', () => {
       ]),
     );
 
-    await expect(
-      new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined }),
-    ).rejects.toBeInstanceOf(ProviderReplyTruncatedError);
+    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toBeInstanceOf(
+      ProviderReplyTruncatedError,
+    );
   });
 
   it('fails on an in-band error given as a bare string', async () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => eventStream([JSON.stringify({ error: 'upstream closed the connection' })]));
 
-    await expect(
-      new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined }),
-    ).rejects.toThrow(/upstream closed the connection/u);
+    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toThrow(
+      /upstream closed the connection/u,
+    );
   });
 
   it('fails on the error line llama-server writes when generation breaks mid-stream', async () => {
@@ -481,7 +484,7 @@ describe('OpenAiClient streaming', () => {
       ),
     );
 
-    const completion = new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    const completion = createClient(http).completeChat({
       ...BASE_REQUEST,
       onDelta: () => undefined,
     });
@@ -494,9 +497,9 @@ describe('OpenAiClient streaming', () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => eventStreamResponse('error: slot unavailable\n\n'));
 
-    await expect(
-      new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined }),
-    ).rejects.toThrow(/^slot unavailable$/u);
+    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toThrow(
+      /^slot unavailable$/u,
+    );
   });
 
   it('treats a stream with neither [DONE] nor finish_reason as truncated', async () => {
@@ -506,7 +509,7 @@ describe('OpenAiClient streaming', () => {
     );
     const deltas: string[] = [];
 
-    const completion = new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    const completion = createClient(http).completeChat({
       ...BASE_REQUEST,
       onDelta: (delta) => deltas.push(delta),
     });
@@ -520,9 +523,9 @@ describe('OpenAiClient streaming', () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => eventStreamResponse(''));
 
-    await expect(
-      new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined }),
-    ).rejects.toBeInstanceOf(ProviderStreamIncompleteError);
+    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toBeInstanceOf(
+      ProviderStreamIncompleteError,
+    );
   });
 
   it('accepts a stream that ends with finish_reason but no [DONE]', async () => {
@@ -531,7 +534,7 @@ describe('OpenAiClient streaming', () => {
       openAiChatStream([{ content: 'Целый ' }, { content: 'ответ.' }], { terminal: 'finish-reason' }),
     );
 
-    const response = await new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    const response = await createClient(http).completeChat({
       ...BASE_REQUEST,
       onDelta: () => undefined,
     });
@@ -545,7 +548,7 @@ describe('OpenAiClient streaming', () => {
       eventStreamResponse(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Готово.' } }] })}\n\ndata: [DONE]`),
     );
 
-    const response = await new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    const response = await createClient(http).completeChat({
       ...BASE_REQUEST,
       onDelta: () => undefined,
     });
@@ -564,9 +567,9 @@ describe('OpenAiClient streaming', () => {
       ]),
     );
 
-    await expect(
-      new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined }),
-    ).rejects.toThrow(/^stream aborted after stop$/u);
+    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toThrow(
+      /^stream aborted after stop$/u,
+    );
   });
 
   it('reads the usage of a chunk with no choices after finish_reason', async () => {
@@ -579,7 +582,7 @@ describe('OpenAiClient streaming', () => {
       ]),
     );
 
-    const response = await new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    const response = await createClient(http).completeChat({
       ...BASE_REQUEST,
       onDelta: () => undefined,
     });
@@ -609,7 +612,7 @@ describe('OpenAiClient streaming', () => {
       ]),
     );
 
-    const response = await new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    const response = await createClient(http).completeChat({
       ...BASE_REQUEST,
       onDelta: () => undefined,
     });
@@ -627,7 +630,7 @@ describe('OpenAiClient streaming', () => {
       ]),
     );
 
-    const response = await new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    const response = await createClient(http).completeChat({
       ...BASE_REQUEST,
       onDelta: () => undefined,
     });
@@ -643,7 +646,7 @@ describe('OpenAiClient streaming', () => {
   ])('keeps the reply and its finish reason when the usage is %s', async (_case, usage) => {
     const http = createHttpStub();
     const expected = { content: 'Оборв', finishReason: 'length', reasoning: '', usage: null };
-    const client = new OpenAiClient({ httpFetch: http.fetch });
+    const client = createClient(http);
 
     http.once('POST', COMPLETIONS_URL, () =>
       Response.json({ choices: [{ finish_reason: 'length', message: { content: 'Оборв' } }], usage }),
@@ -673,7 +676,7 @@ describe('OpenAiClient streaming', () => {
       ),
     );
 
-    const completion = new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    const completion = createClient(http).completeChat({
       ...BASE_REQUEST,
       onDelta: () => undefined,
     });
@@ -691,9 +694,9 @@ describe('OpenAiClient streaming', () => {
       ),
     );
 
-    await expect(
-      new OpenAiClient({ httpFetch: http.fetch }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined }),
-    ).rejects.toBeInstanceOf(ProviderStreamMalformedError);
+    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toBeInstanceOf(
+      ProviderStreamMalformedError,
+    );
   });
 
   it('streams the separate reasoning fields of DeepSeek-style servers straight to the reasoning channel', async () => {
@@ -703,7 +706,7 @@ describe('OpenAiClient streaming', () => {
     );
     const deltas: Array<[string, string]> = [];
 
-    const response = await new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    const response = await createClient(http).completeChat({
       ...BASE_REQUEST,
       onDelta: (delta, channel) => deltas.push([channel, delta]),
     });
@@ -721,7 +724,7 @@ describe('OpenAiClient streaming', () => {
     const held = http.hold('POST', COMPLETIONS_URL);
     const controller = new AbortController();
 
-    const completion = new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    const completion = createClient(http).completeChat({
       ...BASE_REQUEST,
       onDelta: () => undefined,
       signal: controller.signal,
@@ -746,7 +749,7 @@ describe('OpenAiClient streaming', () => {
       return bodyHeldUntilAborted(request.signal, contentType, firstChunk);
     });
 
-    const completion = new OpenAiClient({ httpFetch: http.fetch }).completeChat({
+    const completion = createClient(http).completeChat({
       ...BASE_REQUEST,
       ...(streamed ? { onDelta: () => undefined } : {}),
       signal: controller.signal,
