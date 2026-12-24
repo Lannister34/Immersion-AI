@@ -3,8 +3,8 @@ export { assertTranscriptUnchanged } from './application/assert-transcript-uncha
 export type { ChatAttachmentStore } from './application/chat-attachment-store.js';
 export type {
   ChatFileStatRecord,
+  ChatIndexEntryRead,
   ChatSearchTextRecord,
-  ChatSummaryWithSearchText,
 } from './application/chat-read-model.js';
 export type { ChatRepository } from './application/chat-repository.js';
 export type { ChatSearchQuery } from './application/chat-search-query.js';

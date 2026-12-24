@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 
-import { Topbar } from '../../app/layout/topbar';
+import { Topbar } from '../../shared/ui/topbar';
 import { LibraryPromptForm } from './components/library-prompt-form';
 import { libraryPromptErrorMessage } from './lib/library-prompt-errors';
 import type { LibraryPromptChatStarter } from './library-prompt-chat-starter';
