@@ -36,7 +36,7 @@ export class SamplerSettingsRepository implements SamplerSettingsStore {
     return this.decode(stored);
   }
 
-  private decode(document: UserSettingsRecord): SamplerSettings {
+  decode(document: UserSettingsRecord): SamplerSettings {
     const { settings, ignoredFields } = decodeSamplerSettings(document);
     this.logIgnoredFields(ignoredFields);
 

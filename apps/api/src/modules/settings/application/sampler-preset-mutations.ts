@@ -11,6 +11,7 @@ import {
   addSamplerPreset,
   chooseSamplerPreset,
   getSamplerPreset,
+  getTakenPresetIds,
   removeSamplerPreset,
   replaceSamplerPreset,
   type SamplerSettings,
@@ -43,7 +44,7 @@ export async function createSamplerPreset(
   let id = '';
 
   const updated = await samplerSettings.update((current) => {
-    id = generateUniquePresetId(input.name, new Set(current.presets.map((preset) => preset.id)));
+    id = generateUniquePresetId(input.name, getTakenPresetIds(current));
 
     return addSamplerPreset(current, { ...input, id });
   });
