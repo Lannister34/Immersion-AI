@@ -203,6 +203,8 @@ async function withVisionSupport(
 
     const endpoint = await dependencies.providers.resolveGenerationProviderEndpoint();
     const visionSupport = await dependencies.visionProbe.getVisionSupport({
+      apiKey: endpoint.apiKey,
+      apiKind: endpoint.apiKind,
       baseUrl: endpoint.baseUrl,
       model: endpoint.model,
       provider: readiness.activeProvider,

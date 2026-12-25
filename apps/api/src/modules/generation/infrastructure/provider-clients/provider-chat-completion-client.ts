@@ -12,6 +12,7 @@ import { buildRequestSignal, isAbortError, readProviderErrorText } from './http.
 import type { ProviderClientDependencies } from './provider-client-dependencies.js';
 import { providerRequestFailure } from './provider-request-failure.js';
 import { readProviderReply } from './reply-reader.js';
+import { buildProviderRequestHeaders } from './request-headers.js';
 
 export class ProviderChatCompletionClient implements ChatCompletionClient {
   private readonly dialects: ChatDialects;
@@ -42,7 +43,7 @@ export class ProviderChatCompletionClient implements ChatCompletionClient {
     try {
       return await fetchRefusingRedirects(this.httpFetch, dialect.resolveUrl(endpoint), {
         method: 'POST',
-        headers: dialect.buildHeaders(endpoint.apiKey),
+        headers: buildProviderRequestHeaders(endpoint.apiKind, endpoint.apiKey),
         body: JSON.stringify(body),
         signal: buildRequestSignal(signal),
       });

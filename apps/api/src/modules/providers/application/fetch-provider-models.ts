@@ -6,9 +6,9 @@ import {
   RedirectRefusedError,
 } from '../../../platform/outbound-http/fetch-refusing-redirects.js';
 import type { HttpFetch } from '../../../platform/outbound-http/http-fetch.js';
+import { providerAuthHeaders } from '../domain/provider-auth-headers.js';
 import { type ConnectionSubject, createErrorResponse, createOkResponse } from './provider-connection-response.js';
 import { ProviderModelsPayloadSchema } from './provider-models-payload-schema.js';
-import { buildProviderModelsRequestHeaders } from './provider-models-request-headers.js';
 
 function describeFetchFailure(error: unknown): string {
   if (error instanceof Error && error.name === 'TimeoutError') {
@@ -36,7 +36,7 @@ export async function fetchProviderModels(
 
   try {
     response = await fetchRefusingRedirects(dependencies.httpFetch, endpoint, {
-      headers: buildProviderModelsRequestHeaders(apiKind, apiKey),
+      headers: { ...providerAuthHeaders[apiKind](apiKey), Accept: 'application/json' },
       signal: AbortSignal.timeout(dependencies.timeoutMs ?? 5000),
     });
   } catch (error) {

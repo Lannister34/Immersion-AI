@@ -314,12 +314,16 @@ describe('createApiDependencies', () => {
     http.on('GET', 'http://127.0.0.1:6008/props', () => Response.json({ modalities: { vision: true } }));
     const clock = createManualClock();
     const dependencies = createApiDependencies(parseApiConfig({}, projectRoot), { clock, httpFetch: http.fetch });
+    const target = {
+      apiKey: null,
+      apiKind: 'openai-compatible' as const,
+      baseUrl: 'http://127.0.0.1:6008',
+      model: null,
+    };
 
-    await expect(
-      dependencies.visionProbe.getVisionSupport({ baseUrl: 'http://127.0.0.1:6008', model: null }),
-    ).resolves.toBe('supported');
+    await expect(dependencies.visionProbe.getVisionSupport(target)).resolves.toBe('supported');
     clock.advance(60_001);
-    await dependencies.visionProbe.getVisionSupport({ baseUrl: 'http://127.0.0.1:6008', model: null });
+    await dependencies.visionProbe.getVisionSupport(target);
 
     expect(http.requestLines()).toEqual(['GET http://127.0.0.1:6008/props', 'GET http://127.0.0.1:6008/props']);
   });

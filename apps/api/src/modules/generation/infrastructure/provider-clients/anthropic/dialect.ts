@@ -3,7 +3,7 @@ import type { ChatDialect } from '../chat-dialect.js';
 import type { ProviderClientDependencies } from '../provider-client-dependencies.js';
 import { AnthropicModelOutputLimits } from './model-output-limit.js';
 import { readAnthropicJsonReply, readAnthropicStreamEvent } from './reply.js';
-import { buildAnthropicBody, buildAnthropicHeaders } from './request.js';
+import { buildAnthropicBody } from './request.js';
 
 export function createAnthropicDialect(dependencies: ProviderClientDependencies): ChatDialect {
   const outputLimits = new AnthropicModelOutputLimits(dependencies);
@@ -14,7 +14,6 @@ export function createAnthropicDialect(dependencies: ProviderClientDependencies)
 
       return buildAnthropicBody(request, maxTokens);
     },
-    buildHeaders: buildAnthropicHeaders,
     readJson: readAnthropicJsonReply,
     readStreamEvent: readAnthropicStreamEvent,
     resolveUrl: ({ baseUrl }) => resolveProviderApiUrl(baseUrl, 'messages'),
