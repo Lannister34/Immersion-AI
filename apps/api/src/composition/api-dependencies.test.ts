@@ -334,7 +334,7 @@ describe('createApiDependencies', () => {
         model: 'm',
       },
       maxTokens: 8,
-      messages: [{ content: 'Скажи привет.', role: 'user' }],
+      messages: [{ parts: [{ text: 'Скажи привет.', type: 'text' }], role: 'user' }],
       sampling: {
         minP: 0,
         presencePenalty: 0,

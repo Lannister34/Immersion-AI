@@ -515,8 +515,8 @@ describe('generation routes', () => {
     const userMessage = sentBody().messages.find((message) => message.role === 'user');
 
     expect(userMessage?.content).toEqual([
-      { text: 'Что на картинке?', type: 'text' },
       { image_url: { url: `data:image/png;base64,${png.toString('base64')}` }, type: 'image_url' },
+      { text: 'Что на картинке?', type: 'text' },
     ]);
   });
 
