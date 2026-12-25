@@ -42,6 +42,23 @@ describe('testProviderConnection', () => {
     expect(response).toMatchObject({ mode: 'builtin', models: [{ id: 'qwen3-8b' }], status: 'ok' });
   });
 
+  it('sends no key to the builtin server, although the active external provider has one stored', async () => {
+    const http = createHttpStub();
+    http.on('GET', 'http://127.0.0.1:5001/v1/models', () => Response.json({ data: [] }));
+
+    await testProviderConnection({
+      httpFetch: http.fetch,
+      providerSettings: providerSettingsOf({
+        activeProvider: 'anthropic',
+        backendMode: 'builtin',
+        providerConfigs: { anthropic: { apiKey: 'sk-ant-stored', url: 'https://api.anthropic.com/v1' } },
+      }),
+      runtimeEndpoint: RUNNING_BUILTIN,
+    });
+
+    expect(http.requests.map(({ headers }) => Object.fromEntries(headers))).toEqual([{ accept: 'application/json' }]);
+  });
+
   it('asks the configured external provider through the injected HTTP port with the stored key', async () => {
     const http = createHttpStub();
     http.on('GET', 'http://127.0.0.1:6001/v1/models', () => Response.json({ data: [{ id: 'local-model' }] }));

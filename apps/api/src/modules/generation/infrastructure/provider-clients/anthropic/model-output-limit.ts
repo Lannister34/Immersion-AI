@@ -4,7 +4,7 @@ import type { HttpFetch } from '../../../../../platform/outbound-http/http-fetch
 import { resolveProviderModelUrl } from '../../../../providers/index.js';
 import type { ChatCompletionEndpoint } from '../../../application/chat-completion-client.js';
 import { providerRequestFailure } from '../provider-request-failure.js';
-import { buildAnthropicHeaders } from './request.js';
+import { buildProviderRequestHeaders } from '../request-headers.js';
 import { AnthropicModelInfoSchema } from './response-wire.js';
 
 export const ANTHROPIC_FALLBACK_MAX_OUTPUT_TOKENS = 4096;
@@ -59,7 +59,7 @@ export class AnthropicModelOutputLimits {
 
     try {
       const response = await fetchRefusingRedirects(this.dependencies.httpFetch, modelUrl, {
-        headers: buildAnthropicHeaders(endpoint.apiKey),
+        headers: buildProviderRequestHeaders(endpoint.apiKind, endpoint.apiKey),
         method: 'GET',
         signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
       });

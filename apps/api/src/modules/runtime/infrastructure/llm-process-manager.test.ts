@@ -118,7 +118,8 @@ describe('LlmProcessManager', () => {
       contextSize: 2048,
       flashAttention: false,
       gpuLayers: 0,
-      modelPath: path.join(dataRoot(), 'Модель-gemma4.gguf'),
+      modelName: 'Гемма/Модель-gemma4.gguf',
+      modelPath: path.join(dataRoot(), 'Гемма', 'Модель-gemma4.gguf'),
       port: DETACHED_PORT,
       threads: 0,
     };
@@ -151,6 +152,35 @@ describe('LlmProcessManager', () => {
     expect(manager.getState()).toMatchObject({ status: 'running', pid: DETACHED_PID });
   });
 
+  it('reports an adopted llama-server under the name it is given, whatever name its record holds', async () => {
+    await recordDetachedRuntime();
+    const modelPath = path.join(dataRoot(), 'model.gguf');
+    http.on('GET', `http://127.0.0.1:${DETACHED_PORT}/health`, () => Response.json({ status: 'ok' }));
+    const manager = createManager();
+    await manager.reconnect();
+    expect(manager.getState()).toMatchObject({ model: 'model.gguf', status: 'running' });
+
+    manager.renameModel(path.join(dataRoot(), 'Другая.gguf'), 'Другая.gguf');
+    expect(manager.getState()).toMatchObject({ model: 'model.gguf', modelPath });
+
+    manager.renameModel(modelPath, 'Автор/model.gguf');
+    expect(manager.getState()).toMatchObject({ model: 'Автор/model.gguf', modelPath, status: 'running' });
+  });
+
+  it('reports a model started again under the name of that start, not one it was renamed to before', async () => {
+    const { config } = await arrangeFakeLlamaServers();
+    const manager = createManager();
+
+    await manager.start(config);
+    manager.renameModel(config.modelPath, 'Прежняя папка/Модель-gemma4.gguf');
+    expect(manager.getState().model).toBe('Прежняя папка/Модель-gemma4.gguf');
+    await manager.start(config);
+
+    expect(manager.getState().model).toBe(config.modelName);
+
+    await manager.stop();
+  });
+
   it('reconnects to nothing and asks nothing when no PID file was left behind', async () => {
     const manager = createManager();
 
@@ -169,7 +199,7 @@ describe('LlmProcessManager', () => {
     const pidFile = JSON.parse(await fs.readFile(path.join(dataRoot(), '.llm-server.json'), 'utf8'));
     await manager.stop();
 
-    expect(pidFile).toMatchObject({ pid: 2_147_483_603, port: DETACHED_PORT });
+    expect(pidFile).toMatchObject({ model: config.modelName, pid: 2_147_483_603, port: DETACHED_PORT });
     await expect(fs.stat(path.join(dataRoot(), 'logs', 'llm-server.log'))).resolves.toBeDefined();
   });
 
@@ -211,6 +241,7 @@ describe('LlmProcessManager', () => {
         contextSize: 8192,
         flashAttention: false,
         gpuLayers: 0,
+        modelName: 'model.gguf',
         modelPath: path.join(dataRoot(), 'model.gguf'),
         port: DETACHED_PORT,
         threads: 0,
@@ -238,7 +269,7 @@ describe('LlmProcessManager', () => {
 
     expect(manager.getState()).toEqual({
       status: 'error',
-      model: 'Модель-gemma4.gguf',
+      model: 'Гемма/Модель-gemma4.gguf',
       modelPath: config.modelPath,
       error: 'llama-server завершился с кодом 1',
       port: DETACHED_PORT,
@@ -286,7 +317,7 @@ describe('LlmProcessManager', () => {
       expect(servers[0]?.exitCode).toBe(0);
       expect(manager.getState()).toEqual({
         status: 'error',
-        model: 'Модель-gemma4.gguf',
+        model: 'Гемма/Модель-gemma4.gguf',
         modelPath: config.modelPath,
         error: startupTimeoutError,
         port: DETACHED_PORT,

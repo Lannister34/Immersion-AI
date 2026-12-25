@@ -1,6 +1,4 @@
 export {
-  type ContextTrimStrategy,
-  ContextTrimStrategySchema,
   type CreateSamplerPresetCommand,
   CreateSamplerPresetCommandSchema,
   type DeleteSamplerPresetResponse,
@@ -38,4 +36,10 @@ export {
   type UpsertModelBindingCommand,
   UpsertModelBindingCommandSchema,
 } from './overview.js';
-export { DEFAULT_SAMPLING_PARAMETERS } from './sampling.js';
+export {
+  type ContextTrimStrategy,
+  ContextTrimStrategySchema,
+  DEFAULT_SAMPLING_PARAMETERS,
+  type SamplingParameterKey,
+  SamplingParametersSchema,
+} from './sampling.js';

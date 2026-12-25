@@ -271,7 +271,7 @@ describe('createApiDependencies', () => {
     await expect(fs.stat(path.join(config.dataRoot, '.llm-server.json'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it('reads the stored runtime config of one app through one repository, for its routes and its token counter alike', async () => {
+  it('counts tokens on the running server without reading the stored runtime config, which the runtime routes read', async () => {
     const { logger, lines } = createCapturingLogger();
     const runtimeProcess = new FakeRuntimeProcess({ defaultModelsDir: path.join(projectRoot, 'models') });
     runtimeProcess.runAs({ modelPath: path.join(projectRoot, 'models', 'Квен.gguf'), port: 6012 });
@@ -285,10 +285,13 @@ describe('createApiDependencies', () => {
     });
     const modules = createApiModules(dependencies);
 
-    await modules.runtime.getRuntimeOverview();
     const counted = await dependencies.tokenCounter.countTokens(['Привет.']);
 
     expect(counted.counts).toEqual([2]);
+    expect(lines).toEqual([]);
+
+    await modules.runtime.getRuntimeOverview();
+
     expect(lines.map((line) => line.fields)).toEqual([['llmServerConfig.threads']]);
   });
 
@@ -311,12 +314,16 @@ describe('createApiDependencies', () => {
     http.on('GET', 'http://127.0.0.1:6008/props', () => Response.json({ modalities: { vision: true } }));
     const clock = createManualClock();
     const dependencies = createApiDependencies(parseApiConfig({}, projectRoot), { clock, httpFetch: http.fetch });
+    const target = {
+      apiKey: null,
+      apiKind: 'openai-compatible' as const,
+      baseUrl: 'http://127.0.0.1:6008',
+      model: null,
+    };
 
-    await expect(
-      dependencies.visionProbe.getVisionSupport({ baseUrl: 'http://127.0.0.1:6008', model: null }),
-    ).resolves.toBe('supported');
+    await expect(dependencies.visionProbe.getVisionSupport(target)).resolves.toBe('supported');
     clock.advance(60_001);
-    await dependencies.visionProbe.getVisionSupport({ baseUrl: 'http://127.0.0.1:6008', model: null });
+    await dependencies.visionProbe.getVisionSupport(target);
 
     expect(http.requestLines()).toEqual(['GET http://127.0.0.1:6008/props', 'GET http://127.0.0.1:6008/props']);
   });

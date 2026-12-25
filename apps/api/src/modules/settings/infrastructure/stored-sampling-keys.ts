@@ -1,4 +1,4 @@
-import type { ChatSamplingOverridesDto } from '@immersion/contracts/chats';
+import type { SamplingParameterKey } from '@immersion/contracts/settings';
 
 export const STORED_SAMPLING_KEYS = {
   contextTrimStrategy: 'context_trim_strategy',
@@ -11,4 +11,4 @@ export const STORED_SAMPLING_KEYS = {
   temperature: 'temperature',
   topK: 'top_k',
   topP: 'top_p',
-} as const satisfies Record<keyof ChatSamplingOverridesDto, string>;
+} as const satisfies Record<SamplingParameterKey, string>;

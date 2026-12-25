@@ -1,12 +1,9 @@
 import { z } from 'zod';
 
-import { ReplyTokenLimitSchema } from '../fields/reply-token-limit.js';
+import { SamplingParametersSchema } from './sampling.js';
 
 export const ResponseLanguageSchema = z.enum(['ru', 'en', 'none']);
 export type ResponseLanguage = z.infer<typeof ResponseLanguageSchema>;
-
-export const ContextTrimStrategySchema = z.enum(['trim_middle', 'trim_start']);
-export type ContextTrimStrategy = z.infer<typeof ContextTrimStrategySchema>;
 
 export const MessageFormattingSchema = z.object({
   actionsItalic: z.boolean(),
@@ -25,19 +22,9 @@ export const SettingsProfileSchema = z.object({
 });
 export type SettingsProfile = z.infer<typeof SettingsProfileSchema>;
 
-export const SamplerPresetSummarySchema = z.object({
-  contextTrimStrategy: ContextTrimStrategySchema,
+export const SamplerPresetSummarySchema = SamplingParametersSchema.extend({
   id: z.string(),
-  maxContextLength: z.number().int().nonnegative(),
-  maxTokens: ReplyTokenLimitSchema,
-  minP: z.number().nonnegative(),
   name: z.string(),
-  presencePenalty: z.number(),
-  repeatPenalty: z.number().nonnegative(),
-  repeatPenaltyRange: z.number().int().nonnegative(),
-  temperature: z.number().nonnegative(),
-  topK: z.number().int().nonnegative(),
-  topP: z.number().nonnegative(),
 });
 export type SamplerPresetSummary = z.infer<typeof SamplerPresetSummarySchema>;
 
@@ -80,18 +67,8 @@ export const UpdateSettingsProfileResponseSchema = z.object({
 
 export type UpdateSettingsProfileResponse = z.infer<typeof UpdateSettingsProfileResponseSchema>;
 
-export const SamplerPresetInputSchema = z.object({
-  contextTrimStrategy: ContextTrimStrategySchema,
-  maxContextLength: z.number().int().nonnegative().max(10_000_000),
-  maxTokens: ReplyTokenLimitSchema,
-  minP: z.number().nonnegative().max(1),
+export const SamplerPresetInputSchema = SamplingParametersSchema.extend({
   name: z.string().trim().min(1).max(120),
-  presencePenalty: z.number().min(-5).max(5),
-  repeatPenalty: z.number().nonnegative().max(10),
-  repeatPenaltyRange: z.number().int().nonnegative().max(10_000_000),
-  temperature: z.number().nonnegative().max(10),
-  topK: z.number().int().nonnegative().max(10_000),
-  topP: z.number().nonnegative().max(1),
 });
 
 export type SamplerPresetInput = z.infer<typeof SamplerPresetInputSchema>;

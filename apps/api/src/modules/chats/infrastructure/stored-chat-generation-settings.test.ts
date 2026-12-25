@@ -46,14 +46,23 @@ describe('decodeStoredChatGenerationSettings', () => {
     expect(decoded.degradedKeys).toEqual(['generation_settings.sampler_preset_id']);
   });
 
-  it('reads a zero max_context_length override as inherit', () => {
-    const decoded = decodeStoredChatGenerationSettings({ sampling: { max_context_length: 0, temperature: 0.7 } });
+  it('reads a zero max_context_length as an override, not as inherit', () => {
+    const decoded = decodeStoredChatGenerationSettings({ sampling: { max_context_length: 0 } });
 
-    expect(decoded.settings.sampling).toEqual({
-      ...createDefaultChatSamplingOverrides(),
-      temperature: 0.7,
+    expect(decoded.settings.sampling).toEqual({ ...createDefaultChatSamplingOverrides(), maxContextLength: 0 });
+    expect(decoded.degradedKeys).toEqual([]);
+  });
+
+  it('reads an override above the preset limits as inherit and keeps the others', () => {
+    const decoded = decodeStoredChatGenerationSettings({
+      sampling: { presence_penalty: 7, temperature: 0.7, top_p: 5 },
     });
-    expect(decoded.degradedKeys).toEqual(['generation_settings.sampling.max_context_length']);
+
+    expect(decoded.settings.sampling).toEqual({ ...createDefaultChatSamplingOverrides(), temperature: 0.7 });
+    expect([...decoded.degradedKeys].sort()).toEqual([
+      'generation_settings.sampling.presence_penalty',
+      'generation_settings.sampling.top_p',
+    ]);
   });
 
   it.each([
@@ -224,7 +233,7 @@ describe('encodeStoredChatGenerationSettings', () => {
     const stored = {
       future_flag: { включено: true },
       sampler_preset_id: '',
-      sampling: { mirostat: 2, temperature: 9_000, top_k: 'много' },
+      sampling: { mirostat: 2, temperature: 0.7, top_k: 'много', top_p: 5 },
       system_prompt: OVER_LIMIT_PROMPT,
     };
     const { settings } = decodeStoredChatGenerationSettings(stored);
@@ -234,7 +243,7 @@ describe('encodeStoredChatGenerationSettings', () => {
     expect(encoded).toMatchObject({
       future_flag: { включено: true },
       sampler_preset_id: null,
-      sampling: { mirostat: 2, temperature: 9_000, top_k: null },
+      sampling: { mirostat: 2, temperature: 0.7, top_k: null, top_p: null },
       system_prompt: OVER_LIMIT_PROMPT,
     });
   });

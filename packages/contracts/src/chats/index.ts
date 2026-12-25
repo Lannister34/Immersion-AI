@@ -2,7 +2,6 @@ import { z } from 'zod';
 
 import { base64LengthFor } from '../fields/base64-length.js';
 import { ImageMimeTypeSchema } from '../fields/image-mime-type.js';
-import { ReplyTokenLimitSchema } from '../fields/reply-token-limit.js';
 import { CHAT_IMPORT_MAX_BYTES, IMAGE_UPLOAD_MAX_BYTES } from '../fields/upload-limits.js';
 import { createFileIdSchema } from '../file-ids/file-id-schema.js';
 import {
@@ -10,6 +9,7 @@ import {
   LibraryPromptIdSchema,
   LibraryPromptRevisionSchema,
 } from '../prompt-library/index.js';
+import { SamplingOverridesSchema } from '../settings/sampling.js';
 
 export const ChatIdSchema = z.string().regex(/^[A-Za-z0-9_-]+$/);
 export type ChatId = z.infer<typeof ChatIdSchema>;
@@ -65,21 +65,7 @@ export const UploadChatAttachmentResponseSchema = z.object({
 });
 export type UploadChatAttachmentResponse = z.infer<typeof UploadChatAttachmentResponseSchema>;
 
-export const ChatContextTrimStrategySchema = z.enum(['trim_middle', 'trim_start']);
-export type ChatContextTrimStrategy = z.infer<typeof ChatContextTrimStrategySchema>;
-
-export const ChatSamplingOverridesDtoSchema = z.object({
-  contextTrimStrategy: ChatContextTrimStrategySchema.nullable(),
-  maxContextLength: z.number().int().positive().nullable(),
-  maxTokens: ReplyTokenLimitSchema.nullable(),
-  minP: z.number().nonnegative().nullable(),
-  presencePenalty: z.number().nullable(),
-  repeatPenalty: z.number().nonnegative().nullable(),
-  repeatPenaltyRange: z.number().int().nonnegative().nullable(),
-  temperature: z.number().nonnegative().nullable(),
-  topK: z.number().int().nonnegative().nullable(),
-  topP: z.number().nonnegative().nullable(),
-});
+export const ChatSamplingOverridesDtoSchema = SamplingOverridesSchema;
 export type ChatSamplingOverridesDto = z.infer<typeof ChatSamplingOverridesDtoSchema>;
 
 export const ChatSystemPromptOriginDtoSchema = z.object({

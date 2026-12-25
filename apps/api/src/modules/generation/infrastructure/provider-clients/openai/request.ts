@@ -42,14 +42,6 @@ function buildCloudSampling({ endpoint, sampling }: ChatCompletionRequest) {
       };
 }
 
-export function buildOpenAiHeaders(apiKey: string | null): Record<string, string> {
-  return {
-    ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-    Accept: 'application/json',
-    'Content-Type': 'application/json',
-  };
-}
-
 export function buildOpenAiCompatibleBody(request: ChatCompletionRequest): ProviderRequestBody {
   const { maxTokens, sampling, serverExtensions } = request;
 

@@ -14,6 +14,7 @@ export interface FakeRuntimeProcessOptions {
 
 export interface FakeRunningServer {
   readonly modelPath: string;
+  readonly modelName?: string;
   readonly port?: number;
   readonly mmprojPath?: string | null;
   readonly launchConfig?: RuntimeLaunchConfig | null;
@@ -59,11 +60,17 @@ export class FakeRuntimeProcess implements RuntimeProcess {
     this.nextOutcome = outcome;
   }
 
-  runAs({ launchConfig = null, mmprojPath = null, modelPath, port = this.state.port }: FakeRunningServer): void {
+  runAs({
+    launchConfig = null,
+    mmprojPath = null,
+    modelPath,
+    modelName = path.basename(modelPath),
+    port = this.state.port,
+  }: FakeRunningServer): void {
     this.visionProjectorPath = mmprojPath;
     this.state = {
       status: 'running',
-      model: path.basename(modelPath),
+      model: modelName,
       modelPath,
       error: null,
       port,
@@ -130,7 +137,7 @@ export class FakeRuntimeProcess implements RuntimeProcess {
     this.visionProjectorPath = config.mmprojPath ?? null;
     this.state = {
       status: outcome === 'running' ? 'running' : 'starting',
-      model: path.basename(config.modelPath),
+      model: config.modelName,
       modelPath: config.modelPath,
       error: null,
       port: config.port,
@@ -148,6 +155,12 @@ export class FakeRuntimeProcess implements RuntimeProcess {
     this.visionProjectorPath = null;
     this.state = idleState(this.state.port);
     this.releaseSettleWaiters();
+  }
+
+  renameModel(modelPath: string, modelName: string): void {
+    if (this.state.modelPath === modelPath) {
+      this.state = { ...this.state, model: modelName };
+    }
   }
 
   waitUntilSettled(): Promise<RuntimeStatusSnapshot> {

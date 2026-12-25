@@ -103,15 +103,31 @@ describe('decodeSamplerSettings', () => {
     ]);
   });
 
-  it('keeps values the preset form would refuse but earlier versions stored', () => {
+  it('reads values the preset form would refuse as the defaults, keeping the others, and reports them', () => {
     const { settings, ignoredFields } = decodeSamplerSettings({
       samplerPresets: [
-        storedSamplerPreset('тёплый', 'Тёплый', { max_context_length: 0, min_p: 3, temperature: 25, top_p: 1.5 }),
+        storedSamplerPreset('тёплый', 'Тёплый', {
+          max_context_length: 0,
+          min_p: 3,
+          rep_pen: 1.2,
+          temperature: 25,
+          top_p: 5,
+        }),
       ],
     });
 
-    expect(settings.presets[0]).toMatchObject({ maxContextLength: 0, minP: 3, temperature: 25, topP: 1.5 });
-    expect(ignoredFields).toEqual([]);
+    expect(settings.presets[0]).toMatchObject({
+      maxContextLength: 0,
+      minP: DEFAULT_SAMPLING_PARAMETERS.minP,
+      repeatPenalty: 1.2,
+      temperature: DEFAULT_SAMPLING_PARAMETERS.temperature,
+      topP: DEFAULT_SAMPLING_PARAMETERS.topP,
+    });
+    expect([...ignoredFields].sort()).toEqual([
+      'samplerPresets.тёплый.min_p',
+      'samplerPresets.тёплый.temperature',
+      'samplerPresets.тёплый.top_p',
+    ]);
   });
 
   it('decodes a hostile document into an overview the response contract accepts', () => {
