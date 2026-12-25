@@ -1,13 +1,20 @@
 import type { ChatMessageAttachmentDto } from '@immersion/contracts/chats';
 
+import type { GenerationSettingsEdit } from '../view-models/generation-settings-edit';
+
 export interface ChatDraftContent {
   attachments: readonly ChatMessageAttachmentDto[];
   text: string;
 }
 
+export interface RefusedChatSettings extends GenerationSettingsEdit {
+  readonly message: string;
+}
+
 export interface ChatDraftState extends ChatDraftContent {
   attachmentsError: string | null;
   isSending: boolean;
+  refusedSettings: RefusedChatSettings | null;
   sendError: string | null;
   uploadingCount: number;
 }
@@ -16,6 +23,7 @@ export const EMPTY_CHAT_DRAFT: ChatDraftState = {
   attachments: [],
   attachmentsError: null,
   isSending: false,
+  refusedSettings: null,
   sendError: null,
   text: '',
   uploadingCount: 0,
@@ -27,6 +35,7 @@ export function isEmptyChatDraft(draft: ChatDraftState): boolean {
     draft.attachments.length === 0 &&
     draft.attachmentsError === null &&
     !draft.isSending &&
+    draft.refusedSettings === null &&
     draft.sendError === null &&
     draft.uploadingCount === 0
   );
@@ -70,6 +79,14 @@ export function beginChatDraftSend(draft: ChatDraftState): ChatDraftState {
 
 export function finishChatDraftSend(draft: ChatDraftState): ChatDraftState {
   return { ...draft, isSending: false };
+}
+
+export function keepRefusedChatSettings(draft: ChatDraftState, refusedSettings: RefusedChatSettings): ChatDraftState {
+  return { ...draft, refusedSettings };
+}
+
+export function clearRefusedChatSettings(draft: ChatDraftState): ChatDraftState {
+  return { ...draft, refusedSettings: null };
 }
 
 function joinDraftText(sent: string, typedSince: string): string {

@@ -24,6 +24,18 @@ describe('libraryPromptErrorMessage', () => {
     );
   });
 
+  it('shows what the server says about a problem the library has no wording of its own for', () => {
+    const message = 'Ошибка в поле «Текст промпта» в библиотеке: блок {{#if …}} не закрыт — добавьте {{/if}}.';
+
+    expect(libraryPromptErrorMessage(apiProblemError(422, 'invalid_prompt_template', message), FALLBACK)).toBe(message);
+  });
+
+  it('keeps the fallback for a problem whose message is not written for the user', () => {
+    expect(libraryPromptErrorMessage(apiProblemError(500, 'internal_error', 'Unexpected error.'), FALLBACK)).toBe(
+      FALLBACK,
+    );
+  });
+
   it('any other failure shows the fallback', () => {
     expect(libraryPromptErrorMessage(new ApiError('GET failed.', { kind: 'network', method: 'GET' }), FALLBACK)).toBe(
       FALLBACK,

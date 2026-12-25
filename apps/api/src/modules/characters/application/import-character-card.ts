@@ -7,6 +7,7 @@ import {
   readPngCharacterCard,
   stripPngCharacterCardChunks,
 } from '../domain/png-character-card.js';
+import { assertWritableCharacterTemplates } from './assert-writable-character-templates.js';
 import type { CharacterAvatarStore } from './character-avatar-store.js';
 import type { CharacterCardStore } from './character-card-store.js';
 import { getCharacter } from './get-character.js';
@@ -52,6 +53,7 @@ export async function importCharacterCard(
   }
 
   const card = readPngCharacterCard(pngBuffer);
+  assertWritableCharacterTemplates(card, null);
   const avatarBytes = stripPngCharacterCardChunks(pngBuffer);
 
   const created = await characterCards.create(

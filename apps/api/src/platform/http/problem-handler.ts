@@ -53,7 +53,7 @@ export function installProblemHandler<Logger extends FastifyBaseLogger>(
       request.log.error({ code: mapped.body.code, err: error, statusCode: mapped.statusCode }, 'Request failed');
     } else {
       request.log.info(
-        { code: mapped.body.code, message: mapped.body.message, statusCode: mapped.statusCode },
+        { code: mapped.body.code, message: mapped.loggedMessage ?? mapped.body.message, statusCode: mapped.statusCode },
         'Request rejected',
       );
     }

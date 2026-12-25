@@ -3,6 +3,7 @@ import type {
   LibraryPromptDetailDto,
   UpdateLibraryPromptCommand,
 } from '@immersion/contracts/prompt-library';
+import { assertWritablePromptTemplate } from '@immersion/domain/prompting';
 
 import type { Clock } from '../../../platform/clock/clock.js';
 import { findBuiltInLibraryPrompt } from './built-in-library-prompts.js';
@@ -22,6 +23,7 @@ export async function createLibraryPrompt(
   command: CreateLibraryPromptCommand,
   { clock, libraryPromptStore }: SaveLibraryPromptDependencies,
 ): Promise<LibraryPromptDetailDto> {
+  assertWritablePromptTemplate({ field: 'library-prompt-text', stored: null, template: command.text });
   return libraryPromptStore.createLibraryPrompt(
     { keepWorldNotes: command.keepWorldNotes, name: command.name, text: command.text },
     clock.now().toISOString(),
@@ -51,6 +53,7 @@ export async function updateLibraryPrompt(
         if (current.revision !== expectedRevision) {
           throw new LibraryPromptConflictError(id, expectedRevision, current.revision);
         }
+        assertWritablePromptTemplate({ field: 'library-prompt-text', stored: current.text, template: command.text });
       },
     },
   );

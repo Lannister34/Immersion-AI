@@ -1,5 +1,5 @@
 import { ApiError, isApiProblem } from '../../../shared/api/api-error';
-import { unconfirmedWriteMessage } from '../../../shared/api/unconfirmed-write-message';
+import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 
 const MESSAGES_BY_CODE: Readonly<Record<string, string>> = {
   library_prompt_conflict: 'Промпт в библиотеке изменился, пока вы его правили.',
@@ -9,10 +9,10 @@ const MESSAGES_BY_CODE: Readonly<Record<string, string>> = {
 };
 
 export function libraryPromptErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError && error.problem !== null) {
-    return MESSAGES_BY_CODE[error.problem.code] ?? fallback;
-  }
-  return unconfirmedWriteMessage(error) ?? fallback;
+  const ownWording =
+    error instanceof ApiError && error.problem !== null ? MESSAGES_BY_CODE[error.problem.code] : undefined;
+
+  return ownWording ?? getApiErrorMessage(error, fallback);
 }
 
 export function isLibraryPromptConflict(error: unknown): boolean {

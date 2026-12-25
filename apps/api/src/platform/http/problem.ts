@@ -4,6 +4,7 @@ import type { ZodType } from 'zod';
 export interface Problem {
   readonly statusCode: number;
   readonly body: ApiProblem;
+  readonly loggedMessage?: string | undefined;
 }
 
 export function problem(statusCode: number, code: string, message: string): Problem {

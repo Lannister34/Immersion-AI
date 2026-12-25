@@ -1,9 +1,5 @@
-import {
-  type ParsedPromptTemplate,
-  type PromptTemplateNode,
-  PromptTemplateParseError,
-  parsePromptTemplate,
-} from './prompt-template.js';
+import { type ParsedPromptTemplate, type PromptTemplateNode, parsePromptTemplate } from './prompt-template.js';
+import { PromptTemplateParseError } from './prompt-template-parse-error.js';
 import { type PromptVariableKey, type PromptVariableValues, readPromptVariable } from './prompt-variable-registry.js';
 
 export const MAX_RENDERED_TEMPLATE_LENGTH = 200_000;

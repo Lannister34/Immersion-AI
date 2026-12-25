@@ -8,11 +8,8 @@ import { createTestQueryClient } from '../../../test-support/create-test-query-c
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { libraryPromptDetailQueryKey } from '../../prompt-library';
-import {
-  type AutoSavedGenerationSettings,
-  type GenerationSettingsDraft,
-  INHERIT_PRESET_VALUE,
-} from '../mutations/use-auto-saved-generation-settings';
+import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
+import { type GenerationSettingsDraft, INHERIT_PRESET_VALUE } from '../view-models/generation-settings-draft';
 import { createEmptySamplingDraft } from '../view-models/sampling-overrides';
 import { systemPromptMode } from '../view-models/system-prompt-link';
 import { SystemPromptSource } from './system-prompt-source';

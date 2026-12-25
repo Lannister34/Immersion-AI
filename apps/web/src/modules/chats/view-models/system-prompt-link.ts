@@ -28,6 +28,25 @@ export type LibraryLinkStatus =
   | { readonly kind: 'diverged'; readonly canSaveToSource: boolean }
   | { readonly kind: 'source-deleted'; readonly edited: boolean };
 
+export function systemPromptOriginsEqual(
+  left: ChatSystemPromptOriginDto | null,
+  right: ChatSystemPromptOriginDto | null,
+): boolean {
+  if (left === null || right === null) return left === right;
+  return (
+    left.promptId === right.promptId &&
+    left.baselineRevision === right.baselineRevision &&
+    left.baselineText === right.baselineText
+  );
+}
+
+export function systemPromptDraftsEqual(left: SystemPromptDraft, right: SystemPromptDraft): boolean {
+  return (
+    left.systemPrompt === right.systemPrompt &&
+    systemPromptOriginsEqual(left.systemPromptOrigin, right.systemPromptOrigin)
+  );
+}
+
 export function systemPromptMode(draft: SystemPromptDraft): SystemPromptMode {
   if (draft.systemPromptOrigin !== null) return 'library';
   return draft.systemPrompt.trim().length > 0 ? 'manual' : 'constructor';

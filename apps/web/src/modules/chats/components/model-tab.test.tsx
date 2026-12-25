@@ -4,10 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { CONTEXT_TRIM_FIELD, SAMPLER_PARAMETER_FIELDS } from '../../settings';
-import {
-  type AutoSavedGenerationSettings,
-  INHERIT_PRESET_VALUE,
-} from '../mutations/use-auto-saved-generation-settings';
+import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
+import { INHERIT_PRESET_VALUE } from '../view-models/generation-settings-draft';
 import { createEmptySamplingDraft } from '../view-models/sampling-overrides';
 import { ModelTab } from './model-tab';
 

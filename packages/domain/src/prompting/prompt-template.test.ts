@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { PromptTemplateParseError, parsePromptTemplate } from './prompt-template.js';
+import { parsePromptTemplate } from './prompt-template.js';
+import { type PromptTemplateDefect, PromptTemplateParseError } from './prompt-template-parse-error.js';
+
+function parseFailure(template: string): PromptTemplateParseError {
+  try {
+    parsePromptTemplate(template);
+  } catch (error) {
+    if (error instanceof PromptTemplateParseError) {
+      return error;
+    }
+    throw error;
+  }
+  throw new Error('The template parsed.');
+}
 
 describe('prompt template parser', () => {
   it('parses canonical placeholders and legacy conditionals', () => {
@@ -19,15 +32,34 @@ describe('prompt template parser', () => {
     });
   });
 
-  it('throws on unmatched closing blocks', () => {
-    expect(() => parsePromptTemplate('{{/if}}')).toThrowError(PromptTemplateParseError);
+  it.each<[string, string, PromptTemplateDefect, string]>([
+    ['an unmatched closing block', 'Привет, {{/if}} мир', 'stray-condition-end', 'Привет, {{/if}} мир'],
+    ['an unclosed block', '{{#if user}}missing end', 'unclosed-condition', '{{#if user}}missing end'],
+    [
+      'a nested block',
+      '{{#if user}}{{#if char}}x{{/if}}{{/if}}',
+      'nested-condition',
+      '{{#if user}}{{#if char}}x{{/if}}{{/if}}',
+    ],
+    ['a condition without a name', 'a{{#if }}b{{/if}}', 'stray-condition-end', 'a{{#if }}b{{/if}}'],
+  ])('names the defect and the place of %s', (_, template, defect, nearText) => {
+    const error = parseFailure(template);
+
+    expect({ defect: error.defect, nearText: error.nearText }).toEqual({ defect, nearText });
+    expect(error.message).not.toContain('Привет');
   });
 
-  it('throws on unclosed blocks', () => {
-    expect(() => parsePromptTemplate('{{#if user}}missing end')).toThrowError(PromptTemplateParseError);
+  it('points at the unclosed block, not at the end of a long text', () => {
+    const template = `${'а'.repeat(10_000)} начало {{#if scenario}} конец ${'я'.repeat(10_000)}`;
+
+    expect(parseFailure(template).nearText).toBe(`…${'а'.repeat(22)} начало {{#if scenario}} конец ${'я'.repeat(23)}…`);
   });
 
-  it('throws on nested conditional blocks to keep the first slice narrow', () => {
-    expect(() => parsePromptTemplate('{{#if user}}{{#if char}}x{{/if}}{{/if}}')).toThrowError(PromptTemplateParseError);
+  it('keeps the place readable when it is cut inside an emoji, spans lines or names an endless variable', () => {
+    const cutEmoji = `${'😀'.repeat(20)}!{{/if}}!${'😀'.repeat(20)}`;
+
+    expect(parseFailure(cutEmoji).nearText).toBe(`…${'😀'.repeat(14)}!{{/if}}!${'😀'.repeat(14)}…`);
+    expect(parseFailure('один\r\n\r\n\tдва\n{{/if}}').nearText).toBe('один два {{/if}}');
+    expect(parseFailure(`{{#if ${'x'.repeat(5_000)}}}`).nearText).toHaveLength(71);
   });
 });

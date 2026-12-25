@@ -35,6 +35,7 @@ const READY_FOR_GENERATION = {
 interface ScenarioServer {
   deleteRefusal: string | null;
   deleted: boolean;
+  saveRefusal: string | null;
   pendingFirstMessage: ((value: string) => void) | null;
   pendingSave: (() => void) | null;
   saved: ScenarioDetailDto;
@@ -52,6 +53,7 @@ function serveScenario({ holdSaves = false, saved = SAVED_SCENARIO }: ScenarioSe
     deleteRefusal: null,
     pendingFirstMessage: null,
     pendingSave: null,
+    saveRefusal: null,
     saved,
     saves: [],
   };
@@ -72,6 +74,10 @@ function serveScenario({ holdSaves = false, saved = SAVED_SCENARIO }: ScenarioSe
     if (url.endsWith(SCENARIO_URL) && method === 'PUT' && typeof init?.body === 'string') {
       const command = JSON.parse(init.body) as SaveScenarioCommand;
       server.saves.push(command);
+      if (server.saveRefusal !== null) {
+        const refusal = { code: 'invalid_prompt_template', message: server.saveRefusal };
+        return Promise.resolve(Response.json(refusal, { status: 422 }));
+      }
       const respond = () => {
         server.saved = { ...server.saved, ...command, updatedAt: '2026-10-05T09:00:00.000Z' };
         return Response.json({ scenario: server.saved });
@@ -188,6 +194,20 @@ describe('ScenarioEditorScreen drafts', () => {
     await openEditor(SCENARIO_ID, store);
     expect(field('Сцена').value).toBe('Рассвет, гавань оживает.');
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('names the malformed field of a refused save and keeps what was typed', async () => {
+    const server = serveScenario();
+    server.saveRefusal = 'Ошибка в поле «Первая фраза» сценария: {{/if}} стоит без открывающего {{#if …}}.';
+    const store = createEditorDraftStore();
+    await openEditor(SCENARIO_ID, store);
+    type('Первая фраза', 'Туман.{{/if}}');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    expect(await screen.findByText(server.saveRefusal)).toBeDefined();
+    expect(field('Первая фраза').value).toBe('Туман.{{/if}}');
+    expect(store.read('scenario', SCENARIO_ID)).not.toBeNull();
   });
 
   it('leaves no draft when the saved scenario only reformats what was typed', async () => {

@@ -78,6 +78,22 @@ describe('PromptLibraryScreen', () => {
     });
   });
 
+  it('says what is malformed in the text of a refused file', async () => {
+    const message = 'Ошибка в поле «Текст промпта» в библиотеке: блок {{#if …}} не закрыт — добавьте {{/if}}.';
+    stubFetch().mockImplementation(async (_input, init) =>
+      init?.method === 'POST'
+        ? Response.json({ code: 'invalid_prompt_template', message }, { status: 422 })
+        : Response.json({ items: [LISTED] }),
+    );
+    await renderWithProviders(<PromptLibraryScreen chatStarter={STARTER} />);
+    await screen.findByText('Гейм-мастер по картинке');
+
+    const file = new File(['Ты {{#if user}}рассказчик.'], 'Нуар.txt', { type: 'text/plain' });
+    fireEvent.change(importInput(), { target: { files: [file] } });
+
+    expect(await screen.findByText(message)).toBeDefined();
+  });
+
   it('refuses a malformed .json file without calling the API', async () => {
     const requests = serve();
     await renderWithProviders(<PromptLibraryScreen chatStarter={STARTER} />);
