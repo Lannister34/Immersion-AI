@@ -32,7 +32,7 @@ const BASE_REQUEST: Omit<ChatCompletionRequest, 'onDelta'> = {
     model: 'test-model',
   },
   maxTokens: 128,
-  messages: [{ content: 'Привет.', role: 'user' }],
+  messages: [{ parts: [{ text: 'Привет.', type: 'text' }], role: 'user' }],
   sampling: {
     minP: 0,
     presencePenalty: 0,
@@ -53,6 +53,89 @@ function encode(text: string): Uint8Array {
 }
 
 describe('OpenAI dialects: request body', () => {
+  it('interleaved text and images keep their order, and blank text beside an image is left out', async () => {
+    const http = createHttpStub();
+    http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('раз'));
+
+    await createClient(http).completeChat({
+      ...BASE_REQUEST,
+      messages: [
+        {
+          parts: [
+            { text: 'Картинка A:', type: 'text' },
+            { type: 'image', url: 'data:image/png;base64,AAAA' },
+            { text: ' \n ', type: 'text' },
+            { text: 'Картинка B:', type: 'text' },
+            { type: 'image', url: 'data:image/png;base64,BBBB' },
+          ],
+          role: 'user',
+        },
+      ],
+    });
+
+    expect(readProviderChatRequest(http).messages).toEqual([
+      {
+        content: [
+          { text: 'Картинка A:', type: 'text' },
+          { image_url: { url: 'data:image/png;base64,AAAA' }, type: 'image_url' },
+          { text: 'Картинка B:', type: 'text' },
+          { image_url: { url: 'data:image/png;base64,BBBB' }, type: 'image_url' },
+        ],
+        role: 'user',
+      },
+    ]);
+  });
+
+  it('joins neighbouring texts with a line break beside images, and never across an image', async () => {
+    const http = createHttpStub();
+    http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('раз'));
+
+    await createClient(http).completeChat({
+      ...BASE_REQUEST,
+      messages: [
+        {
+          parts: [
+            { type: 'image', url: 'data:image/png;base64,AAAA' },
+            { type: 'image', url: 'data:image/png;base64,BBBB' },
+            { text: 'Легенда.', type: 'text' },
+            { text: 'Запрос.', type: 'text' },
+          ],
+          role: 'user',
+        },
+        {
+          parts: [
+            { text: 'Картинка A:', type: 'text' },
+            { type: 'image', url: 'data:image/png;base64,AAAA' },
+            { text: 'Картинка B:', type: 'text' },
+            { text: 'вид сбоку', type: 'text' },
+            { type: 'image', url: 'data:image/png;base64,BBBB' },
+          ],
+          role: 'user',
+        },
+      ],
+    });
+
+    expect(readProviderChatRequest(http).messages).toEqual([
+      {
+        content: [
+          { image_url: { url: 'data:image/png;base64,AAAA' }, type: 'image_url' },
+          { image_url: { url: 'data:image/png;base64,BBBB' }, type: 'image_url' },
+          { text: 'Легенда.\nЗапрос.', type: 'text' },
+        ],
+        role: 'user',
+      },
+      {
+        content: [
+          { text: 'Картинка A:', type: 'text' },
+          { image_url: { url: 'data:image/png;base64,AAAA' }, type: 'image_url' },
+          { text: 'Картинка B:\nвид сбоку', type: 'text' },
+          { image_url: { url: 'data:image/png;base64,BBBB' }, type: 'image_url' },
+        ],
+        role: 'user',
+      },
+    ]);
+  });
+
   it('sends no max_tokens to a local server when the reply has no limit, so llama-server writes until the model stops', async () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('раз'));

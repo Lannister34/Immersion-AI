@@ -8,7 +8,7 @@ import { buildRunningJob } from '../../../test-support/generation-job-fixture';
 import { renderHookWithProviders } from '../../../test-support/render-with-providers';
 import { type EventSourceStub, stubEventSource } from '../../../test-support/stub-event-source';
 import { stubFetch } from '../../../test-support/stub-fetch';
-import { chatSessionQueryOptions } from '../../chats/queries/chat-session-query';
+import { chatSessionQueryOptions } from '../../chats/data';
 import { createStreamedReplyStore, type StreamedReplyStore } from './streamed-reply-store';
 import { type GenerationJobConnection, useGenerationJobEvents } from './use-generation-job-events';
 

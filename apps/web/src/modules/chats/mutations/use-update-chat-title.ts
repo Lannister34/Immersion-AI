@@ -1,53 +1,27 @@
-import type { ChatSessionDto, UpdateChatTitleResponse } from '@immersion/contracts/chats';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { UpdateChatTitleResponse } from '@immersion/contracts/chats';
+import type { UseMutationResult } from '@tanstack/react-query';
 
 import { updateChatTitle } from '../api/update-chat-title';
-import { chatListQueryKey } from '../queries/chat-list-query';
-import { chatSessionQueryKey } from '../queries/chat-session-query';
+import { applyChatSummary } from '../queries/chat-session-cache';
+import {
+  type OptimisticChatSessionWrite,
+  useOptimisticChatSessionMutation,
+} from './use-optimistic-chat-session-mutation';
 
 interface UpdateChatTitleVariables {
   title: string;
 }
 
-interface UpdateChatTitleContext {
-  previousSession: ChatSessionDto | undefined;
-}
-
-interface UseUpdateChatTitleOptions {
-  onSuccess?: (response: UpdateChatTitleResponse) => void | Promise<void>;
-}
-
-export function useUpdateChatTitle(chatId: string, options: UseUpdateChatTitleOptions = {}) {
-  const queryClient = useQueryClient();
-  const sessionKey = chatSessionQueryKey(chatId);
-
-  return useMutation<UpdateChatTitleResponse, Error, UpdateChatTitleVariables, UpdateChatTitleContext>({
+export function useUpdateChatTitle(
+  chatId: string,
+): UseMutationResult<UpdateChatTitleResponse, Error, UpdateChatTitleVariables, OptimisticChatSessionWrite> {
+  return useOptimisticChatSessionMutation({
+    applyOptimistic: (session, { title }: UpdateChatTitleVariables) => ({
+      ...session,
+      chat: { ...session.chat, title },
+    }),
+    applyResponse: (queryClient, response, sentFrom) => applyChatSummary(queryClient, response.chat, sentFrom),
+    chatId,
     mutationFn: ({ title }) => updateChatTitle(chatId, { title }),
-    onMutate: async ({ title }) => {
-      await queryClient.cancelQueries({ queryKey: sessionKey });
-
-      const previousSession = queryClient.getQueryData<ChatSessionDto>(sessionKey);
-      if (previousSession) {
-        queryClient.setQueryData<ChatSessionDto>(sessionKey, {
-          ...previousSession,
-          chat: { ...previousSession.chat, title },
-        });
-      }
-
-      return { previousSession };
-    },
-    onError: (_error, _variables, context) => {
-      if (context?.previousSession) {
-        queryClient.setQueryData<ChatSessionDto>(sessionKey, context.previousSession);
-      }
-    },
-    onSuccess: async (response) => {
-      const cached = queryClient.getQueryData<ChatSessionDto>(sessionKey);
-      if (cached) {
-        queryClient.setQueryData<ChatSessionDto>(sessionKey, { ...cached, chat: response.chat });
-      }
-      await queryClient.invalidateQueries({ queryKey: chatListQueryKey });
-      await options.onSuccess?.(response);
-    },
   });
 }

@@ -2,6 +2,7 @@ import type { ChatMessageAttachmentDto, ChatMessageRole } from '@immersion/contr
 import { describe, expect, it } from 'vitest';
 
 import { deriveMessageActions } from './message-actions';
+import { startMessageEdit } from './message-edit-target';
 
 function message(role: ChatMessageRole, content: string, attachments: ChatMessageAttachmentDto[] = []) {
   return { attachments, content, role };
@@ -89,8 +90,8 @@ describe('deriveMessageActions', () => {
   });
 
   it('locks deleting, branching, regenerating and continuing while a message is edited', () => {
-    const editingFirst = { baseContent: 'Привет!', messageIndex: 1 };
-    const editingLastUser = { baseContent: 'Расскажи о себе.', messageIndex: 2 };
+    const editingFirst = startMessageEdit(1, 'Привет!');
+    const editingLastUser = startMessageEdit(2, 'Расскажи о себе.');
 
     expect(deriveMessageActions({ ...IDLE, editing: editingFirst })).toEqual({
       ...NO_ACTIONS,
@@ -103,7 +104,7 @@ describe('deriveMessageActions', () => {
   });
 
   it('closes the editor and reports the edit as stale once its position holds other content', () => {
-    const editing = { baseContent: 'Привет!', messageIndex: 1 };
+    const editing = startMessageEdit(1, 'Привет!');
     const afterEarlierDelete = ENDS_WITH_REPLY.slice(1);
     const afterTruncate = ENDS_WITH_REPLY.slice(0, 1);
 
@@ -114,14 +115,14 @@ describe('deriveMessageActions', () => {
     expect(
       deriveMessageActions({
         ...IDLE,
-        editing: { baseContent: '*улыбается* Здравствуй.', messageIndex: 2 },
+        editing: startMessageEdit(2, '*улыбается* Здравствуй.'),
         messages: afterTruncate,
       }),
     ).toEqual({ ...NO_ACTIONS, isEditStale: true });
   });
 
   it('keeps the editor open while its save replaces the content optimistically', () => {
-    const editing = { baseContent: 'Привет!', messageIndex: 1 };
+    const editing = startMessageEdit(1, 'Привет!');
     const optimistic = [message('user', 'Привет, Мария!'), message('assistant', '*улыбается* Здравствуй.')];
 
     expect(deriveMessageActions({ ...IDLE, editing, isMutatingMessages: true, messages: optimistic })).toEqual({
