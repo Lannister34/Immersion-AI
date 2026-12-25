@@ -2,11 +2,14 @@ import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 import { useState } from 'react';
 
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { ConfirmDeleteControl } from '../../../shared/ui/confirm-delete-control';
 import { ErrorBanner } from '../../../shared/ui/error-banner';
-import { CheckIcon, PlusIcon, TrashIcon, XIcon } from '../../../shared/ui/icons';
+import { CheckIcon, PlusIcon } from '../../../shared/ui/icons';
 import { useDeleteSamplerPreset, useSetActiveSamplerPreset } from '../mutations/use-sampler-preset-mutations';
 import { chosenSamplerPreset } from '../view-models/chosen-sampler-preset';
 import { SamplerPresetEditor } from './sampler-preset-editor';
+
+const ACTION_FAILED_MESSAGE = 'Не удалось применить операцию.';
 
 export interface SamplerCardProps {
   data: SettingsOverviewResponse;
@@ -16,15 +19,11 @@ export function SamplerCard({ data }: SamplerCardProps) {
   const { sampler } = data;
   const [selectedId, setSelectedId] = useState<string | null>(sampler.activePresetId);
   const [isCreating, setIsCreating] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const selectedPreset = isCreating ? null : chosenSamplerPreset(sampler, selectedId);
 
   const deleteMutation = useDeleteSamplerPreset({
-    onSuccess: () => {
-      setSelectedId(null);
-      setConfirmDelete(false);
-    },
+    onSuccess: () => setSelectedId(null),
   });
   const setActiveMutation = useSetActiveSamplerPreset();
   const onlyOnePreset = sampler.presets.length <= 1;
@@ -32,11 +31,14 @@ export function SamplerCard({ data }: SamplerCardProps) {
   const select = (presetId: string | null, creating: boolean) => {
     setIsCreating(creating);
     setSelectedId(presetId);
-    setConfirmDelete(false);
+    if (!deleteMutation.isPending) deleteMutation.reset();
   };
 
-  const actionError = deleteMutation.error ?? setActiveMutation.error;
-  const actionErrorMessage = actionError ? getApiErrorMessage(actionError, 'Не удалось применить операцию.') : null;
+  const isDeleteOfShownPreset = selectedPreset !== null && deleteMutation.variables === selectedPreset.id;
+  const actionError = isDeleteOfShownPreset
+    ? setActiveMutation.error
+    : (deleteMutation.error ?? setActiveMutation.error);
+  const actionErrorMessage = actionError ? getApiErrorMessage(actionError, ACTION_FAILED_MESSAGE) : null;
 
   let setActiveLabel = 'Сделать активным';
   if (selectedPreset && selectedPreset.id === sampler.activePresetId) {
@@ -55,38 +57,18 @@ export function SamplerCard({ data }: SamplerCardProps) {
       >
         {setActiveLabel}
       </button>
-      {confirmDelete ? (
-        <>
-          <button
-            className="btn btn--danger btn--xs"
-            disabled={deleteMutation.isPending}
-            onClick={() => deleteMutation.mutate(selectedPreset.id)}
-            type="button"
-          >
-            {deleteMutation.isPending ? '…' : 'Подтвердить удаление'}
-          </button>
-          <button
-            aria-label="Не удалять"
-            className="btn btn--icon btn--xs"
-            disabled={deleteMutation.isPending}
-            onClick={() => setConfirmDelete(false)}
-            type="button"
-          >
-            <XIcon size={11} />
-          </button>
-        </>
-      ) : (
-        <button
-          aria-label="Удалить preset"
-          className="btn btn--icon btn--xs"
-          disabled={onlyOnePreset || deleteMutation.isPending}
-          onClick={() => setConfirmDelete(true)}
-          title={onlyOnePreset ? 'Нельзя удалить последний preset' : 'Удалить preset'}
-          type="button"
-        >
-          <TrashIcon size={11} />
-        </button>
-      )}
+      <ConfirmDeleteControl
+        confirmLabel="Подтвердить удаление"
+        disabled={onlyOnePreset || deleteMutation.isPending}
+        error={isDeleteOfShownPreset ? deleteMutation.error : null}
+        errorFallback={ACTION_FAILED_MESSAGE}
+        isPending={isDeleteOfShownPreset && deleteMutation.isPending}
+        onCancel={deleteMutation.reset}
+        onConfirm={() => deleteMutation.mutate(selectedPreset.id)}
+        triggerLabel="Удалить preset"
+        triggerTitle={onlyOnePreset ? 'Нельзя удалить последний preset' : 'Удалить preset'}
+        variant="row"
+      />
     </>
   ) : null;
 

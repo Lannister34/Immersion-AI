@@ -1,4 +1,11 @@
 .char-card__actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  max-width: calc(100% - 16px);
   opacity: 0;
   transition: opacity 0.15s ease;
 }
@@ -9,7 +16,8 @@
 }
 
 .card-hover:hover .char-card__actions,
-.char-card__actions:focus-within {
+.char-card__actions:has(:focus-visible),
+.char-card__actions:has(.confirm-delete--asking) {
   opacity: 1;
 }
 

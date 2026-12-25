@@ -6,9 +6,8 @@ import { avatarColor, avatarInitial } from '../../../shared/lib/avatar';
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { ChatIcon } from '../../../shared/ui/icons';
 import { StartChatError, useStartChat } from '../../chat-start';
-import { useCharacterActions } from '../mutations/use-character-actions';
 import { characterChatsLabel } from '../view-models/character-chats-label';
-import { CharacterDeleteControls } from './character-delete-controls';
+import { CharacterDeleteControl } from './character-delete-control';
 
 interface CharacterCardProps {
   character: CharacterSummaryDto;
@@ -17,9 +16,7 @@ interface CharacterCardProps {
 export function CharacterCard({ character }: CharacterCardProps) {
   const color = avatarColor(character.name);
   const initial = avatarInitial(character.name);
-  const actions = useCharacterActions(character);
   const startChat = useStartChat();
-  const revealActionsOnHover = !actions.confirmDelete;
 
   return (
     <div
@@ -49,11 +46,8 @@ export function CharacterCard({ character }: CharacterCardProps) {
           placeItems: 'center',
         }}
       >
-        <div
-          className={revealActionsOnHover ? 'char-card__actions' : undefined}
-          style={{ position: 'absolute', top: 8, right: 8, display: 'flex', gap: 4, zIndex: 2 }}
-        >
-          <CharacterDeleteControls actions={actions} darkOverlay />
+        <div className="char-card__actions">
+          <CharacterDeleteControl characterId={character.id} variant="overlay" />
         </div>
         {!character.avatarUrl ? (
           <span

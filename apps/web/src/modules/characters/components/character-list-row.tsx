@@ -6,9 +6,8 @@ import { avatarColor, avatarInitial } from '../../../shared/lib/avatar';
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { ChatIcon } from '../../../shared/ui/icons';
 import { StartChatError, useStartChat } from '../../chat-start';
-import { useCharacterActions } from '../mutations/use-character-actions';
 import { characterChatsLabel } from '../view-models/character-chats-label';
-import { CharacterDeleteControls } from './character-delete-controls';
+import { CharacterDeleteControl } from './character-delete-control';
 
 interface CharacterListRowProps {
   character: CharacterSummaryDto;
@@ -17,7 +16,6 @@ interface CharacterListRowProps {
 export function CharacterListRow({ character }: CharacterListRowProps) {
   const color = avatarColor(character.name);
   const initial = avatarInitial(character.name);
-  const actions = useCharacterActions(character);
   const startChat = useStartChat();
 
   return (
@@ -79,7 +77,7 @@ export function CharacterListRow({ character }: CharacterListRowProps) {
           >
             <ChatIcon size={11} /> {startChat.isPending ? '…' : 'Чат'}
           </button>
-          <CharacterDeleteControls actions={actions} />
+          <CharacterDeleteControl characterId={character.id} variant="row" />
         </div>
         <div style={{ marginLeft: 'auto', maxWidth: 180 }}>
           <StartChatError message={startChat.errorMessage} />

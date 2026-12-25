@@ -11,6 +11,8 @@
 @import "./styles/card.css";
 @import "./styles/char-card.css";
 @import "./styles/alert.css";
+@import "./styles/menu-item.css";
+@import "./styles/confirm-delete.css";
 @import "./styles/page.css";
 @import "./styles/filters.css";
 @import "./styles/section-heading.css";

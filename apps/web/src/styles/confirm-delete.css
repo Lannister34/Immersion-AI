@@ -1,0 +1,78 @@
+.confirm-delete {
+  display: grid;
+  gap: inherit;
+  justify-items: end;
+}
+
+.confirm-delete__actions {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+
+.confirm-delete__error {
+  max-width: 180px;
+  color: var(--danger);
+  font-size: var(--fz-xs);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+}
+
+.confirm-delete--overlay .btn--icon,
+.confirm-delete--overlay .btn--icon:hover:not(:disabled) {
+  background: oklch(0 0 0 / 0.45);
+}
+
+.confirm-delete--overlay .confirm-delete__error {
+  padding: 4px 6px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.confirm-delete--toolbar,
+.confirm-delete--toolbar .confirm-delete__actions {
+  display: contents;
+}
+
+.confirm-delete--toolbar .confirm-delete__question {
+  color: var(--muted);
+  font-size: var(--fz-xs);
+}
+
+.confirm-delete--toolbar .confirm-delete__error {
+  max-width: 300px;
+}
+
+.confirm-delete--menu,
+.confirm-delete--menu .confirm-delete__actions {
+  display: contents;
+}
+
+.confirm-delete--menu.confirm-delete--asking {
+  display: grid;
+  gap: 8px;
+  justify-items: stretch;
+  padding: 8px 10px;
+}
+
+.confirm-delete--asking.confirm-delete--menu .confirm-delete__actions {
+  display: flex;
+}
+
+.confirm-delete--menu.confirm-delete--asking .btn {
+  justify-content: center;
+  min-height: 40px;
+}
+
+.confirm-delete--menu .confirm-delete__error {
+  max-width: none;
+}
+
+@media (max-width: 767px) {
+  .confirm-delete--toolbar .confirm-delete__error {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}

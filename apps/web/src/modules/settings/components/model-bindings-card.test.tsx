@@ -322,6 +322,23 @@ describe('ModelBindingsCard', () => {
     expect(rowPreset(HARBOUR).value).toBe('default');
   });
 
+  it('two rows whose deletes fail each keep their own question and error', async () => {
+    const server = serveBindings({ [HARBOUR]: 'default', [LIGHTHOUSE]: 'default' });
+    server.refusals.set(LIGHTHOUSE, 'Маяк занят.').set(HARBOUR, 'Гавань занята.');
+    await openSettings();
+
+    for (const modelName of [LIGHTHOUSE, HARBOUR]) {
+      fireEvent.click(within(rowOf(modelName)).getByRole('button', { name: 'Удалить привязку' }));
+      fireEvent.click(within(rowOf(modelName)).getByRole('button', { name: 'Удалить' }));
+    }
+
+    expect((await within(rowOf(LIGHTHOUSE)).findByRole('alert')).textContent).toBe('Маяк занят.');
+    expect((await within(rowOf(HARBOUR)).findByRole('alert')).textContent).toBe('Гавань занята.');
+    fireEvent.click(within(rowOf(LIGHTHOUSE)).getByRole('button', { name: 'Не удалять' }));
+    expect(within(rowOf(LIGHTHOUSE)).queryByRole('alert')).toBeNull();
+    expect(within(rowOf(HARBOUR)).getByRole('alert').textContent).toBe('Гавань занята.');
+  });
+
   it('a failed delete shows its error on the row, and a preset change after it clears the error', async () => {
     const server = serveBindings({ [LIGHTHOUSE]: 'default' });
     server.refusals.set(LIGHTHOUSE, 'Привязка не найдена.');

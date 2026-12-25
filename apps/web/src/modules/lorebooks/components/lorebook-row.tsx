@@ -1,9 +1,9 @@
 import type { LorebookSummaryDto } from '@immersion/contracts/lorebooks';
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
 
 import { formatRelative } from '../../../shared/lib/format-relative';
-import { BookIcon, TrashIcon, XIcon } from '../../../shared/ui/icons';
+import { ConfirmDeleteControl } from '../../../shared/ui/confirm-delete-control';
+import { BookIcon } from '../../../shared/ui/icons';
 import { useDeleteLorebook } from '../mutations/use-delete-lorebook';
 
 interface LorebookRowProps {
@@ -11,24 +11,7 @@ interface LorebookRowProps {
 }
 
 export function LorebookRow({ lorebook }: LorebookRowProps) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const deleteMutation = useDeleteLorebook(lorebook.id, {
-    onSuccess: () => {
-      setConfirmDelete(false);
-    },
-  });
-
-  const handleAskDelete = () => {
-    setConfirmDelete(true);
-  };
-
-  const handleConfirmDelete = () => {
-    deleteMutation.mutate();
-  };
-
-  const handleCancelDelete = () => {
-    setConfirmDelete(false);
-  };
+  const deleteMutation = useDeleteLorebook(lorebook.id);
 
   return (
     <div className="lorebook-row">
@@ -54,32 +37,17 @@ export function LorebookRow({ lorebook }: LorebookRowProps) {
       </div>
       <span className="muted mono lorebook-row__time">{formatRelative(lorebook.updatedAt)}</span>
       <div className="row gap-4 lorebook-row__actions">
-        {confirmDelete ? (
-          <>
-            <button
-              className="btn btn--xs btn--danger"
-              disabled={deleteMutation.isPending}
-              onClick={handleConfirmDelete}
-              title="Удалить лорбук"
-              type="button"
-            >
-              {deleteMutation.isPending ? '…' : 'Удалить'}
-            </button>
-            <button
-              className="btn btn--icon btn--xs"
-              disabled={deleteMutation.isPending}
-              onClick={handleCancelDelete}
-              title="Не удалять"
-              type="button"
-            >
-              <XIcon size={11} />
-            </button>
-          </>
-        ) : (
-          <button className="btn btn--icon btn--xs" onClick={handleAskDelete} title="Удалить лорбук" type="button">
-            <TrashIcon size={11} />
-          </button>
-        )}
+        <ConfirmDeleteControl
+          confirmLabel="Удалить"
+          confirmTitle="Удалить лорбук"
+          error={deleteMutation.error}
+          errorFallback="Не удалось удалить лорбук."
+          isPending={deleteMutation.isPending}
+          onCancel={deleteMutation.reset}
+          onConfirm={() => deleteMutation.mutate()}
+          triggerLabel="Удалить лорбук"
+          variant="row"
+        />
       </div>
     </div>
   );

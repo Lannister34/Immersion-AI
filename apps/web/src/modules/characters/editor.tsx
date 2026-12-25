@@ -2,16 +2,17 @@ import type { CharacterDetailDto, SaveCharacterCommand } from '@immersion/contra
 import type { CharacterDraftFieldName, CharacterDraftFields } from '@immersion/contracts/generation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 
 import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
 import { useEditorDraft } from '../../shared/drafts/use-editor-draft';
 import { formatRelative } from '../../shared/lib/format-relative';
 import { readImageUpload } from '../../shared/lib/read-image-upload';
+import { ConfirmDeleteControl } from '../../shared/ui/confirm-delete-control';
 import { DraftRestoredNotice } from '../../shared/ui/draft-restored-notice';
 import { ErrorBanner } from '../../shared/ui/error-banner';
 import { Field } from '../../shared/ui/field';
-import { ChatIcon, CopyIcon, SparkleIcon, TrashIcon } from '../../shared/ui/icons';
+import { ChatIcon, CopyIcon, SparkleIcon } from '../../shared/ui/icons';
 import { TemplateTextarea } from '../../shared/ui/template-textarea';
 import { Topbar } from '../../shared/ui/topbar';
 import { StartChatError, useStartChat } from '../chat-start';
@@ -139,7 +140,6 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
     savedVersion: detail?.updatedAt ?? null,
   });
   const [form, setForm] = useState<CharacterFormState>(() => editorDraft.restored?.fields ?? initialState);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [draftConcept, setDraftConcept] = useState(() => editorDraft.restored?.concept ?? '');
   const [avatarCopyState, setAvatarCopyState] = useState<AvatarCopyState>('idle');
   const [pendingAvatar, setPendingAvatar] = useState<File | null>(() => editorDraft.restored?.avatar ?? null);
@@ -303,9 +303,6 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
   const errorMessage = saveMutation.error
     ? getApiErrorMessage(saveMutation.error, 'Не удалось сохранить персонажа.')
     : null;
-  const deleteError = deleteMutation.error
-    ? getApiErrorMessage(deleteMutation.error, 'Не удалось удалить персонажа.')
-    : null;
   const draftGenerationError = draftMutation.error
     ? getApiErrorMessage(draftMutation.error, 'Не удалось сгенерировать карточку. Попробуйте ещё раз.')
     : null;
@@ -313,35 +310,9 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
     ? getApiErrorMessage(avatarPromptMutation.error, 'Не удалось сгенерировать промпт для аватара.')
     : null;
 
-  let entityActions: ReactNode = null;
-  if (!isNew && confirmDelete) {
-    entityActions = (
-      <>
-        <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-          удалить персонажа?
-        </span>
-        <button
-          className="btn btn--danger"
-          disabled={deleteMutation.isPending}
-          onClick={() => deleteMutation.mutate()}
-          type="button"
-        >
-          Да, удалить
-        </button>
-        <button
-          className="btn btn--icon"
-          disabled={deleteMutation.isPending}
-          onClick={() => setConfirmDelete(false)}
-          title="Не удалять"
-          type="button"
-        >
-          ✕
-        </button>
-      </>
-    );
-  } else if (!isNew) {
-    entityActions = (
-      <>
+  const entityActions = isNew ? null : (
+    <ConfirmDeleteControl
+      actionsBefore={
         <button
           className="btn btn--primary"
           disabled={startChat.isPending || saveMutation.isPending || deleteMutation.isPending || isDirty}
@@ -351,18 +322,20 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
         >
           <ChatIcon size={14} /> <span className="btn__label">{startChat.isPending ? '…' : 'Начать чат'}</span>
         </button>
-        <button
-          className="btn"
-          disabled={saveMutation.isPending || deleteMutation.isPending}
-          onClick={() => setConfirmDelete(true)}
-          title="Удалить файл персонажа"
-          type="button"
-        >
-          <TrashIcon size={14} /> <span className="btn__label">Удалить</span>
-        </button>
-      </>
-    );
-  }
+      }
+      confirmLabel="Да, удалить"
+      disabled={saveMutation.isPending}
+      error={deleteMutation.error}
+      errorFallback="Не удалось удалить персонажа."
+      isPending={deleteMutation.isPending}
+      onCancel={deleteMutation.reset}
+      onConfirm={() => deleteMutation.mutate()}
+      question="удалить персонажа?"
+      triggerLabel="Удалить"
+      triggerTitle="Удалить файл персонажа"
+      variant="toolbar"
+    />
+  );
 
   let submitLabel = isNew ? 'Создать' : 'Сохранить';
   if (saveMutation.isPending) {
@@ -614,7 +587,6 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
                   />
                 </Field>
                 {errorMessage ? <ErrorBanner>{errorMessage}</ErrorBanner> : null}
-                {deleteError ? <ErrorBanner>{deleteError}</ErrorBanner> : null}
               </form>
               <aside className="col gap-12">
                 <div className="card" style={{ padding: 12 }}>

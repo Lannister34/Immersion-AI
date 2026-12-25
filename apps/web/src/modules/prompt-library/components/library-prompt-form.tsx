@@ -6,14 +6,15 @@ import {
 } from '@immersion/contracts/prompt-library';
 import { type UseMutationResult, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useEditorDraft } from '../../../shared/drafts/use-editor-draft';
 import { formatRelative } from '../../../shared/lib/format-relative';
+import { ConfirmDeleteControl } from '../../../shared/ui/confirm-delete-control';
 import { DraftRestoredNotice } from '../../../shared/ui/draft-restored-notice';
 import { ErrorBanner } from '../../../shared/ui/error-banner';
 import { Field } from '../../../shared/ui/field';
-import { ChatIcon, CopyIcon, DownloadIcon, TrashIcon } from '../../../shared/ui/icons';
+import { ChatIcon, CopyIcon, DownloadIcon } from '../../../shared/ui/icons';
 import { TemplateTextarea } from '../../../shared/ui/template-textarea';
 import { Topbar } from '../../../shared/ui/topbar';
 import { createLibraryPrompt, overwriteLibraryPrompt, updateLibraryPrompt } from '../api/library-prompt-requests';
@@ -75,7 +76,6 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
   const [form, setForm] = useState<LibraryPromptFormState>(() =>
     editorDraft.restored ? { ...initialState, ...editorDraft.restored } : initialState,
   );
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const appliedInitialStateRef = useRef(initialState);
 
   useEffect(() => {
@@ -129,81 +129,45 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
     saveMutation.mutate({ overwrite: false });
   };
 
-  const removeError = saved?.actions.remove.error ?? null;
   const duplicateError = saved?.actions.duplicate.error ?? null;
   const chatStarter = saved?.actions.chatStarter ?? null;
   const startChatError = detail && chatStarter?.failedPromptId === detail.id ? chatStarter.error : null;
   const busy = saveMutation.isPending || reloadMutation.isPending || (saved?.actions.remove.isPending ?? false);
   const hasConflict = isLibraryPromptConflict(saveMutation.error);
 
-  let entityActions: ReactNode = null;
-  if (saved && confirmDelete) {
-    entityActions = (
-      <>
-        <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-          удалить промпт?
+  const savedActions = saved ? (
+    <>
+      <button
+        className="btn btn--primary"
+        disabled={busy || saved.actions.chatStarter.pendingPromptId !== null || isDirty}
+        onClick={() => saved.actions.chatStarter.start(saved.detail.id)}
+        title={isDirty ? 'Сначала сохраните изменения' : 'Начать новый чат с этим промптом'}
+        type="button"
+      >
+        <ChatIcon size={14} />{' '}
+        <span className="btn__label">
+          {saved.actions.chatStarter.pendingPromptId === saved.detail.id ? '…' : 'Начать чат'}
         </span>
-        <button className="btn btn--danger" disabled={busy} onClick={() => saved.actions.remove.mutate()} type="button">
-          Да, удалить
-        </button>
-        <button
-          className="btn btn--icon"
-          disabled={busy}
-          onClick={() => setConfirmDelete(false)}
-          title="Не удалять"
-          type="button"
-        >
-          ✕
-        </button>
-      </>
-    );
-  } else if (saved) {
-    const { actions } = saved;
-    entityActions = (
-      <>
-        <button
-          className="btn btn--primary"
-          disabled={busy || actions.chatStarter.pendingPromptId !== null || isDirty}
-          onClick={() => actions.chatStarter.start(saved.detail.id)}
-          title={isDirty ? 'Сначала сохраните изменения' : 'Начать новый чат с этим промптом'}
-          type="button"
-        >
-          <ChatIcon size={14} />{' '}
-          <span className="btn__label">
-            {actions.chatStarter.pendingPromptId === saved.detail.id ? '…' : 'Начать чат'}
-          </span>
-        </button>
-        <button
-          className="btn"
-          disabled={busy || actions.duplicate.isPending}
-          onClick={() => actions.duplicate.mutate()}
-          title="Сделать редактируемую копию"
-          type="button"
-        >
-          <CopyIcon size={14} /> <span className="btn__label">Копия</span>
-        </button>
-        <a
-          className="btn"
-          download={libraryPromptFileName(saved.detail.name)}
-          href={`data:application/json;charset=utf-8,${encodeURIComponent(serializeLibraryPromptFile(saved.detail))}`}
-          title="Скачать промпт файлом .json"
-        >
-          <DownloadIcon size={14} /> <span className="btn__label">Экспорт</span>
-        </a>
-        {isReadOnly ? null : (
-          <button
-            className="btn"
-            disabled={busy}
-            onClick={() => setConfirmDelete(true)}
-            title="Удалить промпт"
-            type="button"
-          >
-            <TrashIcon size={14} /> <span className="btn__label">Удалить</span>
-          </button>
-        )}
-      </>
-    );
-  }
+      </button>
+      <button
+        className="btn"
+        disabled={busy || saved.actions.duplicate.isPending}
+        onClick={() => saved.actions.duplicate.mutate()}
+        title="Сделать редактируемую копию"
+        type="button"
+      >
+        <CopyIcon size={14} /> <span className="btn__label">Копия</span>
+      </button>
+      <a
+        className="btn"
+        download={libraryPromptFileName(saved.detail.name)}
+        href={`data:application/json;charset=utf-8,${encodeURIComponent(serializeLibraryPromptFile(saved.detail))}`}
+        title="Скачать промпт файлом .json"
+      >
+        <DownloadIcon size={14} /> <span className="btn__label">Экспорт</span>
+      </a>
+    </>
+  ) : null;
 
   let subtitle = 'Новый файл в data/prompts/';
   if (isReadOnly) subtitle = 'Встроен в приложение: только чтение. Сделайте копию, чтобы изменить.';
@@ -223,7 +187,24 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
                 Отменить
               </button>
             )}
-            {entityActions}
+            {saved && isReadOnly ? savedActions : null}
+            {saved && !isReadOnly ? (
+              <ConfirmDeleteControl
+                actionsBefore={savedActions}
+                confirmLabel="Да, удалить"
+                describeError={libraryPromptErrorMessage}
+                disabled={busy}
+                error={saved.actions.remove.error}
+                errorFallback="Не удалось удалить промпт."
+                isPending={saved.actions.remove.isPending}
+                onCancel={saved.actions.remove.reset}
+                onConfirm={() => saved.actions.remove.mutate()}
+                question="удалить промпт?"
+                triggerLabel="Удалить"
+                triggerTitle="Удалить промпт"
+                variant="toolbar"
+              />
+            ) : null}
             {isReadOnly ? null : (
               <button
                 className="btn btn--primary"
@@ -367,9 +348,6 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
             ) : null}
             {saveMutation.error && !hasConflict ? (
               <ErrorBanner>{libraryPromptErrorMessage(saveMutation.error, 'Не удалось сохранить промпт.')}</ErrorBanner>
-            ) : null}
-            {removeError ? (
-              <ErrorBanner>{libraryPromptErrorMessage(removeError, 'Не удалось удалить промпт.')}</ErrorBanner>
             ) : null}
             {reloadMutation.error ? (
               <ErrorBanner>
