@@ -29,6 +29,26 @@ function requestFor(endpoint: ChatCompletionRequest['endpoint']): ChatCompletion
 }
 
 describe('ProviderChatCompletionClient', () => {
+  it.each<[string, ProviderApiKind, number | null]>([
+    ['an OpenAI-compatible request', 'openai-compatible', 64],
+    ['an Anthropic request', 'anthropic', 64],
+    ['the Anthropic model lookup', 'anthropic', null],
+  ])('reports %s of a caller already gone as its abort, since fetch refuses an address with a password before it looks at the signal', async (_name, apiKind, maxTokens) => {
+    const reason = new DOMException('Клиент ушёл.', 'AbortError');
+    const client = new ProviderChatCompletionClient({ httpFetch: fetch, logger: createCapturingLogger().logger });
+    const request = requestFor({
+      apiKey: null,
+      apiKind,
+      baseUrl: 'http://writer:hunter2@127.0.0.1:5001/v1',
+      contextSize: null,
+      model: 'local-model',
+    });
+
+    await expect(client.completeChat({ ...request, maxTokens, signal: AbortSignal.abort(reason) })).rejects.toBe(
+      reason,
+    );
+  });
+
   it('picks the dialect per request, so one client follows a provider switch between generations', async () => {
     const http = createHttpStub();
     http.on('POST', 'https://api.anthropic.com/v1/messages', () => anthropicMessage('Claude.'));

@@ -468,10 +468,23 @@ describe('Anthropic dialect: reply limit', () => {
     expect(readProviderChatRequest(http, 1).max_tokens).toBe(ANTHROPIC_FALLBACK_MAX_OUTPUT_TOKENS);
     expect(capture.lines).toContainEqual(
       expect.objectContaining({
-        err: expect.objectContaining({ type: 'RedirectRefusedError' }),
+        err: expect.objectContaining({ message: expect.stringContaining('302') }),
         msg: ANTHROPIC_OUTPUT_CAP_FALLBACK_LOG_MESSAGE,
       }),
     );
+  });
+
+  it('keeps a login and a password of the stored address out of the log of a failed model lookup, since fetch quotes the address it refuses', async () => {
+    const capture = createCapturingLogger();
+    const completion = new ProviderChatCompletionClient({ httpFetch: fetch, logger: capture.logger }).completeChat({
+      ...BASE_REQUEST,
+      endpoint: { ...BASE_REQUEST.endpoint, baseUrl: 'http://writer:hunter2@127.0.0.1:5001/v1' },
+      maxTokens: null,
+    });
+
+    await expect(completion).rejects.toThrow('В адресе провайдера указаны логин или пароль');
+    expect(capture.lines).toContainEqual(expect.objectContaining({ msg: ANTHROPIC_OUTPUT_CAP_FALLBACK_LOG_MESSAGE }));
+    expect(JSON.stringify(capture.lines)).not.toMatch(/writer|hunter2/u);
   });
 
   it('falls back when the model info carries no max_tokens, and asks again next time', async () => {
