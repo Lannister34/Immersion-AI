@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { stubResizeObserver } from '../../../test-support/stub-resize-observer';
+import { generationReadinessQueryKey } from '../../generation';
 import { ServerControlScreen } from '..';
 import { runtimeOverviewQueryKey } from '../queries/runtime-overview-query';
 
@@ -91,6 +92,17 @@ const READINESS: GenerationReadinessResponse = {
   visionSupport: 'unknown',
 };
 
+const ACCEPTS_IMAGES: GenerationReadinessResponse = { ...READINESS, visionSupport: 'supported' };
+
+const STILL_STARTING: GenerationReadinessResponse = {
+  ...READINESS,
+  issue: {
+    code: 'builtin_runtime_starting',
+    message: 'Встроенный сервер запускает модель. Дождитесь завершения загрузки.',
+  },
+  status: 'blocked',
+};
+
 const LOGS: RuntimeLogsResponse = { lines: [FAILED_LOAD_LOG_LINE], status: 'error' };
 
 interface RuntimeApiRequest {
@@ -101,6 +113,7 @@ interface RuntimeApiRequest {
 
 interface FakeRuntimeApi {
   overview: RuntimeOverviewResponse;
+  readiness: () => Response;
   requests: RuntimeApiRequest[];
   startRefusal: ApiProblem | null;
 }
@@ -119,8 +132,16 @@ function startingOverview(body: unknown): RuntimeOverviewResponse {
   );
 }
 
-function arrangeRuntimeApi(initialOverview: RuntimeOverviewResponse): FakeRuntimeApi {
-  const api: FakeRuntimeApi = { overview: initialOverview, requests: [], startRefusal: null };
+function arrangeRuntimeApi(
+  initialOverview: RuntimeOverviewResponse,
+  readiness: GenerationReadinessResponse,
+): FakeRuntimeApi {
+  const api: FakeRuntimeApi = {
+    overview: initialOverview,
+    readiness: () => json(readiness),
+    requests: [],
+    startRefusal: null,
+  };
 
   stubFetch().mockImplementation(async (input, init) => {
     const url = String(input);
@@ -132,7 +153,7 @@ function arrangeRuntimeApi(initialOverview: RuntimeOverviewResponse): FakeRuntim
       case 'GET /api/providers/settings':
         return json(BUILTIN_PROVIDER);
       case 'GET /api/generation/readiness':
-        return json(READINESS);
+        return api.readiness();
       case 'GET /api/runtime/overview':
         return json(api.overview);
       case 'GET /api/runtime/logs':
@@ -161,8 +182,8 @@ function modelRow(name: string): HTMLElement {
   return screen.getByRole('row', { name: new RegExp(`^${name.replaceAll('.', '\\.')}`) });
 }
 
-async function renderServerPage(overview: RuntimeOverviewResponse) {
-  const api = arrangeRuntimeApi(overview);
+async function renderServerPage(overview: RuntimeOverviewResponse, readiness = READINESS) {
+  const api = arrangeRuntimeApi(overview, readiness);
   const rendered = await renderWithProviders(<ServerControlScreen />);
   await screen.findByRole('heading', { name: 'Модели' });
 
@@ -228,6 +249,33 @@ describe('ServerControlScreen', () => {
     await renderServerPage(STARTING_NESTED);
 
     expect(screen.queryByRole('button', { name: /Остановить/ })).toBeNull();
+  });
+
+  it('calls the image support unknown, not the model unready, while readiness lags behind a running model', async () => {
+    const { api, queryClient } = await renderServerPage(RUNNING_NESTED_STARTED_BY_SCRIPT, ACCEPTS_IMAGES);
+    expect(await screen.findByText('Изображения: да')).toBeDefined();
+
+    api.readiness = () => json(STILL_STARTING);
+    await queryClient.refetchQueries({ queryKey: generationReadinessQueryKey });
+
+    expect(await screen.findByText('Изображения: не определено')).toBeDefined();
+  });
+
+  it('keeps the last known image support of a running model when a readiness check fails', async () => {
+    const { api, queryClient } = await renderServerPage(RUNNING_NESTED_STARTED_BY_SCRIPT, ACCEPTS_IMAGES);
+    expect(await screen.findByText('Изображения: да')).toBeDefined();
+
+    api.readiness = () => new Response('', { status: 500 });
+    await queryClient.refetchQueries({ queryKey: generationReadinessQueryKey });
+    api.overview = overviewWith(
+      { model: 'secondary.gguf', modelPath: NESTED.path, pid: 5151, status: 'running' },
+      NESTED,
+    );
+    await queryClient.refetchQueries({ queryKey: runtimeOverviewQueryKey });
+
+    expect(await screen.findByText('pid 5151')).toBeDefined();
+    expect(queryClient.getQueryState(generationReadinessQueryKey)?.status).toBe('error');
+    expect(screen.getByText('Изображения: да')).toBeDefined();
   });
 
   it('expands the server logs on its own when a start fails', async () => {

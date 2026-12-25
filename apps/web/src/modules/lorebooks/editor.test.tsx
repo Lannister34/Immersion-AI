@@ -26,6 +26,33 @@ function type(label: string, value: string) {
   fireEvent.change(field(label), { target: { value } });
 }
 
+describe('LorebookEditorScreen generation', () => {
+  it('says why entries cannot be generated while the model is stopped', async () => {
+    const notRunning = 'Встроенный сервер не запущен. Запустите модель на странице API.';
+    stubFetch().mockImplementation((input) =>
+      String(input).endsWith('/api/generation/readiness')
+        ? Promise.resolve(
+            Response.json({
+              activeProvider: 'koboldcpp',
+              issue: { code: 'builtin_runtime_not_running', message: notRunning },
+              mode: 'builtin',
+              runtime: null,
+              status: 'blocked',
+              visionSupport: 'unknown',
+            }),
+          )
+        : new Promise<Response>(() => {}),
+    );
+    await renderWithProviders(<LorebookEditorScreen lorebookId={null} />);
+    type('Концепт для генерации', 'город на краю штормового моря');
+
+    expect(await screen.findByText(notRunning)).toBeDefined();
+    const generate = screen.getByRole<HTMLButtonElement>('button', { name: /Сгенерировать записи/ });
+    expect(generate.disabled).toBe(true);
+    expect(generate.title).toBe(notRunning);
+  });
+});
+
 describe('LorebookEditorScreen drafts', () => {
   it('brings back the name, the added entries and the generation concept of a new lorebook', async () => {
     const store = createEditorDraftStore();

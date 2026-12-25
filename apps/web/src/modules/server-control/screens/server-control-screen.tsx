@@ -6,7 +6,7 @@ import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { pollingInterval } from '../../../shared/api/poll-backoff';
 import { ErrorBanner } from '../../../shared/ui/error-banner';
 import { Topbar } from '../../../shared/ui/topbar';
-import { describeVisionSupport, generationReadinessQueryOptions } from '../../generation';
+import { useGenerationReadiness } from '../../generation';
 import { ExternalProviderForm } from '../components/external-provider-form';
 import { LaunchParamsCard } from '../components/launch-params-card';
 import { ModelDirsCard } from '../components/model-dirs-card';
@@ -34,7 +34,7 @@ export function ServerControlScreen() {
     ...runtimeOverviewQueryOptions(),
     refetchInterval: pollRuntimeOverview,
   });
-  const generationReadinessQuery = useQuery(generationReadinessQueryOptions());
+  const { reportedVision } = useGenerationReadiness();
 
   const snapshot = providerSettingsQuery.data;
   const overview = runtimeOverviewQuery.data;
@@ -122,7 +122,7 @@ export function ServerControlScreen() {
                 onStop={runtimeControls.stop}
                 onToggleParams={() => setParamsOpen((current) => !current)}
                 overview={overview}
-                vision={describeVisionSupport(generationReadinessQuery.data?.visionSupport)}
+                vision={reportedVision}
               />
 
               {paramsOpen ? (

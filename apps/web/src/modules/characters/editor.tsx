@@ -20,7 +20,7 @@ import {
   generateCharacterAvatarPrompt,
   generateCharacterDraft,
   generateCharacterField,
-  useGenerationAvailability,
+  useGenerationReadiness,
 } from '../generation';
 import { uploadCharacterAvatar } from './api/character-avatar';
 import { createCharacter, updateCharacter } from './api/save-character';
@@ -210,7 +210,7 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
 
   const startChat = useStartChat();
 
-  const generationAvailability = useGenerationAvailability();
+  const { availability: generationAvailability } = useGenerationReadiness();
 
   const draftMutation = useMutation({
     mutationFn: (concept: string) => {

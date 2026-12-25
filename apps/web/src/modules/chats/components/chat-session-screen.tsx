@@ -16,12 +16,10 @@ import { DownloadIcon, SparkleIcon } from '../../../shared/ui/icons';
 import { Topbar } from '../../../shared/ui/topbar';
 import {
   chatReplyPromptPreviewQueryOptions,
-  describeVisionSupport,
-  generationReadinessQueryOptions,
-  toGenerationAvailabilityViewModel,
   useChatReplyGeneration,
   useGenerateChatTitle,
   useGenerateFirstMessage,
+  useGenerationReadiness,
 } from '../../generation';
 import { settingsOverviewQueryOptions } from '../../settings';
 import { useBranchChat } from '../mutations/use-branch-chat';
@@ -101,7 +99,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const navigate = useNavigate();
 
   const chatSessionQuery = useQuery(chatSessionQueryOptions(chatId));
-  const generationReadinessQuery = useQuery(generationReadinessQueryOptions());
+  const { availability: generationAvailability, vision } = useGenerationReadiness();
   const promptPreviewQuery = useQuery(chatReplyPromptPreviewQueryOptions(chatId));
   const draftPromptPreviewQuery = useQuery(chatReplyPromptPreviewQueryOptions(chatId, debouncedDraftMessage));
   const settingsOverviewQuery = useQuery(settingsOverviewQueryOptions());
@@ -165,11 +163,6 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   }
 
   const session = chatSessionQuery.data;
-  const generationAvailability = toGenerationAvailabilityViewModel({
-    isError: generationReadinessQuery.isError,
-    isLoading: generationReadinessQuery.isLoading,
-    readiness: generationReadinessQuery.data,
-  });
   const jobErrorMessage =
     chatReplyGeneration.latestJob?.status === 'failed' ? chatReplyGeneration.latestJob.error?.message : undefined;
   const generationErrorMessage = chatReplyGeneration.error
@@ -185,9 +178,6 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
 
   const blockReason = generationAvailability.blockReason;
   const isStreaming = Boolean(chatReplyGeneration.activeJob);
-  const vision = describeVisionSupport(
-    generationAvailability.isBlocked ? 'model-not-ready' : generationReadinessQuery.data?.visionSupport,
-  );
   const isSendingMessage = draft.isSending || chatReplyGeneration.isSendingMessage;
   const isReplyStarting = chatReplyGeneration.isPending || draft.isSending;
   const showReasoning = settingsOverviewQuery.data?.profile.thinkingEnabled ?? true;
