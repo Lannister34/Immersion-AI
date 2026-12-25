@@ -134,7 +134,13 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
     characterAvatars:
       overrides.characterAvatars ?? createFileCharacterAvatarStore({ directory: charactersDirectory, logger }),
     lorebookStore:
-      overrides.lorebookStore ?? createFileLorebookStore({ directory: path.join(config.dataRoot, 'worlds'), logger }),
+      overrides.lorebookStore ??
+      createFileLorebookStore({
+        clock,
+        directory: path.join(config.dataRoot, 'worlds'),
+        logger,
+        writeQueue: createKeyedSerialQueue(),
+      }),
     scenarioStore:
       overrides.scenarioStore ??
       createFileScenarioStore({ directory: path.join(config.dataRoot, 'scenarios'), logger }),

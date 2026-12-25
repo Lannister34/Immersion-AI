@@ -1,10 +1,10 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { renderWithProviders } from '../../test-support/render-with-providers';
-import { stubClipboard } from '../../test-support/stub-clipboard';
-import { stubFetch } from '../../test-support/stub-fetch';
-import { stubResizeObserver } from '../../test-support/stub-resize-observer';
+import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { stubClipboard } from '../../../test-support/stub-clipboard';
+import { stubFetch } from '../../../test-support/stub-fetch';
+import { stubResizeObserver } from '../../../test-support/stub-resize-observer';
 import { ServerLogsCard } from './server-logs-card';
 
 describe('ServerLogsCard', () => {

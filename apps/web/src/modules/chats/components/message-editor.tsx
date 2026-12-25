@@ -6,6 +6,7 @@ import { planMessageEditSave } from '../view-models/message-edit-save';
 export interface MessageEditorProps {
   bubbleClassName: string;
   draft: string;
+  hasSubmitted: boolean;
   onDraftChange: (draft: string) => void;
   onEndEdit: () => void;
   onError: (message: string | null) => void;
@@ -16,6 +17,7 @@ export interface MessageEditorProps {
 export function MessageEditor({
   bubbleClassName,
   draft,
+  hasSubmitted,
   onDraftChange,
   onEndEdit,
   onError,
@@ -25,7 +27,7 @@ export function MessageEditor({
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSave = async () => {
-    const plan = planMessageEditSave({ draft, isSaving, savedContent });
+    const plan = planMessageEditSave({ draft, hasSubmitted, isSaving, savedContent });
     if (plan.kind === 'ignore') {
       return;
     }

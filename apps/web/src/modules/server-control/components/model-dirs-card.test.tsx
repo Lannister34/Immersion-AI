@@ -3,10 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { renderWithProviders } from '../../test-support/render-with-providers';
-import { stubFetch } from '../../test-support/stub-fetch';
+import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { stubFetch } from '../../../test-support/stub-fetch';
+import { runtimeOverviewQueryKey, runtimeOverviewQueryOptions } from '../queries/runtime-overview-query';
 import { ModelDirsCard } from './model-dirs-card';
-import { runtimeOverviewQueryKey, runtimeOverviewQueryOptions } from './queries/runtime-overview-query';
 
 const NEW_DIR = 'D:\\Модели LLM';
 

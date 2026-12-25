@@ -66,7 +66,7 @@ describe('RootLayout', () => {
 
     await renderWithProviders(<RootLayout />);
 
-    const badge = await screen.findByRole('link', { name: /Ошибка запуска/ });
+    const badge = await screen.findByRole('link', { name: /Runtime: ошибка/ });
     expect(badge.textContent).toContain(START_FAILURE);
   });
 });

@@ -21,6 +21,7 @@ function EditableBubble(props: EditableBubbleProps) {
       canRegenerate={false}
       characterAvatarUrl={null}
       formatting={DEFAULT_MESSAGE_FORMATTING}
+      hasSubmittedEdit={false}
       isEditing={isEditing}
       message={buildChatMessage({ content: 'Привет, капитан' })}
       onBranch={resolved}

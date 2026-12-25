@@ -6,7 +6,6 @@ import { createCapturingLogger } from '../../../../test-support/capturing-logger
 import { createHttpStub } from '../../../../test-support/http-stub.js';
 import { anthropicMessage, openAiChatCompletion } from '../../../../test-support/provider-responses.js';
 import { startRedirectingServers } from '../../../../test-support/redirecting-servers.js';
-import { GenerationProviderUnavailableError } from '../../../providers/index.js';
 import type { ChatCompletionRequest } from '../../application/chat-completion-client.js';
 import { ProviderGenerationError } from '../../application/generation-errors.js';
 import { ProviderChatCompletionClient } from './provider-chat-completion-client.js';
@@ -15,7 +14,7 @@ function requestFor(endpoint: ChatCompletionRequest['endpoint']): ChatCompletion
   return {
     endpoint,
     maxTokens: 64,
-    messages: [{ content: 'Привет.', role: 'user' }],
+    messages: [{ parts: [{ text: 'Привет.', type: 'text' }], role: 'user' }],
     sampling: {
       minP: 0,
       presencePenalty: 0,
@@ -29,6 +28,26 @@ function requestFor(endpoint: ChatCompletionRequest['endpoint']): ChatCompletion
 }
 
 describe('ProviderChatCompletionClient', () => {
+  it.each<[string, ProviderApiKind, number | null]>([
+    ['an OpenAI-compatible request', 'openai-compatible', 64],
+    ['an Anthropic request', 'anthropic', 64],
+    ['the Anthropic model lookup', 'anthropic', null],
+  ])('reports %s of a caller already gone as its abort, since fetch refuses an address with a password before it looks at the signal', async (_name, apiKind, maxTokens) => {
+    const reason = new DOMException('Клиент ушёл.', 'AbortError');
+    const client = new ProviderChatCompletionClient({ httpFetch: fetch, logger: createCapturingLogger().logger });
+    const request = requestFor({
+      apiKey: null,
+      apiKind,
+      baseUrl: 'http://writer:hunter2@127.0.0.1:5001/v1',
+      contextSize: null,
+      model: 'local-model',
+    });
+
+    await expect(client.completeChat({ ...request, maxTokens, signal: AbortSignal.abort(reason) })).rejects.toBe(
+      reason,
+    );
+  });
+
   it('picks the dialect per request, so one client follows a provider switch between generations', async () => {
     const http = createHttpStub();
     http.on('POST', 'https://api.anthropic.com/v1/messages', () => anthropicMessage('Claude.'));
@@ -93,26 +112,6 @@ describe('ProviderChatCompletionClient', () => {
     );
     expect(keyHeaders).toEqual([apiKind === 'anthropic' ? 'sk-canary-generation' : 'Bearer sk-canary-generation']);
     expect(servers.collected).toEqual([]);
-  });
-
-  it.each<
-    [string, ProviderApiKind, number | null, typeof ProviderGenerationError | typeof GenerationProviderUnavailableError]
-  >([
-    ['a local server', 'openai-compatible', 64, ProviderGenerationError],
-    ['Anthropic', 'anthropic', 64, ProviderGenerationError],
-    ['Anthropic when the model lookup meets it first', 'anthropic', null, GenerationProviderUnavailableError],
-  ])('says the stored address is unusable for %s, sending nothing', async (_name, apiKind, maxTokens, expected) => {
-    const http = createHttpStub();
-    const client = new ProviderChatCompletionClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger });
-
-    const completion = client.completeChat({
-      ...requestFor({ apiKey: null, apiKind, baseUrl: 'ftp://provider.test', contextSize: null, model: 'model' }),
-      maxTokens,
-    });
-
-    await expect(completion).rejects.toBeInstanceOf(expected);
-    await expect(completion).rejects.toThrow('Provider URL is invalid: ftp://provider.test');
-    expect(http.requests).toEqual([]);
   });
 
   it.each<[ProviderApiKind, string]>([

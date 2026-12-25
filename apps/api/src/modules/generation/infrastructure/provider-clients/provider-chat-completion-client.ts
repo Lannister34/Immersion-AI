@@ -47,7 +47,9 @@ export class ProviderChatCompletionClient implements ChatCompletionClient {
         signal: buildRequestSignal(signal),
       });
     } catch (error) {
-      if (signal?.aborted || isAbortError(error)) {
+      signal?.throwIfAborted();
+
+      if (isAbortError(error)) {
         throw error;
       }
 

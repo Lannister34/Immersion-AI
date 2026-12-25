@@ -6,6 +6,7 @@ import {
 } from '../../../../test-support/openai-response-fixture-schemas.js';
 import { readProviderChatRequest } from '../../../../test-support/provider-chat-request.js';
 import {
+  anthropicMessage,
   anthropicMessageStream,
   eventStream,
   openAiChatCompletion,
@@ -212,6 +213,74 @@ describe('OpenAI-compatible chat completions route', () => {
 
     expect(chunks.at(-2)?.choices).toEqual([{ delta: {}, finish_reason: 'length', index: 0 }]);
     expect(chunks.at(-1)?.usage).toEqual({ completion_tokens: 8, prompt_tokens: 25, total_tokens: 33 });
+  });
+
+  it('an images-first request reaches the provider images first', async () => {
+    api().http.on('POST', CHAT_COMPLETIONS_URL, () => openAiChatCompletion('Готово.'));
+    const content = [
+      { image_url: { url: 'data:image/png;base64,AAAA' }, type: 'image_url' },
+      { image_url: { url: 'data:image/png;base64,BBBB' }, type: 'image_url' },
+      { text: 'Сравни.', type: 'text' },
+    ];
+
+    await postChat({ messages: [{ content, role: 'user' }] });
+
+    expect(readProviderChatRequest(api().http).messages).toEqual([{ content, role: 'user' }]);
+  });
+
+  it('interleaved text and images keep their order on the way to Anthropic', async () => {
+    await api().settings.patch({
+      activeProvider: 'anthropic',
+      providerConfigs: {
+        anthropic: { apiKey: 'sk-ant-test', model: 'claude-sonnet-4-5', url: 'https://api.anthropic.com/v1' },
+      },
+    });
+    api().http.on('POST', 'https://api.anthropic.com/v1/messages', () => anthropicMessage('Готово.'));
+
+    await postChat({
+      max_tokens: 8,
+      messages: [
+        {
+          content: [
+            { text: 'Картинка A:', type: 'text' },
+            { image_url: { url: 'data:image/png;base64,AAAA' }, type: 'image_url' },
+            { text: 'Картинка B:', type: 'text' },
+            { image_url: { url: 'data:image/png;base64,BBBB' }, type: 'image_url' },
+          ],
+          role: 'user',
+        },
+      ],
+    });
+
+    expect(readProviderChatRequest(api().http).messages).toEqual([
+      {
+        content: [
+          { text: 'Картинка A:', type: 'text' },
+          { source: { data: 'AAAA', media_type: 'image/png', type: 'base64' }, type: 'image' },
+          { text: 'Картинка B:', type: 'text' },
+          { source: { data: 'BBBB', media_type: 'image/png', type: 'base64' }, type: 'image' },
+        ],
+        role: 'user',
+      },
+    ]);
+  });
+
+  it('sends several text parts without an image as one string, which every OpenAI-compatible server reads', async () => {
+    api().http.on('POST', CHAT_COMPLETIONS_URL, () => openAiChatCompletion('Готово.'));
+
+    await postChat({
+      messages: [
+        {
+          content: [
+            { text: 'Раз.', type: 'text' },
+            { text: 'Два.', type: 'text' },
+          ],
+          role: 'user',
+        },
+      ],
+    });
+
+    expect(readProviderChatRequest(api().http).messages).toEqual([{ content: 'Раз.\nДва.', role: 'user' }]);
   });
 
   it('lists the models in the declared shape', async () => {

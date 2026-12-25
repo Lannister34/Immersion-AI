@@ -57,6 +57,43 @@ describe('resolveGenerationProviderEndpoint', () => {
     ).rejects.toBeInstanceOf(GenerationProviderUnavailableError);
   });
 
+  it.each([
+    'not-a-url',
+    '127.0.0.1:5001',
+    'ftp://127.0.0.1:5001',
+    'http://',
+    '/',
+    'user:секрет@192.168.1.5:5001',
+    'http://user:секрет@host:99999',
+    'ftp://user:секрет@host',
+  ])('reports the unusable external URL %s as GenerationProviderUnavailableError, never repeating it, since it may hold a password', async (url) => {
+    await expect(
+      resolveOn({ activeProvider: 'custom', backendMode: 'external', providerConfigs: { custom: { url } } }),
+    ).rejects.toEqual(
+      new GenerationProviderUnavailableError('URL внешнего API должен быть абсолютным HTTP(S)-адресом.'),
+    );
+  });
+
+  it('reports the unusable URL before the missing key, in the order readiness reports them', async () => {
+    await expect(
+      resolveOn({
+        activeProvider: 'openai',
+        backendMode: 'external',
+        providerConfigs: { openai: { url: 'not-a-url' } },
+      }),
+    ).rejects.toThrow('URL внешнего API должен быть абсолютным HTTP(S)-адресом.');
+  });
+
+  it('carries the external URL normalized', async () => {
+    const endpoint = await resolveOn({
+      activeProvider: 'custom',
+      backendMode: 'external',
+      providerConfigs: { custom: { url: '  HTTP://LOCALHOST:6001/proxy/v1//  ' } },
+    });
+
+    expect(endpoint.baseUrl).toBe('http://localhost:6001/proxy/v1');
+  });
+
   it('uses the provider default model when none is stored', async () => {
     const endpoint = await resolveOn({
       activeProvider: 'custom',

@@ -4,12 +4,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
 import {
-  chatReplyPromptPreviewQueryBaseKey,
   refreshWorldNotes,
   worldNotesUpdateStatusQueryBaseKey,
   worldNotesUpdateStatusQueryOptions,
 } from '../../generation';
-import { chatSessionQueryKey } from './chat-session-query';
+import { invalidateChatTranscript } from './chat-session-cache';
 
 export interface WorldNotesUpdates {
   isRefreshing: boolean;
@@ -41,8 +40,7 @@ export function useWorldNotesUpdates(
     const previous = seenFinishedAt.current;
     seenFinishedAt.current = finishedAt;
     if (previous === undefined || finishedAt === null || finishedAt === previous) return;
-    void queryClient.invalidateQueries({ queryKey: chatSessionQueryKey(chatId) });
-    void queryClient.invalidateQueries({ queryKey: chatReplyPromptPreviewQueryBaseKey(chatId) });
+    void invalidateChatTranscript(queryClient, chatId);
   }, [chatId, finishedAt, queryClient]);
 
   const refreshMutation = useMutation({

@@ -267,11 +267,11 @@ describe('ComfyUI node pack replay in external mode: success shapes change only 
       const sent = readProviderChatRequest(api().http);
 
       expect(completion.choices[0].message.content).toBe('ok');
-      expect(imageUrlsOf(userPartsOf(sent))).toEqual([pixel]);
+      expect(userPartsOf(sent)).toEqual([imagePart(pixel), textPart('ok?')]);
       expect(sent).toMatchObject({ chat_template_kwargs: THINKING_OFF, max_tokens: 8 });
     });
 
-    it('completes the images-first request h3_prompter sends, delivering its images in order, its text, its sampling and the thinking switch', async () => {
+    it('completes the images-first request h3_prompter sends, delivering its images first, its legend and request as one text after them, its sampling and the thinking switch', async () => {
       api().http.on('POST', PROVIDER_CHAT_URL, () => openAiChatCompletion('Девушка у окна, мягкий утренний свет.'));
       const references = [pngDataUrl(2, 1), pngDataUrl(1, 2)];
       const legend = 'The first 2 image(s) are <Picture 1>..<Picture 2>, in that order.';
@@ -286,16 +286,12 @@ describe('ComfyUI node pack replay in external mode: success shapes change only 
         OpenAiChatCompletionFixtureSchema,
       );
       const sent = readProviderChatRequest(api().http);
-      const sentParts = userPartsOf(sent);
-      const sentText = joinedTextOf(sentParts);
 
       expect(completion.choices[0]).toMatchObject({
         finish_reason: 'stop',
         message: { content: 'Девушка у окна, мягкий утренний свет.' },
       });
-      expect(imageUrlsOf(sentParts)).toEqual(references);
-      expect(sentText).toContain(legend);
-      expect(sentText).toContain(request);
+      expect(userPartsOf(sent)).toEqual([...references.map(imagePart), textPart(`${legend}\n${request}`)]);
       expect(sent).toMatchObject({
         chat_template_kwargs: THINKING_OFF,
         enable_thinking: false,
@@ -303,6 +299,32 @@ describe('ComfyUI node pack replay in external mode: success shapes change only 
         seed: 2_147_483_647,
         temperature: 0.7,
       });
+    });
+
+    it('delivers the interleaved request of an h3_prompter image mode with each image right after the text that names it', async () => {
+      api().http.on('POST', PROVIDER_CHAT_URL, () => openAiChatCompletion('{"caption":"A quiet harbour."}'));
+      const opening = [
+        'Rewrite the instruction for the image editor.',
+        'Reference Image Count:\n2 input image(s), labeled <Picture 1> through <Picture 2>.',
+        'Reference Media:\n- <Picture 1> [aspect_ratio 2:1]',
+      ];
+      const fromTheFirstImageOn = [
+        imagePart(pngDataUrl(2, 1)),
+        textPart('Reference Media:\n- <Picture 2> [aspect_ratio 1:2]'),
+        imagePart(pngDataUrl(1, 2)),
+        textPart('\nUser Editing Instruction (JSON string):\n"тихая гавань"\n'),
+      ];
+
+      await callAsTheNode(
+        'POST',
+        '/v1/chat/completions',
+        h3PrompterBody([...opening.map(textPart), ...fromTheFirstImageOn]),
+      );
+
+      expect(userPartsOf(readProviderChatRequest(api().http))).toEqual([
+        textPart(opening.join('\n')),
+        ...fromTheFirstImageOn,
+      ]);
     });
 
     it('passes the slot schema of an h3_prompter concept request to the provider as response_format', async () => {

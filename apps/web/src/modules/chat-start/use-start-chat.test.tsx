@@ -7,7 +7,7 @@ import { buildChatSession } from '../../test-support/chat-session-fixture';
 import { hangUntilAborted } from '../../test-support/hang-until-aborted';
 import { renderHookWithProviders } from '../../test-support/render-with-providers';
 import { stubFetch } from '../../test-support/stub-fetch';
-import { chatListQueryOptions } from '../chats/queries/chat-list-query';
+import { chatListQueryOptions } from '../chats/data';
 import { useStartChat } from './use-start-chat';
 
 const CREATED_CHAT = buildChatSession('chat-1', []).chat;

@@ -75,7 +75,7 @@ describe('runtime control routes', () => {
   });
 
   it('updates runtime config without overwriting unrelated user settings, and accepts but never stores a contextSize, which now comes from the preset', async () => {
-    const { app, settings } = api();
+    const { app, dataRoot, settings } = api();
     await settings.write({
       userName: 'Misha',
       llmServerConfig: {
@@ -113,11 +113,15 @@ describe('runtime control routes', () => {
       threads: 8,
     });
     expect(stored.userName).toBe('Misha');
-    expect(stored.llmServerConfig).toMatchObject({ ...command, contextSize: 8192 });
+    expect(stored.llmServerConfig).toMatchObject({
+      ...command,
+      contextSize: 8192,
+      modelsDirs: [path.join(dataRoot, 'models')],
+    });
   });
 
   it('merges a partial runtime config into the stored one, so the launch and directory forms never undo each other', async () => {
-    const { app, settings } = api();
+    const { app, dataRoot, settings } = api();
     const stored = {
       modelsDirs: ['old-models'],
       port: 5001,
@@ -136,19 +140,53 @@ describe('runtime control routes', () => {
     const directorySave = await app.inject({
       method: 'PUT',
       url: '/api/runtime/config',
-      payload: { modelsDirs: ['Модели', 'Модели'] },
+      payload: { modelsDirs: ['Модели'] },
     });
 
     expect(launchSave.statusCode).toBe(200);
     expect(directorySave.statusCode).toBe(200);
     expect((await settings.read()).llmServerConfig).toEqual({
-      modelsDirs: ['Модели'],
+      modelsDirs: [path.join(dataRoot, 'Модели')],
       port: 5001,
       gpuLayers: 40,
       contextSize: 8192,
       flashAttention: false,
       threads: 0,
     });
+  });
+
+  it('stores a relative models directory as an absolute path, so saving the list the overview shows adds no twin', async () => {
+    const { app, dataRoot, settings } = api();
+    const modelsDir = path.join(dataRoot, 'Модели');
+    const addedDir = path.join(dataRoot, 'Другие модели');
+    await fs.mkdir(modelsDir);
+
+    const overview = await scanModelsIn('Модели');
+    const stored = await settings.read();
+    const echoed = await app.inject({
+      method: 'PUT',
+      url: '/api/runtime/config',
+      payload: { modelsDirs: [...overview.serverConfig.modelsDirs, 'Модели', addedDir] },
+    });
+
+    expect(overview.serverConfig.modelsDirs).toEqual([modelsDir]);
+    expect(stored.llmServerConfig).toMatchObject({ modelsDirs: [modelsDir] });
+    expect(echoed.statusCode, echoed.body).toBe(200);
+    expect((await settings.read()).llmServerConfig).toMatchObject({ modelsDirs: [modelsDir, addedDir] });
+  });
+
+  it('stores a directory once when the command lists it under two spellings', async () => {
+    const { dataRoot, settings } = api();
+    const modelsDir = path.join(dataRoot, 'Модели');
+    await fs.mkdir(modelsDir);
+    await fs.writeFile(path.join(modelsDir, 'Квен-14B.Q4_K_M.gguf'), 'gguf');
+
+    const overview = await scanModelsIn(`${spelledWithForwardSlashes(modelsDir)}/./`, 'Модели', modelsDir);
+
+    expect(overview.serverConfig.modelsDirs).toEqual([modelsDir]);
+    expect(overview.modelsDirsStatus).toEqual([{ path: modelsDir, exists: true }]);
+    expect(overview.models.map((model) => model.name)).toEqual(['Квен-14B.Q4_K_M.gguf']);
+    expect((await settings.read()).llmServerConfig).toMatchObject({ modelsDirs: [modelsDir] });
   });
 
   it('serves the overview and saves one field when other stored runtime values are out of range, keeping those values', async () => {
@@ -282,11 +320,11 @@ describe('runtime control routes', () => {
     });
   });
 
-  it('marks the one listed model active when it was started through the other link to its folder', async (context) => {
+  it('marks the one listed model active when it was started through the other stored link to its folder', async (context) => {
     const modelsDir = await writeTwoModelsSharingAFileName();
     const link = path.join(api().dataRoot, 'Ссылка на модели');
     await linkDirectory(context, modelsDir, link);
-    await scanModelsIn(modelsDir, link);
+    await api().settings.patch({ llmServerConfig: { ...RUNTIME_CONFIG, modelsDirs: [modelsDir, link] } });
 
     runBuiltinServer(path.join(link, 'qwen', 'Квен-14B.Q4_K_M.gguf'));
 

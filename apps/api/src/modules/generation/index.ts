@@ -1,3 +1,4 @@
+export { carriesContent } from './application/carries-content.js';
 export type {
   ChatCompletionClient,
   ChatCompletionEndpoint,

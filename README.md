@@ -154,7 +154,8 @@ The request carries the whole conversation: nothing is written to your chats. Sa
 come from the active preset unless the request overrides `temperature`, `top_p`,
 `presence_penalty` or `max_tokens`. `model` is passed to the provider as-is, except that an
 empty name and the placeholders `default`, `immersion`, `immersion-ai`, `gpt-3.5-turbo` and
-`gpt-4` select the model Immersion is configured with. Streaming and image parts work.
+`gpt-4` select the model Immersion is configured with. Streaming and image parts work;
+text and image parts reach the model in the order the client sent them.
 
 Other fields — OpenAI's own `seed` and `stop` as well as server extensions such as
 `enable_thinking` and `chat_template_kwargs` — are forwarded unchanged to local
@@ -383,7 +384,8 @@ curl http://127.0.0.1:4787/v1/chat/completions   -H 'Content-Type: application/j
 из активного пресета, если запрос не задал `temperature`, `top_p`, `presence_penalty` или
 `max_tokens`. `model` уходит провайдеру как есть, но пустое имя и заглушки `default`,
 `immersion`, `immersion-ai`, `gpt-3.5-turbo` и `gpt-4` заменяются моделью из настроек
-Immersion. Стриминг и картинки работают.
+Immersion. Стриминг и картинки работают; части с текстом и картинками доходят до
+модели в том порядке, в каком их прислал клиент.
 
 Остальные поля — собственные поля OpenAI `seed` и `stop`, а также расширения серверов вроде
 `enable_thinking` и `chat_template_kwargs` — уходят без изменений только локальным

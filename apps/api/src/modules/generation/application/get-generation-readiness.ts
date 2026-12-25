@@ -7,7 +7,7 @@ import {
 import type { ProviderSettingsSnapshot } from '@immersion/contracts/providers';
 import type { RuntimeOverviewResponse } from '@immersion/contracts/runtime';
 
-import { findCloudProviderReadinessIssue, normalizeGenerationProviderBaseUrl } from '../../providers/index.js';
+import { findCloudProviderReadinessIssue, normalizeProviderBaseUrl } from '../../providers/index.js';
 import type {
   ProviderEndpointResolver,
   ProviderSettingsReader,
@@ -159,9 +159,7 @@ function getExternalReadiness(settings: ProviderSettingsSnapshot): GenerationRea
     );
   }
 
-  try {
-    normalizeGenerationProviderBaseUrl(providerUrl);
-  } catch {
+  if (normalizeProviderBaseUrl(providerUrl) === null) {
     return blocked(
       settings,
       {

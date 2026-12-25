@@ -1,8 +1,9 @@
 import type { LogPort } from '../../../../../platform/logging/log-port.js';
 import { fetchRefusingRedirects } from '../../../../../platform/outbound-http/fetch-refusing-redirects.js';
 import type { HttpFetch } from '../../../../../platform/outbound-http/http-fetch.js';
-import { resolveAnthropicModelUrl } from '../../../../providers/index.js';
+import { resolveProviderModelUrl } from '../../../../providers/index.js';
 import type { ChatCompletionEndpoint } from '../../../application/chat-completion-client.js';
+import { providerRequestFailure } from '../provider-request-failure.js';
 import { buildAnthropicHeaders } from './request.js';
 import { AnthropicModelInfoSchema } from './response-wire.js';
 
@@ -26,14 +27,14 @@ export class AnthropicModelOutputLimits {
   constructor(private readonly dependencies: AnthropicModelOutputLimitsDependencies) {}
 
   async resolve(endpoint: ChatCompletionEndpoint, signal: AbortSignal | undefined): Promise<number> {
-    const modelUrl = resolveAnthropicModelUrl(endpoint);
+    const modelUrl = resolveProviderModelUrl(endpoint.baseUrl, endpoint.model);
     const known = this.knownLimits.get(modelUrl);
 
     if (known !== undefined) {
       return known;
     }
 
-    const lookup = await this.lookUpCap(modelUrl, endpoint.apiKey, signal);
+    const lookup = await this.lookUpCap(modelUrl, endpoint, signal);
 
     if (!('cap' in lookup)) {
       this.dependencies.logger.warn(
@@ -51,14 +52,14 @@ export class AnthropicModelOutputLimits {
 
   private async lookUpCap(
     modelUrl: string,
-    apiKey: string | null,
+    endpoint: ChatCompletionEndpoint,
     signal: AbortSignal | undefined,
   ): Promise<OutputCapLookup> {
     const timeoutSignal = AbortSignal.timeout(MODEL_INFO_TIMEOUT_MS);
 
     try {
       const response = await fetchRefusingRedirects(this.dependencies.httpFetch, modelUrl, {
-        headers: buildAnthropicHeaders(apiKey),
+        headers: buildAnthropicHeaders(endpoint.apiKey),
         method: 'GET',
         signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
       });
@@ -76,11 +77,9 @@ export class AnthropicModelOutputLimits {
 
       return { cap: parsed.data.max_tokens };
     } catch (error) {
-      if (signal?.aborted) {
-        throw error;
-      }
+      signal?.throwIfAborted();
 
-      return { err: error, reason: 'the Models API request failed' };
+      return { err: providerRequestFailure(error, endpoint.baseUrl), reason: 'the Models API request failed' };
     }
   }
 }

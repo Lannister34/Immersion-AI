@@ -10,6 +10,7 @@ import {
 } from './chat-reply-generation.js';
 import { PromptExceedsContextError } from './generation-errors.js';
 import type { ChatSessionPort } from './generation-ports.js';
+import { toChatCompletionMessages } from './to-chat-completion-messages.js';
 import { compressWorldNotesWithModel } from './world-notes/compress-world-notes-with-model.js';
 import { requestWorldNotesCompletion } from './world-notes/request-world-notes-completion.js';
 import { resolveWorldNotesModelEdits, type WorldNotesIssue } from './world-notes/resolve-world-notes-model-edits.js';
@@ -141,7 +142,8 @@ export async function updateWorldNotesFromModel(
   const plan = await planNotesUpdate(visibleSession, dependencies, instruction);
   signal.throwIfAborted();
   const completion = { client: dependencies.backgroundChatCompletionClient, onProgress, signal };
-  const content = await requestWorldNotesCompletion(plan, plan.generationPlan.providerRequest.messages, completion);
+  const messages = toChatCompletionMessages(plan.generationPlan.providerRequest.messages);
+  const content = await requestWorldNotesCompletion(plan, messages, completion);
 
   const edits = resolveWorldNotesModelEdits(content, {
     chronicleOpen: chronicle.block !== null,

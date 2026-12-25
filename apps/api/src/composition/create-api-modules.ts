@@ -77,7 +77,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     settingsDocument: userSettings,
   });
   const characters = createCharactersModule({ characterAvatars, characterCards, chatStats: chatIndex, clock });
-  const lorebooks = createLorebooksModule({ clock, lorebookStore });
+  const lorebooks = createLorebooksModule({ lorebookStore });
   const scenarios = createScenariosModule({ clock, scenarioStore });
   const promptLibrary = createPromptLibraryModule({ clock, libraryPromptStore });
   const prompting = createPromptingModule({

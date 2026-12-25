@@ -3,8 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 
 import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
-import { createChat } from '../chats/api/create-chat';
-import { chatListQueryKey } from '../chats/queries/chat-list-query';
+import { chatListQueryKey, createChat } from '../chats/data';
 
 export interface StartChat {
   command: CreateChatCommand | null;

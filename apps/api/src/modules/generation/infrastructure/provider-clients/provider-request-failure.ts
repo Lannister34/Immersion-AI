@@ -1,6 +1,5 @@
 import { fetchFailureCodeOf } from '../../../../platform/outbound-http/fetch-failure-code.js';
 import { RedirectRefusedError } from '../../../../platform/outbound-http/fetch-refusing-redirects.js';
-import { GenerationProviderUnavailableError } from '../../../providers/index.js';
 import { ProviderGenerationError } from '../../application/generation-errors.js';
 
 const TIMEOUT_MESSAGES_BY_CAUSE: ReadonlyMap<string, string> = new Map([
@@ -31,9 +30,7 @@ export function transportTimeoutMessage(error: unknown): string | undefined {
 }
 
 function ownExplanation(error: unknown): string | undefined {
-  return error instanceof RedirectRefusedError || error instanceof GenerationProviderUnavailableError
-    ? error.message
-    : transportTimeoutMessage(error);
+  return error instanceof RedirectRefusedError ? error.message : transportTimeoutMessage(error);
 }
 
 function describeNetworkFailure(error: unknown, providerUrl: URL | null): string {
