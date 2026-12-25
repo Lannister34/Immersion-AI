@@ -1,8 +1,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { renderWithProviders } from '../../test-support/render-with-providers';
-import { stubFetch } from '../../test-support/stub-fetch';
+import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { stubFetch } from '../../../test-support/stub-fetch';
 import { LibraryPromptNewScreen } from './library-prompt-new-screen';
 
 describe('LibraryPromptNewScreen', () => {

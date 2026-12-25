@@ -5,9 +5,9 @@ import { formatRelative } from '../../../shared/lib/format-relative';
 import { ConfirmDeleteControl } from '../../../shared/ui/confirm-delete-control';
 import { CopyIcon } from '../../../shared/ui/icons';
 import { libraryPromptErrorMessage } from '../lib/library-prompt-errors';
-import type { LibraryPromptChatStarter } from '../library-prompt-chat-starter';
 import { useDeleteLibraryPrompt } from '../mutations/use-delete-library-prompt';
 import { useDuplicateLibraryPrompt } from '../mutations/use-duplicate-library-prompt';
+import type { LibraryPromptChatStarter } from '../view-models/library-prompt-chat-starter';
 
 export interface LibraryPromptRowProps {
   chatStarter: LibraryPromptChatStarter;

@@ -2,11 +2,11 @@ import type { SaveScenarioCommand, ScenarioDetailDto } from '@immersion/contract
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { createEditorDraftStore, type EditorDraftStore } from '../../shared/drafts/editor-draft-store';
-import { createTestQueryClient } from '../../test-support/create-test-query-client';
-import { renderWithProviders } from '../../test-support/render-with-providers';
-import { stubFetch } from '../../test-support/stub-fetch';
-import { ScenarioEditorScreen } from './editor';
+import { createEditorDraftStore, type EditorDraftStore } from '../../../shared/drafts/editor-draft-store';
+import { createTestQueryClient } from '../../../test-support/create-test-query-client';
+import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { stubFetch } from '../../../test-support/stub-fetch';
+import { ScenarioEditorScreen } from './scenario-editor-screen';
 
 const SCENARIO_ID = 'gavan-noch';
 const SCENARIO_URL = `/api/scenarios/${SCENARIO_ID}`;

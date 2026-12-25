@@ -3,16 +3,16 @@ import { IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/fields';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from 'react';
 
-import { apiClient } from '../../shared/api/app-api-client';
-import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
-import { IMAGE_UPLOAD_ACCEPT } from '../../shared/lib/image-upload-accept';
-import { findImageUploadRefusal } from '../../shared/lib/image-upload-refusal';
-import { readImageUpload } from '../../shared/lib/read-image-upload';
-import { TrashIcon } from '../../shared/ui/icons';
-import { deleteCharacterAvatar, uploadCharacterAvatar } from './api/character-avatar';
-import { characterDetailQueryKey } from './queries/character-detail-query';
-import { characterListQueryKey } from './queries/character-list-query';
-import { findFirstImageFile } from './view-models/clipboard-image';
+import { apiClient } from '../../../shared/api/app-api-client';
+import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { IMAGE_UPLOAD_ACCEPT } from '../../../shared/lib/image-upload-accept';
+import { findImageUploadRefusal } from '../../../shared/lib/image-upload-refusal';
+import { readImageUpload } from '../../../shared/lib/read-image-upload';
+import { TrashIcon } from '../../../shared/ui/icons';
+import { deleteCharacterAvatar, uploadCharacterAvatar } from '../api/character-avatar';
+import { characterDetailQueryKey } from '../queries/character-detail-query';
+import { characterListQueryKey } from '../queries/character-list-query';
+import { findFirstImageFile } from '../view-models/clipboard-image';
 
 interface CharacterAvatarUploaderProps {
   characterId: string | null;

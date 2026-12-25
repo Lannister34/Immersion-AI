@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 import { pluralRu } from '../../../shared/lib/plural';
 import { Avatar } from '../../../shared/ui/avatar';
 import { BookIcon, TheaterIcon, UserIcon } from '../../../shared/ui/icons';
-import { characterDetailQueryOptions } from '../../characters/queries/character-detail-query';
-import { lorebookListQueryOptions } from '../../lorebooks/queries/lorebook-list-query';
+import { characterDetailQueryOptions } from '../../characters';
+import { lorebookListQueryOptions } from '../../lorebooks';
 
 export interface ChatBindingsProps {
   characterAvatarUrl: string | null;
