@@ -34,6 +34,8 @@ describe('FakeLlamaServerHost', () => {
     expect([first.pid, second.pid]).toEqual([900_001, 900_002]);
     expect(host.launches[0]).toEqual({ args: ['--port', String(PORT)], executablePath: EXECUTABLE, pid: 900_001 });
     expect(host.processControl.isAlive(900_001)).toBe(true);
+    expect([host.launchedPid(), host.launchedPid(1)]).toEqual([900_001, 900_002]);
+    expect(() => host.launchedPid(2)).toThrow('No launch number 2 of this fake host has a PID.');
   });
 
   it('hands output to the launch it belongs to', () => {

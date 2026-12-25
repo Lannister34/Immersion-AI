@@ -1,8 +1,9 @@
 import { type GenerationReadinessIssue, GenerationReadinessResponseSchema } from '@immersion/contracts/generation';
 import { ProviderConnectionResponseSchema, type ProviderType } from '@immersion/contracts/providers';
-import { describe, expect, it } from 'vitest';
+import type { RuntimeServerStatus } from '@immersion/contracts/runtime';
+import { describe, expect, it, vi } from 'vitest';
 
-import type { FakeStartOutcome } from './test-support/fake-runtime-process.js';
+import { seedRunningLlamaServer } from './test-support/llama-server-seeding.js';
 import { OpenAiErrorFixtureSchema } from './test-support/openai-response-fixture-schemas.js';
 import { anthropicMessage, openAiChatCompletion } from './test-support/provider-responses.js';
 import { useTestApi } from './test-support/use-test-api.js';
@@ -50,6 +51,7 @@ function externalConfigurationsOf(provider: ProviderType): ExternalConfiguration
 
 describe('readiness, the reply, the connection test and the model probe judge a provider alike', () => {
   const api = useTestApi({
+    llamaServerBinary: true,
     overrides: { visionProbe: { getVisionSupport: () => Promise.resolve('unknown') } },
   });
 
@@ -115,19 +117,36 @@ describe('readiness, the reply, the connection test and the model probe judge a 
     };
   }
 
-  function startServer(outcome: FakeStartOutcome): Promise<void> {
-    const runtime = api().fakeRuntime();
-    runtime.scriptNextStart(outcome);
+  function runServer(modelName = 'Гемма-27B.gguf'): Promise<number> {
+    return seedRunningLlamaServer(api(), { modelName, modelPath: 'Гемма-27B.gguf' });
+  }
 
-    return runtime.start({
+  function startServer(): Promise<void> {
+    return api().dependencies.runtimeProcess.start({
       contextSize: 8192,
       flashAttention: false,
       gpuLayers: 0,
       modelName: 'm.gguf',
       modelPath: 'm.gguf',
-      port: 5011,
+      port: 6006,
       threads: 1,
     });
+  }
+
+  async function crashServer(): Promise<void> {
+    await startServer();
+    api().llamaServer.exit(api().llamaServer.launchedPid(), 1);
+  }
+
+  async function beginStoppingServer(): Promise<void> {
+    await runServer();
+    vi.spyOn(api().llamaServer.processControl, 'kill').mockReturnValue(new Promise(() => undefined));
+    void api().dependencies.runtimeProcess.stop();
+  }
+
+  async function stopServer(): Promise<void> {
+    await runServer();
+    await api().dependencies.runtimeProcess.stop();
   }
 
   it.each<[ProviderType, number]>([
@@ -184,17 +203,18 @@ describe('readiness, the reply, the connection test and the model probe judge a 
     expect(JSON.stringify(api().logs.lines)).not.toMatch(SECRET);
   });
 
-  it.each<[string, () => Promise<void> | void, boolean]>([
-    ['idle', () => undefined, false],
-    ['running', () => api().fakeRuntime().runAs({ modelPath: 'Гемма-27B.gguf', port: 5011 }), true],
-    ['running a model without a name', () => api().fakeRuntime().runAs({ modelName: ' ', modelPath: 'm.gguf' }), true],
-    ['starting', () => startServer('starting'), false],
-    ['stopping', () => startServer('running').then(() => api().fakeRuntime().beginStopping()), false],
-    ['crashed', () => startServer({ exitCode: 1 }), false],
-    ['stopped', () => startServer('running').then(() => api().fakeRuntime().stop()), false],
-  ])('answers a built-in server that is %s the same way, whatever the external provider holds', async (_state, enter, usable) => {
+  it.each<[string, () => unknown, RuntimeServerStatus, boolean]>([
+    ['idle', () => undefined, 'idle', false],
+    ['running', () => runServer(), 'running', true],
+    ['running a model without a name', () => runServer(' '), 'running', true],
+    ['starting', startServer, 'starting', false],
+    ['stopping', beginStoppingServer, 'stopping', false],
+    ['crashed', crashServer, 'error', false],
+    ['stopped', stopServer, 'idle', false],
+  ])('answers a built-in server that is %s the same way, whatever the external provider holds', async (_state, enter, status, usable) => {
     answerEveryProvider();
     await enter();
+    expect(api().dependencies.runtimeProcess.getState().status).toBe(status);
 
     for (const configuration of [
       { provider: 'openai', url: '' },
