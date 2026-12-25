@@ -272,6 +272,7 @@ describe('createApiDependencies', () => {
       executablePath: path.join(config.projectRoot, 'bin', 'llama-server'),
       found: true,
     });
+    await runtimeProcess.reconnect();
     expect(runtimeProcess.getState()).toMatchObject({ status: 'idle', pid: null });
     await expect(fs.stat(path.join(config.dataRoot, '.llm-server.json'))).rejects.toMatchObject({ code: 'ENOENT' });
   });

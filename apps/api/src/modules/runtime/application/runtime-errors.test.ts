@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { RuntimeContextApplyFailedError } from './runtime-errors.js';
+import { RuntimeContextApplyFailedError, type RuntimeRestartFailure } from './runtime-errors.js';
 
 describe('RuntimeContextApplyFailedError', () => {
   it('says the model runs again with the previous context when the rollback succeeded', () => {
@@ -8,7 +8,8 @@ describe('RuntimeContextApplyFailedError', () => {
       previousContextSize: 32_256,
       reason: 'llama-server завершился с кодом 1',
       requestedContextSize: 96_000,
-      rollbackFailure: null,
+      rollback: null,
+      stage: 'launch',
     });
 
     expect(error.message).toBe(
@@ -21,12 +22,41 @@ describe('RuntimeContextApplyFailedError', () => {
       previousContextSize: 32_256,
       reason: 'llama-server завершился с кодом 1',
       requestedContextSize: 96_000,
-      rollbackFailure: 'llama-server завершился с кодом 3',
+      rollback: { reason: 'llama-server завершился с кодом 3', stage: 'launch' },
+      stage: 'launch',
     });
 
     expect(error.message).toContain(
       'Запустить её с прежним контекстом 32256 тоже не удалось: llama-server завершился с кодом 3.',
     );
     expect(error.message).not.toContain('снова работает');
+  });
+
+  it.each<[string, RuntimeRestartFailure | null, string]>([
+    [
+      'another failed stop',
+      { reason: 'Не удалось остановить llama-server (процесс 7)', stage: 'stop' },
+      'Контекст 96000 не применён: Не удалось остановить llama-server (процесс 7). Попробуйте остановить модель на странице API.',
+    ],
+    [
+      'the model running again',
+      null,
+      'Контекст 96000 не применён: Не удалось остановить llama-server (процесс 7). Модель снова запущена с прежним контекстом 32256.',
+    ],
+    [
+      'a failed launch',
+      { reason: 'llama-server завершился с кодом 3', stage: 'launch' },
+      'Контекст 96000 не применён: Не удалось остановить llama-server (процесс 7). Запустить модель с прежним контекстом 32256 тоже не удалось: llama-server завершился с кодом 3.',
+    ],
+  ])('does not say the model failed to load when the running server would not stop, with a rollback that ends in %s', (_ending, rollback, message) => {
+    const error = new RuntimeContextApplyFailedError({
+      previousContextSize: 32_256,
+      reason: 'Не удалось остановить llama-server (процесс 7)',
+      requestedContextSize: 96_000,
+      rollback,
+      stage: 'stop',
+    });
+
+    expect(error.message).toBe(message);
   });
 });

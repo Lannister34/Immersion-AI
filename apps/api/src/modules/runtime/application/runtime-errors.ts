@@ -42,18 +42,38 @@ export class GenerationInProgressError extends Error {
   }
 }
 
-export interface RuntimeContextApplyFailure {
-  readonly previousContextSize: number;
+export interface RuntimeRestartFailure {
   readonly reason: string;
+  readonly stage: 'launch' | 'stop';
+}
+
+export interface RuntimeContextApplyFailure extends RuntimeRestartFailure {
+  readonly previousContextSize: number;
   readonly requestedContextSize: number;
-  readonly rollbackFailure: string | null;
+  readonly rollback: RuntimeRestartFailure | null;
+}
+
+function describeFailedStop(failure: RuntimeContextApplyFailure): string {
+  const head = `Контекст ${failure.requestedContextSize} не применён: ${failure.reason}.`;
+
+  if (failure.rollback === null) {
+    return `${head} Модель снова запущена с прежним контекстом ${failure.previousContextSize}.`;
+  }
+
+  return failure.rollback.stage === 'stop'
+    ? `${head} Попробуйте остановить модель на странице API.`
+    : `${head} Запустить модель с прежним контекстом ${failure.previousContextSize} тоже не удалось: ${failure.rollback.reason}.`;
 }
 
 function describeContextApplyFailure(failure: RuntimeContextApplyFailure): string {
+  if (failure.stage === 'stop') {
+    return describeFailedStop(failure);
+  }
+
   const head = `Модель не запустилась с контекстом ${failure.requestedContextSize}: ${failure.reason}.`;
 
-  if (failure.rollbackFailure !== null) {
-    return `${head} Запустить её с прежним контекстом ${failure.previousContextSize} тоже не удалось: ${failure.rollbackFailure}.`;
+  if (failure.rollback !== null) {
+    return `${head} Запустить её с прежним контекстом ${failure.previousContextSize} тоже не удалось: ${failure.rollback.reason}.`;
   }
 
   return `${head} Она снова работает с прежним контекстом ${failure.previousContextSize}.`;

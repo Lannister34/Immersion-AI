@@ -13,7 +13,6 @@ export type LlamaServerOutputListener = (stream: LlamaServerOutputStream, line: 
 
 export interface LaunchedLlamaServer {
   readonly pid: number | null;
-  hasExited(): boolean;
   onError(listener: (error: Error) => void): void;
   onExit(listener: (code: number | null) => void): void;
   terminate(): void;
