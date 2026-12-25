@@ -31,7 +31,7 @@ export function createNodeLlamaServerLauncher(): LlamaServerLauncher {
 
       return {
         pid: spawned.pid ?? null,
-        hasExited: () => spawned.exitCode !== null,
+        hasExited: () => spawned.exitCode !== null || spawned.signalCode !== null,
         onError(listener) {
           spawned.on('error', listener);
         },

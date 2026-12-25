@@ -42,6 +42,7 @@ describe('node llama-server launcher', () => {
     server.terminate();
 
     await expect(exited).resolves.toBeNull();
+    expect(server.hasExited()).toBe(true);
   });
 
   it('ends a running server that is force-killed', async () => {
@@ -50,6 +51,7 @@ describe('node llama-server launcher', () => {
     server.forceKill();
 
     await expect(exited).resolves.toBeNull();
+    expect(server.hasExited()).toBe(true);
   });
 
   it('reports a binary it cannot start through the error listener, not by throwing, and gives it no PID', async () => {
