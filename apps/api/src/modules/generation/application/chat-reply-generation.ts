@@ -33,6 +33,7 @@ import type {
   PromptPlanPort,
   ProviderEndpointResolver,
 } from './generation-ports.js';
+import { toChatCompletionMessages } from './to-chat-completion-messages.js';
 import type { WorldNotesUpdater } from './world-notes-updater.js';
 
 export interface ChatReplyGenerationDependencies {
@@ -77,17 +78,11 @@ const CONTINUE_REPLY_INSTRUCTION = [
   'output only the continuation text.',
 ].join(' ');
 
-function buildContinuationLanguageSentence(responseLanguage: ResponseLanguage): string {
-  if (responseLanguage === 'ru') {
-    return 'Write the continuation in Russian.';
-  }
-
-  if (responseLanguage === 'en') {
-    return 'Write the continuation in English.';
-  }
-
-  return 'Write the continuation in the same language as your previous reply.';
-}
+const CONTINUATION_LANGUAGE_SENTENCES: Record<ResponseLanguage, string> = {
+  en: 'Write the continuation in English.',
+  none: 'Write the continuation in the same language as your previous reply.',
+  ru: 'Write the continuation in Russian.',
+};
 
 function mapChatReplyGenerationError(error: unknown, session: ChatSessionDto): unknown {
   if (error instanceof GenerationProviderUnavailableError) {
@@ -190,7 +185,7 @@ async function runChatCompletionForSession(
     const completion = await dependencies.chatCompletionClient.completeChat({
       endpoint,
       maxTokens: generationPlan.providerRequest.maxTokens,
-      messages: generationPlan.providerRequest.messages,
+      messages: toChatCompletionMessages(generationPlan.providerRequest.messages),
       ...(streamingDelta ? { onDelta: streamingDelta } : {}),
       sampling: generationPlan.providerRequest.sampling,
       signal: options.signal,
@@ -363,8 +358,7 @@ export async function completeChatReplyContinuationForSession(
     session,
     dependencies,
     options,
-    (settings) =>
-      `${CONTINUE_REPLY_INSTRUCTION} ${buildContinuationLanguageSentence(settings.profile.responseLanguage)}`,
+    (settings) => `${CONTINUE_REPLY_INSTRUCTION} ${CONTINUATION_LANGUAGE_SENTENCES[settings.profile.responseLanguage]}`,
   );
 
   const sessionAfterContinuation = await saveOntoTranscriptRead(session, CONTINUATION_NOT_SAVED_MESSAGE, () =>

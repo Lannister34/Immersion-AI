@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { CHAT_TEXT_LIMITS } from '../view-models/chat-text-limits';
 import { MessageEditor, type MessageEditorProps } from './message-editor';
 
 const SAVED = 'Привет, капитан';
@@ -86,6 +87,12 @@ describe('MessageEditor', () => {
 
     expect(onEndEdit).toHaveBeenCalledTimes(1);
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('stops at the contract length of an edited message', async () => {
+    await renderEditor();
+
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox').maxLength).toBe(CHAT_TEXT_LIMITS.messageEdit);
   });
 
   it('refuses to save a blank draft', async () => {

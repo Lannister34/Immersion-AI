@@ -1,6 +1,7 @@
 import type { RuntimeConfigCommand, RuntimeConfigSnapshot } from '@immersion/contracts/runtime';
 import type { z } from 'zod';
 
+import type { IgnoredField } from '../../../platform/storage/ignored-field.js';
 import { readStoredField } from '../../../platform/storage/read-stored-field.js';
 import { storedObjectOrEmpty } from '../../../platform/storage/stored-object-or-empty.js';
 import { StoredObjectSchema } from '../../../platform/storage/stored-object-schema.js';
@@ -10,13 +11,13 @@ import { StoredRuntimeConfigFieldSchemas as fields } from './stored-runtime-conf
 
 export interface DecodedRuntimeConfig {
   readonly config: RuntimeConfigSnapshot;
-  readonly ignoredFields: readonly string[];
+  readonly ignoredFields: readonly IgnoredField[];
 }
 
 const SECTION = 'llmServerConfig';
 const FIELD_NAMES: ReadonlySet<string> = new Set(Object.keys(fields));
 
-function decodeModelsDirs(stored: unknown, defaultModelsDir: string, ignoredFields: string[]): string[] {
+function decodeModelsDirs(stored: unknown, defaultModelsDir: string, ignoredFields: IgnoredField[]): string[] {
   const field = `${SECTION}.modelsDirs`;
 
   if (!Array.isArray(stored)) {
@@ -30,14 +31,14 @@ function decodeModelsDirs(stored: unknown, defaultModelsDir: string, ignoredFiel
 
     if (parsed.success) return [parsed.data];
 
-    ignoredFields.push(`${field}.${index}`);
+    ignoredFields.push({ path: `${field}.${index}`, entry });
 
     return [];
   });
 }
 
 export function decodeRuntimeConfig(document: UserSettingsRecord, defaultModelsDir: string): DecodedRuntimeConfig {
-  const ignoredFields: string[] = [];
+  const ignoredFields: IgnoredField[] = [];
   const stored = readStoredField(StoredObjectSchema, document[SECTION], SECTION, ignoredFields) ?? {};
   const read = <T>(schema: z.ZodType<T>, key: keyof RuntimeConfigSnapshot, fallback: T): T =>
     readStoredField(schema, stored[key], `${SECTION}.${key}`, ignoredFields) ?? fallback;

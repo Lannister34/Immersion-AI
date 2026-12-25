@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { ChevronRightIcon } from '../../../shared/ui/icons';
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
+import { CHAT_TEXT_LIMITS } from '../view-models/chat-text-limits';
 import { type SystemPromptMode, systemPromptMode, wouldLoseChatText } from '../view-models/system-prompt-link';
 import { MarkDot } from './mark-dot';
 
@@ -114,7 +115,7 @@ export function FinalPromptSection({ assembledPrompt, form }: FinalPromptSection
             autoComplete="off"
             aria-label="Итоговый промпт"
             className="textarea mono context-tab__final-prompt"
-            maxLength={20_000}
+            maxLength={CHAT_TEXT_LIMITS.systemPrompt}
             onChange={(event) => {
               const { value: next } = event.currentTarget;
               form.setSystemPrompt(next);

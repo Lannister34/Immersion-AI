@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useState } from 'react';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { CHAT_TEXT_LIMITS } from '../view-models/chat-text-limits';
 import { planMessageEditSave } from '../view-models/message-edit-save';
 
 export interface MessageEditorProps {
@@ -70,6 +71,7 @@ export function MessageEditor({
         autoComplete="off"
         autoFocus
         className="textarea"
+        maxLength={CHAT_TEXT_LIMITS.messageEdit}
         onChange={(event) => onDraftChange(event.currentTarget.value)}
         onKeyDown={handleKeyDown}
         rows={Math.min(18, Math.max(4, draft.split('\n').length + 1))}

@@ -15,10 +15,12 @@ import { z } from 'zod';
 import { snapshotDataRoot } from './test-support/data-root-snapshot.js';
 import { waitForGenerationJob } from './test-support/generation-jobs.js';
 import { buildPng } from './test-support/png-image.js';
+import { anthropicMessage, openAiChatCompletion } from './test-support/provider-responses.js';
 import type { TestApi } from './test-support/test-api.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
 const PROVIDER_URL = 'http://127.0.0.1:6006';
+const PNG_BASE64 = buildPng().toString('base64');
 
 const ChatCompletionRequestBodySchema = z.looseObject({ messages: z.array(z.unknown()) });
 
@@ -66,6 +68,20 @@ describe('chat attachments', () => {
     expect(download.headers['content-type']).toBe('image/png');
   });
 
+  it('rejects an image whose base64 holds no bytes with its empty-file message', async () => {
+    const { app } = api();
+    const chat = await createChat(app);
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/chats/${chat.id}/attachments`,
+      payload: { contentBase64: '====', mimeType: 'image/png' },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ code: 'invalid_chat_attachment', message: 'Файл изображения пуст.' });
+  });
+
   it('rejects an image one byte over the image upload limit with its size message', async () => {
     const { app } = api();
     const chat = await createChat(app);
@@ -94,7 +110,10 @@ describe('chat attachments', () => {
     });
 
     expect(response.statusCode).toBe(400);
-    expect(response.json()).toMatchObject({ code: 'invalid_chat_attachment' });
+    expect(response.json()).toEqual({
+      code: 'invalid_chat_attachment',
+      message: 'Содержимое файла не совпадает с заявленным форматом изображения.',
+    });
   });
 
   it('answers chat_not_found for an upload to a missing chat before looking at the image bytes', async () => {
@@ -198,8 +217,8 @@ describe('chat attachments', () => {
       messages: expect.arrayContaining([
         {
           content: [
-            { text: 'Что на картинке?', type: 'text' },
             { image_url: { url: `data:image/png;base64,${buildPng().toString('base64')}` }, type: 'image_url' },
+            { text: 'Что на картинке?', type: 'text' },
           ],
           role: 'user',
         },
@@ -211,6 +230,55 @@ describe('chat attachments', () => {
     const userMessage = session.messages.find((message) => message.role === 'user');
 
     expect(userMessage?.attachments).toEqual([{ id: attachment.id, mimeType: 'image/png', url: attachment.url }]);
+  });
+
+  it.each([
+    {
+      dialect: 'OpenAI-compatible',
+      imagePart: { image_url: { url: `data:image/png;base64,${PNG_BASE64}` }, type: 'image_url' },
+      provider: { activeProvider: 'custom', config: { model: 'vision-model', url: PROVIDER_URL } },
+      reply: () => openAiChatCompletion('Чёрный пиксель.'),
+      url: `${PROVIDER_URL}/v1/chat/completions`,
+    },
+    {
+      dialect: 'Anthropic',
+      imagePart: { source: { data: PNG_BASE64, media_type: 'image/png', type: 'base64' }, type: 'image' },
+      provider: {
+        activeProvider: 'anthropic',
+        config: { apiKey: 'sk-ant-test', model: 'claude-sonnet-4-5', url: 'https://api.anthropic.com/v1' },
+      },
+      reply: () => anthropicMessage('Чёрный пиксель.'),
+      url: 'https://api.anthropic.com/v1/messages',
+    },
+  ])('a chat turn with an image sends the image before its text in the $dialect dialect', async ({
+    imagePart,
+    provider: { activeProvider, config },
+    reply,
+    url,
+  }) => {
+    const { app, http, settings } = api();
+    await settings.patch({
+      activeProvider,
+      providerConfigs: { [activeProvider]: config },
+    });
+    http.on('POST', url, reply);
+    http.on('GET', 'https://api.anthropic.com/v1/models/claude-sonnet-4-5', () =>
+      Response.json({ max_tokens: 64_000 }),
+    );
+    const chat = await createChat(app);
+    const attachment = await uploadPng(app, chat.id);
+
+    const generation = await app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply',
+      payload: { attachmentIds: [attachment.id], chatId: chat.id, message: 'Что на картинке?' },
+    });
+
+    expect(generation.statusCode, generation.body).toBe(200);
+    expect(http.requests.at(-1)?.json(ChatCompletionRequestBodySchema).messages.at(-1)).toEqual({
+      content: [imagePart, { text: 'Что на картинке?', type: 'text' }],
+      role: 'user',
+    });
   });
 
   it('sends a message that has only an image as an image part without a text part, and keeps it for the answer', async () => {

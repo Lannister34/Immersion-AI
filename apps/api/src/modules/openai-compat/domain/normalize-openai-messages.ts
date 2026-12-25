@@ -1,3 +1,4 @@
+import { carriesContent } from '../../generation/index.js';
 import type { OpenAiRequestMessage } from './openai-chat-completion-request-schema.js';
 import { UnsupportedOpenAiFeatureError } from './unsupported-openai-feature-error.js';
 
@@ -17,35 +18,33 @@ function toPromptRole(role: string): 'assistant' | 'system' | 'user' {
   throw new UnsupportedOpenAiFeatureError(`Role "${role}" is not supported; use system, user or assistant.`);
 }
 
+type NormalizedOpenAiMessagePart =
+  | { readonly text: string; readonly type: 'text' }
+  | { readonly type: 'image'; readonly url: string };
+
 export interface NormalizedOpenAiMessage {
-  content: string;
-  images: string[];
-  role: 'assistant' | 'system' | 'user';
+  readonly parts: readonly NormalizedOpenAiMessagePart[];
+  readonly role: 'assistant' | 'system' | 'user';
 }
 
-function readContentParts(content: OpenAiRequestMessage['content']): { images: string[]; text: string } {
+function readContentParts(content: OpenAiRequestMessage['content']): NormalizedOpenAiMessagePart[] {
   if (typeof content === 'string') {
-    return { images: [], text: content };
+    return [{ text: content, type: 'text' }];
   }
 
-  if (!Array.isArray(content)) {
-    return { images: [], text: '' };
-  }
+  const parts: NormalizedOpenAiMessagePart[] = [];
 
-  const texts: string[] = [];
-  const images: string[] = [];
-
-  for (const part of content) {
+  for (const part of content ?? []) {
     if (part.type === 'text' && part.text) {
-      texts.push(part.text);
+      parts.push({ text: part.text, type: 'text' });
     }
 
     if (part.type === 'image_url' && part.image_url) {
-      images.push(part.image_url.url);
+      parts.push({ type: 'image', url: part.image_url.url });
     }
   }
 
-  return { images, text: texts.join('\n') };
+  return parts;
 }
 
 export function normalizeOpenAiMessages(messages: OpenAiRequestMessage[]): NormalizedOpenAiMessage[] {
@@ -53,13 +52,11 @@ export function normalizeOpenAiMessages(messages: OpenAiRequestMessage[]): Norma
 
   for (const message of messages) {
     const role = toPromptRole(message.role);
-    const { images, text } = readContentParts(message.content ?? '');
+    const parts = readContentParts(message.content);
 
-    if (text.trim().length === 0 && images.length === 0) {
-      continue;
+    if (parts.some(carriesContent)) {
+      normalized.push({ parts, role });
     }
-
-    normalized.push({ content: text, images, role });
   }
 
   if (normalized.length === 0) {
