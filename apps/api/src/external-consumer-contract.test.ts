@@ -536,4 +536,32 @@ describe('ComfyUI node pack replay in builtin mode: llm_load starts the model, t
       },
     ]);
   });
+
+  it('serves the error llm_load raises when the model dies while loading, until the {} stop of llm_unload clears it to idle', async () => {
+    api().fakeRuntime().scriptNextStart({ exitCode: 1 });
+    const readServerStatus = async () =>
+      readAsTheNode(await callAsTheNode('GET', '/api/runtime/overview'), ComfyUiRuntimeOverviewFixtureSchema)
+        .serverStatus;
+
+    const started = await callAsTheNode('POST', '/api/runtime/start', {
+      contextSize: 32_768,
+      flashAttention: true,
+      gpuLayers: 999,
+      modelPath: path.join(modelsDirectory(), VISION_MODEL),
+      port: 5001,
+      threads: 0,
+    });
+    const failed = await readServerStatus();
+    const readiness = readAsTheNode(
+      await callAsTheNode('GET', '/api/generation/readiness'),
+      ComfyUiGenerationReadinessFixtureSchema,
+    );
+    const stopped = await callAsTheNode('POST', '/api/runtime/stop', {});
+
+    expect(started.status, started.body).toBe(200);
+    expect(failed).toMatchObject({ error: 'llama-server завершился с кодом 1', status: 'error' });
+    expect(readiness).toMatchObject({ issue: { code: 'builtin_runtime_error' }, mode: 'builtin' });
+    expect(stopped.status, stopped.body).toBe(200);
+    expect(await readServerStatus()).toMatchObject({ error: null, modelPath: null, status: 'idle' });
+  });
 });

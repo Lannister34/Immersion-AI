@@ -7,9 +7,19 @@ import {
   type RuntimeStatusSnapshot,
 } from '@immersion/contracts/runtime';
 
+import { settlesWithin } from '../../../platform/concurrency/settles-within.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
-import { DEFAULT_LLAMA_SERVER_PORT } from '../domain/llama-server-address.js';
 import { buildLlamaServerArgs } from '../domain/llama-server-args.js';
+import {
+  initialRuntimeLifecycle,
+  isSettled,
+  type RuntimeLaunch,
+  type RuntimeLifecycle,
+  type RuntimeLifecycleEvent,
+  toRuntimeStatusSnapshot,
+  trackedPid,
+  transitionRuntimeLifecycle,
+} from '../domain/runtime-lifecycle.js';
 import type {
   LaunchedLlamaServer,
   LlamaServerBinaryLocator,
@@ -24,7 +34,11 @@ import type { RuntimeProcess, RuntimeStartConfig } from './runtime-process.js';
 const MAX_LOG_LINES = 100;
 const STARTUP_TIMEOUT_MINUTES = 5;
 const STARTUP_TIMEOUT_MS = STARTUP_TIMEOUT_MINUTES * 60 * 1000;
-const STARTUP_TIMEOUT_ERROR = `Модель не загрузилась за ${STARTUP_TIMEOUT_MINUTES} мин и была остановлена. Возможно, не хватает оперативной или видеопамяти.`;
+const STOP_ANSWER_MS = 5_000;
+const FORCE_KILL_DELAY_MS = 5_000;
+const KILL_CONFIRMATION_MS = 3_000;
+const LIVENESS_CHECK_MS = 2_000;
+const KILLED_LIVENESS_CHECK_MS = 100;
 
 export interface LlmProcessManagerOptions {
   readonly binaryLocator: LlamaServerBinaryLocator;
@@ -35,24 +49,34 @@ export interface LlmProcessManagerOptions {
   readonly projectRoot: string;
 }
 
-type RuntimeLifecycleStatus = RuntimeStatusSnapshot['status'];
-
-interface ListedModel {
-  readonly path: string;
-  readonly name: string;
-}
-
-function isSettledStatus(status: RuntimeLifecycleStatus): boolean {
-  return status !== 'starting' && status !== 'stopping';
-}
-
-function toLaunchConfig(config: RuntimeStartConfig): RuntimeLaunchConfig {
+function toRequestedLaunch(config: RuntimeStartConfig): RuntimeLaunch {
   return {
-    contextSize: config.contextSize,
-    flashAttention: config.flashAttention,
-    gpuLayers: config.gpuLayers,
-    threads: config.threads,
+    launchConfig: {
+      contextSize: config.contextSize,
+      flashAttention: config.flashAttention,
+      gpuLayers: config.gpuLayers,
+      threads: config.threads,
+    },
+    mmprojPath: config.mmprojPath ?? null,
+    modelName: config.modelName,
+    modelPath: config.modelPath,
+    port: config.port,
   };
+}
+
+function toProcessRecord(pid: number, launch: RuntimeLaunch): RuntimeProcessRecord {
+  return {
+    pid,
+    port: launch.port,
+    model: launch.modelName,
+    modelPath: launch.modelPath,
+    mmprojPath: launch.mmprojPath,
+    launchConfig: launch.launchConfig,
+  };
+}
+
+function describeCause(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 export class LlmProcessManager implements RuntimeProcess {
@@ -62,25 +86,16 @@ export class LlmProcessManager implements RuntimeProcess {
   private readonly host: LlamaServerHost;
   private readonly processRecord: RuntimeProcessRecordStore;
   private readonly logFile: RuntimeLogFile;
-  private malformedLaunchConfigPid: number | null = null;
-  private disposed = false;
+  private readonly disposal = new AbortController();
+  private lifecycle: RuntimeLifecycle = initialRuntimeLifecycle();
   private childProcess: LaunchedLlamaServer | null = null;
-  private visionProjectorPath: string | null = null;
-  private listedModel: ListedModel | null = null;
+  private ending: Promise<void> | null = null;
   private healthPollTimer: ReturnType<typeof setInterval> | null = null;
   private startTimeout: ReturnType<typeof setTimeout> | null = null;
-  private abortedStartError: string | null = null;
+  private livenessTimer: ReturnType<typeof setInterval> | null = null;
   private readonly logBuffer: string[] = [];
+  private readonly endWaiters: Array<() => void> = [];
   private readonly settleWaiters: Array<(state: RuntimeStatusSnapshot) => void> = [];
-  private readonly state: RuntimeStatusSnapshot = {
-    status: 'idle',
-    model: null,
-    modelPath: null,
-    error: null,
-    port: DEFAULT_LLAMA_SERVER_PORT,
-    pid: null,
-    launchConfig: null,
-  };
 
   constructor({ binaryLocator, host, logFile, logger, processRecord, projectRoot }: LlmProcessManagerOptions) {
     this.projectRoot = projectRoot;
@@ -102,23 +117,15 @@ export class LlmProcessManager implements RuntimeProcess {
   }
 
   getState(): RuntimeStatusSnapshot {
-    const state = this.readState();
-
-    return this.listedModel !== null && this.listedModel.path === state.modelPath
-      ? { ...state, model: this.listedModel.name }
-      : state;
+    return toRuntimeStatusSnapshot(this.lifecycle);
   }
 
   renameModel(modelPath: string, modelName: string): void {
-    this.listedModel = { path: modelPath, name: modelName };
+    this.dispatch({ modelName, modelPath, type: 'model-renamed' });
   }
 
   getVisionProjectorPath(): string | null {
-    if (this.getState().status !== 'running') {
-      return null;
-    }
-
-    return this.visionProjectorPath ?? this.processRecord.read()?.mmprojPath ?? null;
+    return this.lifecycle.status === 'running' ? this.lifecycle.launch.mmprojPath : null;
   }
 
   getLogs(): string[] {
@@ -126,13 +133,14 @@ export class LlmProcessManager implements RuntimeProcess {
   }
 
   async start(config: RuntimeStartConfig): Promise<void> {
-    if (
-      this.state.status === 'running' ||
-      this.state.status === 'starting' ||
-      this.state.pid ||
-      this.getDetachedRuntimeState()
-    ) {
-      await this.stop();
+    if (this.disposal.signal.aborted) {
+      return;
+    }
+
+    await this.requestStop();
+
+    if (trackedPid(this.lifecycle) !== null) {
+      return;
     }
 
     const binary = this.binaryLocator.locate();
@@ -141,118 +149,39 @@ export class LlmProcessManager implements RuntimeProcess {
       throw new RuntimeBinaryMissingError();
     }
 
-    this.logBuffer.length = 0;
-    this.visionProjectorPath = config.mmprojPath ?? null;
-    this.listedModel = null;
-    this.setStateStatus('starting', {
-      model: config.modelName,
-      modelPath: config.modelPath,
-      error: null,
-      port: config.port,
-      pid: null,
-      launchConfig: toLaunchConfig(config),
-    });
-
-    this.logFile.open();
-
-    const spawned = this.host.launcher.launch(binary.executablePath, buildLlamaServerArgs(config), (stream, line) => {
-      this.pushLog(stream === 'stderr' ? `[stderr] ${line}` : line);
-    });
-
-    this.childProcess = spawned;
-    this.state.pid = spawned.pid;
-
-    if (this.state.pid) {
-      this.processRecord.write({
-        pid: this.state.pid,
-        port: config.port,
-        model: config.modelName,
-        modelPath: config.modelPath,
-        mmprojPath: config.mmprojPath ?? null,
-        launchConfig: toLaunchConfig(config),
-      });
-    }
-
-    spawned.onError((error) => {
-      this.childProcess = null;
-      this.setStateStatus('error', {
-        error: `Не удалось запустить llama-server: ${error.message}`,
-        pid: null,
-      });
-      this.processRecord.remove();
-      this.cleanupTimers();
-    });
-
-    spawned.onExit((code) => {
-      this.childProcess = null;
-      this.processRecord.remove();
-
-      if (this.abortedStartError !== null) {
-        this.setStateStatus('error', { error: this.abortedStartError, pid: null });
-      } else if (this.state.status === 'stopping') {
-        this.setStateStatus('idle', {
-          model: null,
-          modelPath: null,
-          error: null,
-          pid: null,
-          launchConfig: null,
-        });
-      } else if (this.state.status !== 'idle') {
-        this.setStateStatus('error', {
-          error: `llama-server завершился с кодом ${code ?? 'неизвестно'}`,
-          pid: null,
-        });
-      }
-
-      this.cleanupTimers();
-    });
-
-    this.startHealthPoll(config.port);
+    this.launch(binary.executablePath, config);
   }
 
   async stop(): Promise<void> {
-    this.abortedStartError = null;
-    this.setStateStatus('stopping');
-    await this.killCurrentProcess();
+    if (this.disposal.signal.aborted) {
+      return;
+    }
+
+    await settlesWithin(this.requestStop(), { signal: this.disposal.signal, timeoutMs: STOP_ANSWER_MS });
   }
 
   async reconnect(): Promise<void> {
-    const pidFile = this.processRecord.read();
+    const pid = this.adoptRecordedProcess();
 
-    if (!pidFile) {
+    if (pid === null) {
       return;
     }
 
-    if (!this.host.processControl.isAlive(pidFile.pid)) {
-      this.processRecord.remove();
+    const { port } = this.getState();
+
+    if (await this.host.healthProbe.isHealthy(port, 3000)) {
+      this.dispatch({ pid, type: 'became-healthy' });
       return;
     }
 
-    this.visionProjectorPath = pidFile.mmprojPath ?? null;
-    this.setStateStatus('starting', {
-      model: pidFile.model,
-      modelPath: pidFile.modelPath,
-      error: null,
-      port: pidFile.port,
-      pid: pidFile.pid,
-      launchConfig: this.readPidFileLaunchConfig(pidFile),
-    });
-
-    if (await this.host.healthProbe.isHealthy(pidFile.port, 3000)) {
-      this.setStateStatus('running', {
-        error: null,
-      });
-      return;
+    if (this.lifecycle.status === 'starting' && this.lifecycle.pid === pid) {
+      this.watchStartup(pid, port);
     }
-
-    this.startHealthPoll(pidFile.port);
   }
 
   waitUntilSettled(): Promise<RuntimeStatusSnapshot> {
-    const state = this.getState();
-
-    if (isSettledStatus(state.status) || this.disposed) {
-      return Promise.resolve(state);
+    if (isSettled(this.lifecycle) || this.disposal.signal.aborted) {
+      return Promise.resolve(this.getState());
     }
 
     return new Promise((resolve) => {
@@ -261,104 +190,259 @@ export class LlmProcessManager implements RuntimeProcess {
   }
 
   dispose(): void {
-    this.disposed = true;
-    this.cleanupTimers();
+    this.disposal.abort();
+    this.stopWatchingStartup();
+    this.stopWatchingLiveness();
     this.logFile.close();
     this.releaseSettleWaiters();
   }
 
-  private readState(): RuntimeStatusSnapshot {
-    const detachedState = this.getDetachedRuntimeState();
+  private dispatch(event: RuntimeLifecycleEvent): void {
+    const previous = this.lifecycle;
+    const current = transitionRuntimeLifecycle(previous, event);
 
-    if (!detachedState) {
-      if (this.childProcess) {
-        return { ...this.state };
-      }
-
-      if (this.state.status === 'error') {
-        return { ...this.state, pid: null };
-      }
-
-      return {
-        status: 'idle',
-        model: null,
-        modelPath: null,
-        error: null,
-        port: this.state.port,
-        pid: null,
-        launchConfig: null,
-      };
+    if (current === previous) {
+      return;
     }
 
-    if (this.state.status === 'starting' && this.state.pid === detachedState.pid) {
-      return { ...this.state };
+    this.lifecycle = current;
+
+    if (current.status !== 'starting') {
+      this.stopWatchingStartup();
     }
 
-    return {
-      status: 'running',
-      model: detachedState.model,
-      modelPath: detachedState.modelPath,
-      error: null,
-      port: detachedState.port,
-      pid: detachedState.pid,
-      launchConfig: this.readPidFileLaunchConfig(detachedState),
-    };
+    if (trackedPid(previous) !== null && trackedPid(current) === null) {
+      this.forgetEndedProcess(previous.status);
+    }
+
+    if (current.status === 'error' && (previous.status !== 'error' || previous.message !== current.message)) {
+      this.logger.warn(
+        { error: current.message, model: current.launch.modelName, pid: trackedPid(previous) },
+        'llm-process: llama-server failed',
+      );
+    }
+
+    if (isSettled(current)) {
+      this.releaseSettleWaiters();
+    }
   }
 
-  private readPidFileLaunchConfig(data: RuntimeProcessRecord): RuntimeLaunchConfig | null {
-    if (data.launchConfig === undefined) {
+  private forgetEndedProcess(lastStatus: RuntimeLifecycle['status']): void {
+    this.childProcess = null;
+    this.ending = null;
+    this.stopWatchingLiveness();
+    this.processRecord.remove();
+
+    if (lastStatus === 'stopping' || lastStatus === 'error') {
+      this.logFile.close();
+    }
+
+    for (const resolve of this.endWaiters.splice(0)) {
+      resolve();
+    }
+  }
+
+  private releaseSettleWaiters(): void {
+    for (const resolve of this.settleWaiters.splice(0)) {
+      resolve(this.getState());
+    }
+  }
+
+  private launch(executablePath: string, config: RuntimeStartConfig): void {
+    const launch = toRequestedLaunch(config);
+    this.logBuffer.length = 0;
+    this.dispatch({ launch, type: 'launch-requested' });
+    this.logFile.open();
+
+    let launched: LaunchedLlamaServer;
+
+    try {
+      launched = this.host.launcher.launch(executablePath, buildLlamaServerArgs(config), (stream, line) => {
+        this.pushLog(stream === 'stderr' ? `[stderr] ${line}` : line);
+      });
+    } catch (error) {
+      this.dispatch({ reason: describeCause(error), type: 'launch-failed' });
+      return;
+    }
+
+    const { pid } = launched;
+    this.childProcess = launched;
+    launched.onError((error) => this.handleChildError(launched, error));
+
+    if (pid === null) {
+      return;
+    }
+
+    launched.onExit((code) => this.dispatch({ code, pid, type: 'exited' }));
+    this.dispatch({ pid, type: 'launched' });
+    this.processRecord.write(toProcessRecord(pid, launch));
+    this.watchStartup(pid, config.port);
+  }
+
+  private handleChildError(launched: LaunchedLlamaServer, error: Error): void {
+    if (launched.pid !== null) {
+      this.logger.warn({ err: error, pid: launched.pid }, 'llm-process: a signal did not reach llama-server');
+      return;
+    }
+
+    this.dispatch({ reason: error.message, type: 'launch-failed' });
+  }
+
+  private adoptRecordedProcess(): number | null {
+    if (this.lifecycle.status !== 'idle') {
       return null;
     }
 
-    const parsed = RuntimeLaunchConfigSchema.safeParse(data.launchConfig);
+    const record = this.processRecord.read();
+
+    if (record === null) {
+      return null;
+    }
+
+    const { pid } = record;
+
+    if (!this.host.processControl.isAlive(pid)) {
+      this.processRecord.remove();
+      return null;
+    }
+
+    this.dispatch({ launch: this.toRecordedLaunch(record), pid, type: 'adopted' });
+    this.watchLiveness(pid, LIVENESS_CHECK_MS);
+
+    return pid;
+  }
+
+  private toRecordedLaunch(record: RuntimeProcessRecord): RuntimeLaunch {
+    return {
+      launchConfig: this.readRecordedLaunchConfig(record),
+      mmprojPath: record.mmprojPath ?? null,
+      modelName: record.model,
+      modelPath: record.modelPath,
+      port: record.port,
+    };
+  }
+
+  private readRecordedLaunchConfig({ launchConfig, pid }: RuntimeProcessRecord): RuntimeLaunchConfig | null {
+    if (launchConfig === undefined) {
+      return null;
+    }
+
+    const parsed = RuntimeLaunchConfigSchema.safeParse(launchConfig);
 
     if (parsed.success) {
       return parsed.data;
     }
 
-    if (this.malformedLaunchConfigPid !== data.pid) {
-      this.malformedLaunchConfigPid = data.pid;
-      this.logger.warn(
-        { issues: parsed.error.issues, pid: data.pid },
-        'llm-process: PID file holds a malformed launchConfig; reporting it as unknown',
-      );
-    }
+    this.logger.warn(
+      { issues: parsed.error.issues, pid },
+      'llm-process: PID file holds a malformed launchConfig; reporting it as unknown',
+    );
 
     return null;
   }
 
-  private setStateStatus(status: RuntimeLifecycleStatus, overrides: Partial<RuntimeStatusSnapshot> = {}) {
-    Object.assign(this.state, overrides, { status });
+  private requestStop(): Promise<void> {
+    this.adoptRecordedProcess();
+    this.dispatch({ type: 'stop-requested' });
 
-    if (isSettledStatus(status)) {
-      this.releaseSettleWaiters();
-    }
+    return this.endTrackedProcess();
   }
 
-  private releaseSettleWaiters() {
-    if (this.settleWaiters.length === 0) {
+  private endTrackedProcess(): Promise<void> {
+    const pid = trackedPid(this.lifecycle);
+
+    if (pid === null) {
+      return Promise.resolve();
+    }
+
+    this.ending ??= this.endProcess(pid, this.childProcess?.pid === pid ? this.childProcess : null);
+
+    return this.ending;
+  }
+
+  private async endProcess(pid: number, child: LaunchedLlamaServer | null): Promise<void> {
+    const ended = new Promise<void>((resolve) => {
+      this.endWaiters.push(resolve);
+    });
+    const { signal } = this.disposal;
+
+    if (child) {
+      await this.sendSignal(pid, () => child.terminate());
+
+      if ((await settlesWithin(ended, { signal, timeoutMs: FORCE_KILL_DELAY_MS })) || signal.aborted) {
+        return;
+      }
+
+      await this.sendSignal(pid, () => child.forceKill());
+    } else {
+      await this.sendSignal(pid, () => this.host.processControl.kill(pid));
+      this.noticeAdoptedExit(pid);
+      this.watchLiveness(pid, KILLED_LIVENESS_CHECK_MS);
+    }
+
+    if ((await settlesWithin(ended, { signal, timeoutMs: KILL_CONFIRMATION_MS })) || signal.aborted) {
       return;
     }
 
-    const waiters = this.settleWaiters.splice(0);
-    const state = this.getState();
+    if (!child) {
+      this.watchLiveness(pid, LIVENESS_CHECK_MS);
+    }
 
-    for (const resolve of waiters) {
-      resolve(state);
+    this.ending = null;
+    this.dispatch({ pid, type: 'stop-failed' });
+  }
+
+  private async sendSignal(pid: number, send: () => Promise<void> | void): Promise<void> {
+    try {
+      await send();
+    } catch (error) {
+      this.logger.warn({ err: error, pid }, 'llm-process: a signal did not reach llama-server');
     }
   }
 
-  private pushLog(line: string) {
-    this.logBuffer.push(line);
-
-    if (this.logBuffer.length > MAX_LOG_LINES) {
-      this.logBuffer.shift();
+  private noticeAdoptedExit(pid: number): void {
+    if (!this.host.processControl.isAlive(pid)) {
+      this.dispatch({ code: null, pid, type: 'exited' });
     }
-
-    this.logFile.write(line);
   }
 
-  private cleanupTimers() {
+  private watchLiveness(pid: number, intervalMs: number): void {
+    this.stopWatchingLiveness();
+
+    if (this.disposal.signal.aborted || trackedPid(this.lifecycle) !== pid) {
+      return;
+    }
+
+    this.livenessTimer = setInterval(() => this.noticeAdoptedExit(pid), intervalMs);
+  }
+
+  private stopWatchingLiveness(): void {
+    if (this.livenessTimer) {
+      clearInterval(this.livenessTimer);
+      this.livenessTimer = null;
+    }
+  }
+
+  private watchStartup(pid: number, port: number): void {
+    this.stopWatchingStartup();
+
+    if (this.disposal.signal.aborted) {
+      return;
+    }
+
+    this.healthPollTimer = setInterval(async () => {
+      if (await this.host.healthProbe.isHealthy(port, 2000)) {
+        this.dispatch({ pid, type: 'became-healthy' });
+      }
+    }, 500);
+
+    this.startTimeout = setTimeout(() => {
+      this.dispatch({ pid, timeoutMinutes: STARTUP_TIMEOUT_MINUTES, type: 'startup-timed-out' });
+      void this.endTrackedProcess();
+    }, STARTUP_TIMEOUT_MS);
+  }
+
+  private stopWatchingStartup(): void {
     if (this.healthPollTimer) {
       clearInterval(this.healthPollTimer);
       this.healthPollTimer = null;
@@ -370,93 +454,13 @@ export class LlmProcessManager implements RuntimeProcess {
     }
   }
 
-  private startHealthPoll(port: number) {
-    this.cleanupTimers();
+  private pushLog(line: string): void {
+    this.logBuffer.push(line);
 
-    if (this.disposed) {
-      return;
+    if (this.logBuffer.length > MAX_LOG_LINES) {
+      this.logBuffer.shift();
     }
 
-    this.healthPollTimer = setInterval(async () => {
-      if (await this.host.healthProbe.isHealthy(port, 2000)) {
-        this.setStateStatus('running', {
-          error: null,
-        });
-        this.cleanupTimers();
-      }
-    }, 500);
-
-    this.startTimeout = setTimeout(() => {
-      if (this.state.status === 'starting') {
-        this.abortedStartError = STARTUP_TIMEOUT_ERROR;
-        void this.killCurrentProcess();
-      }
-    }, STARTUP_TIMEOUT_MS);
-  }
-
-  private getDetachedRuntimeState(): RuntimeProcessRecord | null {
-    const pidFile = this.processRecord.read();
-
-    if (!pidFile) {
-      return null;
-    }
-
-    if (!this.host.processControl.isAlive(pidFile.pid)) {
-      this.processRecord.remove();
-      return null;
-    }
-
-    return pidFile;
-  }
-
-  private async killCurrentProcess() {
-    const activePid = this.state.pid;
-    this.cleanupTimers();
-
-    if (this.childProcess) {
-      const proc = this.childProcess;
-
-      await new Promise<void>((resolve) => {
-        const forceKillTimer = setTimeout(() => {
-          if (!proc.hasExited()) {
-            proc.forceKill();
-          }
-        }, 5000);
-
-        proc.onExit(() => {
-          clearTimeout(forceKillTimer);
-          resolve();
-        });
-
-        proc.terminate();
-      });
-    } else if (activePid) {
-      await this.host.processControl.kill(activePid);
-    } else {
-      const pidFile = this.processRecord.read();
-
-      if (pidFile) {
-        await this.host.processControl.kill(pidFile.pid);
-      }
-    }
-
-    this.childProcess = null;
-    this.logFile.close();
-    this.processRecord.remove();
-
-    if (this.abortedStartError !== null) {
-      const error = this.abortedStartError;
-      this.abortedStartError = null;
-      this.setStateStatus('error', { error, pid: null });
-      return;
-    }
-
-    this.setStateStatus('idle', {
-      model: null,
-      modelPath: null,
-      error: null,
-      pid: null,
-      launchConfig: null,
-    });
+    this.logFile.write(line);
   }
 }

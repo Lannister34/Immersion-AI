@@ -65,19 +65,13 @@ async function startAndSettle(
 
   const settled = await runtimeProcess.waitUntilSettled();
 
-  if (!isOwnLaunch(settled, launch)) {
-    return { kind: 'other', status: settled.status };
-  }
-
-  if (settled.status === 'running') {
-    return { kind: 'running' };
-  }
-
   if (settled.status === 'error') {
     return { kind: 'failed', reason: settled.error ?? 'неизвестная ошибка' };
   }
 
-  return { kind: 'other', status: settled.status };
+  return settled.status === 'running' && isOwnLaunch(settled, launch)
+    ? { kind: 'running' }
+    : { kind: 'other', status: settled.status };
 }
 
 function describeRollback(outcome: LaunchOutcome): string | null {
