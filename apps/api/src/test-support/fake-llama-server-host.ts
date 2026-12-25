@@ -30,6 +30,7 @@ export class FakeLlamaServerHost implements LlamaServerHost {
   private readonly children = new Map<number, FakeChild>();
   private readonly healthyPorts = new Set<number>();
   private readonly deafToTermination = new Set<number>();
+  private readonly unkillable = new Set<number>();
   private nextLaunchFailure: string | null = null;
   private nextPid = FIRST_SYNTHETIC_PID;
 
@@ -57,6 +58,10 @@ export class FakeLlamaServerHost implements LlamaServerHost {
     isAlive: (pid) => this.alive.has(pid),
     kill: async (pid) => {
       this.kills.push(pid);
+
+      if (this.unkillable.has(pid)) {
+        return;
+      }
 
       if (this.children.get(pid)?.exited === false) {
         this.exit(pid, null);
@@ -91,8 +96,22 @@ export class FakeLlamaServerHost implements LlamaServerHost {
     this.deafToTermination.add(pid);
   }
 
+  surviveKills(pid: number): void {
+    this.unkillable.add(pid);
+  }
+
+  allowKills(pid: number): void {
+    this.unkillable.delete(pid);
+  }
+
   emitOutput(pid: number, line: string, stream: LlamaServerOutputStream = 'stdout'): void {
     this.runningChild(pid).emitOutput(stream, line);
+  }
+
+  reportSignalError(pid: number, message: string): void {
+    for (const listener of this.runningChild(pid).errorListeners) {
+      listener(new Error(message));
+    }
   }
 
   exit(pid: number, code: number | null): void {
@@ -127,7 +146,6 @@ export class FakeLlamaServerHost implements LlamaServerHost {
   private handleOf(child: FakeChild, pid: number | null): LaunchedLlamaServer {
     return {
       pid,
-      hasExited: () => child.exited,
       onError: (listener) => {
         child.errorListeners.push(listener);
       },
@@ -141,7 +159,7 @@ export class FakeLlamaServerHost implements LlamaServerHost {
 
         this.terminations.push(pid);
 
-        if (!this.deafToTermination.has(pid)) {
+        if (!this.deafToTermination.has(pid) && !this.unkillable.has(pid)) {
           this.exitSoon(child, pid, 0);
         }
       },
@@ -151,7 +169,10 @@ export class FakeLlamaServerHost implements LlamaServerHost {
         }
 
         this.forcedKills.push(pid);
-        this.exitSoon(child, pid, null);
+
+        if (!this.unkillable.has(pid)) {
+          this.exitSoon(child, pid, null);
+        }
       },
     };
   }

@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+import { GenerationReadinessResponseSchema } from '@immersion/contracts/generation';
 import {
   type RuntimeConfigCommand,
   RuntimeLogsResponseSchema,
@@ -733,6 +734,43 @@ describe('runtime control routes on the real llama-server manager, in a project 
 
     expect(response.statusCode).toBe(200);
     expect(logs.lines).toEqual(['llama_model_loader: loaded meta data', '[stderr] warming up the model']);
+  });
+
+  it('says in the overview and the readiness that a server is stopping, until it is gone', async () => {
+    const pid = 2_147_483_607;
+    const port = 59_997;
+    const { app, dataRoot, llamaServer, modules, settings } = api();
+    const modelPath = path.join(dataRoot, 'Квен-14B.gguf');
+    const readServerStatus = async () => {
+      const response = await app.inject({ method: 'GET', url: '/api/runtime/overview' });
+
+      return RuntimeOverviewResponseSchema.parse(response.json()).serverStatus;
+    };
+    await settings.patch({ backendMode: 'builtin' });
+    await fs.writeFile(
+      path.join(dataRoot, '.llm-server.json'),
+      JSON.stringify({ pid, port, model: 'Квен-14B.gguf', modelPath }),
+    );
+    llamaServer.alive.add(pid);
+    llamaServer.setHealthy(port, true);
+    const killed = createDeferred<void>();
+    const kill = vi.spyOn(llamaServer.processControl, 'kill').mockReturnValue(killed.promise);
+    await modules.runtime.reconnect();
+
+    const stopping = app.inject({ method: 'POST', url: '/api/runtime/stop', payload: {} });
+    await expect.poll(() => kill.mock.calls).toEqual([[pid]]);
+    const stoppingStatus = await readServerStatus();
+    const readiness = GenerationReadinessResponseSchema.parse(
+      (await app.inject({ method: 'GET', url: '/api/generation/readiness' })).json(),
+    );
+    llamaServer.alive.delete(pid);
+    killed.resolve();
+    const stopped = await stopping;
+
+    expect(stoppingStatus).toMatchObject({ error: null, modelPath, pid, status: 'stopping' });
+    expect(readiness).toMatchObject({ issue: { code: 'builtin_runtime_stopping' }, status: 'blocked' });
+    expect(stopped.statusCode).toBe(200);
+    await expect.poll(readServerStatus).toMatchObject({ modelPath: null, status: 'idle' });
   });
 
   it('reports a missing llama-server binary as 409 runtime_unavailable', async () => {

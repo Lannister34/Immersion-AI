@@ -197,6 +197,12 @@ POST  /api/runtime/stop
 `contextSize` the model runs with the context of the sampler preset bound to it, or of the active
 preset.
 
+`serverStatus.status` in the overview is `idle`, `starting`, `running`, `stopping` or `error`. A
+model that fails to load or crashes leaves `error` with the reason in `serverStatus.error` until the
+next start or stop; so does a server that could not be stopped, and the next stop tries it again.
+`stop` answers within about 5 seconds; when the server has not ended by then the answer says
+`stopping`, so poll the overview until it says `idle`.
+
 ```
 curl -X PATCH http://127.0.0.1:4787/api/providers/settings   -H 'Content-Type: application/json'   -d '{"mode":"external","activeProvider":"anthropic","config":{"apiKey":"sk-ant-…","model":"claude-sonnet-4-5"}}'
 ```
@@ -429,6 +435,12 @@ POST  /api/runtime/stop
 уходит llama-server как `--mmproj`; без него VL-модель запускается текстовой и картинок не видит.
 Без `contextSize` модель запускается с контекстом предустановки, привязанной к ней, или активной
 предустановки.
+
+`serverStatus.status` в overview — `idle`, `starting`, `running`, `stopping` или `error`. Если модель
+не загрузилась или упала, остаётся `error` с причиной в `serverStatus.error` до следующего запуска
+или остановки; то же, если сервер не удалось остановить, и следующий `stop` пробует снова. `stop`
+отвечает примерно за 5 секунд; если сервер к этому времени не завершился, в ответе будет `stopping` —
+опрашивайте overview, пока там не появится `idle`.
 
 ```
 curl -X PATCH http://127.0.0.1:4787/api/providers/settings   -H 'Content-Type: application/json'   -d '{"mode":"external","activeProvider":"anthropic","config":{"apiKey":"sk-ant-…","model":"claude-sonnet-4-5"}}'

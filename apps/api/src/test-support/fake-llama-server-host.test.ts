@@ -34,7 +34,6 @@ describe('FakeLlamaServerHost', () => {
     expect([first.pid, second.pid]).toEqual([900_001, 900_002]);
     expect(host.launches[0]).toEqual({ args: ['--port', String(PORT)], executablePath: EXECUTABLE, pid: 900_001 });
     expect(host.processControl.isAlive(900_001)).toBe(true);
-    expect(first.hasExited()).toBe(false);
   });
 
   it('hands output to the launch it belongs to', () => {
@@ -50,13 +49,13 @@ describe('FakeLlamaServerHost', () => {
   });
 
   it('reports an exit once, with the PID already gone', () => {
-    const server = launch();
+    launch();
     onExit.mockImplementation(() => expect(host.processControl.isAlive(900_001)).toBe(false));
 
     host.exit(900_001, 1);
 
     expect(onExit.mock.calls).toEqual([[1]]);
-    expect(server.hasExited()).toBe(true);
+    expect(host.processControl.isAlive(900_001)).toBe(false);
     expect(() => host.exit(900_001, 1)).toThrow('No fake llama-server runs as process 900001.');
   });
 
@@ -75,12 +74,40 @@ describe('FakeLlamaServerHost', () => {
 
     server.terminate();
     await Promise.resolve();
-    expect(server.hasExited()).toBe(false);
+    expect(host.processControl.isAlive(900_001)).toBe(true);
 
     server.forceKill();
     await Promise.resolve();
     expect(host.forcedKills).toEqual([900_001]);
     expect(onExit.mock.calls).toEqual([[null]]);
+  });
+
+  it('keeps a server that survives kills running through every signal until kills are allowed again', async () => {
+    const server = launch();
+    host.surviveKills(900_001);
+
+    server.terminate();
+    server.forceKill();
+    await host.processControl.kill(900_001);
+    await Promise.resolve();
+
+    expect([host.terminations, host.forcedKills, host.kills]).toEqual([[900_001], [900_001], [900_001]]);
+    expect(host.processControl.isAlive(900_001)).toBe(true);
+
+    host.allowKills(900_001);
+    server.terminate();
+    await Promise.resolve();
+
+    expect(onExit.mock.calls).toEqual([[0]]);
+  });
+
+  it('reports a signal that did not reach the server as an error, with the server still running', () => {
+    launch();
+
+    host.reportSignalError(900_001, 'kill EPERM');
+
+    expect(onError.mock.calls).toEqual([[expect.objectContaining({ message: 'kill EPERM' })]]);
+    expect(host.processControl.isAlive(900_001)).toBe(true);
   });
 
   it('fails only the next launch, with an error after the call and no PID', async () => {
