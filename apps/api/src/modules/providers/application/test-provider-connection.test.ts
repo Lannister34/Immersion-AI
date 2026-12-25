@@ -101,6 +101,24 @@ describe('testProviderConnection', () => {
     expect(JSON.stringify(response)).not.toContain('sk-canary');
   });
 
+  it('sends the login of a stored URL and names the endpoint without it', async () => {
+    const http = createHttpStub();
+    http.on('GET', /\/models$/u, () => Response.json({ data: [{ id: 'local-model' }] }));
+
+    const response = await testProviderConnection({
+      httpFetch: http.fetch,
+      providerSettings: providerSettingsOf({
+        activeProvider: 'custom',
+        backendMode: 'external',
+        providerConfigs: { custom: { url: 'http://writer:hunter2@127.0.0.1:6001/proxy' } },
+      }),
+      runtimeEndpoint: NOTHING_RUNNING,
+    });
+
+    expect(http.requestLines()).toEqual(['GET http://writer:hunter2@127.0.0.1:6001/proxy/v1/models']);
+    expect(response).toMatchObject({ endpoint: 'http://127.0.0.1:6001/proxy/v1/models', status: 'ok' });
+  });
+
   it('reports a provider the HTTP port cannot reach as provider_unreachable', async () => {
     const http = createHttpStub();
 

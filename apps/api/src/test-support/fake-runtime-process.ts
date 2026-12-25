@@ -98,6 +98,14 @@ export class FakeRuntimeProcess implements RuntimeProcess {
     this.releaseSettleWaiters();
   }
 
+  beginStopping(): void {
+    if (this.state.status !== 'running' && this.state.status !== 'starting') {
+      throw new Error(`A fake llama-server can stop only while it runs or starts, not while ${this.state.status}.`);
+    }
+
+    this.state = { ...this.state, status: 'stopping' };
+  }
+
   appendLog(line: string): void {
     this.logs.push(line);
   }

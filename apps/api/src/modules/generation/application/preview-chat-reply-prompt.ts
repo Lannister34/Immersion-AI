@@ -8,20 +8,12 @@ import {
 
 import { ChatMessageNotFoundError, ChatNotFoundError, deriveLastMessagePreview } from '../../chats/index.js';
 import type { TokenCounter } from '../../prompting/index.js';
-import { DEFAULT_OPENAI_COMPATIBLE_MODEL } from '../../providers/index.js';
-import type {
-  ChatSessionPort,
-  GenerationSettingsSource,
-  PromptPlanPort,
-  ProviderSettingsReader,
-  ProviderStatusSource,
-} from './generation-ports.js';
+import type { ChatSessionPort, GenerationSettingsSource, PromptPlanPort } from './generation-ports.js';
 import { type GenerationReadinessDependencies, getGenerationReadiness } from './get-generation-readiness.js';
 
 export interface PreviewChatReplyPromptDependencies extends GenerationReadinessDependencies {
   readonly chats: Pick<ChatSessionPort, 'getChatSession'>;
   readonly prompting: Pick<PromptPlanPort, 'loadChatPromptContext' | 'resolveChatReplyGenerationPlan'>;
-  readonly providers: ProviderSettingsReader & ProviderStatusSource;
   readonly settings: GenerationSettingsSource;
   readonly tokenCounter: TokenCounter;
 }
@@ -91,30 +83,6 @@ function withDraftUserMessage(session: ChatSessionDto, draftUserMessage: string 
   };
 }
 
-interface PreviewProvider {
-  contextSize: number | null;
-  model: string | null;
-}
-
-async function resolvePreviewProvider(
-  dependencies: Pick<PreviewChatReplyPromptDependencies, 'providers' | 'runtime'>,
-): Promise<PreviewProvider> {
-  const providerSettings = await dependencies.providers.getProviderSettings();
-
-  if (providerSettings.mode === 'builtin') {
-    const { serverStatus } = await dependencies.runtime.getRuntimeOverview();
-
-    return {
-      contextSize: serverStatus.status === 'running' ? (serverStatus.launchConfig?.contextSize ?? null) : null,
-      model: serverStatus.model?.trim() || null,
-    };
-  }
-
-  const config = providerSettings.providerConfigs[providerSettings.activeProvider];
-
-  return { contextSize: null, model: config?.model?.trim() || DEFAULT_OPENAI_COMPATIBLE_MODEL };
-}
-
 export async function previewChatReplyPrompt(
   command: ChatReplyPromptPreviewCommand,
   dependencies: PreviewChatReplyPromptDependencies,
@@ -125,10 +93,9 @@ export async function previewChatReplyPrompt(
     throw new ChatNotFoundError(command.chatId);
   }
 
-  const [readiness, provider] = await Promise.all([
-    getGenerationReadiness(dependencies),
-    resolvePreviewProvider(dependencies),
-  ]);
+  const readiness = await getGenerationReadiness(dependencies);
+  const { usability } = await dependencies.providers.getActiveProviderStatus();
+  const { contextSize, model } = usability.ok ? usability.endpoint : { contextSize: null, model: null };
   const sessionWithOverrides = withMessageOverrides(session, command.messageOverrides);
   const sessionForPlan = withDraftUserMessage(sessionWithOverrides, command.draftUserMessage);
   const characterContext = await dependencies.prompting.loadChatPromptContext(sessionForPlan);
@@ -136,8 +103,8 @@ export async function previewChatReplyPrompt(
     character: characterContext.character,
     characterScenarioContent: characterContext.characterScenarioContent,
     lorebookSections: characterContext.lorebookSections,
-    providerContextSize: provider.contextSize,
-    providerModelName: provider.model,
+    providerContextSize: contextSize,
+    providerModelName: model,
     session: sessionForPlan,
     settings: dependencies.settings.getSettingsOverview(),
     tokenCounter: dependencies.tokenCounter,
@@ -174,8 +141,8 @@ export async function previewChatReplyPrompt(
       sampling: generationPlan.effectiveSettings.sampling,
     },
     provider: {
-      contextSize: provider.contextSize,
-      model: provider.model,
+      contextSize,
+      model,
       readiness,
     },
     request: {

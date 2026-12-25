@@ -1,4 +1,5 @@
 import type { HttpFetch } from './http-fetch.js';
+import { withoutUrlLogin } from './without-url-login.js';
 
 const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 
@@ -8,7 +9,7 @@ function resolveRedirectTarget(url: string, location: string | null): string | n
   }
 
   try {
-    return new URL(location, url).href;
+    return withoutUrlLogin(new URL(location, url).href);
   } catch {
     return null;
   }

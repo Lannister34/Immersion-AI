@@ -55,6 +55,22 @@ describe('fetchRefusingRedirects', () => {
     expect(broken).toMatchObject({ status: 302, target: null });
   });
 
+  it.each([
+    ['a relative Location, which inherits the login of the request url', '/v1/elsewhere'],
+    ['a Location with a login of its own', 'http://writer:hunter2@127.0.0.1:6001/v1/elsewhere'],
+  ])('names the target of %s without the login', async (_label, location) => {
+    const failure = await fetchRefusingRedirects(
+      () => Promise.resolve(new Response(null, { headers: { Location: location }, status: 302 })),
+      'http://writer:hunter2@127.0.0.1:6001/v1/models',
+      {},
+    ).catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({
+      message: expect.stringContaining('HTTP 302 на http://127.0.0.1:6001/v1/elsewhere'),
+      target: 'http://127.0.0.1:6001/v1/elsewhere',
+    });
+  });
+
   it('hands back any other response untouched, an error status included', async () => {
     const origin = await startLoopbackServer((_request, response) => {
       response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });

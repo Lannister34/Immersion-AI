@@ -4,9 +4,11 @@ import { type DataTag, type Query, queryOptions, type UnusedSkipTokenOptions } f
 import { chatSessionDerivedQueryKey } from '../../chats/data';
 import { previewChatReplyPrompt } from '../api/preview-chat-reply-prompt';
 
+const REPLY_PREVIEW_SEGMENT = 'reply-preview';
+
 type ChatReplyPromptPreviewQueryKey = readonly [
   ...ReturnType<typeof chatSessionDerivedQueryKey>,
-  'reply-preview',
+  segment: typeof REPLY_PREVIEW_SEGMENT,
   draftUserMessage: string,
 ];
 
@@ -18,7 +20,11 @@ type ChatReplyPromptPreviewQueryOptions = UnusedSkipTokenOptions<
 > & { queryKey: DataTag<ChatReplyPromptPreviewQueryKey, ChatReplyPromptPreviewResponse, Error> };
 
 function chatReplyPromptPreviewQueryKey(chatId: string, draftUserMessage: string): ChatReplyPromptPreviewQueryKey {
-  return [...chatSessionDerivedQueryKey(chatId), 'reply-preview', draftUserMessage];
+  return [...chatSessionDerivedQueryKey(chatId), REPLY_PREVIEW_SEGMENT, draftUserMessage];
+}
+
+export function isChatReplyPromptPreviewQueryKey([, , , , segment]: readonly unknown[]): boolean {
+  return segment === REPLY_PREVIEW_SEGMENT;
 }
 
 function keepPreviousEstimateUnlessDraftLess(

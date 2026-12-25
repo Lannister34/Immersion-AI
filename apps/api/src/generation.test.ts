@@ -333,6 +333,101 @@ describe('generation routes', () => {
     expect(api().http.requestLines()).toEqual([]);
   });
 
+  async function readPreview(chatId: string) {
+    const response = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-preview',
+      payload: { chatId, draftUserMessage: 'Привет.' },
+    });
+
+    expect(response.statusCode).toBe(200);
+
+    return ChatReplyPromptPreviewResponseSchema.parse(response.json());
+  }
+
+  it('previews with the canonical name of a nested builtin model and its bound preset, as the reply is sent', async () => {
+    const model = 'Автор/Квен-7B.gguf';
+    const modelPath = path.join(api().dataRoot, 'models', 'Автор', 'Квен-7B.gguf');
+    await fs.mkdir(path.dirname(modelPath), { recursive: true });
+    await fs.writeFile(modelPath, 'gguf');
+    await api().settings.patch({
+      backendMode: 'builtin',
+      llmServerConfig: { modelsDirs: [path.join(api().dataRoot, 'models')] },
+      modelPresetMap: { [model]: 'smoke-model-preset' },
+    });
+    runBuiltinServer(modelPath, 6006, null, api(), {
+      contextSize: 12_288,
+      flashAttention: false,
+      gpuLayers: 0,
+      threads: 0,
+    });
+    answerWith('Ответ.');
+    const chat = await createChat();
+
+    const preview = await readPreview(chat.id);
+    await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply',
+      payload: { chatId: chat.id, message: 'Привет.' },
+    });
+    const completionIndex = api().http.requestLines().indexOf(`POST ${CHAT_COMPLETIONS_URL}`);
+
+    expect(preview.provider).toEqual({ contextSize: 12_288, model, readiness: await readReadiness() });
+    expect(preview.effectiveSettings).toMatchObject({ modelBindingPresetId: 'smoke-model-preset', modelName: model });
+    expect(sentBody(completionIndex)).toMatchObject({ ...(await presetSamplingBoundTo(model)), model });
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    [
+      'an external provider without a usable URL',
+      () =>
+        api().settings.patch({
+          activeProvider: 'custom',
+          backendMode: 'external',
+          providerConfigs: { custom: { model: 'smoke-model', url: 'not-a-url' } },
+        }),
+    ],
+    [
+      'a cloud provider without a chosen model',
+      () =>
+        api().settings.patch({
+          activeProvider: 'openai',
+          backendMode: 'external',
+          providerConfigs: { openai: { apiKey: 'sk-test', url: 'https://api.openai.com/v1' } },
+        }),
+    ],
+    [
+      'a built-in server that is still loading the bound model',
+      async () => {
+        await api().settings.patch({ backendMode: 'builtin' });
+        api().fakeRuntime().scriptNextStart('starting');
+        await api().fakeRuntime().start({
+          contextSize: 12_288,
+          flashAttention: false,
+          gpuLayers: 0,
+          modelName: 'smoke-model',
+          modelPath: 'smoke-model',
+          port: 6006,
+          threads: 0,
+        });
+      },
+    ],
+  ])('previews without a model name or its bound preset for %s', async (_case, configure) => {
+    await configure();
+    const chat = await createChat();
+
+    const preview = await readPreview(chat.id);
+
+    expect(preview.provider).toEqual({ contextSize: null, model: null, readiness: await readReadiness() });
+    expect(preview.provider.readiness.status).toBe('blocked');
+    expect(preview.effectiveSettings).toMatchObject({
+      modelBindingPresetId: null,
+      modelName: null,
+      samplerPresetSource: 'active_preset',
+    });
+    expect(api().http.requestLines()).toEqual([]);
+  });
+
   it('reports approximate token counting in preview without tokenizing through an external provider', async () => {
     answerWith('Preview must not call provider.');
     const chat = await createChat();

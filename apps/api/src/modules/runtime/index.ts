@@ -1,5 +1,4 @@
 export type { DirectoryPicker } from './application/directory-picker.js';
-export { getRunningRuntimeEndpoint } from './application/get-running-runtime-endpoint.js';
 export type {
   LaunchedLlamaServer,
   LlamaServerHost,

@@ -86,6 +86,22 @@ describe('FakeRuntimeProcess', () => {
     expect(() => runtime.crash(1)).toThrow(/idle/u);
   });
 
+  it('stays stopping with its model until the stop settles, and refuses to stop twice', async () => {
+    const runtime = new FakeRuntimeProcess({ defaultModelsDir: MODELS_DIR });
+    await runtime.start(START);
+
+    runtime.beginStopping();
+    const settled = runtime.waitUntilSettled();
+
+    expect(runtime.getState()).toMatchObject({ status: 'stopping', model: 'Автор/Квен-VL.gguf', pid: 40_001 });
+    expect(runtime.getVisionProjectorPath()).toBeNull();
+    expect(() => runtime.beginStopping()).toThrow(/stopping/u);
+
+    await runtime.stop();
+
+    await expect(settled).resolves.toMatchObject({ status: 'idle', model: null });
+  });
+
   it('renames only the model it holds', () => {
     const runtime = new FakeRuntimeProcess({ defaultModelsDir: MODELS_DIR });
     runtime.runAs({ modelPath: START.modelPath });

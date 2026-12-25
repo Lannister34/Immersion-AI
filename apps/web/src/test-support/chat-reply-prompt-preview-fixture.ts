@@ -3,6 +3,7 @@ import {
   type ChatReplyPromptPreviewResponse,
   ChatReplyPromptPreviewResponseSchema,
   type ContextBudgetStatus,
+  type GenerationReadinessResponse,
   type PromptContextWindow,
 } from '@immersion/contracts/generation';
 
@@ -11,6 +12,7 @@ export interface ChatReplyPromptPreviewFixture {
   contextWindow?: PromptContextWindow;
   maxContextLength: number;
   maxTokens: ReplyTokenLimit;
+  readiness?: GenerationReadinessResponse;
   replyReservation?: number;
   transcriptMessageCount: number;
   trimmedMessageCount: number;
@@ -89,7 +91,7 @@ export function buildChatReplyPromptPreview(fixture: ChatReplyPromptPreviewFixtu
     provider: {
       contextSize: fixture.contextWindow?.source === 'runtime' ? fixture.contextWindow.size : null,
       model: 'Модель-тест.gguf',
-      readiness: {
+      readiness: fixture.readiness ?? {
         activeProvider: 'koboldcpp',
         issue: null,
         mode: 'builtin',
