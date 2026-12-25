@@ -6,11 +6,11 @@ import {
   type ProviderConnectionConfig,
   type ProviderSettings,
 } from './provider-settings.js';
-import { normalizeProviderBaseUrl } from './provider-url.js';
+import { hasUrlLogin, normalizeProviderBaseUrl } from './provider-url.js';
 import { readUsableApiKey } from './usable-api-key.js';
 
 type BuiltinProviderIssue = 'builtin_not_running';
-type ExternalTargetIssue = 'api_key_missing' | 'url_invalid' | 'url_missing';
+type ExternalTargetIssue = 'api_key_missing' | 'url_invalid' | 'url_login_unsupported' | 'url_missing';
 
 export type ExternalProviderIssue = ExternalTargetIssue | 'model_missing';
 export type ProviderTargetIssue = BuiltinProviderIssue | ExternalTargetIssue;
@@ -65,6 +65,10 @@ export function resolveExternalProviderTarget(
 
   if (baseUrl === null) {
     return { ok: false, issue: 'url_invalid', baseUrl: null };
+  }
+
+  if (hasUrlLogin(new URL(baseUrl))) {
+    return { ok: false, issue: 'url_login_unsupported', baseUrl: null };
   }
 
   const apiKey = readUsableApiKey(config.apiKey);

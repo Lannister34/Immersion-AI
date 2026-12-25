@@ -27,6 +27,7 @@ const externalReadinessIssueCodes: Record<ExternalProviderIssue, GenerationReadi
   api_key_missing: 'external_provider_api_key_missing',
   model_missing: 'external_provider_model_missing',
   url_invalid: 'external_provider_url_invalid',
+  url_login_unsupported: 'external_provider_url_login_unsupported',
   url_missing: 'external_provider_url_missing',
 };
 
@@ -183,7 +184,7 @@ async function findVisionSupport(
 
   const { apiKey, apiKind, baseUrl, model } = status.usability.endpoint;
 
-  return visionProbe.getVisionSupport({ apiKey, apiKind, baseUrl, model, provider: status.activeProvider });
+  return visionProbe.getVisionSupport({ apiKey, apiKind, baseUrl, model });
 }
 
 export async function getGenerationReadiness(

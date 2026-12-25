@@ -24,6 +24,8 @@ const SECRET = /canary/u;
 const USABLE_KEY = 'sk-canary-usable';
 const LINE_BREAK_KEY = 'sk-canary-line\nbreak';
 const URL_LOGIN = 'canary-логин:canary-пароль';
+const LOGIN_UNSUPPORTED =
+  'Логин и пароль в URL внешнего API не поддерживаются. Уберите их, а ключ укажите в поле «API-ключ» на странице API.';
 
 const URLS = [
   '',
@@ -33,6 +35,7 @@ const URLS = [
   `ftp://${URL_LOGIN}@127.0.0.1`,
   `http://${URL_LOGIN}@host:99999`,
   `http://${URL_LOGIN}@127.0.0.1:6001`,
+  'https://canary-token@127.0.0.1:6001/v1',
   'http://127.0.0.1:6001',
   '  HTTP://127.0.0.1:6001/proxy/v1//  ',
 ];
@@ -45,7 +48,7 @@ function externalConfigurationsOf(provider: ProviderType): ExternalConfiguration
   return URLS.flatMap((url) => EVERY_CREDENTIAL.map((credential) => ({ provider, url, ...credential })));
 }
 
-describe('readiness, endpoint resolution and the connection test judge a provider alike', () => {
+describe('readiness, the reply, the connection test and the model probe judge a provider alike', () => {
   const api = useTestApi({
     overrides: { visionProbe: { getVisionSupport: () => Promise.resolve('unknown') } },
   });
@@ -97,6 +100,21 @@ describe('readiness, endpoint resolution and the connection test judge a provide
     };
   }
 
+  async function probeModels({ provider, url }: ExternalConfiguration) {
+    const sentBefore = api().http.requests.length;
+    const response = await api().app.inject({
+      method: 'POST',
+      payload: { provider, url },
+      url: '/api/providers/models',
+    });
+
+    return {
+      body: response.body,
+      probed: ProviderConnectionResponseSchema.parse(response.json()),
+      sent: sentRequests(sentBefore),
+    };
+  }
+
   function startServer(outcome: FakeStartOutcome): Promise<void> {
     const runtime = api().fakeRuntime();
     runtime.scriptNextStart(outcome);
@@ -113,11 +131,11 @@ describe('readiness, endpoint resolution and the connection test judge a provide
   }
 
   it.each<[ProviderType, number]>([
-    ['koboldcpp', 36],
-    ['custom', 36],
-    ['openai', 3],
-    ['anthropic', 3],
-  ])('answers every stored %s configuration the same way on all three, %d of them usable', async (provider, usable) => {
+    ['koboldcpp', 24],
+    ['custom', 24],
+    ['openai', 2],
+    ['anthropic', 2],
+  ])('answers every stored %s configuration the same way on all four, %d of them usable', async (provider, usable) => {
     answerEveryProvider();
     const ready: ExternalConfiguration[] = [];
 
@@ -148,7 +166,16 @@ describe('readiness, endpoint resolution and the connection test judge a provide
         );
       }
 
-      for (const body of [readinessBody, completion.response.body, connectionBody]) {
+      const bodies = [readinessBody, completion.response.body, connectionBody];
+
+      if (configuration.url !== '') {
+        const { body: probeBody, probed, sent: probeRequests } = await probeModels(configuration);
+        bodies.push(probeBody);
+        expect(probed, context).toEqual(connection);
+        expect(probeRequests, context).toEqual(connectionRequests);
+      }
+
+      for (const body of bodies) {
         expect(body, context).not.toMatch(SECRET);
       }
     }
@@ -211,6 +238,14 @@ describe('readiness, endpoint resolution and the connection test judge a provide
           code: 'provider_url_invalid',
           message: 'URL внешнего API должен быть абсолютным HTTP(S)-адресом.',
         },
+      },
+    ],
+    [
+      { provider: 'custom', url: `http://${URL_LOGIN}@127.0.0.1:6001` },
+      {
+        readiness: { code: 'external_provider_url_login_unsupported', message: LOGIN_UNSUPPORTED },
+        completionMessage: LOGIN_UNSUPPORTED,
+        connection: { code: 'provider_url_login_unsupported', message: LOGIN_UNSUPPORTED },
       },
     ],
     [

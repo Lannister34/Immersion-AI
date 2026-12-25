@@ -146,32 +146,17 @@ describe('probeProviderModels', () => {
     expect(JSON.stringify(response)).not.toContain('sk-typed-secret');
   });
 
-  it('sends the login of a typed URL and names the endpoint without it', async () => {
+  it('names a login in the typed URL as the problem, since fetch refuses to send such a request', async () => {
     const http = createHttpStub();
-    http.on('GET', /\/models$/u, () => Response.json({ data: [{ id: 'local' }] }));
 
     const response = await probeProviderModels(
       { provider: 'custom', url: 'http://writer:hunter2@127.0.0.1:6001' },
       { httpFetch: http.fetch, providerSettings: storedProviderSettings() },
     );
 
-    expect(http.requestLines()).toEqual(['GET http://writer:hunter2@127.0.0.1:6001/v1/models']);
-    expect(response).toMatchObject({ endpoint: 'http://127.0.0.1:6001/v1/models', status: 'ok' });
-  });
-
-  it('answers a URL with a login as unreachable, since fetch refuses to send it and quotes it in its error', async () => {
-    const url = 'http://writer:hunter2@127.0.0.1:6001';
-    expect(String(await globalHttpFetch(url, {}).catch((error: unknown) => error))).toContain('hunter2');
-
-    const response = await probeProviderModels(
-      { provider: 'custom', url },
-      { httpFetch: globalHttpFetch, providerSettings: storedProviderSettings() },
-    );
-
-    expect(response).toMatchObject({
-      endpoint: 'http://127.0.0.1:6001/v1/models',
-      issue: { code: 'provider_unreachable', message: 'Провайдер недоступен.' },
-    });
+    expect(http.requests).toEqual([]);
+    expect(response).toMatchObject({ endpoint: null, issue: { code: 'provider_url_login_unsupported' } });
+    expect(JSON.stringify(response)).not.toMatch(/writer|hunter2/u);
   });
 
   it.each([

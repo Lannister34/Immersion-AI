@@ -1,5 +1,6 @@
 import { fetchFailureCodeOf } from '../../../../platform/outbound-http/fetch-failure-code.js';
 import { RedirectRefusedError } from '../../../../platform/outbound-http/fetch-refusing-redirects.js';
+import { hasUrlLogin } from '../../../providers/index.js';
 import { ProviderGenerationError } from '../../application/generation-errors.js';
 
 const TIMEOUT_MESSAGES_BY_CAUSE: ReadonlyMap<string, string> = new Map([
@@ -50,7 +51,7 @@ export function providerRequestFailure(error: unknown, providerBaseUrl: string):
 
   const providerUrl = URL.parse(providerBaseUrl);
 
-  if (providerUrl !== null && (providerUrl.username !== '' || providerUrl.password !== '')) {
+  if (providerUrl !== null && hasUrlLogin(providerUrl)) {
     return new ProviderGenerationError(
       `В адресе провайдера указаны логин или пароль, такой адрес не поддерживается: ${providerUrl.origin}.`,
     );

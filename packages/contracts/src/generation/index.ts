@@ -40,6 +40,7 @@ export const GenerationReadinessIssueCodeSchema = z.enum([
   'external_provider_api_key_missing',
   'external_provider_model_missing',
   'external_provider_url_invalid',
+  'external_provider_url_login_unsupported',
   'external_provider_url_missing',
 ]);
 export type GenerationReadinessIssueCode = z.infer<typeof GenerationReadinessIssueCodeSchema>;
