@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { useEditorDraftStore } from '../../../shared/drafts/use-editor-draft-store';
-import { chatListQueryKey } from '../../chats/queries/chat-list-query';
+import { chatListQueryKey } from '../../chats/data';
 import { deleteScenario } from '../api/delete-scenario';
 import { scenarioDetailQueryKey } from '../queries/scenario-detail-query';
 import { scenarioListQueryKey } from '../queries/scenario-list-query';

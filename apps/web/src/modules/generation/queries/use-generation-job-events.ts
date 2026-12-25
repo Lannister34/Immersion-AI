@@ -4,12 +4,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 
 import { nextPollDelay } from '../../../shared/api/poll-backoff';
-import { chatListQueryKey } from '../../chats/queries/chat-list-query';
-import { chatSessionQueryKey } from '../../chats/queries/chat-session-query';
+import { chatSessionQueryKey, invalidateChatTranscript } from '../../chats/data';
 import { openGenerationJobStream } from '../api/generation-job-stream';
 import type { InvalidGenerationJobEvent } from '../api/parse-generation-job-event';
 import { isActiveGenerationJob, upsertGenerationJob } from '../view-models/generation-job-state';
-import { chatReplyPromptPreviewQueryBaseKey } from './chat-reply-prompt-preview-query';
 import { chatGenerationJobsQueryKey } from './generation-jobs-query';
 import type { StreamedReplyStore } from './streamed-reply-store';
 
@@ -39,9 +37,7 @@ export function useGenerationJobEvents(
     let hasSeenJobEnd = false;
 
     const refreshSavedReply = () => {
-      void queryClient.invalidateQueries({ queryKey: chatListQueryKey });
-      void queryClient.invalidateQueries({ queryKey: chatSessionQueryKey(chatId) });
-      void queryClient.invalidateQueries({ queryKey: chatReplyPromptPreviewQueryBaseKey(chatId) });
+      void invalidateChatTranscript(queryClient, chatId);
     };
     const isStillActive = () =>
       queryClient

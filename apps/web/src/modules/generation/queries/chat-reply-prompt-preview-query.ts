@@ -1,14 +1,14 @@
 import type { ChatReplyPromptPreviewResponse } from '@immersion/contracts/generation';
 import { type DataTag, type Query, queryOptions, type UnusedSkipTokenOptions } from '@tanstack/react-query';
 
+import { chatSessionDerivedQueryKey } from '../../chats/data';
 import { previewChatReplyPrompt } from '../api/preview-chat-reply-prompt';
 
-export const chatReplyPromptPreviewQueryRootKey = ['generation', 'chat-reply-preview'] as const;
-
-export const chatReplyPromptPreviewQueryBaseKey = (chatId: string) =>
-  [...chatReplyPromptPreviewQueryRootKey, chatId] as const;
-
-type ChatReplyPromptPreviewQueryKey = readonly ['generation', 'chat-reply-preview', string, string];
+type ChatReplyPromptPreviewQueryKey = readonly [
+  ...ReturnType<typeof chatSessionDerivedQueryKey>,
+  'reply-preview',
+  draftUserMessage: string,
+];
 
 type ChatReplyPromptPreviewQueryOptions = UnusedSkipTokenOptions<
   ChatReplyPromptPreviewResponse,
@@ -17,10 +17,9 @@ type ChatReplyPromptPreviewQueryOptions = UnusedSkipTokenOptions<
   ChatReplyPromptPreviewQueryKey
 > & { queryKey: DataTag<ChatReplyPromptPreviewQueryKey, ChatReplyPromptPreviewResponse, Error> };
 
-export const chatReplyPromptPreviewQueryKey = (
-  chatId: string,
-  draftUserMessage = '',
-): ChatReplyPromptPreviewQueryKey => [...chatReplyPromptPreviewQueryBaseKey(chatId), draftUserMessage.trim()];
+function chatReplyPromptPreviewQueryKey(chatId: string, draftUserMessage: string): ChatReplyPromptPreviewQueryKey {
+  return [...chatSessionDerivedQueryKey(chatId), 'reply-preview', draftUserMessage];
+}
 
 function keepPreviousEstimateUnlessDraftLess(
   previousData: ChatReplyPromptPreviewResponse | undefined,
@@ -31,7 +30,7 @@ function keepPreviousEstimateUnlessDraftLess(
   if (!previousQuery) {
     return undefined;
   }
-  const [, , , draftUserMessage] = previousQuery.queryKey;
+  const [, , , , , draftUserMessage] = previousQuery.queryKey;
   return draftUserMessage === '' ? undefined : previousData;
 }
 

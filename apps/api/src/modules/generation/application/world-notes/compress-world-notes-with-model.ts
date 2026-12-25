@@ -33,7 +33,7 @@ export async function compressWorldNotesWithModel(
 
   const content = await requestWorldNotesCompletion(
     plan,
-    [{ content: compression.instruction, role: 'user' }],
+    [{ parts: [{ text: compression.instruction, type: 'text' }], role: 'user' }],
     completion,
   );
   const output = parseWorldNotesModelOutput(content);

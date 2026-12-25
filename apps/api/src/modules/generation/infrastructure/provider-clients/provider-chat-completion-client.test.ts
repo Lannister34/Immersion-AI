@@ -14,7 +14,7 @@ function requestFor(endpoint: ChatCompletionRequest['endpoint']): ChatCompletion
   return {
     endpoint,
     maxTokens: 64,
-    messages: [{ content: 'Привет.', role: 'user' }],
+    messages: [{ parts: [{ text: 'Привет.', type: 'text' }], role: 'user' }],
     sampling: {
       minP: 0,
       presencePenalty: 0,

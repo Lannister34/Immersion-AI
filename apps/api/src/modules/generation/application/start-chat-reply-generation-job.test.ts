@@ -191,7 +191,7 @@ describe('startChatReplyGenerationJob', () => {
     expect(client.requests[0]).toMatchObject({
       endpoint: CONFIGURED_ENDPOINT,
       maxTokens: 600,
-      messages: [{ content: 'Добрый вечер.', role: 'user' }],
+      messages: [{ parts: [{ text: 'Добрый вечер.', type: 'text' }], role: 'user' }],
     });
     expect((await chats.getChatSession(CHAT_ID))?.messages).toEqual([
       expect.objectContaining({ content: 'Добрый вечер.', createdAt: '2026-04-01T12:00:00.000Z', role: 'user' }),

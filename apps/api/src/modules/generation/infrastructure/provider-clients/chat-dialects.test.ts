@@ -19,8 +19,8 @@ const STREAMING = { onDelta: () => undefined };
 
 const OPENAI_MESSAGES =
   '[{"content":"Ты — рассказчик.","role":"system"},{"content":"Привет.","role":"user"},' +
-  '{"content":"Здравствуй.","role":"assistant"},{"content":[{"text":"Что тут?","type":"text"},' +
-  '{"image_url":{"url":"data:image/png;base64,AAAB"},"type":"image_url"}],"role":"user"}]';
+  '{"content":"Здравствуй.","role":"assistant"},{"content":[' +
+  '{"image_url":{"url":"data:image/png;base64,AAAB"},"type":"image_url"},{"text":"Что тут?","type":"text"}],"role":"user"}]';
 const LOCAL_SAMPLING =
   '"min_p":0.05,"presence_penalty":0.5,"rep_pen":1.1,"rep_pen_range":256,"temperature":0.7,"top_k":40,"top_p":0.9';
 const CLOUD_SAMPLING = '"presence_penalty":0.5,"temperature":0.7,"top_p":0.9';
@@ -54,10 +54,16 @@ function requestFor(apiKind: ProviderApiKind, model: string): ChatCompletionRequ
     endpoint: { apiKey: 'sk-test', apiKind, baseUrl: 'https://provider.test/v1', contextSize: null, model },
     maxTokens: 64,
     messages: [
-      { content: 'Ты — рассказчик.', role: 'system' },
-      { content: 'Привет.', role: 'user' },
-      { content: 'Здравствуй.', role: 'assistant' },
-      { content: 'Что тут?', images: ['data:image/png;base64,AAAB'], role: 'user' },
+      { parts: [{ text: 'Ты — рассказчик.', type: 'text' }], role: 'system' },
+      { parts: [{ text: 'Привет.', type: 'text' }], role: 'user' },
+      { parts: [{ text: 'Здравствуй.', type: 'text' }], role: 'assistant' },
+      {
+        parts: [
+          { type: 'image', url: 'data:image/png;base64,AAAB' },
+          { text: 'Что тут?', type: 'text' },
+        ],
+        role: 'user',
+      },
     ],
     sampling: {
       minP: 0.05,
@@ -140,7 +146,7 @@ describe('the request each API kind puts on the wire, byte for byte', () => {
       {
         ...requestFor('anthropic', 'claude-sonnet-4-5'),
         ...STREAMING,
-        messages: [{ content: 'Привет.', role: 'user' }],
+        messages: [{ parts: [{ text: 'Привет.', type: 'text' }], role: 'user' }],
       },
       [
         anthropicRequest(

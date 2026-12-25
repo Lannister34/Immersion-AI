@@ -1,10 +1,16 @@
 import type { ChatMessageDto, ChatSessionDto } from '@immersion/contracts/chats';
+import { replaceEqualDeep } from '@tanstack/react-query';
 
 export interface OptimisticUserMessageInput {
   attachments?: ChatMessageDto['attachments'];
   content: string;
   createdAt: string;
   id: string;
+}
+
+export interface OptimisticChatSessionChange {
+  after: ChatSessionDto;
+  before: ChatSessionDto;
 }
 
 export function appendOptimisticUserMessage(
@@ -64,14 +70,22 @@ export function removeOptimisticMessageAtIndex(session: ChatSessionDto, messageI
   };
 }
 
-export function truncateOptimisticMessagesFromIndex(session: ChatSessionDto, fromIndex: number): ChatSessionDto {
-  const keep = Math.max(0, fromIndex - 1);
-  if (keep >= session.messages.length) {
-    return session;
-  }
+function isSameValue(left: unknown, right: unknown): boolean {
+  return replaceEqualDeep(left, right) === left;
+}
 
-  return {
-    ...session,
-    messages: session.messages.slice(0, keep),
+export function revertOptimisticChange(
+  current: ChatSessionDto,
+  { after, before }: OptimisticChatSessionChange,
+): ChatSessionDto {
+  const reverted = { ...current };
+  const revertField = <Field extends keyof ChatSessionDto>(field: Field): void => {
+    if (!isSameValue(before[field], after[field]) && isSameValue(after[field], current[field])) {
+      reverted[field] = before[field];
+    }
   };
+  for (const field of Object.keys(before) as (keyof ChatSessionDto)[]) {
+    revertField(field);
+  }
+  return reverted;
 }

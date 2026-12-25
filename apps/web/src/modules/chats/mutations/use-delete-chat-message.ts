@@ -1,19 +1,14 @@
-import type { ChatMessageMutationResponse, ChatSessionDto } from '@immersion/contracts/chats';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { ChatMessageMutationResponse } from '@immersion/contracts/chats';
+import { useQueryClient } from '@tanstack/react-query';
 
-import { chatReplyPromptPreviewQueryBaseKey } from '../../generation';
 import { deleteChatMessage } from '../api/delete-chat-message';
-import { chatListQueryKey } from '../queries/chat-list-query';
-import { chatSessionQueryKey } from '../queries/chat-session-query';
+import { applyChatSessionSnapshot } from '../queries/chat-session-cache';
 import { removeOptimisticMessageAtIndex } from '../view-models/optimistic-chat-session';
 import { chatMessageMutationKey } from './chat-message-mutation-key';
+import { useOptimisticChatSessionMutation } from './use-optimistic-chat-session-mutation';
 
 interface DeleteChatMessageVariables {
   messageIndex: number;
-}
-
-interface DeleteChatMessageContext {
-  previousSession: ChatSessionDto | undefined;
 }
 
 export interface DeleteChatMessage {
@@ -23,40 +18,16 @@ export interface DeleteChatMessage {
 
 export function useDeleteChatMessage(chatId: string): DeleteChatMessage {
   const queryClient = useQueryClient();
-  const sessionKey = chatSessionQueryKey(chatId);
   const mutationKey = chatMessageMutationKey(chatId);
 
-  const mutation = useMutation<
-    ChatMessageMutationResponse,
-    Error,
-    DeleteChatMessageVariables,
-    DeleteChatMessageContext
-  >({
-    mutationKey,
+  const mutation = useOptimisticChatSessionMutation({
+    applyOptimistic: (session, { messageIndex }: DeleteChatMessageVariables) =>
+      removeOptimisticMessageAtIndex(session, messageIndex),
+    applyResponse: (client, response: ChatMessageMutationResponse, sentFrom) =>
+      applyChatSessionSnapshot(client, response.session, sentFrom),
+    chatId,
     mutationFn: ({ messageIndex }) => deleteChatMessage(chatId, messageIndex),
-    onMutate: async ({ messageIndex }) => {
-      await queryClient.cancelQueries({ queryKey: sessionKey });
-
-      const previousSession = queryClient.getQueryData<ChatSessionDto>(sessionKey);
-      if (previousSession) {
-        queryClient.setQueryData<ChatSessionDto>(
-          sessionKey,
-          removeOptimisticMessageAtIndex(previousSession, messageIndex),
-        );
-      }
-
-      return { previousSession };
-    },
-    onError: (_error, _variables, context) => {
-      if (context?.previousSession) {
-        queryClient.setQueryData<ChatSessionDto>(sessionKey, context.previousSession);
-      }
-    },
-    onSuccess: (response) => {
-      queryClient.setQueryData(sessionKey, response.session);
-      void queryClient.invalidateQueries({ queryKey: chatListQueryKey });
-      void queryClient.invalidateQueries({ queryKey: chatReplyPromptPreviewQueryBaseKey(chatId) });
-    },
+    mutationKey,
   });
 
   const deleteMessage = async (messageIndex: number): Promise<void> => {

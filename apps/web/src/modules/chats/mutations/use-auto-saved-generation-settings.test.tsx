@@ -1,9 +1,14 @@
 import type { ChatGenerationSettingsDto, ChatSystemPromptOriginDto } from '@immersion/contracts/chats';
+import { useQuery } from '@tanstack/react-query';
 import { act, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { buildChatSession } from '../../../test-support/chat-session-fixture';
+import { createTestQueryClient } from '../../../test-support/create-test-query-client';
 import { renderHookWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
+import { rereadChatSession } from '../queries/chat-session-cache';
+import { chatSessionQueryKey, chatSessionQueryOptions } from '../queries/chat-session-query';
 import { useAutoSavedGenerationSettings } from './use-auto-saved-generation-settings';
 
 const SETTINGS: ChatGenerationSettingsDto = {
@@ -125,5 +130,32 @@ describe('useAutoSavedGenerationSettings', () => {
     expect(result.current.draft).toMatchObject({ systemPrompt: '', systemPromptOrigin: null });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(bodies).toHaveLength(2);
+  });
+
+  it('keeps text typed but not yet sent when a re-read after another failed write brings other settings', async () => {
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(chatSessionQueryKey('chat-1'), buildChatSession('chat-1', ['Привет']));
+    stubFetch().mockImplementation(async () =>
+      Response.json({
+        ...buildChatSession('chat-1', ['Привет']),
+        generationSettings: { ...SETTINGS, additionalInstructions: 'Из другой вкладки' },
+      }),
+    );
+    const { result } = await renderHookWithProviders(
+      () => {
+        const { data } = useQuery({ ...chatSessionQueryOptions('chat-1'), staleTime: 60_000 });
+        return {
+          form: useAutoSavedGenerationSettings('chat-1', data?.generationSettings ?? SETTINGS),
+          saved: data?.generationSettings.additionalInstructions,
+        };
+      },
+      { queryClient },
+    );
+
+    act(() => result.current.form.setAdditionalInstructions('Пиши короче'));
+    await act(() => rereadChatSession(queryClient, 'chat-1'));
+
+    await waitFor(() => expect(result.current.saved).toBe('Из другой вкладки'));
+    expect(result.current.form.draft.additionalInstructions).toBe('Пиши короче');
   });
 });

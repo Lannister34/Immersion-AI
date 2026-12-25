@@ -6,11 +6,12 @@ import {
   WORLD_NOTES_TEXT_MAX_LENGTH,
 } from '@immersion/contracts/chats';
 import type { WorldNotesUpdateStatusDto } from '@immersion/contracts/generation';
-import { useQuery } from '@tanstack/react-query';
+import { type QueryClient, useQuery } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { buildChatSession } from '../../../test-support/chat-session-fixture';
+import { createDeferred, type Deferred } from '../../../test-support/create-deferred';
 import { createTestQueryClient } from '../../../test-support/create-test-query-client';
 import { installManualQueryIntervals } from '../../../test-support/manual-query-intervals';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
@@ -34,7 +35,9 @@ interface RecordedRequest {
 interface FakeChat {
   nextSaveFailure: { code: string; message: string } | null;
   notes: ChatWorldNotesDto;
+  readGate: Promise<void> | null;
   requests: RecordedRequest[];
+  saveGate: Promise<void> | null;
   update: WorldNotesUpdateStatusDto;
 }
 
@@ -62,14 +65,24 @@ function sessionWith(notes: ChatWorldNotesDto): ChatSessionDto {
 }
 
 function serveChat(notes: ChatWorldNotesDto): FakeChat {
-  const chat: FakeChat = { nextSaveFailure: null, notes, requests: [], update: updateOf({}) };
+  const chat: FakeChat = {
+    nextSaveFailure: null,
+    notes,
+    readGate: null,
+    requests: [],
+    saveGate: null,
+    update: updateOf({}),
+  };
   stubFetch().mockImplementation(async (input, init) => {
     const url = decodeURIComponent(String(input));
     const method = init?.method ?? 'GET';
     const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
     chat.requests.push({ body, method, url });
 
-    if (url === `/api/chats/${CHAT_ID}` && method === 'GET') return Response.json(sessionWith(chat.notes));
+    if (url === `/api/chats/${CHAT_ID}` && method === 'GET') {
+      await chat.readGate;
+      return Response.json(sessionWith(chat.notes));
+    }
     if (url === UPDATE_PATH && method === 'GET') return Response.json({ status: chat.update });
     if (url === `${UPDATE_PATH}/refresh` && method === 'POST') {
       chat.update = updateOf({ state: 'queued' });
@@ -99,6 +112,7 @@ function serveChat(notes: ChatWorldNotesDto): FakeChat {
         text: String(body.text),
         updatedBy: 'user',
       };
+      await chat.saveGate;
       return Response.json(sessionWith(chat.notes));
     }
     return Response.json({ code: 'unexpected', message: 'unexpected' }, { status: 500 });
@@ -136,6 +150,29 @@ function notesText(): HTMLTextAreaElement {
 
 function writes(chat: FakeChat): RecordedRequest[] {
   return chat.requests.filter((request) => request.method !== 'GET');
+}
+
+function sessionReads(chat: FakeChat): number {
+  return chat.requests.filter(({ method, url }) => method === 'GET' && url === `/api/chats/${CHAT_ID}`).length;
+}
+
+async function saveWhileAnotherWriteMovesTheCache(chat: FakeChat, queryClient: QueryClient): Promise<Deferred<void>> {
+  const save = createDeferred<void>();
+  const read = createDeferred<void>();
+  chat.saveGate = save.promise;
+  chat.readGate = read.promise;
+
+  fireEvent.click(screen.getByRole('button', { name: 'Показать заметки' }));
+  fireEvent.change(notesText(), { target: { value: 'Моя правка' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+  await waitFor(() => expect(chat.notes.revision).toBe(4));
+  queryClient.setQueryData(chatSessionQueryKey(CHAT_ID), {
+    ...buildChatSession(CHAT_ID, ['Привет', 'Здравствуй', 'Кто здесь?']),
+    worldNotes: notesOf({}),
+  });
+  save.resolve();
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Сохранить' })).toBeNull());
+  return read;
 }
 
 describe('WorldNotesSection', () => {
@@ -223,6 +260,69 @@ describe('WorldNotesSection', () => {
       { expectedRevision: 3, pinned: '', text: 'Моя правка' },
       { expectedRevision: 4, pinned: '', text: 'Моя правка' },
     ]);
+  });
+
+  it('shows the saved notes and edits from them while another write keeps the answer out of the cache', async () => {
+    const chat = serveChat(notesOf({}));
+    const { queryClient } = await renderSection(chat);
+    const read = await saveWhileAnotherWriteMovesTheCache(chat, queryClient);
+
+    expect(queryClient.getQueryData(chatSessionQueryKey(CHAT_ID))).toHaveProperty('worldNotes.revision', 3);
+    expect(notesText().value).toBe('Моя правка');
+
+    fireEvent.change(notesText(), { target: { value: 'Моя правка, дополненная' } });
+    read.resolve();
+    await waitFor(() =>
+      expect(queryClient.getQueryData(chatSessionQueryKey(CHAT_ID))).toHaveProperty('worldNotes.revision', 4),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => expect(chat.notes.text).toBe('Моя правка, дополненная'));
+    expect(writes(chat).map((request) => request.body)).toEqual([
+      { expectedRevision: 3, pinned: '', text: 'Моя правка' },
+      { expectedRevision: 4, pinned: '', text: 'Моя правка, дополненная' },
+    ]);
+  });
+
+  it('lets go of the saved notes when a save is refused, so notes put back to an older revision can be saved over', async () => {
+    const chat = serveChat(notesOf({}));
+    const { queryClient } = await renderSection(chat);
+    const read = await saveWhileAnotherWriteMovesTheCache(chat, queryClient);
+    chat.notes = notesOf({});
+    read.resolve();
+
+    fireEvent.change(notesText(), { target: { value: 'Вторая правка' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    const overwrite = await screen.findByRole('button', { name: 'Сохранить поверх' });
+    await waitFor(() => expect(overwrite).toHaveProperty('disabled', false));
+    fireEvent.click(overwrite);
+
+    await waitFor(() => expect(chat.notes.text).toBe('Вторая правка'));
+    expect(writes(chat).map((request) => request.body)).toEqual([
+      { expectedRevision: 3, pinned: '', text: 'Моя правка' },
+      { expectedRevision: 4, pinned: '', text: 'Вторая правка' },
+      { expectedRevision: 3, pinned: '', text: 'Вторая правка' },
+    ]);
+  });
+
+  it('keeps the saved notes when a save is refused and the re-read fails, so older notes do not come back', async () => {
+    const chat = serveChat(notesOf({}));
+    const { queryClient } = await renderSection(chat);
+    const read = await saveWhileAnotherWriteMovesTheCache(chat, queryClient);
+    chat.notes = notesOf({ revision: 5, text: 'Модель: маяк снова горит.' });
+    const readsBefore = sessionReads(chat);
+
+    fireEvent.change(notesText(), { target: { value: 'Вторая правка' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(sessionReads(chat)).toBe(readsBefore + 1));
+    read.reject(new TypeError('Failed to fetch'));
+    const takeNewVersion = await screen.findByRole('button', { name: 'Взять новую версию' });
+    await waitFor(() => expect(takeNewVersion).toHaveProperty('disabled', false));
+    fireEvent.click(takeNewVersion);
+
+    expect(queryClient.getQueryData(chatSessionQueryKey(CHAT_ID))).toHaveProperty('worldNotes.revision', 3);
+    expect(notesText().value).toBe('Моя правка');
   });
 
   it('flags a model update that lands during an edit and takes the model version on a click', async () => {

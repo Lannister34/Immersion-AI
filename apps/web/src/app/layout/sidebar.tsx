@@ -1,6 +1,7 @@
 import { Link, type LinkProps } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useRef } from 'react';
 
+import type { RuntimeBadge } from '../../modules/server-control';
 import {
   BookIcon,
   ChatIcon,
@@ -14,14 +15,6 @@ import {
   UserIcon,
   XIcon,
 } from '../../shared/ui/icons';
-
-export type RuntimeBadgeStatus = 'running' | 'stopped' | 'starting' | 'error';
-
-interface RuntimeBadge {
-  status: RuntimeBadgeStatus;
-  label: string;
-  detail?: string | undefined;
-}
 
 interface PersonaBadge {
   initial: string;
@@ -80,13 +73,6 @@ interface SidebarProps {
   workspaceCounts?: Partial<Record<WorkspacePath, number | undefined>> | undefined;
 }
 
-const dotClassByStatus: Record<RuntimeBadgeStatus, string> = {
-  running: 'dot dot--running',
-  stopped: 'dot dot--idle',
-  starting: 'dot dot--pulse',
-  error: 'dot dot--danger',
-};
-
 export function Sidebar({ isMobileOpen, onMobileClose, runtime, persona, workspaceCounts }: SidebarProps) {
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -138,7 +124,7 @@ export function Sidebar({ isMobileOpen, onMobileClose, runtime, persona, workspa
 
         <div className="sb__footer">
           <Link className="sb__status" onClick={onMobileClose} title="Открыть /server" to="/server">
-            <span className={dotClassByStatus[runtime.status]} />
+            <span className={runtime.dotClass} />
             <div className="sb__status-text">
               <strong className="truncate">{runtime.label}</strong>
               {runtime.detail ? <span className="truncate">{runtime.detail}</span> : null}
