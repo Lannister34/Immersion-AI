@@ -73,6 +73,18 @@ describe('createTestApi', () => {
     expect(api.dependencies.logger).toBe(api.logs.logger);
   });
 
+  it('fails a directory pick no test arranged instead of opening a dialog on the machine that runs the tests', async () => {
+    const api = await createTestApi();
+    const response = await api.app.inject({ method: 'POST', url: '/api/runtime/pick-directory', payload: {} });
+
+    expect(response.statusCode).toBe(500);
+    expect(api.logs.lines).toContainEqual(
+      expect.objectContaining({
+        err: expect.objectContaining({ message: expect.stringContaining('Unexpected directory pick in a test') }),
+      }),
+    );
+  });
+
   it('starts the clock the app reads where the options say', async () => {
     const api = await createTestApi({ clock: { start: new Date('2026-10-15T09:30:00.000Z'), stepMs: 0 } });
 

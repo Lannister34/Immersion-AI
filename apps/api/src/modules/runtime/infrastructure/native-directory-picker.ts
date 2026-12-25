@@ -1,67 +1,64 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
 import {
-  buildPickerInvocation,
-  PathPickerUnsupportedError,
-  type PickerInvocation,
-} from './directory-picker-invocation.js';
-import { classifyPickerFailure, isCancelOutput, type PickerFailure } from './directory-picker-outcome.js';
-
-const execFileAsync = promisify(execFile);
+  CommandNotFoundError,
+  type CommandResult,
+  type CommandRunner,
+} from '../../../platform/process/command-runner.js';
+import type { DirectoryPicker } from '../application/directory-picker.js';
+import { PathPickerUnsupportedError } from '../application/runtime-errors.js';
+import { buildPickerInvocation, type PickerInvocation } from './directory-picker-invocation.js';
+import { classifyPickerFailure, isCancelOutput } from './directory-picker-outcome.js';
 
 const PICKER_TIMEOUT_MS = 5 * 60 * 1000;
 
-function readFailure(error: unknown): PickerFailure {
-  const code = error instanceof Error && 'code' in error ? error.code : undefined;
-  const stderr = error instanceof Error && 'stderr' in error ? String(error.stderr) : '';
-
-  return {
-    code: typeof code === 'number' || typeof code === 'string' ? code : undefined,
-    stderr,
-  };
+export interface NativeDirectoryPickerDependencies {
+  readonly commandRunner: CommandRunner;
+  readonly platform: NodeJS.Platform;
 }
 
-async function runPicker(invocation: PickerInvocation): Promise<string | null> {
+async function runPicker(
+  commandRunner: CommandRunner,
+  { args, command, input }: PickerInvocation,
+  signal: AbortSignal,
+): Promise<CommandResult> {
   try {
-    const { stdout } = await execFileAsync(invocation.command, invocation.args, {
-      env: invocation.env,
-      timeout: PICKER_TIMEOUT_MS,
-      windowsHide: true,
-    });
-
-    return stdout;
+    return await commandRunner(command, args, { input, signal, timeoutMs: PICKER_TIMEOUT_MS });
   } catch (error) {
-    const verdict = classifyPickerFailure(invocation.command, readFailure(error));
-
-    if (verdict === 'unsupported') {
-      throw new PathPickerUnsupportedError();
-    }
-
-    if (verdict === 'cancel') {
-      return null;
-    }
-
-    throw error;
+    throw error instanceof CommandNotFoundError ? new PathPickerUnsupportedError() : error;
   }
 }
 
-export async function pickNativeDirectory(
-  initialPath = '',
-  platform: NodeJS.Platform = process.platform,
-): Promise<string | null> {
-  const invocation = buildPickerInvocation(platform, initialPath);
-  const output = await runPicker(invocation);
+export function createNativeDirectoryPicker({
+  commandRunner,
+  platform,
+}: NativeDirectoryPickerDependencies): DirectoryPicker {
+  return {
+    async pick(initialPath, { signal }) {
+      const invocation = buildPickerInvocation(platform, initialPath);
+      const result = await runPicker(commandRunner, invocation, signal);
 
-  if (output === null || isCancelOutput(invocation.command, output)) {
-    return null;
-  }
+      if (result.exitCode !== 0) {
+        const verdict = classifyPickerFailure(invocation.command, result);
 
-  const picked = output.trim();
+        if (verdict === 'cancel') {
+          return null;
+        }
 
-  if (!picked) {
-    throw new Error('Directory picker exited without printing a path.');
-  }
+        throw verdict === 'unsupported'
+          ? new PathPickerUnsupportedError()
+          : new Error(`Directory picker ${invocation.command} exited with code ${result.exitCode}: ${result.stderr}`);
+      }
 
-  return picked;
+      if (isCancelOutput(invocation.command, result.stdout)) {
+        return null;
+      }
+
+      const picked = result.stdout.trim();
+
+      if (!picked) {
+        throw new Error('Directory picker exited without printing a path.');
+      }
+
+      return picked;
+    },
+  };
 }

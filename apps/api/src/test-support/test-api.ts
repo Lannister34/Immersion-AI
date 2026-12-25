@@ -15,6 +15,7 @@ import { claimTemporaryProject } from './claim-temporary-project.js';
 import { FakeRuntimeProcess } from './fake-runtime-process.js';
 import { createHttpStub, type HttpStub } from './http-stub.js';
 import { createManualClock, type ManualClock, type ManualClockOptions } from './manual-clock.js';
+import { refusingDirectoryPicker } from './refusing-directory-picker.js';
 import type { ProjectFixture } from './temporary-project.js';
 import { createUserSettingsFixtureFile, type UserSettingsFixtureFile } from './user-settings-fixture.js';
 
@@ -60,6 +61,7 @@ export async function createTestApi(options: TestApiOptions = {}): Promise<TestA
       : new FakeRuntimeProcess({ defaultModelsDir: path.join(project.projectRoot, 'models') });
   const dependencies = createApiDependencies(config, {
     clock,
+    directoryPicker: refusingDirectoryPicker,
     httpFetch: http.fetch,
     logger: logs.logger,
     ...(fakeRuntime === null ? {} : { runtimeProcess: fakeRuntime }),

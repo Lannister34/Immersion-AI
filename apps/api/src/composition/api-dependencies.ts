@@ -29,6 +29,8 @@ import {
   type VisionProbe,
 } from '../modules/providers/index.js';
 import {
+  createNativeDirectoryPicker,
+  type DirectoryPicker,
   getRunningRuntimeEndpoint,
   LlmProcessManager,
   ModelDirectoryScanner,
@@ -46,6 +48,7 @@ import { createSerialQueue } from '../platform/concurrency/serial-queue.js';
 import { type ApiLogger, createApiLogger } from '../platform/logging/api-logger.js';
 import { globalHttpFetch } from '../platform/outbound-http/global-http-fetch.js';
 import type { HttpFetch } from '../platform/outbound-http/http-fetch.js';
+import { nodeCommandRunner } from '../platform/process/node-command-runner.js';
 import { createBuiltinTokenizeTargetResolver } from './resolve-builtin-tokenize-target.js';
 
 export interface ApiDependencies {
@@ -57,6 +60,7 @@ export interface ApiDependencies {
   readonly runtimeProcess: RuntimeProcess;
   readonly runtimeConfig: RuntimeConfigStore;
   readonly modelScanner: ModelScanner;
+  readonly directoryPicker: DirectoryPicker;
   readonly chatCompletionClient: ChatCompletionClient;
   readonly characterCards: CharacterCardStore;
   readonly characterAvatars: CharacterAvatarStore;
@@ -121,6 +125,9 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
     runtimeProcess,
     runtimeConfig,
     modelScanner,
+    directoryPicker:
+      overrides.directoryPicker ??
+      createNativeDirectoryPicker({ commandRunner: nodeCommandRunner, platform: process.platform }),
     chatCompletionClient: overrides.chatCompletionClient ?? new ProviderChatCompletionClient({ httpFetch, logger }),
     characterCards:
       overrides.characterCards ?? createFileCharacterCardStore({ directory: charactersDirectory, logger }),

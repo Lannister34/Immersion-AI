@@ -6,9 +6,15 @@ import {
   RuntimeLogsResponseSchema,
   RuntimeOverviewResponseSchema,
 } from '@immersion/contracts/runtime';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { createNativeDirectoryPicker, type DirectoryPicker } from './modules/runtime/index.js';
+import type { CommandRunner } from './platform/process/command-runner.js';
+import { CLIENT_DISCONNECT_LOG_MESSAGE, clientDisconnectOutcome } from './test-support/client-disconnect-outcome.js';
+import { createDeferred } from './test-support/deferred.js';
 import { linkDirectory } from './test-support/link-directory.js';
+import { openSocketRequest } from './test-support/open-socket-request.js';
+import { createTestApi } from './test-support/test-api.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
 const RUNTIME_CONFIG = { port: 5001, gpuLayers: 0, contextSize: 8192, flashAttention: false, threads: 0 };
@@ -355,6 +361,73 @@ describe('runtime control routes', () => {
       'qwen/Квен-14B.Q4_K_M.gguf': false,
       'Квен-14B.Q4_K_M.gguf': false,
     });
+  });
+
+  it('answers a directory pick with the folder the dialog returned, opened at the requested one', async () => {
+    const pick = vi.fn<DirectoryPicker['pick']>().mockResolvedValue('D:\\Модели\\Новые');
+    const { app } = await createTestApi({ overrides: { directoryPicker: { pick } } });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/runtime/pick-directory',
+      payload: { initialPath: 'D:\\Модели’' },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ path: 'D:\\Модели\\Новые' });
+    expect(pick).toHaveBeenCalledExactlyOnceWith('D:\\Модели’', { signal: expect.any(AbortSignal) });
+  });
+
+  it('answers a canceled directory pick with a null path', async () => {
+    const pick = vi.fn<DirectoryPicker['pick']>().mockResolvedValue(null);
+    const { app } = await createTestApi({ overrides: { directoryPicker: { pick } } });
+    const response = await app.inject({ method: 'POST', url: '/api/runtime/pick-directory', payload: {} });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ path: null });
+    expect(pick).toHaveBeenCalledExactlyOnceWith('', { signal: expect.any(AbortSignal) });
+  });
+
+  it('stops a directory pick when the client disconnects, and logs it as a disconnect, not as a server error', async () => {
+    const opened = createDeferred();
+    const directoryPicker: DirectoryPicker = {
+      pick: (_initialPath, { signal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason));
+          opened.resolve();
+        }),
+    };
+    const testApi = await createTestApi({ overrides: { directoryPicker } });
+    const client = openSocketRequest(`${await testApi.listen()}/api/runtime/pick-directory`, {});
+    await opened.promise;
+    const outcome = clientDisconnectOutcome(testApi.logs);
+
+    await client.disconnect();
+
+    expect(await outcome).toMatchObject({ level: 'info', msg: CLIENT_DISCONNECT_LOG_MESSAGE });
+    expect(testApi.logs.lines.filter((line) => line.level === 'error')).toEqual([]);
+  });
+
+  it('sends PowerShell the same command line whatever path the caller of the directory pick names', async () => {
+    const commandRunner = vi.fn<CommandRunner>().mockResolvedValue({ exitCode: 0, stderr: '', stdout: '' });
+    const { app } = await createTestApi({
+      overrides: { directoryPicker: createNativeDirectoryPicker({ commandRunner, platform: 'win32' }) },
+    });
+
+    for (const quote of ['', '\u2018', '\u2019', '\u201a', '\u201b', "'", '"']) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/runtime/pick-directory',
+        payload: { initialPath: `D:\\Модели${quote}; Write-Output INJECTED; #` },
+      });
+
+      expect(response.statusCode).toBe(200);
+    }
+
+    const commandLines = commandRunner.mock.calls.map(([command, args]) => [command, ...args].join(' '));
+
+    expect(commandLines).toHaveLength(7);
+    expect(new Set(commandLines).size).toBe(1);
+    expect(commandLines[0]).not.toContain('INJECTED');
   });
 
   it('rejects blank models directory entries in the config command', async () => {

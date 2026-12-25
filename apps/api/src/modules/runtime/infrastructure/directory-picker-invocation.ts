@@ -1,22 +1,14 @@
+import { PathPickerUnsupportedError } from '../application/runtime-errors.js';
 import type { PickerTool } from './directory-picker-outcome.js';
-
-export const PICKER_INITIAL_PATH_ENV = 'IMMERSION_PICKER_INITIAL_PATH';
-
-export class PathPickerUnsupportedError extends Error {
-  constructor() {
-    super('Native directory picker is not available on this platform.');
-    this.name = 'PathPickerUnsupportedError';
-  }
-}
+import { PowerShellScript } from './powershell-script.js';
 
 export interface PickerInvocation {
-  args: string[];
-  command: PickerTool;
-  env: NodeJS.ProcessEnv;
+  readonly args: readonly string[];
+  readonly command: PickerTool;
+  readonly input: string;
 }
 
-const FOREGROUND_HELPER = `
-Add-Type -AssemblyName System.Windows.Forms
+const WINDOWS_PICKER_SCRIPT = PowerShellScript.constant`Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System;
@@ -47,76 +39,52 @@ $owner.StartPosition = 'Manual'
 $owner.Location = New-Object System.Drawing.Point(-4000, -4000)
 $owner.Show()
 [ImmersionForeground]::Claim($owner.Handle)
+$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+if ($ImmersionInput) { $dialog.SelectedPath = $ImmersionInput }
+$result = $dialog.ShowDialog($owner)
+$owner.Close()
+if ($result -eq 'OK') { $dialog.SelectedPath }
 `;
 
-function withInitialPath(baseEnv: NodeJS.ProcessEnv, initialPath: string): NodeJS.ProcessEnv {
-  const env = { ...baseEnv };
+const MAC_PICKER_SCRIPT = ['-e', 'POSIX path of (choose folder)'];
+const MAC_PICKER_SCRIPT_AT_LOCATION = [
+  '-e',
+  'on run argv',
+  '-e',
+  'return POSIX path of (choose folder default location POSIX file (last item of argv))',
+  '-e',
+  'end run',
+];
 
-  delete env[PICKER_INITIAL_PATH_ENV];
-
-  if (initialPath) {
-    env[PICKER_INITIAL_PATH_ENV] = initialPath;
-  }
-
-  return env;
-}
-
-export function buildWindowsPickerInvocation(initialPath: string, baseEnv: NodeJS.ProcessEnv): PickerInvocation {
-  const script = [
-    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
-    "$ErrorActionPreference = 'Stop'",
-    FOREGROUND_HELPER,
-    '$dialog = New-Object System.Windows.Forms.FolderBrowserDialog',
-    `$initialPath = $env:${PICKER_INITIAL_PATH_ENV}`,
-    'if ($initialPath) { $dialog.SelectedPath = $initialPath }',
-    '$result = $dialog.ShowDialog($owner)',
-    '$owner.Close()',
-    "if ($result -eq 'OK') { $dialog.SelectedPath }",
-  ].join('\n');
-
+function buildMacPickerInvocation(initialPath: string): PickerInvocation {
   return {
-    args: ['-NoProfile', '-STA', '-Command', script],
-    command: 'powershell',
-    env: withInitialPath(baseEnv, initialPath),
-  };
-}
-
-export function buildMacPickerInvocation(initialPath: string, baseEnv: NodeJS.ProcessEnv): PickerInvocation {
-  const location = initialPath ? ` default location POSIX file (system attribute "${PICKER_INITIAL_PATH_ENV}")` : '';
-
-  return {
-    args: ['-e', `POSIX path of (choose folder${location})`],
+    args: initialPath ? [...MAC_PICKER_SCRIPT_AT_LOCATION, '--', initialPath] : MAC_PICKER_SCRIPT,
     command: 'osascript',
-    env: withInitialPath(baseEnv, initialPath),
+    input: '',
   };
 }
 
-export function buildLinuxPickerInvocation(initialPath: string, baseEnv: NodeJS.ProcessEnv): PickerInvocation {
+function buildLinuxPickerInvocation(initialPath: string): PickerInvocation {
   const args = ['--file-selection', '--directory'];
 
   if (initialPath) {
     args.push(`--filename=${initialPath.endsWith('/') ? initialPath : `${initialPath}/`}`);
   }
 
-  return { args, command: 'zenity', env: baseEnv };
+  return { args, command: 'zenity', input: '' };
 }
 
-export function buildPickerInvocation(
-  platform: NodeJS.Platform,
-  initialPath: string,
-  // biome-ignore lint/style/noProcessEnv: the dialog process must inherit PATH, SystemRoot and DISPLAY
-  baseEnv: NodeJS.ProcessEnv = process.env,
-): PickerInvocation {
+export function buildPickerInvocation(platform: NodeJS.Platform, initialPath: string): PickerInvocation {
   if (platform === 'win32') {
-    return buildWindowsPickerInvocation(initialPath, baseEnv);
+    return WINDOWS_PICKER_SCRIPT.invocation(initialPath);
   }
 
   if (platform === 'darwin') {
-    return buildMacPickerInvocation(initialPath, baseEnv);
+    return buildMacPickerInvocation(initialPath);
   }
 
   if (platform === 'linux') {
-    return buildLinuxPickerInvocation(initialPath, baseEnv);
+    return buildLinuxPickerInvocation(initialPath);
   }
 
   throw new PathPickerUnsupportedError();
