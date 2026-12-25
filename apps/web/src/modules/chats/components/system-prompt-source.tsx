@@ -79,10 +79,10 @@ export function SystemPromptSource({ form, worldNotes }: SystemPromptSourceProps
 
   return (
     <div className="col gap-6">
-      <label htmlFor="chat-system-prompt-source" style={{ fontSize: 'var(--fz-sm)', fontWeight: 600 }}>
+      <label className="rp__section-title" htmlFor="chat-system-prompt-source">
         Системный промпт
       </label>
-      <span className="muted" style={{ fontSize: 'var(--fz-2xs)', lineHeight: 1.5 }}>
+      <span className="muted rp__help">
         Конструктор собирает промпт из персонажа, сценария и лорбуков. Промпт из библиотеки копируется в чат и уходит
         как есть.
       </span>
@@ -114,9 +114,8 @@ export function SystemPromptSource({ form, worldNotes }: SystemPromptSourceProps
 
       {pendingChoice !== null ? (
         <div
-          className={losesChatText ? 'alert alert--warn col gap-8' : 'col gap-8'}
+          className={losesChatText ? 'alert alert--warn col gap-8 rp__confirm' : 'col gap-8 rp__confirm'}
           role={losesChatText ? 'alert' : undefined}
-          style={{ borderRadius: 8, fontSize: 'var(--fz-2xs)' }}
         >
           {losesChatText ? <span>Текст промпта в этом чате будет заменён, правки пропадут.</span> : null}
           <div className="row gap-6">
@@ -177,7 +176,7 @@ export function SystemPromptSource({ form, worldNotes }: SystemPromptSourceProps
       ) : null}
 
       {errorText ? (
-        <span role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--fz-2xs)' }}>
+        <span className="error-line error-line--small" role="alert">
           {errorText}
         </span>
       ) : null}

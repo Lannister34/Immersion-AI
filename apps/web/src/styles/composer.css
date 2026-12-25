@@ -26,6 +26,10 @@
   font-size: var(--fz-xs);
 }
 
+.composer__notice {
+  font-size: var(--fz-2xs);
+}
+
 @media (max-width: 767px) {
   .composer {
     grid-template-columns: auto minmax(0, 1fr) auto;

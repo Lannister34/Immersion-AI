@@ -41,7 +41,7 @@ export function ChatHeader({
   return (
     <div className="row gap-12 chat-header">
       <Avatar name={characterName} size={36} url={avatarUrl} />
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div className="chat-header__text">
         {isEditingTitle ? (
           <ChatTitleEditor
             canGenerateTitle={canGenerateTitle}
@@ -53,10 +53,8 @@ export function ChatHeader({
             title={title}
           />
         ) : (
-          <div className="row gap-6" style={{ alignItems: 'center' }}>
-            <h1 className="truncate" style={{ fontSize: 'var(--fz-md)', fontWeight: 600, margin: 0 }}>
-              {title}
-            </h1>
+          <div className="row gap-6">
+            <h1 className="truncate chat-header__title">{title}</h1>
             <button
               className="chat-header__rename"
               onClick={() => setIsEditingTitle(true)}
@@ -67,11 +65,11 @@ export function ChatHeader({
             </button>
           </div>
         )}
-        <div className="muted row gap-6" style={{ alignItems: 'center', fontSize: 'var(--fz-xs)' }}>
+        <div className="muted row gap-6 chat-header__meta">
           <span>
             {pluralRu(messageCount, ['сообщение', 'сообщения', 'сообщений'])} · изменён {formatRelative(updatedAt)}
           </span>
-          {errorMessage ? <span style={{ color: 'var(--danger)' }}>{errorMessage}</span> : null}
+          {errorMessage ? <span className="error-line">{errorMessage}</span> : null}
         </div>
       </div>
       {stats ? <ContextMeter stats={stats} /> : null}

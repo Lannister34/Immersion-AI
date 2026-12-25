@@ -26,9 +26,9 @@ export function WorldNotesSection({ editor }: WorldNotesSectionProps) {
     (notes.behindTranscript || notes.coveredMessageCount !== null || updateState === 'failed');
 
   return (
-    <div className="col gap-8" style={{ borderTop: '1px solid var(--hairline)', paddingTop: 14 }}>
-      <div className="row gap-6" style={{ alignItems: 'center' }}>
-        <label className="row gap-8" htmlFor="chat-world-notes-enabled" style={{ alignItems: 'center' }}>
+    <div className="col gap-8 rp__section">
+      <div className="row gap-6">
+        <label className="row gap-8" htmlFor="chat-world-notes-enabled">
           <input
             aria-describedby="chat-world-notes-hint"
             checked={notes.enabled}
@@ -37,22 +37,16 @@ export function WorldNotesSection({ editor }: WorldNotesSectionProps) {
             onChange={(event) => editor.setEnabled(event.currentTarget.checked)}
             type="checkbox"
           />
-          <span style={{ fontSize: 'var(--fz-sm)', fontWeight: 600 }}>Вести заметки мира</span>
+          <span className="rp__section-title">Вести заметки мира</span>
         </label>
         {editor.draft !== null ? <MarkDot title="Есть несохранённые правки" /> : null}
       </div>
-      <span className="muted" id="chat-world-notes-hint" style={{ fontSize: 'var(--fz-2xs)', lineHeight: 1.5 }}>
+      <span className="muted rp__help" id="chat-world-notes-hint">
         Модель сама записывает мир, персонажей, места и сюжетные линии и сверяется с ними в каждом ответе. Править их не
         нужно.
       </span>
-      <div className="row gap-6" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
-        <span
-          role="status"
-          style={{
-            color: updateState === 'failed' ? 'var(--danger)' : 'var(--muted-dim)',
-            fontSize: 'var(--fz-2xs)',
-          }}
-        >
+      <div className="row gap-6 rp__actions">
+        <span className={updateState === 'failed' ? 'error-line error-line--small' : 'dim rp__note'} role="status">
           {worldNotesStatusText(notes, updates.status)}
         </span>
         {canRefresh ? (
@@ -75,13 +69,13 @@ export function WorldNotesSection({ editor }: WorldNotesSectionProps) {
           type="button"
         >
           <ChevronRightIcon className="chevron" size={13} />
-          <span style={{ fontSize: 'var(--fz-xs)' }}>{isOpen ? 'Скрыть заметки' : 'Показать заметки'}</span>
+          <span className="disclosure__caption">{isOpen ? 'Скрыть заметки' : 'Показать заметки'}</span>
         </button>
       ) : null}
 
       {canOpen && isOpen ? (
         <>
-          <label htmlFor="chat-world-notes-text" style={{ fontSize: 'var(--fz-xs)', fontWeight: 600 }}>
+          <label className="context-tab__field-title" htmlFor="chat-world-notes-text">
             Заметки
           </label>
           <textarea
@@ -95,11 +89,11 @@ export function WorldNotesSection({ editor }: WorldNotesSectionProps) {
             rows={10}
             value={editor.text}
           />
-          <span className="muted" style={{ fontSize: 'var(--fz-2xs)' }}>
+          <span className="muted rp__note">
             {editor.text.length} / {WORLD_NOTES_TEXT_MAX_LENGTH} · модель дополняет и переписывает этот текст
           </span>
 
-          <label htmlFor="chat-world-notes-pinned" style={{ fontSize: 'var(--fz-xs)', fontWeight: 600 }}>
+          <label className="context-tab__field-title" htmlFor="chat-world-notes-pinned">
             Закреплено вами
           </label>
           <textarea
@@ -113,16 +107,12 @@ export function WorldNotesSection({ editor }: WorldNotesSectionProps) {
             rows={3}
             value={editor.pinned}
           />
-          <span className="muted" style={{ fontSize: 'var(--fz-2xs)' }}>
+          <span className="muted rp__note">
             {editor.pinned.length} / {WORLD_NOTES_PINNED_MAX_LENGTH} · модель это не меняет
           </span>
 
           {editor.hasConflict ? (
-            <div
-              className="alert alert--warn col gap-8"
-              role="alert"
-              style={{ borderRadius: 8, fontSize: 'var(--fz-2xs)' }}
-            >
+            <div className="alert alert--warn col gap-8 rp__confirm" role="alert">
               <span>Заметки изменились, пока вы их правили.</span>
               <div className="row gap-6">
                 <button
@@ -167,12 +157,12 @@ export function WorldNotesSection({ editor }: WorldNotesSectionProps) {
         </>
       ) : null}
       {editor.error ? (
-        <span role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--fz-2xs)' }}>
+        <span className="error-line error-line--small" role="alert">
           {getApiErrorMessage(editor.error, 'Не удалось сохранить заметки.')}
         </span>
       ) : null}
       {updates.refreshError ? (
-        <span role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--fz-2xs)' }}>
+        <span className="error-line error-line--small" role="alert">
           {getApiErrorMessage(updates.refreshError, 'Не удалось запустить обновление заметок.')}
         </span>
       ) : null}

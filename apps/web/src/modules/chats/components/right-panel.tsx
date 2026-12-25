@@ -63,8 +63,8 @@ export function RightPanel({
   return (
     <aside className="rp">
       <div className="rp__head">
-        <strong style={{ fontSize: 'var(--fz-md)' }}>Настройки чата</strong>
-        <div className="row gap-4" style={{ alignItems: 'center' }}>
+        <strong className="rp__title">Настройки чата</strong>
+        <div className="row gap-4">
           <PanelResizeHandle />
           <button className="btn btn--icon" onClick={onClose} title="Скрыть панель" type="button">
             <XIcon size={14} />

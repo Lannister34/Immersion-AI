@@ -35,7 +35,12 @@
   border-bottom: 0;
 }
 
+.rp-param__label {
+  min-width: 0;
+}
+
 .rp-param__name {
+  display: block;
   font-size: var(--fz-sm);
   font-weight: 500;
   color: var(--muted);
@@ -46,9 +51,14 @@
 }
 
 .rp-param__hint {
+  display: block;
   font-size: var(--fz-2xs);
   line-height: 1.4;
   color: var(--muted-dim);
+}
+
+.rp-param__hint--warn {
+  color: var(--warn);
 }
 
 .rp-param__value {

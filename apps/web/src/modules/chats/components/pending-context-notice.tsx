@@ -50,9 +50,9 @@ export function PendingContextNotice(props: PendingContextNoticeProps) {
   const block = describeBlock(props);
 
   return (
-    <div className="card col gap-6" role="status" style={{ borderColor: 'var(--warn)', marginBottom: 8, padding: 10 }}>
-      <span style={{ fontSize: 'var(--fz-xs)' }}>{describeContext(props)}</span>
-      <div className="row gap-8" style={{ alignItems: 'center' }}>
+    <div className="card col gap-6 model-tab__pending-context" role="status">
+      <span className="model-tab__pending-context-text">{describeContext(props)}</span>
+      <div className="row gap-8">
         <button
           className="btn btn--xs btn--ghost-bordered"
           disabled={block !== null || isRestarting}
@@ -61,16 +61,10 @@ export function PendingContextNotice(props: PendingContextNoticeProps) {
         >
           {isRestarting ? 'Перезапускаем модель…' : 'Применить'}
         </button>
-        {block ? (
-          <span className="muted" style={{ fontSize: 'var(--fz-2xs)' }}>
-            {block}
-          </span>
-        ) : null}
+        {block ? <span className="muted rp__note">{block}</span> : null}
       </div>
       {props.error ? (
-        <span style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)' }}>
-          {getApiErrorMessage(props.error, 'Не удалось применить контекст.')}
-        </span>
+        <span className="error-line">{getApiErrorMessage(props.error, 'Не удалось применить контекст.')}</span>
       ) : null}
     </div>
   );

@@ -60,35 +60,16 @@ const CHAT_SKELETON_ROW_COUNT = 4;
 
 function ChatListSkeleton() {
   return (
-    <div
-      style={{
-        display: 'grid',
-        gap: 1,
-        background: 'var(--hairline)',
-        border: '1px solid var(--hairline)',
-        borderRadius: 'var(--r-md)',
-        overflow: 'hidden',
-      }}
-    >
+    <div className="chat-list">
       {Array.from({ length: CHAT_SKELETON_ROW_COUNT }, (_, i) => (
-        <div
-          key={i}
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '40px minmax(0, 1.2fr) minmax(0, 2fr) 100px 80px',
-            gap: 14,
-            alignItems: 'center',
-            padding: '12px 14px',
-            background: 'var(--bg)',
-          }}
-        >
-          <div className="avatar avatar--36" style={{ opacity: 0.4 }} />
-          <div className="col" style={{ gap: 6 }}>
-            <div style={{ height: 10, width: '40%', background: 'var(--surface-2)', borderRadius: 4 }} />
-            <div style={{ height: 8, width: '70%', background: 'var(--surface-2)', borderRadius: 4 }} />
+        <div className="chat-row-skeleton" key={i}>
+          <div className="avatar avatar--36 chat-row-skeleton__avatar" />
+          <div className="col gap-6">
+            <div className="chat-row-skeleton__line chat-row-skeleton__line--name" />
+            <div className="chat-row-skeleton__line chat-row-skeleton__line--subline" />
           </div>
-          <div style={{ height: 10, width: '90%', background: 'var(--surface-2)', borderRadius: 4 }} />
-          <div style={{ height: 10, width: 50, background: 'var(--surface-2)', borderRadius: 4, marginLeft: 'auto' }} />
+          <div className="chat-row-skeleton__line chat-row-skeleton__line--preview" />
+          <div className="chat-row-skeleton__line chat-row-skeleton__line--time" />
           <div />
         </div>
       ))}

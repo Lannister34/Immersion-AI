@@ -42,7 +42,7 @@ export function ChatTitleEditor({
   };
 
   return (
-    <div className="row gap-8" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+    <div className="row gap-8 chat-title-editor">
       <input
         aria-label="Название чата"
         autoComplete="off"
@@ -75,7 +75,7 @@ export function ChatTitleEditor({
         Готово
       </button>
       {canGenerateTitle ? (
-        <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
+        <span className="muted chat-title-editor__hint">
           или{' '}
           <button
             className="chat-title-editor__generate"
@@ -85,7 +85,6 @@ export function ChatTitleEditor({
               onGenerateTitle();
             }}
             onMouseDown={(event) => event.preventDefault()}
-            style={{ color: 'var(--accent)' }}
             type="button"
           >
             <SparkleIcon size={11} /> {isGeneratingTitle ? 'генерируем…' : 'сгенерировать по переписке'}

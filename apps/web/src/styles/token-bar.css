@@ -8,6 +8,7 @@
 }
 
 .tokenbar__track {
+  display: block;
   height: 4px;
   background: var(--surface-3);
   border-radius: 999px;
@@ -15,6 +16,7 @@
 }
 
 .tokenbar__fill {
+  display: block;
   height: 100%;
   background: var(--accent);
   border-radius: 999px;

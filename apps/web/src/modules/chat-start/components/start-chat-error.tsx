@@ -8,10 +8,7 @@ export function StartChatError({ message }: StartChatErrorProps) {
   }
 
   return (
-    <div
-      role="alert"
-      style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)', marginTop: 4, overflowWrap: 'anywhere' }}
-    >
+    <div className="error-line mt-4 start-chat-error" role="alert">
       {message}
     </div>
   );

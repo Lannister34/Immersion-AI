@@ -38,6 +38,16 @@
   margin: 0 auto;
 }
 
+.chat-screen__stale-edit {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  font-size: var(--fz-sm);
+}
+
+.chat-screen__stale-edit-text {
+  margin-right: auto;
+}
+
 @media (max-width: 767px) {
   .chat-screen__session {
     grid-template-rows: minmax(0, 1fr) auto;

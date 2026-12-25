@@ -29,7 +29,7 @@ export function ContextTab({
   const promptMode = systemPromptMode(form.draft);
 
   return (
-    <div className="col gap-16" style={{ padding: 14 }}>
+    <div className="col gap-16 rp__content">
       <ChatBindings
         characterAvatarUrl={characterAvatarUrl}
         characterId={characterId}
@@ -41,13 +41,11 @@ export function ContextTab({
       <SystemPromptSource form={form} worldNotes={worldNotes} />
 
       <div className="col gap-6">
-        <label className="row gap-6" htmlFor="chat-additional-instructions" style={{ alignItems: 'center' }}>
-          <span style={{ fontSize: 'var(--fz-sm)', fontWeight: 600 }}>Дополнительные инструкции</span>
+        <label className="row gap-6" htmlFor="chat-additional-instructions">
+          <span className="rp__section-title">Дополнительные инструкции</span>
           {hasInstructions ? <MarkDot title="Заданы для этого чата" /> : null}
         </label>
-        <span className="muted" style={{ fontSize: 'var(--fz-2xs)', lineHeight: 1.5 }}>
-          Добавляются к промпту в конце — не заменяют ни персонажа, ни сценарий.
-        </span>
+        <span className="muted rp__help">Добавляются к промпту в конце — не заменяют ни персонажа, ни сценарий.</span>
         <textarea
           autoComplete="off"
           className="textarea context-tab__instructions"
@@ -62,7 +60,7 @@ export function ContextTab({
           value={form.draft.additionalInstructions}
         />
         {hasInstructions && promptMode !== 'constructor' ? (
-          <span style={{ color: 'var(--warn)', fontSize: 'var(--fz-2xs)' }}>
+          <span className="context-tab__unused-note">
             {promptMode === 'library'
               ? 'Сейчас не применяются: промпт взят из библиотеки.'
               : 'Сейчас не применяются: промпт переопределён вручную.'}

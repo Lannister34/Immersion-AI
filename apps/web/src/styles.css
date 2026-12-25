@@ -12,6 +12,7 @@
 @import "./styles/char-card.css";
 @import "./styles/char-row.css";
 @import "./styles/alert.css";
+@import "./styles/error-line.css";
 @import "./styles/menu-item.css";
 @import "./styles/confirm-delete.css";
 @import "./styles/page.css";
@@ -42,6 +43,7 @@
 @import "./styles/chat-phone-title.css";
 @import "./styles/chat-actions-menu.css";
 @import "./styles/chat-row.css";
+@import "./styles/start-chat-error.css";
 @import "./styles/new-chat-prompt-select.css";
 @import "./styles/editor-columns.css";
 @import "./styles/lorebook-row.css";
@@ -59,5 +61,6 @@
 @import "./styles/runtime-models.css";
 @import "./styles/runtime-model.css";
 @import "./styles/context-tab.css";
+@import "./styles/model-tab.css";
 @import "./styles/prompt-template-card.css";
 @import "./styles/server-logs.css";

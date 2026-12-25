@@ -1,8 +1,20 @@
+.chat-title-editor {
+  flex-wrap: wrap;
+}
+
 .chat-title-editor__input {
   border-color: var(--accent);
   font-size: var(--fz-md);
   font-weight: 600;
   width: 340px;
+}
+
+.chat-title-editor__hint {
+  font-size: var(--fz-xs);
+}
+
+.chat-title-editor__generate {
+  color: var(--accent);
 }
 
 @media (max-width: 767px) {

@@ -66,19 +66,18 @@ export function MessageEditor({
   };
 
   return (
-    <div className={bubbleClassName} style={{ display: 'grid', gap: 8, padding: 10 }}>
+    <div className={`${bubbleClassName} bubble--editing`}>
       <textarea
         autoComplete="off"
         autoFocus
-        className="textarea"
+        className="textarea bubble__editor"
         maxLength={CHAT_TEXT_LIMITS.messageEdit}
         onChange={(event) => onDraftChange(event.currentTarget.value)}
         onKeyDown={handleKeyDown}
         rows={Math.min(18, Math.max(4, draft.split('\n').length + 1))}
-        style={{ minHeight: 120, width: '100%', background: 'transparent', border: '1px solid var(--hairline)' }}
         value={draft}
       />
-      <div className="row gap-6" style={{ alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+      <div className="row gap-6 bubble__editor-actions">
         <span className="muted bubble-row__edit-hint">
           <span className="kbd">Ctrl</span>+<span className="kbd">Enter</span> сохранить ·{' '}
           <span className="kbd">Esc</span> отменить

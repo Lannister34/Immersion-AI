@@ -15,6 +15,11 @@
   color: white;
 }
 
+.avatar--user {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .avatar--card,
 .avatar--row {
   grid-template: 100% / 100%;
