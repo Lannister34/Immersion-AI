@@ -18,12 +18,12 @@ export interface ApplyRuntimeContextDependencies extends GetRuntimeOverviewDepen
   readonly generationActivity: GenerationActivity;
   readonly runtimeProcess: Pick<
     RuntimeProcess,
-    'getEngineInfo' | 'getState' | 'getVisionProjectorPath' | 'start' | 'waitUntilSettled'
+    'getEngineInfo' | 'getState' | 'getVisionProjectorPath' | 'renameModel' | 'start' | 'waitUntilSettled'
   >;
 }
 
 function readRunningLaunch(state: RuntimeStatusSnapshot, mmprojPath: string | null): RuntimeStartConfig {
-  if (state.status !== 'running' || state.modelPath === null) {
+  if (state.status !== 'running' || state.modelPath === null || state.model === null) {
     throw new RuntimeNotRunningError();
   }
 
@@ -33,6 +33,7 @@ function readRunningLaunch(state: RuntimeStatusSnapshot, mmprojPath: string | nu
 
   return {
     ...state.launchConfig,
+    modelName: state.model,
     modelPath: state.modelPath,
     port: state.port,
     ...(mmprojPath ? { mmprojPath } : {}),

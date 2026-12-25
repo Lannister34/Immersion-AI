@@ -284,7 +284,7 @@ describe('the preset context drives the built-in runtime', () => {
 
       expect(response.statusCode, response.body).toBe(200);
       expect(api().fakeRuntime().starts).toEqual([
-        { ...LAUNCH, contextSize: 48_000, modelPath: modelPath(), port: PORT },
+        { ...LAUNCH, contextSize: 48_000, modelName: MODEL_FILE, modelPath: modelPath(), port: PORT },
       ]);
       expect(overview.serverStatus).toMatchObject({
         launchConfig: { ...LAUNCH, contextSize: 48_000 },

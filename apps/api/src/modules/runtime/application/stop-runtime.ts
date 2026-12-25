@@ -4,7 +4,7 @@ import { type GetRuntimeOverviewDependencies, getRuntimeOverview } from './get-r
 import type { RuntimeProcess } from './runtime-process.js';
 
 export interface StopRuntimeDependencies extends GetRuntimeOverviewDependencies {
-  readonly runtimeProcess: Pick<RuntimeProcess, 'getEngineInfo' | 'getState' | 'stop'>;
+  readonly runtimeProcess: Pick<RuntimeProcess, 'getEngineInfo' | 'getState' | 'renameModel' | 'stop'>;
 }
 
 export async function stopRuntime(dependencies: StopRuntimeDependencies): Promise<RuntimeOverviewResponse> {
