@@ -4,30 +4,30 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 
-import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
-import { useEditorDraft } from '../../shared/drafts/use-editor-draft';
-import { formatRelative } from '../../shared/lib/format-relative';
-import { readImageUpload } from '../../shared/lib/read-image-upload';
-import { ConfirmDeleteControl } from '../../shared/ui/confirm-delete-control';
-import { DraftRestoredNotice } from '../../shared/ui/draft-restored-notice';
-import { ErrorBanner } from '../../shared/ui/error-banner';
-import { Field } from '../../shared/ui/field';
-import { ChatIcon, CopyIcon, SparkleIcon } from '../../shared/ui/icons';
-import { TemplateTextarea } from '../../shared/ui/template-textarea';
-import { Topbar } from '../../shared/ui/topbar';
-import { StartChatError, useStartChat } from '../chat-start';
+import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { useEditorDraft } from '../../../shared/drafts/use-editor-draft';
+import { formatRelative } from '../../../shared/lib/format-relative';
+import { readImageUpload } from '../../../shared/lib/read-image-upload';
+import { ConfirmDeleteControl } from '../../../shared/ui/confirm-delete-control';
+import { DraftRestoredNotice } from '../../../shared/ui/draft-restored-notice';
+import { ErrorBanner } from '../../../shared/ui/error-banner';
+import { Field } from '../../../shared/ui/field';
+import { ChatIcon, CopyIcon, SparkleIcon } from '../../../shared/ui/icons';
+import { TemplateTextarea } from '../../../shared/ui/template-textarea';
+import { Topbar } from '../../../shared/ui/topbar';
+import { StartChatError, useStartChat } from '../../chat-start';
 import {
   generateCharacterAvatarPrompt,
   generateCharacterDraft,
   generateCharacterField,
   useGenerationReadiness,
-} from '../generation';
-import { uploadCharacterAvatar } from './api/character-avatar';
-import { createCharacter, updateCharacter } from './api/save-character';
-import { CharacterAvatarUploader } from './avatar-uploader';
-import { useDeleteCharacter } from './mutations/use-delete-character';
-import { characterDetailQueryKey, characterDetailQueryOptions } from './queries/character-detail-query';
-import { characterListQueryKey } from './queries/character-list-query';
+} from '../../generation';
+import { uploadCharacterAvatar } from '../api/character-avatar';
+import { createCharacter, updateCharacter } from '../api/save-character';
+import { CharacterAvatarUploader } from '../components/avatar-uploader';
+import { useDeleteCharacter } from '../mutations/use-delete-character';
+import { characterDetailQueryKey, characterDetailQueryOptions } from '../queries/character-detail-query';
+import { characterListQueryKey } from '../queries/character-list-query';
 
 interface CharacterEditorScreenProps {
   characterId: string | null;

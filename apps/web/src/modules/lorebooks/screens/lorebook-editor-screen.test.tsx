@@ -2,11 +2,11 @@ import type { LorebookDetailDto } from '@immersion/contracts/lorebooks';
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { createEditorDraftStore, type EditorDraftStore } from '../../shared/drafts/editor-draft-store';
-import { createTestQueryClient } from '../../test-support/create-test-query-client';
-import { renderWithProviders } from '../../test-support/render-with-providers';
-import { stubFetch } from '../../test-support/stub-fetch';
-import { LorebookEditorScreen } from './editor';
+import { createEditorDraftStore, type EditorDraftStore } from '../../../shared/drafts/editor-draft-store';
+import { createTestQueryClient } from '../../../test-support/create-test-query-client';
+import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { stubFetch } from '../../../test-support/stub-fetch';
+import { LorebookEditorScreen } from './lorebook-editor-screen';
 
 const RESTORED_NOTICE = 'Восстановлен несохранённый черновик.';
 const NO_ENTRIES = 'Записей пока нет.';

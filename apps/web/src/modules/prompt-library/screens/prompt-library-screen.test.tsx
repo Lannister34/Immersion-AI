@@ -2,9 +2,9 @@ import type { LibraryPromptSummaryDto } from '@immersion/contracts/prompt-librar
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { renderWithProviders } from '../../test-support/render-with-providers';
-import { stubFetch } from '../../test-support/stub-fetch';
-import type { LibraryPromptChatStarter } from './library-prompt-chat-starter';
+import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { stubFetch } from '../../../test-support/stub-fetch';
+import type { LibraryPromptChatStarter } from '../view-models/library-prompt-chat-starter';
 import { PromptLibraryScreen } from './prompt-library-screen';
 
 const LISTED: LibraryPromptSummaryDto = {

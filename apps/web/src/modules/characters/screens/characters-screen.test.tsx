@@ -1,10 +1,10 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { blockBrowserStorage } from '../../test-support/block-browser-storage';
-import { renderWithProviders } from '../../test-support/render-with-providers';
-import { stubFetch } from '../../test-support/stub-fetch';
-import { CharactersScreen } from './index';
+import { blockBrowserStorage } from '../../../test-support/block-browser-storage';
+import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { stubFetch } from '../../../test-support/stub-fetch';
+import { CharactersScreen } from './characters-screen';
 
 const VIEW_MODE_KEY = 'immersion.characters.view-mode';
 
