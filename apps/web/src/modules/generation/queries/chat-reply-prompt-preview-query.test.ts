@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { buildChatReplyPromptPreview } from '../../../test-support/chat-reply-prompt-preview-fixture';
 import { createTestQueryClient } from '../../../test-support/create-test-query-client';
+import { waitUntilPasses } from '../../../test-support/wait-until-passes';
 import { previewChatReplyPrompt } from '../api/preview-chat-reply-prompt';
 import { chatReplyPromptPreviewQueryOptions } from './chat-reply-prompt-preview-query';
 
@@ -57,18 +58,18 @@ describe('chatReplyPromptPreviewQueryOptions', () => {
     const observer = new QueryObserver(createTestQueryClient(), chatReplyPromptPreviewQueryOptions(CHAT_ID, 'Прив'));
     const unsubscribe = observer.subscribe(() => undefined);
 
-    await vi.waitFor(() => expect(previews.requestedDrafts()).toEqual(['Прив']));
+    await waitUntilPasses(() => expect(previews.requestedDrafts()).toEqual(['Прив']));
     previews.resolve('Прив', 100);
-    await vi.waitFor(() => expect(estimateOf(observer.getCurrentResult())).toBe(100));
+    await waitUntilPasses(() => expect(estimateOf(observer.getCurrentResult())).toBe(100));
 
     observer.setOptions(chatReplyPromptPreviewQueryOptions(CHAT_ID, 'Привет, капитан'));
 
     expect(estimateOf(observer.getCurrentResult())).toBe(100);
     expect(observer.getCurrentResult().isPlaceholderData).toBe(true);
 
-    await vi.waitFor(() => expect(previews.requestedDrafts()).toEqual(['Прив', 'Привет, капитан']));
+    await waitUntilPasses(() => expect(previews.requestedDrafts()).toEqual(['Прив', 'Привет, капитан']));
     previews.resolve('Привет, капитан', 140);
-    await vi.waitFor(() => expect(estimateOf(observer.getCurrentResult())).toBe(140));
+    await waitUntilPasses(() => expect(estimateOf(observer.getCurrentResult())).toBe(140));
     expect(observer.getCurrentResult().isPlaceholderData).toBe(false);
 
     unsubscribe();
@@ -79,17 +80,17 @@ describe('chatReplyPromptPreviewQueryOptions', () => {
     const observer = new QueryObserver(createTestQueryClient(), chatReplyPromptPreviewQueryOptions(CHAT_ID));
     const unsubscribe = observer.subscribe(() => undefined);
 
-    await vi.waitFor(() => expect(previews.requestedDrafts()).toEqual(['']));
+    await waitUntilPasses(() => expect(previews.requestedDrafts()).toEqual(['']));
     previews.resolve('', 90);
-    await vi.waitFor(() => expect(estimateOf(observer.getCurrentResult())).toBe(90));
+    await waitUntilPasses(() => expect(estimateOf(observer.getCurrentResult())).toBe(90));
 
     observer.setOptions(chatReplyPromptPreviewQueryOptions(CHAT_ID, 'Держим курс'));
 
     expect(observer.getCurrentResult().data).toBeUndefined();
 
-    await vi.waitFor(() => expect(previews.requestedDrafts()).toEqual(['', 'Держим курс']));
+    await waitUntilPasses(() => expect(previews.requestedDrafts()).toEqual(['', 'Держим курс']));
     previews.resolve('Держим курс', 120);
-    await vi.waitFor(() => expect(estimateOf(observer.getCurrentResult())).toBe(120));
+    await waitUntilPasses(() => expect(estimateOf(observer.getCurrentResult())).toBe(120));
 
     unsubscribe();
   });
@@ -101,9 +102,9 @@ describe('chatReplyPromptPreviewQueryOptions', () => {
     const steadyEstimates: (number | undefined)[] = [];
     const unsubscribeSteady = steadyObserver.subscribe((result) => steadyEstimates.push(estimateOf(result)));
 
-    await vi.waitFor(() => expect(previews.requestedDrafts()).toEqual(['']));
+    await waitUntilPasses(() => expect(previews.requestedDrafts()).toEqual(['']));
     previews.resolve('', 90);
-    await vi.waitFor(() => expect(estimateOf(steadyObserver.getCurrentResult())).toBe(90));
+    await waitUntilPasses(() => expect(estimateOf(steadyObserver.getCurrentResult())).toBe(90));
     steadyEstimates.length = 0;
 
     const draftObserver = new QueryObserver(queryClient, chatReplyPromptPreviewQueryOptions(CHAT_ID, 'Д'));
@@ -114,9 +115,9 @@ describe('chatReplyPromptPreviewQueryOptions', () => {
       ['Держим курс на маяк', 130],
     ] as const) {
       draftObserver.setOptions(chatReplyPromptPreviewQueryOptions(CHAT_ID, draft));
-      await vi.waitFor(() => expect(previews.requestedDrafts()).toContain(draft));
+      await waitUntilPasses(() => expect(previews.requestedDrafts()).toContain(draft));
       previews.resolve(draft, finalTotal);
-      await vi.waitFor(() => expect(estimateOf(draftObserver.getCurrentResult())).toBe(finalTotal));
+      await waitUntilPasses(() => expect(estimateOf(draftObserver.getCurrentResult())).toBe(finalTotal));
     }
 
     expect(steadyEstimates).toEqual([]);
