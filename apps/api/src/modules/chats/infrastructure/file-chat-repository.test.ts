@@ -7,7 +7,7 @@ import { createKeyedSerialQueue } from '../../../platform/concurrency/keyed-seri
 import { FileNameUnavailableError } from '../../../platform/storage/exclusive-file.js';
 import { RenameStillLockedError } from '../../../platform/storage/rename-with-retry.js';
 import { type CapturingLogger, createCapturingLogger } from '../../../test-support/capturing-logger.js';
-import { failFileStatOf } from '../../../test-support/failing-file-stat.js';
+import { failFileStatOf } from '../../../test-support/failing-file-operations.js';
 import { readStoredChatFile } from '../../../test-support/stored-chat-file.js';
 import { createTemporaryProject } from '../../../test-support/temporary-project.js';
 import { transcriptPreconditionOf } from '../application/transcript-precondition-of.js';

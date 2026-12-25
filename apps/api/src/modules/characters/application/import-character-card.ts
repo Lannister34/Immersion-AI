@@ -1,6 +1,7 @@
 import type { CharacterDetailDto } from '@immersion/contracts/characters';
 
 import type { Clock } from '../../../platform/clock/clock.js';
+import type { LogPort } from '../../../platform/logging/log-port.js';
 import {
   InvalidCharacterCardError,
   readPngCharacterCard,
@@ -17,13 +18,28 @@ export interface ImportCharacterCardInput {
 
 export interface ImportCharacterCardDependencies {
   readonly characterAvatars: Pick<CharacterAvatarStore, 'versionOf' | 'write'>;
-  readonly characterCards: Pick<CharacterCardStore, 'create' | 'read'>;
+  readonly characterCards: Pick<CharacterCardStore, 'create' | 'delete' | 'read'>;
   readonly clock: Clock;
+  readonly logger: LogPort;
+}
+
+async function removeCardWithoutAvatar(
+  characterId: string,
+  { characterCards, logger }: Pick<ImportCharacterCardDependencies, 'characterCards' | 'logger'>,
+): Promise<void> {
+  try {
+    await characterCards.delete(characterId);
+  } catch (error) {
+    logger.error(
+      { characterId, err: error },
+      'Character import: failed to remove the card after its avatar could not be written; the card stays without an avatar',
+    );
+  }
 }
 
 export async function importCharacterCard(
   input: ImportCharacterCardInput,
-  { characterAvatars, characterCards, clock }: ImportCharacterCardDependencies,
+  { characterAvatars, characterCards, clock, logger }: ImportCharacterCardDependencies,
 ): Promise<CharacterDetailDto> {
   const lower = input.fileName.toLowerCase();
   if (!lower.endsWith('.png')) {
@@ -36,6 +52,7 @@ export async function importCharacterCard(
   }
 
   const card = readPngCharacterCard(pngBuffer);
+  const avatarBytes = stripPngCharacterCardChunks(pngBuffer);
 
   const created = await characterCards.create(
     {
@@ -51,7 +68,12 @@ export async function importCharacterCard(
     clock.now().toISOString(),
   );
 
-  await characterAvatars.write(created.id, stripPngCharacterCardChunks(pngBuffer), '.png');
+  try {
+    await characterAvatars.write(created.id, avatarBytes, '.png');
+  } catch (error) {
+    await removeCardWithoutAvatar(created.id, { characterCards, logger });
+    throw error;
+  }
 
   return getCharacter(created.id, { characterAvatars, characterCards });
 }

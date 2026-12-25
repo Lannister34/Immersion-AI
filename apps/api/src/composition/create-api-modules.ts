@@ -76,7 +76,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     runtimeEndpoint: { getRunningEndpoint: () => runtime.getRunningRuntimeEndpoint() },
     settingsDocument: userSettings,
   });
-  const characters = createCharactersModule({ characterAvatars, characterCards, chatStats: chatIndex, clock });
+  const characters = createCharactersModule({ characterAvatars, characterCards, chatStats: chatIndex, clock, logger });
   const lorebooks = createLorebooksModule({ lorebookStore });
   const scenarios = createScenariosModule({ clock, scenarioStore });
   const promptLibrary = createPromptLibraryModule({ clock, libraryPromptStore });
