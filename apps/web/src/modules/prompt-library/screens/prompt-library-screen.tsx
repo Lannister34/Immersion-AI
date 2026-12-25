@@ -18,6 +18,7 @@ import {
   libraryPromptListQueryKey,
   libraryPromptListQueryOptions,
 } from '../queries/library-prompt-queries';
+import { LIBRARY_PROMPT_SEARCH_PLACEHOLDER, searchLibraryPrompts } from '../view-models/library-prompt-catalog';
 import type { LibraryPromptChatStarter } from '../view-models/library-prompt-chat-starter';
 
 const SKELETON_CARD_COUNT = 3;
@@ -56,11 +57,7 @@ export function PromptLibraryScreen({ chatStarter }: PromptLibraryScreenProps) {
   };
 
   const items = query.data?.items ?? [];
-  const filtered = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    if (!needle) return items;
-    return items.filter((item) => `${item.name} ${item.preview}`.toLowerCase().includes(needle));
-  }, [items, search]);
+  const filtered = useMemo(() => searchLibraryPrompts(items, search), [items, search]);
 
   let subtitle = `${pluralRu(items.length, ['промпт', 'промпта', 'промптов'])} в библиотеке`;
   if (query.isLoading) subtitle = 'Загружаем промпты…';
@@ -86,7 +83,7 @@ export function PromptLibraryScreen({ chatStarter }: PromptLibraryScreenProps) {
     body = (
       <div className="empty">
         <h2>Ничего не найдено</h2>
-        <p>Поиск не дал совпадений по имени или тексту.</p>
+        <p>Поиск не дал совпадений по имени или началу текста.</p>
       </div>
     );
   } else {
@@ -150,7 +147,7 @@ export function PromptLibraryScreen({ chatStarter }: PromptLibraryScreenProps) {
                   aria-label="Поиск промптов"
                   autoComplete="off"
                   onChange={(event) => setSearch(event.currentTarget.value)}
-                  placeholder="Имя или текст…"
+                  placeholder={LIBRARY_PROMPT_SEARCH_PLACEHOLDER}
                   value={search}
                 />
               </div>

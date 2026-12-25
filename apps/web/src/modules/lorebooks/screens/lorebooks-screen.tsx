@@ -5,14 +5,19 @@ import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from 'rea
 
 import { ApiError } from '../../../shared/api/api-error';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { buildTagCloud, filterByTags, toggleTag } from '../../../shared/lib/catalog-tags';
 import { pluralRu } from '../../../shared/lib/plural';
 import { PlusIcon, SearchIcon, UploadIcon } from '../../../shared/ui/icons';
 import { Topbar } from '../../../shared/ui/topbar';
 import { createLorebook } from '../api/save-lorebook';
 import { LorebookRow } from '../components/lorebook-row';
 import { lorebookListQueryKey, lorebookListQueryOptions } from '../queries/lorebook-list-query';
-
-type LorebookSortMode = 'updated' | 'name' | 'entries';
+import {
+  LOREBOOK_ORDER,
+  LOREBOOK_SEARCH_PLACEHOLDER,
+  type LorebookSortMode,
+  searchLorebooks,
+} from '../view-models/lorebook-catalog';
 
 const SORT_LABELS: Record<LorebookSortMode, string> = {
   updated: 'Активность ↓',
@@ -122,36 +127,11 @@ export function LorebooksScreen() {
   };
 
   const items = query.data?.items ?? [];
-  const tagCloud = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const item of items) {
-      for (const tag of item.tags) {
-        counts.set(tag, (counts.get(tag) ?? 0) + 1);
-      }
-    }
-    return Array.from(counts.entries())
-      .sort((left, right) => right[1] - left[1])
-      .slice(0, 12);
-  }, [items]);
+  const tagCloud = useMemo(() => buildTagCloud(items), [items]);
   const filtered = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    const filteredItems = items.filter((item) => {
-      if (activeTags.length > 0 && !activeTags.every((tag) => item.tags.includes(tag))) return false;
-      if (!needle) return true;
-      const haystack = [item.name, ...item.tags].join(' ').toLowerCase();
-      return haystack.includes(needle);
-    });
-    const collator = new Intl.Collator('ru');
-    return [...filteredItems].sort((left, right) => {
-      if (sortMode === 'name') return collator.compare(left.name, right.name);
-      if (sortMode === 'entries') return right.entryCount - left.entryCount;
-      return right.updatedAt.localeCompare(left.updatedAt);
-    });
+    const matched = filterByTags(searchLorebooks(items, search), activeTags);
+    return [...matched].sort(LOREBOOK_ORDER[sortMode]);
   }, [items, search, activeTags, sortMode]);
-
-  const toggleTag = (tag: string) => {
-    setActiveTags((current) => (current.includes(tag) ? current.filter((value) => value !== tag) : [...current, tag]));
-  };
 
   const sortLabel = SORT_LABELS[sortMode];
   const handleCycleSort = () => {
@@ -264,7 +244,7 @@ export function LorebooksScreen() {
                 <input
                   autoComplete="off"
                   onChange={(event) => setSearch(event.currentTarget.value)}
-                  placeholder="Имя или ключ…"
+                  placeholder={LOREBOOK_SEARCH_PLACEHOLDER}
                   value={search}
                 />
               </div>
@@ -290,7 +270,7 @@ export function LorebooksScreen() {
                   className="filter-chip"
                   data-active={activeTags.includes(tag) ? 'true' : 'false'}
                   key={tag}
-                  onClick={() => toggleTag(tag)}
+                  onClick={() => setActiveTags((current) => toggleTag(current, tag))}
                   type="button"
                 >
                   {tag} <span className="dim">{count}</span>

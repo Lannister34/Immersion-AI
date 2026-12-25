@@ -113,4 +113,20 @@ describe('ChatListScreen', () => {
       fetch.mock.calls.filter(([input, init]) => init?.method === 'POST' && String(input) === '/api/chats/import'),
     ).toHaveLength(1);
   });
+
+  it('orders chats by title with numbers by value', async () => {
+    const titled = (id: string, title: string): ChatSummaryDto => ({ ...CREATED_CHAT, id, title });
+    stubFetch().mockImplementation((input) => {
+      const isChatList = String(input).startsWith('/api/chats');
+      return Promise.resolve(
+        Response.json({ items: isChatList ? [titled('chat-10', 'Глава 10'), titled('chat-2', 'Глава 2')] : [] }),
+      );
+    });
+    await renderWithProviders(<ChatListScreen characterFilter={null} />);
+    await screen.findByText('Глава 10');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Активность ↓' }));
+
+    expect(screen.getAllByText(/^Глава /u).map((element) => element.textContent)).toEqual(['Глава 2', 'Глава 10']);
+  });
 });

@@ -5,12 +5,19 @@ import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from 'rea
 
 import { ApiError } from '../../../shared/api/api-error';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { buildTagCloud, filterByTags, toggleTag } from '../../../shared/lib/catalog-tags';
 import { pluralRu } from '../../../shared/lib/plural';
 import { PlusIcon, SearchIcon, UploadIcon } from '../../../shared/ui/icons';
 import { Topbar } from '../../../shared/ui/topbar';
 import { createScenario } from '../api/save-scenario';
 import { ScenarioRow } from '../components/scenario-row';
 import { scenarioListQueryKey, scenarioListQueryOptions } from '../queries/scenario-list-query';
+import {
+  SCENARIO_ORDER,
+  SCENARIO_SEARCH_PLACEHOLDER,
+  type ScenarioSortMode,
+  searchScenarios,
+} from '../view-models/scenario-catalog';
 
 function scenarioCountLabel(count: number): string {
   return `${pluralRu(count, ['сценарий', 'сценария', 'сценариев'])} в библиотеке`;
@@ -49,7 +56,7 @@ export function ScenariosScreen() {
   const query = useQuery(scenarioListQueryOptions());
   const [search, setSearch] = useState('');
   const [activeTags, setActiveTags] = useState<readonly string[]>([]);
-  const [sortMode, setSortMode] = useState<'updated' | 'name'>('updated');
+  const [sortMode, setSortMode] = useState<ScenarioSortMode>('updated');
   const [importError, setImportError] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const importMutation = useMutation({
@@ -82,37 +89,12 @@ export function ScenariosScreen() {
   };
 
   const items = query.data?.items ?? [];
-  const tagCloud = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const item of items) {
-      for (const tag of item.tags) {
-        counts.set(tag, (counts.get(tag) ?? 0) + 1);
-      }
-    }
-    return Array.from(counts.entries())
-      .sort((left, right) => right[1] - left[1])
-      .slice(0, 12);
-  }, [items]);
+  const tagCloud = useMemo(() => buildTagCloud(items), [items]);
 
   const filtered = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    const tagFilter = activeTags;
-    const filteredItems = items.filter((item) => {
-      if (tagFilter.length > 0 && !tagFilter.every((tag) => item.tags.includes(tag))) return false;
-      if (!needle) return true;
-      const haystack = [item.name, item.preview ?? '', item.concept ?? '', ...item.tags].join(' ').toLowerCase();
-      return haystack.includes(needle);
-    });
-    const collator = new Intl.Collator('ru');
-    return [...filteredItems].sort((left, right) => {
-      if (sortMode === 'name') return collator.compare(left.name, right.name);
-      return right.updatedAt.localeCompare(left.updatedAt);
-    });
+    const matched = filterByTags(searchScenarios(items, search), activeTags);
+    return [...matched].sort(SCENARIO_ORDER[sortMode]);
   }, [items, search, activeTags, sortMode]);
-
-  const toggleTag = (tag: string) => {
-    setActiveTags((current) => (current.includes(tag) ? current.filter((value) => value !== tag) : [...current, tag]));
-  };
 
   let subtitle = scenarioCountLabel(items.length);
   if (query.isLoading) {
@@ -207,7 +189,7 @@ export function ScenariosScreen() {
                 <input
                   autoComplete="off"
                   onChange={(event) => setSearch(event.currentTarget.value)}
-                  placeholder="Имя, концепт, тег…"
+                  placeholder={SCENARIO_SEARCH_PLACEHOLDER}
                   value={search}
                 />
               </div>
@@ -237,7 +219,7 @@ export function ScenariosScreen() {
                   className="filter-chip"
                   data-active={activeTags.includes(tag) ? 'true' : 'false'}
                   key={tag}
-                  onClick={() => toggleTag(tag)}
+                  onClick={() => setActiveTags((current) => toggleTag(current, tag))}
                   type="button"
                 >
                   {tag} <span className="dim">{count}</span>
