@@ -5,6 +5,7 @@ import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { ErrorBanner } from '../../../shared/ui/error-banner';
 import { CheckIcon, PlusIcon, TrashIcon, XIcon } from '../../../shared/ui/icons';
 import { useDeleteSamplerPreset, useSetActiveSamplerPreset } from '../mutations/use-sampler-preset-mutations';
+import { chosenSamplerPreset } from '../view-models/chosen-sampler-preset';
 import { SamplerPresetEditor } from './sampler-preset-editor';
 
 export interface SamplerCardProps {
@@ -17,12 +18,7 @@ export function SamplerCard({ data }: SamplerCardProps) {
   const [isCreating, setIsCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const selectedPreset = isCreating
-    ? null
-    : (sampler.presets.find((preset) => preset.id === selectedId) ??
-      sampler.presets.find((preset) => preset.id === sampler.activePresetId) ??
-      sampler.presets[0] ??
-      null);
+  const selectedPreset = isCreating ? null : chosenSamplerPreset(sampler, selectedId);
 
   const deleteMutation = useDeleteSamplerPreset({
     onSuccess: () => {

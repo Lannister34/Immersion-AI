@@ -1,36 +1,21 @@
-import type {
-  SettingsOverviewResponse,
-  UpdateSettingsProfileCommand,
-  UpdateSettingsProfileResponse,
-} from '@immersion/contracts/settings';
+import type { UpdateSettingsProfileCommand, UpdateSettingsProfileResponse } from '@immersion/contracts/settings';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { invalidateChatSessionDerivedQueries } from '../../chats/data';
 import { updateSettingsProfile } from '../api/update-settings-profile';
-import { settingsOverviewQueryKey } from '../queries/settings-overview-query';
+import { applySettingsSnapshot, readCachedSettingsOverview } from '../queries/settings-overview-cache';
+import type { SettingsMutation, SettingsMutationOptions } from './settings-mutation';
 
-interface UseUpdateSettingsProfileOptions {
-  onSuccess?: (response: UpdateSettingsProfileResponse) => void;
-}
-
-export function useUpdateSettingsProfile(options: UseUpdateSettingsProfileOptions = {}) {
+export function useUpdateSettingsProfile(
+  options: SettingsMutationOptions<UpdateSettingsProfileResponse> = {},
+): SettingsMutation<UpdateSettingsProfileResponse, UpdateSettingsProfileCommand> {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: (command: UpdateSettingsProfileCommand) => updateSettingsProfile(command),
-    onSuccess: async (response) => {
+    onMutate: () => readCachedSettingsOverview(queryClient),
+    onSuccess: async (response, _command, sentFrom) => {
       options.onSuccess?.(response);
-      const cached = queryClient.getQueryData<SettingsOverviewResponse>(settingsOverviewQueryKey);
-      if (cached) {
-        queryClient.setQueryData<SettingsOverviewResponse>(settingsOverviewQueryKey, {
-          ...cached,
-          profile: response.profile,
-        });
-      }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: settingsOverviewQueryKey }),
-        invalidateChatSessionDerivedQueries(queryClient),
-      ]);
+      await applySettingsSnapshot(queryClient, { profile: response.profile }, sentFrom);
     },
   });
 }

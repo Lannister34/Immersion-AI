@@ -1,46 +1,24 @@
 import type {
   CreateSamplerPresetCommand,
+  DeleteSamplerPresetResponse,
   SamplerPresetMutationResponse,
-  SettingsOverviewResponse,
+  SetActiveSamplerPresetResponse,
   UpdateSamplerPresetCommand,
 } from '@immersion/contracts/settings';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { invalidateChatSessionDerivedQueries } from '../../chats/data';
 import {
   createSamplerPreset,
   deleteSamplerPreset,
   setActiveSamplerPreset,
   updateSamplerPreset,
 } from '../api/sampler-preset';
-import { settingsOverviewQueryKey } from '../queries/settings-overview-query';
-
-async function applySamplerUpdate(
-  queryClient: ReturnType<typeof useQueryClient>,
-  sampler: SettingsOverviewResponse['sampler'],
-) {
-  const cached = queryClient.getQueryData<SettingsOverviewResponse>(settingsOverviewQueryKey);
-  if (cached) {
-    queryClient.setQueryData<SettingsOverviewResponse>(settingsOverviewQueryKey, { ...cached, sampler });
-  }
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: settingsOverviewQueryKey }),
-    invalidateChatSessionDerivedQueries(queryClient),
-  ]);
-}
+import type { SettingsMutation, SettingsMutationOptions } from './settings-mutation';
+import { useSamplerMutation } from './use-sampler-mutation';
 
 export function useCreateSamplerPreset(
-  options: { onSuccess?: (response: SamplerPresetMutationResponse) => void } = {},
-) {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (command: CreateSamplerPresetCommand) => createSamplerPreset(command),
-    onSuccess: async (response) => {
-      await applySamplerUpdate(queryClient, response.sampler);
-      options.onSuccess?.(response);
-    },
-  });
+  options?: SettingsMutationOptions<SamplerPresetMutationResponse>,
+): SettingsMutation<SamplerPresetMutationResponse, CreateSamplerPresetCommand> {
+  return useSamplerMutation((command) => createSamplerPreset(command), options);
 }
 
 interface UpdateSamplerPresetVariables {
@@ -49,38 +27,17 @@ interface UpdateSamplerPresetVariables {
 }
 
 export function useUpdateSamplerPreset(
-  options: { onSuccess?: (response: SamplerPresetMutationResponse) => void } = {},
-) {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: ({ presetId, command }: UpdateSamplerPresetVariables) => updateSamplerPreset(presetId, command),
-    onSuccess: async (response) => {
-      await applySamplerUpdate(queryClient, response.sampler);
-      options.onSuccess?.(response);
-    },
-  });
+  options?: SettingsMutationOptions<SamplerPresetMutationResponse>,
+): SettingsMutation<SamplerPresetMutationResponse, UpdateSamplerPresetVariables> {
+  return useSamplerMutation(({ presetId, command }) => updateSamplerPreset(presetId, command), options);
 }
 
-export function useDeleteSamplerPreset(options: { onSuccess?: () => void } = {}) {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (presetId: string) => deleteSamplerPreset(presetId),
-    onSuccess: async (response) => {
-      await applySamplerUpdate(queryClient, response.sampler);
-      options.onSuccess?.();
-    },
-  });
+export function useDeleteSamplerPreset(
+  options?: SettingsMutationOptions<DeleteSamplerPresetResponse>,
+): SettingsMutation<DeleteSamplerPresetResponse, string> {
+  return useSamplerMutation((presetId) => deleteSamplerPreset(presetId), options);
 }
 
-export function useSetActiveSamplerPreset() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (presetId: string) => setActiveSamplerPreset({ presetId }),
-    onSuccess: async (response) => {
-      await applySamplerUpdate(queryClient, response.sampler);
-    },
-  });
+export function useSetActiveSamplerPreset(): SettingsMutation<SetActiveSamplerPresetResponse, string> {
+  return useSamplerMutation((presetId) => setActiveSamplerPreset({ presetId }));
 }

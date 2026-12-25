@@ -10,6 +10,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { Clock } from '../../../../platform/clock/clock.js';
 import { matchesIfNoneMatch } from '../../../../platform/http/if-none-match.js';
 import { parseRequest } from '../../../../platform/http/parse-request.js';
+import type { LogPort } from '../../../../platform/logging/log-port.js';
 import type { CharacterAvatarStore } from '../../application/character-avatar-store.js';
 import type { CharacterCardStore } from '../../application/character-card-store.js';
 import type { CharacterChatStatsPort } from '../../application/character-chat-stats.js';
@@ -29,6 +30,7 @@ export interface CharactersRoutesDependencies {
   readonly characterCards: CharacterCardStore;
   readonly chatStats: CharacterChatStatsPort;
   readonly clock: Clock;
+  readonly logger: LogPort;
 }
 
 export function createCharactersRoutes(dependencies: CharactersRoutesDependencies): FastifyPluginAsync {

@@ -28,7 +28,7 @@ export function resolveCharacterChatUsage(
 }
 
 export interface ListCharactersDependencies {
-  readonly characterAvatars: Pick<CharacterAvatarStore, 'versionOf'>;
+  readonly characterAvatars: Pick<CharacterAvatarStore, 'versionsOf'>;
   readonly characterCards: Pick<CharacterCardStore, 'list'>;
   readonly chatStats: CharacterChatStatsPort;
 }
@@ -40,10 +40,14 @@ export async function listCharacters({
 }: ListCharactersDependencies): Promise<CharacterListResponse> {
   const [summaries, stats] = await Promise.all([characterCards.list(), chatStats.getCharacterChatStats()]);
 
-  const items: CharacterSummaryDto[] = [];
-  for (const summary of summaries) {
-    const avatarVersion = await characterAvatars.versionOf(summary.id);
-    items.push(toCharacterSummaryDto(summary, avatarVersion, resolveCharacterChatUsage(stats, summary.id)));
-  }
+  const avatarVersions = await characterAvatars.versionsOf(summaries.map(({ id }) => id));
+
+  const items: CharacterSummaryDto[] = summaries.map((summary) =>
+    toCharacterSummaryDto(
+      summary,
+      avatarVersions.get(summary.id) ?? null,
+      resolveCharacterChatUsage(stats, summary.id),
+    ),
+  );
   return CharacterListResponseSchema.parse({ items });
 }

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { type CapturingLogger, createCapturingLogger, type LogLine } from '../../test-support/capturing-logger.js';
-import { failFileStatOf } from '../../test-support/failing-file-stat.js';
+import { failFileStatOf } from '../../test-support/failing-file-operations.js';
 import { createManualClock } from '../../test-support/manual-clock.js';
 import { useTemporaryDataRoot } from '../../test-support/use-temporary-data-root.js';
 import { createKeyedSerialQueue, type KeyedSerialQueue } from '../concurrency/keyed-serial-queue.js';

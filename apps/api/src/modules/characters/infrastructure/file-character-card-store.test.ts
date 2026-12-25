@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
 import { buildCharacterCardPng } from '../../../test-support/character-card-png.js';
-import { failFileStatOf } from '../../../test-support/failing-file-stat.js';
+import { failFileStatOf } from '../../../test-support/failing-file-operations.js';
 import { useTemporaryDataRoot } from '../../../test-support/use-temporary-data-root.js';
 import { createFileCharacterCardStore } from './file-character-card-store.js';
 
