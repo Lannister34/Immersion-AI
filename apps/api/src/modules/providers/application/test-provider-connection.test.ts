@@ -101,9 +101,8 @@ describe('testProviderConnection', () => {
     expect(JSON.stringify(response)).not.toContain('sk-canary');
   });
 
-  it('sends the login of a stored URL and names the endpoint without it', async () => {
+  it('names a login in the stored URL as the problem and asks nobody', async () => {
     const http = createHttpStub();
-    http.on('GET', /\/models$/u, () => Response.json({ data: [{ id: 'local-model' }] }));
 
     const response = await testProviderConnection({
       httpFetch: http.fetch,
@@ -115,8 +114,9 @@ describe('testProviderConnection', () => {
       runtimeEndpoint: NOTHING_RUNNING,
     });
 
-    expect(http.requestLines()).toEqual(['GET http://writer:hunter2@127.0.0.1:6001/proxy/v1/models']);
-    expect(response).toMatchObject({ endpoint: 'http://127.0.0.1:6001/proxy/v1/models', status: 'ok' });
+    expect(http.requests).toEqual([]);
+    expect(response).toMatchObject({ endpoint: null, issue: { code: 'provider_url_login_unsupported' } });
+    expect(JSON.stringify(response)).not.toMatch(/writer|hunter2/u);
   });
 
   it('reports a provider the HTTP port cannot reach as provider_unreachable', async () => {

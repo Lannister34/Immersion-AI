@@ -1,3 +1,4 @@
+import type { LorebookSummaryDto } from '@immersion/contracts/lorebooks';
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
@@ -64,5 +65,51 @@ describe('LorebooksScreen import', () => {
 
     expect(await screen.findByText('Не удалось прочитать файл лорбука: нужен JSON-объект лорбука.')).toBeDefined();
     expect(server.importRequests()).toBe(0);
+  });
+});
+
+describe('LorebooksScreen filters', () => {
+  const coast: LorebookSummaryDto = {
+    entryCount: 1,
+    id: 'coast.json',
+    name: 'Том 10',
+    tags: ['ёлки', 'море'],
+    updatedAt: '2026-10-02T09:00:00.000Z',
+  };
+  const city: LorebookSummaryDto = { ...coast, id: 'city.json', name: 'Том 2', tags: ['море'] };
+
+  function shownNames(): (string | null)[] {
+    return screen.queryAllByText(/^Том /u).map((element) => element.textContent);
+  }
+
+  it('finds a lorebook by a tag, which the search promises', async () => {
+    stubFetch().mockImplementation(async () => Response.json({ items: [coast, city] }));
+    await renderWithProviders(<LorebooksScreen />);
+    await screen.findByText('Том 10');
+
+    fireEvent.change(screen.getByPlaceholderText('Имя или тег…'), { target: { value: 'елки' } });
+
+    expect(shownNames()).toEqual(['Том 10']);
+  });
+
+  it('narrows the list by a pressed tag until it is pressed again', async () => {
+    stubFetch().mockImplementation(async () => Response.json({ items: [coast, city] }));
+    await renderWithProviders(<LorebooksScreen />);
+    const tag = await screen.findByRole('button', { name: 'ёлки 1' });
+
+    fireEvent.click(tag);
+    expect(shownNames()).toEqual(['Том 10']);
+
+    fireEvent.click(tag);
+    expect(shownNames()).toEqual(['Том 10', 'Том 2']);
+  });
+
+  it('orders by name with numbers by value', async () => {
+    stubFetch().mockImplementation(async () => Response.json({ items: [coast, city] }));
+    await renderWithProviders(<LorebooksScreen />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Активность ↓' }));
+
+    expect(shownNames()).toEqual(['Том 2', 'Том 10']);
   });
 });

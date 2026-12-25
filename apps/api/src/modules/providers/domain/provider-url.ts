@@ -18,6 +18,10 @@ export function normalizeProviderBaseUrl(value: string): string | null {
   return trimTrailingSlashes(url.toString());
 }
 
+export function hasUrlLogin(url: URL): boolean {
+  return url.username !== '' || url.password !== '';
+}
+
 export function resolveProviderApiUrl(normalizedBaseUrl: string, path: ProviderApiPath): string {
   return joinApiVersion(normalizedBaseUrl, path);
 }
