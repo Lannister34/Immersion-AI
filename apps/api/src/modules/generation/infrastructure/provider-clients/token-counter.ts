@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto';
+
+import type { ZodType } from 'zod';
+
 import type { Clock } from '../../../../platform/clock/clock.js';
+import { fetchJson } from '../../../../platform/outbound-http/fetch-json.js';
 import type { HttpFetch } from '../../../../platform/outbound-http/http-fetch.js';
 import { countTokensHeuristic, type TokenCounter, type TokenCountResult } from '../../../prompting/index.js';
+import { KoboldTokenCountPayloadSchema } from './kobold-token-count-payload-schema.js';
+import { LlamaTokenizePayloadSchema } from './llama-tokenize-payload-schema.js';
 
 const TOKENIZE_TIMEOUT_MS = 2000;
 const ABSENT_RETRY_MS = 60_000;
@@ -26,45 +32,23 @@ function hashText(text: string): string {
   return createHash('sha1').update(text).digest('base64');
 }
 
-async function postJson(
+function postJson<T>(
   httpFetch: HttpFetch,
   url: string,
   body: Record<string, string>,
-): Promise<Record<string, unknown> | null> {
-  const response = await httpFetch(url, {
-    body: JSON.stringify(body),
-    headers: { 'Content-Type': 'application/json' },
-    method: 'POST',
-    signal: AbortSignal.timeout(TOKENIZE_TIMEOUT_MS),
-  });
-
-  if (!response.ok) {
-    return null;
-  }
-
-  const payload: unknown = await response.json();
-
-  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
-    return null;
-  }
-
-  return payload as Record<string, unknown>;
-}
-
-function parseLlamaTokenCount(payload: Record<string, unknown> | null): number | null {
-  if (!payload || !Array.isArray(payload.tokens)) {
-    return null;
-  }
-
-  return payload.tokens.length;
-}
-
-function parseKoboldTokenCount(payload: Record<string, unknown> | null): number | null {
-  if (!payload || typeof payload.value !== 'number' || !Number.isFinite(payload.value) || payload.value < 0) {
-    return null;
-  }
-
-  return Math.floor(payload.value);
+  schema: ZodType<T>,
+): Promise<T | null> {
+  return fetchJson(
+    httpFetch,
+    url,
+    {
+      body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+      timeoutMs: TOKENIZE_TIMEOUT_MS,
+    },
+    schema,
+  );
 }
 
 async function requestTokenCount(
@@ -74,10 +58,19 @@ async function requestTokenCount(
   text: string,
 ): Promise<number | null> {
   if (kind === 'llama') {
-    return parseLlamaTokenCount(await postJson(httpFetch, `${baseUrl}/tokenize`, { content: text }));
+    const payload = await postJson(httpFetch, `${baseUrl}/tokenize`, { content: text }, LlamaTokenizePayloadSchema);
+
+    return payload === null ? null : payload.tokens.length;
   }
 
-  return parseKoboldTokenCount(await postJson(httpFetch, `${baseUrl}/api/extra/tokencount`, { prompt: text }));
+  const payload = await postJson(
+    httpFetch,
+    `${baseUrl}/api/extra/tokencount`,
+    { prompt: text },
+    KoboldTokenCountPayloadSchema,
+  );
+
+  return payload === null ? null : Math.floor(payload.value);
 }
 
 export class ProviderTokenCounter implements TokenCounter {

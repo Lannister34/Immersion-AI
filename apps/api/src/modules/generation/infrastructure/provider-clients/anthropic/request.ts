@@ -1,4 +1,3 @@
-import { buildAnthropicAuthHeaders } from '../../../../providers/index.js';
 import { carriesContent } from '../../../application/carries-content.js';
 import type {
   ChatCompletionMessage,
@@ -60,14 +59,6 @@ export function buildAnthropicPayload(messages: ChatCompletionRequest['messages'
   }
 
   return { conversation, system };
-}
-
-export function buildAnthropicHeaders(apiKey: string | null) {
-  return {
-    ...buildAnthropicAuthHeaders(apiKey),
-    Accept: 'application/json',
-    'Content-Type': 'application/json',
-  };
 }
 
 export function buildAnthropicBody(request: ChatCompletionRequest, maxTokens: number) {

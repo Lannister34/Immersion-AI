@@ -2,9 +2,18 @@ import type { VisionSupport } from '@immersion/contracts/generation';
 import type { ProviderType } from '@immersion/contracts/providers';
 
 import type { Clock } from '../../../platform/clock/clock.js';
+import { fetchJson } from '../../../platform/outbound-http/fetch-json.js';
 import type { HttpFetch } from '../../../platform/outbound-http/http-fetch.js';
 import type { VisionProbe, VisionProbeTarget } from '../application/vision-probe.js';
+import { providerAuthHeaders } from '../domain/provider-auth-headers.js';
 import { normalizeProviderBaseUrl, resolveProviderServerRoot } from '../domain/provider-url.js';
+import { type LlamaPropsPayload, LlamaPropsPayloadSchema } from './llama-props-payload-schema.js';
+import {
+  type LmStudioModel,
+  type LmStudioModelsPayload,
+  LmStudioModelsPayloadSchema,
+} from './lm-studio-models-payload-schema.js';
+import { visionProbeCacheKey } from './vision-probe-cache-key.js';
 
 const PROBE_TIMEOUT_MS = 1500;
 const KNOWN_TTL_MS = 60_000;
@@ -20,33 +29,12 @@ interface CachedSupport {
   support: VisionSupport;
 }
 
-async function fetchJson(httpFetch: HttpFetch, url: string): Promise<unknown> {
-  const response = await httpFetch(url, {
-    headers: { Accept: 'application/json' },
-    signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-  });
-
-  if (!response.ok) {
-    return null;
-  }
-
-  return response.json();
+function toVisionSupport(hasVision: boolean): VisionSupport {
+  return hasVision ? 'supported' : 'unsupported';
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-function readLlamaProps(payload: unknown): VisionSupport {
-  const modalities = asRecord(asRecord(payload)?.modalities);
-
-  if (!modalities || typeof modalities.vision !== 'boolean') {
-    return 'unknown';
-  }
-
-  return modalities.vision ? 'supported' : 'unsupported';
+function readLlamaProps(payload: LlamaPropsPayload | null): VisionSupport {
+  return payload === null ? 'unknown' : toVisionSupport(payload.modalities.vision);
 }
 
 const TEXT_ONLY_MODEL_PATTERNS = [/^claude-2/u, /^claude-instant/u, /^gpt-3\.5/u, /^text-/u, /^davinci/u, /^babbage/u];
@@ -63,39 +51,19 @@ function readCloudModelSupport(provider: ProviderType, model: string | null): Vi
   return TEXT_ONLY_MODEL_PATTERNS.some((pattern) => pattern.test(model)) ? 'unsupported' : 'supported';
 }
 
-function matchesModel(entry: Record<string, unknown>, model: string | null): boolean {
-  if (!model) {
-    return true;
-  }
-
-  return [entry.key, entry.id].some((value) => typeof value === 'string' && value === model);
+function matchesModel(entry: LmStudioModel, model: string | null): boolean {
+  return !model || entry.key === model || entry.id === model;
 }
 
-function readLmStudioModels(payload: unknown, model: string | null): VisionSupport {
-  const models = asRecord(payload)?.models ?? asRecord(payload)?.data;
+function readLmStudioModels(payload: LmStudioModelsPayload | null, model: string | null): VisionSupport {
+  const entries = payload?.models ?? payload?.data ?? [];
+  const entry = entries.find((candidate) => candidate !== null && matchesModel(candidate, model));
 
-  if (!Array.isArray(models)) {
-    return 'unknown';
+  if (entry?.capabilities) {
+    return toVisionSupport(entry.capabilities.vision);
   }
 
-  const entries = models.map(asRecord).filter((entry): entry is Record<string, unknown> => entry !== null);
-  const entry = entries.find((candidate) => matchesModel(candidate, model));
-
-  if (!entry) {
-    return 'unknown';
-  }
-
-  const capabilities = asRecord(entry.capabilities);
-
-  if (capabilities && typeof capabilities.vision === 'boolean') {
-    return capabilities.vision ? 'supported' : 'unsupported';
-  }
-
-  if (typeof entry.type === 'string') {
-    return entry.type === 'vlm' ? 'supported' : 'unsupported';
-  }
-
-  return 'unknown';
+  return entry?.type === undefined ? 'unknown' : toVisionSupport(entry.type === 'vlm');
 }
 
 export class ProviderVisionProbe implements VisionProbe {
@@ -109,7 +77,7 @@ export class ProviderVisionProbe implements VisionProbe {
   }
 
   async getVisionSupport(target: VisionProbeTarget): Promise<VisionSupport> {
-    const cacheKey = `${target.provider ?? ''}\u0000${target.baseUrl}\u0000${target.model ?? ''}`;
+    const cacheKey = visionProbeCacheKey(target);
     const cached = this.cache.get(cacheKey);
 
     if (cached && this.nowMs() < cached.expiresAtMs) {
@@ -143,11 +111,18 @@ export class ProviderVisionProbe implements VisionProbe {
     }
 
     const serverRoot = resolveProviderServerRoot(baseUrl);
-    const probes: (() => Promise<VisionSupport>)[] = [
-      async () => readLlamaProps(await fetchJson(this.httpFetch, `${serverRoot}/props`)),
-      async () => readLmStudioModels(await fetchJson(this.httpFetch, `${serverRoot}/api/v1/models`), target.model),
-      async () => readLmStudioModels(await fetchJson(this.httpFetch, `${serverRoot}/api/v0/models`), target.model),
-    ];
+    const init = {
+      headers: { ...providerAuthHeaders[target.apiKind](target.apiKey), Accept: 'application/json' },
+      timeoutMs: PROBE_TIMEOUT_MS,
+    };
+    const readProps = async (): Promise<VisionSupport> =>
+      readLlamaProps(await fetchJson(this.httpFetch, `${serverRoot}/props`, init, LlamaPropsPayloadSchema));
+    const readCatalog = async (path: string): Promise<VisionSupport> =>
+      readLmStudioModels(
+        await fetchJson(this.httpFetch, `${serverRoot}${path}`, init, LmStudioModelsPayloadSchema),
+        target.model,
+      );
+    const probes = [readProps, () => readCatalog('/api/v1/models'), () => readCatalog('/api/v0/models')];
 
     for (const probe of probes) {
       const support = await probe().catch((): VisionSupport => 'unknown');

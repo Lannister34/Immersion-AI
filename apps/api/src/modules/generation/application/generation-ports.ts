@@ -1,6 +1,6 @@
 import type { ChatSessionDto, ChatSummaryDto } from '@immersion/contracts/chats';
 import type { VisionSupport } from '@immersion/contracts/generation';
-import type { ProviderSettingsSnapshot, ProviderType } from '@immersion/contracts/providers';
+import type { ProviderApiKind, ProviderSettingsSnapshot, ProviderType } from '@immersion/contracts/providers';
 import type { RuntimeOverviewResponse } from '@immersion/contracts/runtime';
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 
@@ -117,6 +117,8 @@ export interface RuntimeEndpointSource {
 }
 
 export interface VisionSupportQuery {
+  apiKey: string | null;
+  apiKind: ProviderApiKind;
   baseUrl: string;
   model: string | null;
   provider: ProviderType;

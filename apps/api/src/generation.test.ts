@@ -185,6 +185,8 @@ describe('generation routes', () => {
       visionSupport: 'supported',
     });
     expect(visionSupportProbe).toHaveBeenCalledWith({
+      apiKey: 'secret-token',
+      apiKind: 'openai-compatible',
       baseUrl: PROVIDER_URL,
       model: 'smoke-model',
       provider: 'custom',
