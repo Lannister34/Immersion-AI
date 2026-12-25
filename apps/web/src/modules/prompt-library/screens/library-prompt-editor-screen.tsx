@@ -33,10 +33,8 @@ function PromptLoadState({ error, promptId }: PromptLoadStateProps) {
       <div className="page">
         <div className="page__head">
           <div className="page__title-row">
-            <div style={{ minWidth: 0 }}>
-              <h1 className="page__title" style={{ overflowWrap: 'anywhere' }}>
-                {failed ? 'Промпт' : 'Загрузка…'}
-              </h1>
+            <div className="page__heading">
+              <h1 className="page__title">{failed ? 'Промпт' : 'Загрузка…'}</h1>
               <div className="page__sub">{failed ? 'Не удалось загрузить промпт' : 'Загружаем промпт…'}</div>
             </div>
           </div>

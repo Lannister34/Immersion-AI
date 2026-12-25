@@ -1,7 +1,25 @@
+.settings-card {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+}
+
+.settings-card--dense {
+  gap: 12px;
+}
+
 .settings-card__pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+}
+
+.settings-card__toggle {
+  cursor: pointer;
+}
+
+.settings-card__actions {
+  justify-content: flex-end;
 }
 
 @media (max-width: 767px) {

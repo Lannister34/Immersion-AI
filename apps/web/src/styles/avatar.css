@@ -54,10 +54,26 @@
   font-size: var(--fz-2xs);
 }
 
+.avatar--26 {
+  width: 26px;
+  height: 26px;
+  font-size: var(--fz-2xs);
+}
+
+.avatar--32 {
+  width: 32px;
+  height: 32px;
+  font-size: var(--fz-sm);
+}
+
 .avatar--36 {
   width: 36px;
   height: 36px;
   font-size: var(--fz-sm);
+}
+
+.avatar--picture.avatar--36 {
+  font-size: var(--fz-md);
 }
 
 .avatar--44 {

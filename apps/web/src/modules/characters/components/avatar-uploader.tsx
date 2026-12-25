@@ -144,23 +144,13 @@ export function CharacterAvatarUploader({
     <>
       <button
         aria-label="Загрузить аватар"
+        className={`avatar-picker${avatarSrc ? ' avatar-picker--filled' : ''}${isDragActive ? ' avatar-picker--dragging' : ''}`}
         disabled={busy}
         onClick={() => fileInputRef.current?.click()}
         onDragLeave={handleDragLeave}
         onDragOver={handleDragOver}
         onDrop={handleDrop}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: '100%',
-          padding: 0,
-          aspectRatio: '1 / 1',
-          borderRadius: 12,
-          background: avatarSrc ? `center / cover no-repeat url("${avatarSrc}")` : 'var(--surface-2)',
-          border: isDragActive ? '1px dashed var(--accent)' : '1px solid var(--hairline)',
-          cursor: busy ? 'progress' : 'pointer',
-        }}
+        style={avatarSrc ? { backgroundImage: `url("${avatarSrc}")` } : undefined}
         title={`Нажмите или перетащите файл (PNG, JPEG или WebP, до ${IMAGE_UPLOAD_MAX_MEGABYTES} МБ)`}
         type="button"
       >
@@ -168,35 +158,22 @@ export function CharacterAvatarUploader({
         {!uploadMutation.isPending && !avatarSrc ? <span className="muted">Выбрать файл</span> : null}
       </button>
       <input accept={IMAGE_UPLOAD_ACCEPT} hidden onChange={handleFileChange} ref={fileInputRef} type="file" />
-      <div className="muted" style={{ fontSize: 'var(--fz-2xs)', marginTop: 8 }}>
+      <div className="note note--small mt-8">
         {isUnsaved && pendingFile
           ? 'Аватар загрузится вместе с карточкой.'
           : `Нажмите на квадрат, перетащите файл или вставьте из буфера — PNG, JPEG или WebP до ${IMAGE_UPLOAD_MAX_MEGABYTES} МБ.`}
       </div>
       {isUnsaved && pendingFile ? (
-        <button
-          className="btn btn--xs"
-          onClick={() => onPendingFileChange(null)}
-          style={{ marginTop: 8 }}
-          type="button"
-        >
+        <button className="btn btn--xs mt-8" onClick={() => onPendingFileChange(null)} type="button">
           <TrashIcon size={12} /> Убрать
         </button>
       ) : null}
       {!isUnsaved && detail?.avatarUrl ? (
-        <button
-          className="btn btn--xs"
-          disabled={busy}
-          onClick={() => deleteMutation.mutate()}
-          style={{ marginTop: 8 }}
-          type="button"
-        >
+        <button className="btn btn--xs mt-8" disabled={busy} onClick={() => deleteMutation.mutate()} type="button">
           <TrashIcon size={12} /> {deleteMutation.isPending ? 'Удаляем…' : 'Удалить аватар'}
         </button>
       ) : null}
-      {errorMessage ? (
-        <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-2xs)', marginTop: 8 }}>{errorMessage}</div>
-      ) : null}
+      {errorMessage ? <div className="error-line error-line--small mt-8">{errorMessage}</div> : null}
     </>
   );
 }

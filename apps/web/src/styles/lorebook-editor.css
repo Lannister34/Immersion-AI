@@ -1,0 +1,12 @@
+.lorebook-editor__naming {
+  align-items: flex-start;
+}
+
+.lorebook-editor__field {
+  flex: 1;
+}
+
+.lorebook-editor__empty {
+  padding: 18px;
+  text-align: center;
+}

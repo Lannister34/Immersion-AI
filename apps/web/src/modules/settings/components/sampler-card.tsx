@@ -73,9 +73,9 @@ export function SamplerCard({ data }: SamplerCardProps) {
   ) : null;
 
   return (
-    <section className="card" id="sampler" style={{ padding: 18, display: 'grid', gap: 14 }}>
+    <section className="card settings-card" id="sampler">
       <div className="between settings-card__head">
-        <h2 style={{ margin: 0, fontSize: 'var(--fz-xl)', fontWeight: 600 }}>Sampler Presets</h2>
+        <h2 className="heading heading--card">Sampler Presets</h2>
         <button
           className="btn btn--ghost-bordered btn--xs"
           disabled={isCreating}
@@ -85,17 +85,17 @@ export function SamplerCard({ data }: SamplerCardProps) {
           <PlusIcon size={11} /> Новый preset
         </button>
       </div>
-      <div className="row gap-8" style={{ flexWrap: 'wrap' }}>
+      <div className="row gap-8 row--wrapping">
         {sampler.presets.map((preset) => {
           const isActive = preset.id === sampler.activePresetId;
           const isSelected = selectedPreset?.id === preset.id;
-          const className = `pill${isActive ? ' pill--accent' : ''}${isSelected ? ' pill--selected' : ''}`;
+          const activeClass = isActive ? ' pill--accent' : '';
+          const selectedClass = isSelected ? ' sampler-card__preset--selected' : '';
           return (
             <button
-              className={className}
+              className={`pill sampler-card__preset${activeClass}${selectedClass}`}
               key={preset.id}
               onClick={() => select(preset.id, false)}
-              style={{ cursor: 'pointer', outline: isSelected ? '1px solid var(--accent)' : 'none' }}
               type="button"
             >
               {isActive ? <CheckIcon size={10} /> : null}
@@ -103,11 +103,7 @@ export function SamplerCard({ data }: SamplerCardProps) {
             </button>
           );
         })}
-        {isCreating ? (
-          <span className="pill pill--accent" style={{ outline: '1px dashed var(--accent)' }}>
-            новый preset
-          </span>
-        ) : null}
+        {isCreating ? <span className="pill pill--accent sampler-card__preset--draft">новый preset</span> : null}
       </div>
       {actionErrorMessage ? <ErrorBanner>{actionErrorMessage}</ErrorBanner> : null}
       {isCreating || selectedPreset ? (
@@ -121,7 +117,7 @@ export function SamplerCard({ data }: SamplerCardProps) {
       ) : (
         <div className="muted">Пресетов пока нет.</div>
       )}
-      <div className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
+      <div className="note">
         Привязок к моделям: <span className="mono tnum">{sampler.modelBindingCount}</span>
       </div>
     </section>

@@ -23,6 +23,19 @@
   flex-wrap: wrap;
 }
 
+.page__heading {
+  min-width: 0;
+}
+
+.page__eyebrow {
+  margin-bottom: 6px;
+  color: var(--accent);
+  font-size: var(--fz-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .page__title {
   font-size: var(--fz-2xl);
   font-weight: 600;
@@ -63,6 +76,13 @@
 .page__body {
   overflow: auto;
   padding: 14px 22px 22px;
+}
+
+.page__bullets {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-1);
+  line-height: 1.6;
 }
 
 @media (max-width: 767px) {

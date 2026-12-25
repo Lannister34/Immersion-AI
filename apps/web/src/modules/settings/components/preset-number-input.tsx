@@ -13,7 +13,7 @@ export interface PresetNumberInputProps {
 
 export function PresetNumberInput({ field, id, invalid, onStep, registration }: PresetNumberInputProps) {
   return (
-    <div className="row gap-4" style={{ alignItems: 'center' }}>
+    <div className="row gap-4">
       <button
         aria-label={`Уменьшить ${field.label} на ${field.step}`}
         className="btn btn--icon btn--xs"

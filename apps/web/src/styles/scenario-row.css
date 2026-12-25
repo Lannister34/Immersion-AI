@@ -7,6 +7,21 @@
   position: relative;
 }
 
+.scenario-row__text {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.scenario-row__preview {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--fz-sm);
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 .scenario-row__side {
   align-items: flex-end;
   gap: 6px;
@@ -20,6 +35,14 @@
 
 .scenario-row__actions .confirm-delete {
   justify-items: start;
+}
+
+.scenario-row-skeleton {
+  height: 110px;
+}
+
+.scenario-row-skeleton--prompt {
+  height: 96px;
 }
 
 @media (max-width: 767px) {

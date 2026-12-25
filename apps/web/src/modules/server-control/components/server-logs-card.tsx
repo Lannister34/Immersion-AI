@@ -54,36 +54,20 @@ export function ServerLogsCard({ status }: ServerLogsCardProps) {
   }
 
   return (
-    <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
-      <div className="between" style={{ padding: '12px 14px' }}>
+    <section className="card card--clipped">
+      <div className="between server-logs__head">
         <button
           className="row gap-8 server-logs__toggle"
           onClick={() => setExpanded((current) => !current)}
-          style={{
-            background: 'transparent',
-            border: 'none',
-            padding: 0,
-            cursor: 'pointer',
-            color: 'inherit',
-            font: 'inherit',
-          }}
           type="button"
         >
           {expanded ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
-          <h2 style={{ margin: 0, fontSize: 'var(--fz-md)', fontWeight: 600 }}>Логи сервера</h2>
-          {expanded ? (
-            <span className="muted mono" style={{ fontSize: 'var(--fz-xs)' }}>
-              {pluralRu(lineCount, ['строка', 'строки', 'строк'])}
-            </span>
-          ) : null}
+          <h2 className="heading">Логи сервера</h2>
+          {expanded ? <span className="note mono">{pluralRu(lineCount, ['строка', 'строки', 'строк'])}</span> : null}
         </button>
         {expanded ? (
-          <div className="row gap-8" style={{ alignItems: 'center' }}>
-            {copyFeedback.label ? (
-              <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-                {copyFeedback.label}
-              </span>
-            ) : null}
+          <div className="row gap-8">
+            {copyFeedback.label ? <span className="note">{copyFeedback.label}</span> : null}
             <button
               className="btn btn--xs btn--ghost-bordered"
               disabled={lineCount === 0}
@@ -96,24 +80,8 @@ export function ServerLogsCard({ status }: ServerLogsCardProps) {
         ) : null}
       </div>
       {expanded ? (
-        <pre
-          className="mono"
-          ref={logsScroll.containerRef}
-          style={{
-            margin: 0,
-            padding: '12px 14px',
-            borderTop: '1px solid var(--hairline)',
-            background: 'var(--bg)',
-            color: 'var(--text-1)',
-            fontSize: 'var(--fz-xs)',
-            lineHeight: 1.5,
-            maxHeight: 320,
-            overflowY: 'auto',
-            overflowX: 'auto',
-            whiteSpace: 'pre',
-          }}
-        >
-          <span ref={logsScroll.contentRef} style={{ display: 'block' }}>
+        <pre className="mono server-logs__output" ref={logsScroll.containerRef}>
+          <span ref={logsScroll.contentRef} className="server-logs__text">
             {logsBody}
           </span>
         </pre>

@@ -19,17 +19,13 @@ export function Field({ action, children, error, hint, id, label, required }: Fi
         <label htmlFor={id}>
           <span>
             {label}
-            {required ? <span style={{ color: 'var(--danger)' }}> *</span> : null}
+            {required ? <span className="field__required"> *</span> : null}
           </span>
         </label>
         {action}
       </div>
       {children}
-      {hint ? (
-        <div className="muted" style={{ fontSize: 'var(--fz-2xs)', marginTop: 4 }}>
-          {hint}
-        </div>
-      ) : null}
+      {hint ? <div className="note note--small mt-4">{hint}</div> : null}
       {error ? <FieldError fieldId={id}>{error}</FieldError> : null}
     </div>
   );

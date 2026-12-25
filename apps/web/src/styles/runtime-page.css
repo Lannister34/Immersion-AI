@@ -7,3 +7,17 @@
 .runtime-page__body > * {
   flex-shrink: 0;
 }
+
+.runtime-page__state {
+  padding: 60px;
+}
+
+.runtime-page__mode,
+.runtime-page__mode:hover:not(:disabled) {
+  background: transparent;
+}
+
+.runtime-page__mode--active,
+.runtime-page__mode--active:hover:not(:disabled) {
+  background: var(--surface-2);
+}

@@ -10,11 +10,6 @@
   display: flex;
 }
 
-.chat-header__text {
-  flex: 1;
-  min-width: 0;
-}
-
 .chat-header__title {
   margin: 0;
   font-size: var(--fz-md);

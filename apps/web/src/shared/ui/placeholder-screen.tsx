@@ -18,18 +18,7 @@ export function PlaceholderScreen({ eyebrow, title, description, bullets, childr
         <div className="page__head">
           <div className="page__title-row">
             <div>
-              <div
-                style={{
-                  color: 'var(--accent)',
-                  fontSize: 'var(--fz-2xs)',
-                  letterSpacing: '0.08em',
-                  textTransform: 'uppercase',
-                  fontWeight: 600,
-                  marginBottom: 6,
-                }}
-              >
-                {eyebrow}
-              </div>
+              <div className="page__eyebrow">{eyebrow}</div>
               <h1 className="page__title">{title}</h1>
               <div className="page__sub">{description}</div>
             </div>
@@ -37,13 +26,13 @@ export function PlaceholderScreen({ eyebrow, title, description, bullets, childr
         </div>
         <div className="page__body">
           {bullets && bullets.length > 0 ? (
-            <ul style={{ color: 'var(--text-1)', lineHeight: 1.6, paddingLeft: 18, margin: 0 }}>
+            <ul className="page__bullets">
               {bullets.map((bullet) => (
                 <li key={bullet}>{bullet}</li>
               ))}
             </ul>
           ) : null}
-          {children ? <div style={{ marginTop: '20px' }}>{children}</div> : null}
+          {children ? <div className="mt-20">{children}</div> : null}
         </div>
       </div>
     </main>

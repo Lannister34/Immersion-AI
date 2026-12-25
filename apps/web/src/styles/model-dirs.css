@@ -1,0 +1,18 @@
+.model-dirs__empty {
+  margin: 0;
+}
+
+.model-dirs__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model-dirs__path {
+  font-size: var(--fz-xs);
+  word-break: break-all;
+}
+
+.model-dirs__remove {
+  margin-left: auto;
+}

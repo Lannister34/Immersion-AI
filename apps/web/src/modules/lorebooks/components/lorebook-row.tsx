@@ -17,15 +17,13 @@ export function LorebookRow({ lorebook }: LorebookRowProps) {
     <div className="lorebook-row">
       <Link
         aria-label={`Открыть лорбук: ${lorebook.name}`}
+        className="cover-link"
         params={{ lorebookId: lorebook.id }}
-        style={{ position: 'absolute', inset: 0, zIndex: 1, cursor: 'pointer' }}
         to="/lorebooks/$lorebookId"
       />
       <div className="row gap-8 lorebook-row__name">
         <BookIcon size={13} stroke="var(--muted)" />
-        <strong className="truncate" style={{ fontSize: 'var(--fz-md)' }}>
-          {lorebook.name}
-        </strong>
+        <strong className="truncate">{lorebook.name}</strong>
       </div>
       <span className="mono tnum lorebook-row__count">{lorebook.entryCount}</span>
       <div className="row gap-4 lorebook-row__tags">

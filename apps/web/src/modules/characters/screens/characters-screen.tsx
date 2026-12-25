@@ -41,7 +41,7 @@ function CharactersGridSkeleton() {
   return (
     <div className="char-grid">
       {Array.from({ length: CHARACTER_SKELETON_CARD_COUNT }, (_, index) => (
-        <div className="card" key={index} style={{ aspectRatio: '3 / 4', padding: 0, background: 'var(--surface)' }} />
+        <div className="card char-grid__skeleton" key={index} />
       ))}
     </div>
   );

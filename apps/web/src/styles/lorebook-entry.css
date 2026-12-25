@@ -1,0 +1,13 @@
+.lorebook-entry {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.lorebook-entry__option {
+  font-size: var(--fz-xs);
+}
+
+.lorebook-entry__priority {
+  width: 80px;
+}

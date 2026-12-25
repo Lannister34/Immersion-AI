@@ -42,26 +42,13 @@ export function ProfileCard({ data }: ProfileCardProps) {
 
   return (
     <FormProvider {...form}>
-      <form
-        className="card"
-        id="profile"
-        noValidate
-        onSubmit={onSubmit}
-        style={{ padding: 18, display: 'grid', gap: 14 }}
-      >
+      <form className="card settings-card" id="profile" noValidate onSubmit={onSubmit}>
         <div className="between settings-card__head">
-          <h2 style={{ margin: 0, fontSize: 'var(--fz-xl)', fontWeight: 600 }}>Профиль / Persona</h2>
-          <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-            как вы представляете себя в чатах
-          </span>
+          <h2 className="heading heading--card">Профиль / Persona</h2>
+          <span className="note">как вы представляете себя в чатах</span>
         </div>
         <div className="profile-card__identity">
-          <div
-            className="avatar avatar--96"
-            style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--hairline)' }}
-          >
-            {initial}
-          </div>
+          <div className="avatar avatar--96 avatar--user">{initial}</div>
           <div className="col">
             <Field error={errors.userName?.message} id="profile-user-name" label="Имя">
               <input
@@ -142,12 +129,8 @@ export function ProfileCard({ data }: ProfileCardProps) {
           />
         </div>
         {errorMessage ? <ErrorBanner>{errorMessage}</ErrorBanner> : null}
-        <div className="row gap-8" style={{ justifyContent: 'flex-end', alignItems: 'center' }}>
-          {mutation.isSuccess && !isDirty ? (
-            <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-              сохранено
-            </span>
-          ) : null}
+        <div className="row gap-8 settings-card__actions">
+          {mutation.isSuccess && !isDirty ? <span className="note">сохранено</span> : null}
           <button className="btn" disabled={!isDirty || mutation.isPending} onClick={discard} type="button">
             Отменить
           </button>

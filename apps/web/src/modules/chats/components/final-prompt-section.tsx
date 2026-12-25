@@ -42,7 +42,7 @@ export function FinalPromptSection({ assembledPrompt, form }: FinalPromptSection
         type="button"
       >
         <ChevronRightIcon className="chevron" size={13} />
-        <span className="disclosure__text">
+        <span className="fill">
           <span className="row gap-6">
             <span className="rp__section-title">Итоговый промпт</span>
             {isManual ? <MarkDot title={isLibrary ? 'Взят из библиотеки' : 'Переопределён вручную'} /> : null}

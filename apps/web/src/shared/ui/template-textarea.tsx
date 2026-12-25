@@ -91,10 +91,8 @@ export function TemplateTextarea({
           maxLength={maxLength}
         />
       </div>
-      <div className="row gap-6" style={{ alignItems: 'center' }}>
-        <span className="muted" style={{ fontSize: 'var(--fz-2xs)' }}>
-          Вставить:
-        </span>
+      <div className="row gap-6">
+        <span className="note note--small">Вставить:</span>
         {TEMPLATE_PLACEHOLDERS.map((token) => (
           <button
             className="btn btn--xs mono"
