@@ -6,6 +6,7 @@ import {
 } from '@immersion/contracts/generation';
 
 import { ChatNotFoundError } from '../../chats/index.js';
+import { toProviderSampling } from '../../prompting/index.js';
 import type { ChatCompletionClient } from './chat-completion-client.js';
 import { ChatTranscriptEmptyError, ProviderGenerationError } from './generation-errors.js';
 import type {
@@ -106,13 +107,8 @@ export async function generateChatTitle(
       },
     ],
     sampling: {
-      minP: effectiveSettings.sampling.minP,
-      presencePenalty: effectiveSettings.sampling.presencePenalty,
-      repeatPenalty: effectiveSettings.sampling.repeatPenalty,
-      repeatPenaltyRange: effectiveSettings.sampling.repeatPenaltyRange,
+      ...toProviderSampling(effectiveSettings.sampling),
       temperature: Math.min(effectiveSettings.sampling.temperature, TITLE_MAX_TEMPERATURE),
-      topK: effectiveSettings.sampling.topK,
-      topP: effectiveSettings.sampling.topP,
     },
     serverExtensions: SKIP_THINKING_SERVER_EXTENSIONS,
     signal: options.signal,

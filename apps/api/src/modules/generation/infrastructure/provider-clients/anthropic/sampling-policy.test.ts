@@ -1,9 +1,9 @@
+import type { ProviderSamplingParameters } from '@immersion/contracts/settings';
 import { describe, expect, it } from 'vitest';
 
-import type { ChatCompletionSamplingOptions } from '../../../application/chat-completion-client.js';
 import { buildAnthropicSamplingPayload, resolveAnthropicSamplingSupport } from './sampling-policy.js';
 
-const SAMPLING: ChatCompletionSamplingOptions = {
+const SAMPLING: ProviderSamplingParameters = {
   minP: 0.05,
   presencePenalty: 0.5,
   repeatPenalty: 1.1,

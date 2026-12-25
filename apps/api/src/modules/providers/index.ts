@@ -1,4 +1,7 @@
-export { GenerationProviderUnavailableError } from './application/generation-provider.js';
+export {
+  type GenerationProviderEndpoint,
+  GenerationProviderUnavailableError,
+} from './application/generation-provider.js';
 export { getProviderSettings } from './application/get-provider-settings.js';
 export type { VisionProbe } from './application/vision-probe.js';
 export { providerAuthHeaders } from './domain/provider-auth-headers.js';

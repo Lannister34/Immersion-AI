@@ -13,6 +13,7 @@ import {
   openAiChatStream,
 } from '../../../../test-support/provider-responses.js';
 import { createServerSentEventDataDecoder } from '../../../../test-support/server-sent-event-data.js';
+import { storedPresetProviderSampling } from '../../../../test-support/stored-preset-provider-sampling.js';
 import { useTestApi } from '../../../../test-support/use-test-api.js';
 import {
   OpenAiChatCompletionChunkSchema,
@@ -281,6 +282,103 @@ describe('OpenAI-compatible chat completions route', () => {
     });
 
     expect(readProviderChatRequest(api().http).messages).toEqual([{ content: 'Раз.\nДва.', role: 'user' }]);
+  });
+
+  it('uses the model-bound preset for the requested model', async () => {
+    api().http.on('POST', CHAT_COMPLETIONS_URL, () => openAiChatCompletion('Готово.'));
+    const boundPreset = await api().settings.samplerPreset('smoke-model-preset');
+    const activePreset = await api().settings.samplerPreset('default');
+
+    await postChat({ model: 'smoke-model' });
+    await postChat();
+
+    expect(readProviderChatRequest(api().http, 0)).toEqual({
+      ...storedPresetProviderSampling(boundPreset),
+      max_tokens: boundPreset.max_length,
+      messages: [{ content: 'Привет.', role: 'user' }],
+      model: 'smoke-model',
+      stream: false,
+    });
+    expect(readProviderChatRequest(api().http, 1)).toEqual({
+      ...storedPresetProviderSampling(activePreset),
+      max_tokens: activePreset.max_length,
+      messages: [{ content: 'Привет.', role: 'user' }],
+      model: 'fixture-model',
+      stream: false,
+    });
+  });
+
+  it('forwards request keys the schema does not declare', async () => {
+    api().http.on('POST', CHAT_COMPLETIONS_URL, () => openAiChatCompletion('Готово.'));
+    const undeclared = {
+      chat_template_kwargs: { enable_thinking: false },
+      grammar: null,
+      repeat_penalty: 1.3,
+      stop: ['<<СТОП>>'],
+      'ключ с пробелом': 0,
+    };
+
+    await postChat(undeclared);
+
+    expect(readProviderChatRequest(api().http)).toMatchObject(undeclared);
+  });
+
+  it('does not forward declared keys', async () => {
+    api().http.on('POST', CHAT_COMPLETIONS_URL, () => openAiChatCompletion('Готово.'));
+    const activePreset = await api().settings.samplerPreset('default');
+
+    await postChat({
+      max_completion_tokens: 9,
+      max_tokens: 5,
+      model: 'gpt-4',
+      n: 1,
+      presence_penalty: 0,
+      stream: false,
+      temperature: 0,
+      tool_choice: '',
+      tools: [],
+      top_p: 0,
+    });
+
+    expect(readProviderChatRequest(api().http)).toEqual({
+      ...storedPresetProviderSampling(activePreset),
+      max_tokens: 9,
+      messages: [{ content: 'Привет.', role: 'user' }],
+      model: 'fixture-model',
+      presence_penalty: 0,
+      stream: false,
+      temperature: 0,
+      top_p: 0,
+    });
+  });
+
+  it.each([
+    '',
+    '  ',
+    'Default',
+    'IMMERSION',
+    'Immersion-AI',
+    'GPT-3.5-Turbo',
+    ' gpt-4 ',
+  ])('replaces each documented model alias with the configured model, ignoring case: "%s"', async (model) => {
+    api().http.on('POST', CHAT_COMPLETIONS_URL, () => openAiChatCompletion('Готово.'));
+
+    await postChat({ model });
+
+    expect(readProviderChatRequest(api().http).model).toBe('fixture-model');
+  });
+
+  it.each([
+    'gpt-4o',
+    'Immersion-AI-2',
+    'constructor',
+    'Квен-14B.gguf',
+  ])('passes any other model name through: %s', async (model) => {
+    api().http.on('POST', CHAT_COMPLETIONS_URL, () => openAiChatCompletion('Готово.'));
+
+    await postChat({ model });
+
+    expect(readProviderChatRequest(api().http).model).toBe(model);
   });
 
   it('lists the models in the declared shape', async () => {

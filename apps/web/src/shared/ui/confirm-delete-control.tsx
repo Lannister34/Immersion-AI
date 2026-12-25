@@ -139,7 +139,7 @@ export function ConfirmDeleteControl({
 
   return (
     <div
-      aria-label={isConfirming ? (question ?? triggerLabel) : undefined}
+      aria-label={isConfirming ? triggerLabel : undefined}
       className={`confirm-delete confirm-delete--${variant}${isConfirming ? ' confirm-delete--asking' : ''}`}
       role={isConfirming ? 'group' : undefined}
     >

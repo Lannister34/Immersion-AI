@@ -14,7 +14,7 @@ import { ChatIcon, SparkleIcon } from '../../shared/ui/icons';
 import { TemplateTextarea } from '../../shared/ui/template-textarea';
 import { Topbar } from '../../shared/ui/topbar';
 import { StartChatError, useStartChat } from '../chat-start';
-import { generateScenarioDraft, generateScenarioFirstMessage, useGenerationAvailability } from '../generation';
+import { generateScenarioDraft, generateScenarioFirstMessage, useGenerationReadiness } from '../generation';
 import { createScenario, updateScenario } from './api/save-scenario';
 import { useDeleteScenario } from './mutations/use-delete-scenario';
 import { scenarioDetailQueryKey, scenarioDetailQueryOptions } from './queries/scenario-detail-query';
@@ -137,7 +137,7 @@ export function ScenarioEditorScreen({ scenarioId }: ScenarioEditorScreenProps) 
 
   const startChat = useStartChat();
 
-  const generationAvailability = useGenerationAvailability();
+  const { availability: generationAvailability } = useGenerationReadiness();
 
   const draftMutation = useMutation({
     mutationFn: () => {

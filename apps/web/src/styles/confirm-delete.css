@@ -42,7 +42,15 @@
 }
 
 .confirm-delete--toolbar .confirm-delete__error {
-  max-width: 300px;
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  right: 18px;
+  max-width: min(300px, calc(100% - 36px));
+  padding: 6px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: var(--surface);
 }
 
 .confirm-delete--menu,
@@ -72,7 +80,11 @@
 
 @media (max-width: 767px) {
   .confirm-delete--toolbar .confirm-delete__error {
+    position: static;
     flex: 1 1 100%;
     max-width: none;
+    padding: 0;
+    border: 0;
+    background: none;
   }
 }

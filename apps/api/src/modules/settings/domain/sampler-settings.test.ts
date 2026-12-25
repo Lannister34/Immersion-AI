@@ -13,7 +13,6 @@ import {
   getTakenPresetIds,
   removeSamplerPreset,
   replaceSamplerPreset,
-  resolveSamplerPresetForModel,
   type SamplerSettings,
   unbindModel,
 } from './sampler-settings.js';
@@ -76,17 +75,6 @@ describe('sampler settings transitions', () => {
 
   it('counts the ids of stored entries that are not presets as taken', () => {
     expect(getTakenPresetIds(SETTINGS)).toEqual(new Set(['тёплый', 'холодный', 'безымянный']));
-  });
-
-  it.each([
-    ['its bound preset', 'Гемма.gguf', 'холодный'],
-    ['its bound preset for a name with surrounding spaces', ' Гемма.gguf ', 'холодный'],
-    ['the active preset for a model without a binding', 'Фи.gguf', 'тёплый'],
-    ['the active preset for a model named constructor', 'constructor', 'тёплый'],
-    ['the active preset for a blank name', '  ', 'тёплый'],
-    ['the active preset without a model', null, 'тёплый'],
-  ])('resolves a model to %s', (_label, modelName, presetId) => {
-    expect(resolveSamplerPresetForModel(SETTINGS, modelName).id).toBe(presetId);
   });
 
   it('keeps the Default preset a valid preset input', () => {

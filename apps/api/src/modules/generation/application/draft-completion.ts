@@ -1,4 +1,6 @@
-import type { ChatCompletionRequest, ChatCompletionSamplingOptions } from './chat-completion-client.js';
+import type { ProviderSamplingParameters } from '@immersion/contracts/settings';
+
+import type { ChatCompletionRequest } from './chat-completion-client.js';
 import {
   type DraftGenerationContext,
   type DraftPromptLanguage,
@@ -17,7 +19,7 @@ export interface DraftPrompt<TCommand> {
 export interface DraftCompletionSpec<TCommand> {
   readonly maxTokens: number;
   readonly prompts: Record<DraftPromptLanguage, DraftPrompt<TCommand>>;
-  adjustSampling?(sampling: ChatCompletionSamplingOptions, command: TCommand): ChatCompletionSamplingOptions;
+  adjustSampling?(sampling: ProviderSamplingParameters, command: TCommand): ProviderSamplingParameters;
 }
 
 export interface JsonDraftCompletionSpec<TCommand> extends DraftCompletionSpec<TCommand> {

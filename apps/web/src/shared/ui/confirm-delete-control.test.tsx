@@ -86,6 +86,15 @@ describe('ConfirmDeleteControl', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(FALLBACK);
   });
 
+  it('names the open confirmation by the delete it asks about, not by the question a second time', async () => {
+    await renderWithProviders(<DeletableMap deleteMap={() => Promise.resolve()} question="Удалить карту мира?" />);
+
+    fireEvent.click(button('Удалить карту'));
+
+    expect(screen.getByRole('group').getAttribute('aria-label')).toBe('Удалить карту');
+    expect(screen.getByText('Удалить карту мира?')).toBeDefined();
+  });
+
   it('cancel closes the confirmation and clears the error', async () => {
     await renderWithProviders(<DeletableMap deleteMap={() => Promise.reject(new Error('refused'))} />);
     fireEvent.click(button('Удалить карту'));

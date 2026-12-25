@@ -1,5 +1,8 @@
-import type { ReplyTokenLimit } from '@immersion/contracts/fields';
-import type { ContextTrimStrategy } from '@immersion/contracts/settings';
+import {
+  type SamplingOverrides,
+  SamplingOverridesSchema,
+  SamplingParameterKeySchema,
+} from '@immersion/contracts/settings';
 
 import type { ChatMessageAttachmentRecord } from './chat-attachment-record.js';
 
@@ -94,20 +97,7 @@ export interface AppendChatMessageInput {
   stoppedAtTokenLimit?: boolean;
 }
 
-export type ChatContextTrimStrategyRecord = ContextTrimStrategy;
-
-export interface ChatSamplingOverridesRecord {
-  contextTrimStrategy: ChatContextTrimStrategyRecord | null;
-  maxContextLength: number | null;
-  maxTokens: ReplyTokenLimit | null;
-  minP: number | null;
-  presencePenalty: number | null;
-  repeatPenalty: number | null;
-  repeatPenaltyRange: number | null;
-  temperature: number | null;
-  topK: number | null;
-  topP: number | null;
-}
+export type ChatSamplingOverridesRecord = SamplingOverrides;
 
 export interface ChatSystemPromptOriginRecord {
   baselineRevision: string;
@@ -124,18 +114,9 @@ export interface ChatGenerationSettingsRecord {
 }
 
 export function createDefaultChatSamplingOverrides(): ChatSamplingOverridesRecord {
-  return {
-    contextTrimStrategy: null,
-    maxContextLength: null,
-    maxTokens: null,
-    minP: null,
-    presencePenalty: null,
-    repeatPenalty: null,
-    repeatPenaltyRange: null,
-    temperature: null,
-    topK: null,
-    topP: null,
-  };
+  return SamplingOverridesSchema.parse(
+    Object.fromEntries(SamplingParameterKeySchema.options.map((key) => [key, null])),
+  );
 }
 
 export function createDefaultChatGenerationSettings(): ChatGenerationSettingsRecord {
