@@ -1,6 +1,5 @@
 import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
-import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defaultClientConditions, defineConfig } from 'vite';
 
@@ -18,7 +17,6 @@ export default defineConfig({
   plugins: [
     requireWebLogin({ password: devServerConfig.password }),
     react(),
-    tailwindcss(),
     refuseForeignNetworkCallers(),
     refuseCrossSiteEditorLaunch(),
   ],
