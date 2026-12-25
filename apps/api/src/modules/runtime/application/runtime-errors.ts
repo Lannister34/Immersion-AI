@@ -72,3 +72,10 @@ export class PathPickerUnsupportedError extends Error {
     this.name = 'PathPickerUnsupportedError';
   }
 }
+
+export class DirectoryPickerFailedError extends Error {
+  constructor(detail: string, options?: ErrorOptions) {
+    super(`Directory picker failed: ${detail}`, options);
+    this.name = 'DirectoryPickerFailedError';
+  }
+}

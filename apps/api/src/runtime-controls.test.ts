@@ -407,8 +407,37 @@ describe('runtime control routes', () => {
     expect(testApi.logs.lines.filter((line) => line.level === 'error')).toEqual([]);
   });
 
+  it('answers a directory picker that failed with a message to type the path, and logs the failure once with its cause', async () => {
+    const initialPath = '/home/me/Модели';
+    const cause = new Error(`Command failed: zenity --filename=${initialPath}/ (Нет доступа)`);
+    const commandRunner = vi.fn<CommandRunner>().mockRejectedValue(cause);
+    const { app, logs } = await createTestApi({
+      overrides: { directoryPicker: createNativeDirectoryPicker({ commandRunner, platform: 'linux' }) },
+    });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/runtime/pick-directory',
+      payload: { initialPath },
+    });
+
+    expect(response.statusCode).toBe(502);
+    expect(response.json()).toEqual({
+      code: 'directory_picker_failed',
+      message: 'Не удалось открыть системный диалог выбора каталога. Введите путь вручную.',
+    });
+    expect(logs.lines.filter((line) => line.level === 'error')).toEqual([
+      expect.objectContaining({
+        code: 'directory_picker_failed',
+        err: expect.objectContaining({ message: expect.stringContaining(cause.message) }),
+        statusCode: 502,
+      }),
+    ]);
+  });
+
   it('sends PowerShell the same command line whatever path the caller of the directory pick names', async () => {
-    const commandRunner = vi.fn<CommandRunner>().mockResolvedValue({ exitCode: 0, stderr: '', stdout: '' });
+    const commandRunner = vi
+      .fn<CommandRunner>()
+      .mockResolvedValue({ exitCode: 0, stderr: '', stdout: '{"path":null}\r\n' });
     const { app } = await createTestApi({
       overrides: { directoryPicker: createNativeDirectoryPicker({ commandRunner, platform: 'win32' }) },
     });

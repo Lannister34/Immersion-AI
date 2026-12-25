@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DirectoryPickerFailedError,
   PathPickerUnsupportedError,
   RuntimeBinaryMissingError,
   RuntimeModelNotFoundError,
@@ -46,6 +47,20 @@ describe('runtimeProblems', () => {
       body: {
         code: 'directory_picker_unsupported',
         message: 'Системный диалог выбора каталога недоступен на этой платформе — введите путь вручную.',
+      },
+    });
+  });
+
+  it('answers a failed directory picker with 502 directory_picker_failed, keeping what the dialog tool printed to itself', () => {
+    const failure = new DirectoryPickerFailedError('zenity exited with code 255: /home/me/Модели', {
+      cause: new Error('Command failed: zenity --filename=/home/me/Модели/'),
+    });
+
+    expect(runtimeProblems.map(failure)).toEqual({
+      statusCode: 502,
+      body: {
+        code: 'directory_picker_failed',
+        message: 'Не удалось открыть системный диалог выбора каталога. Введите путь вручную.',
       },
     });
   });

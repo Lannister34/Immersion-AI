@@ -66,8 +66,13 @@ export function ModelDirsCard({ dirsStatus, serverConfig }: ModelDirsCardProps) 
     },
   });
 
+  const forgetPickFailure = () => {
+    if (pickMutation.isError) pickMutation.reset();
+  };
+
   const handleAdd = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    forgetPickFailure();
     addDir(newDir);
   };
 
@@ -102,7 +107,10 @@ export function ModelDirsCard({ dirsStatus, serverConfig }: ModelDirsCardProps) 
                 <button
                   className="btn btn--xs btn--ghost-bordered"
                   disabled={saveMutation.isPending}
-                  onClick={() => applyDirs(dirs.filter((entry) => entry !== dir))}
+                  onClick={() => {
+                    forgetPickFailure();
+                    applyDirs(dirs.filter((entry) => entry !== dir));
+                  }}
                   style={{ marginLeft: 'auto' }}
                   type="button"
                 >
@@ -121,6 +129,7 @@ export function ModelDirsCard({ dirsStatus, serverConfig }: ModelDirsCardProps) 
               const { value } = event.currentTarget;
               setNewDir(value);
               setValidationError(null);
+              forgetPickFailure();
             }}
             placeholder="Абсолютный путь к каталогу с моделями"
             style={{ flex: 1 }}

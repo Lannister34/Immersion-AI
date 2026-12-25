@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { createDeferred } from '../../../test-support/create-deferred';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { runtimeOverviewQueryKey, runtimeOverviewQueryOptions } from '../queries/runtime-overview-query';
@@ -84,5 +85,75 @@ describe('ModelDirsCard', () => {
 
     expect(screen.getByText(NEW_DIR)).toBeDefined();
     expect(requests).toEqual(['GET', 'GET', 'PUT']);
+  });
+
+  it('a failed folder dialog stops being reported once a path is typed, so a refused save is seen', async () => {
+    const pickFailure = 'Не удалось открыть системный диалог выбора каталога. Введите путь вручную.';
+    const saveFailure = 'Файл настроек занят другой программой.';
+    stubFetch().mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/pick-directory')) {
+        return Response.json({ code: 'directory_picker_failed', message: pickFailure }, { status: 502 });
+      }
+
+      return init?.method === 'PUT'
+        ? Response.json({ code: 'storage_file_busy', message: saveFailure }, { status: 503 })
+        : Response.json(overviewWith(['models']));
+    });
+    await renderWithProviders(<ModelDirsPage />);
+    const newDirInput = await screen.findByLabelText('Новый каталог моделей');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Выбрать' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(pickFailure);
+
+    fireEvent.change(newDirInput, { target: { value: NEW_DIR } });
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(saveFailure);
+  });
+
+  it('removing a directory after a failed folder dialog shows why the save was refused', async () => {
+    const saveFailure = 'Файл настроек занят другой программой.';
+    stubFetch().mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/pick-directory')) {
+        return Response.json({ code: 'directory_picker_failed', message: 'Введите путь вручную.' }, { status: 502 });
+      }
+
+      return init?.method === 'PUT'
+        ? Response.json({ code: 'storage_file_busy', message: saveFailure }, { status: 503 })
+        : Response.json(overviewWith(['models']));
+    });
+    await renderWithProviders(<ModelDirsPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Выбрать' }));
+    await screen.findByText('Введите путь вручную.');
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать' }));
+
+    expect(await screen.findByText(saveFailure)).toBeDefined();
+    expect(screen.queryByText('Введите путь вручную.')).toBeNull();
+  });
+
+  it('typing while the folder dialog is open keeps waiting for it and saves the folder it returns', async () => {
+    const dialog = createDeferred<Response>();
+    const saved: unknown[] = [];
+    stubFetch().mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/pick-directory')) return dialog.promise;
+      if (init?.method !== 'PUT') return Response.json(overviewWith(['models']));
+
+      saved.push(JSON.parse(String(init.body)));
+      return Response.json(overviewWith(['models', NEW_DIR]));
+    });
+    await renderWithProviders(<ModelDirsPage />);
+    const newDirInput = await screen.findByLabelText('Новый каталог моделей');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Выбрать' }));
+    const pending = await screen.findByRole<HTMLButtonElement>('button', { name: 'Ждём диалог…' });
+    fireEvent.change(newDirInput, { target: { value: 'D:\\Черновик' } });
+    expect(pending.textContent).toContain('Ждём диалог…');
+    expect(pending.disabled).toBe(true);
+
+    dialog.resolve(Response.json({ path: NEW_DIR }));
+    expect(await screen.findByText(NEW_DIR)).toBeDefined();
+    expect(saved).toEqual([{ modelsDirs: ['models', NEW_DIR] }]);
   });
 });

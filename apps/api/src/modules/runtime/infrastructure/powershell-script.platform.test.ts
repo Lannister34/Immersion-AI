@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import type { CommandResult } from '../../../platform/process/command-runner.js';
 import { nodeCommandRunner } from '../../../platform/process/node-command-runner.js';
 import { buildPickerInvocation } from './directory-picker-invocation.js';
+import { classifyPickerOutcome } from './directory-picker-outcome.js';
 import { PowerShellScript } from './powershell-script.js';
 
 const RUN_TIMEOUT_MS = 60_000;
+const HOSTILE_PATH = 'D:\\Модели‘’‚‛; Write-Output INJECTED; ’';
 
 function runScript(script: PowerShellScript, input: string): Promise<CommandResult> {
   const { args, command, input: encodedInput } = script.invocation(input);
@@ -19,12 +21,10 @@ function runScript(script: PowerShellScript, input: string): Promise<CommandResu
 
 describe.runIf(process.platform === 'win32')('PowerShellScript against Windows PowerShell', () => {
   it('gives a Cyrillic path with typographic quotes back intact, although PowerShell reads those as quotes and writes the OEM code page', async () => {
-    const path = 'D:\\Модели‘’‚‛; Write-Output INJECTED; ’';
-
-    await expect(runScript(PowerShellScript.constant`$ImmersionInput`, path)).resolves.toEqual({
+    await expect(runScript(PowerShellScript.constant`$ImmersionInput`, HOSTILE_PATH)).resolves.toEqual({
       exitCode: 0,
       stderr: '',
-      stdout: `${path}\r\n`,
+      stdout: `${HOSTILE_PATH}\r\n`,
     });
   });
 
@@ -48,5 +48,19 @@ describe.runIf(process.platform === 'win32')('PowerShellScript against Windows P
 
     expect(pickerScript).toContain('ShowDialog');
     await expect(runScript(parseOnly, pickerScript)).resolves.toMatchObject({ exitCode: 0, stdout: 'parsed\r\n' });
+  });
+
+  it.each([
+    ['OK', { kind: 'picked', path: HOSTILE_PATH }],
+    ['Cancel', { kind: 'cancelled' }],
+  ])('ends the directory picker with one result line the API reads back intact, for the dialog answer %s', async (answer, outcome) => {
+    const resultLine = buildPickerInvocation('win32', '').args.at(-1)?.trimEnd().split('\n').at(-1);
+    const answeredDialog = PowerShellScript.constant`$dialog = $ImmersionInput | ConvertFrom-Json
+$result = $dialog.answer
+& ([ScriptBlock]::Create($dialog.resultLine))`;
+    const result = await runScript(answeredDialog, JSON.stringify({ answer, resultLine, SelectedPath: HOSTILE_PATH }));
+
+    expect(result.stdout.match(/\n/gu)).toHaveLength(1);
+    expect(classifyPickerOutcome('powershell', result)).toEqual(outcome);
   });
 });
