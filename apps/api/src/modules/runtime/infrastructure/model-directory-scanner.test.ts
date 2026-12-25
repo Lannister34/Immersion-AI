@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
+import { createDeferred } from '../../../test-support/deferred.js';
 import { linkDirectory } from '../../../test-support/link-directory.js';
 import { createManualClock } from '../../../test-support/manual-clock.js';
 import { ModelDirectoryScanner } from './model-directory-scanner.js';
@@ -40,6 +41,69 @@ describe('ModelDirectoryScanner', () => {
 
     return scan.models.map((model) => model.name);
   }
+
+  it('serves overlapping scans from one directory walk', async () => {
+    await writeModel('Квен.gguf');
+    const { scanner } = createScanner();
+    const opendir = vi.spyOn(fs, 'opendir');
+
+    const [first, second] = await Promise.all([scanner.scan([root]), scanner.scan([root])]);
+
+    expect(first.models.map((model) => model.name)).toEqual(['Квен.gguf']);
+    expect(second).toBe(first);
+    expect(opendir).toHaveBeenCalledTimes(1);
+  });
+
+  it('measures the scan TTL from when the scan finished, so a walk slower than the TTL is still reused', async () => {
+    await writeModel('Квен.gguf');
+    const { clock, scanner } = createScanner();
+    const opendir = vi.spyOn(fs, 'opendir').mockImplementationOnce((...folder) => {
+      clock.advance(60_000);
+      return fs.opendir(...folder);
+    });
+
+    await scanner.scan([root]);
+    opendir.mockClear();
+    clock.advance(2_900);
+    await scanner.scan([root]);
+    expect(opendir).not.toHaveBeenCalled();
+
+    clock.advance(100);
+    await scanner.scan([root]);
+    expect(opendir).toHaveBeenCalledTimes(1);
+  });
+
+  it('walks again when invalidated mid-scan, and never serves the outdated walk afterwards', async () => {
+    await writeModel('Квен.gguf');
+    const { scanner } = createScanner();
+    const outdatedWalkReleased = createDeferred();
+    vi.spyOn(fs, 'opendir').mockImplementationOnce(async (...folder) => {
+      await outdatedWalkReleased.promise;
+      return fs.opendir(...folder);
+    });
+
+    const outdatedScan = scanner.scan([root]);
+    scanner.invalidate();
+    const current = await scanner.scan([root]);
+    outdatedWalkReleased.resolve();
+    const outdated = await outdatedScan;
+
+    expect(outdated).not.toBe(current);
+    await expect(scanner.scan([root])).resolves.toBe(current);
+  });
+
+  it('scans again after a failed scan', async () => {
+    await writeModel('1', '2', '3', '4', '5', '6', '7', 'beyond-limit.gguf');
+    await writeModel('Квен.gguf');
+    const { capture, scanner } = createScanner();
+    vi.spyOn(capture.logger, 'warn').mockImplementationOnce(() => {
+      throw new Error('ENOSPC: no space left on device, write');
+    });
+
+    await expect(scanner.scan([root])).rejects.toThrow('ENOSPC');
+
+    expect((await scanner.scan([root])).models.map((model) => model.name)).toEqual(['Квен.gguf']);
+  });
 
   it('finds every model below one root laid out as author/model folders', async () => {
     await writeModel('TheDrummer', 'Cydonia-24B', 'Cydonia-24B-v4.Q4_K_M.gguf');

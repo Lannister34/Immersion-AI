@@ -11,7 +11,8 @@ const START: RuntimeStartConfig = {
   flashAttention: true,
   gpuLayers: 99,
   mmprojPath: path.join(MODELS_DIR, 'mmproj-Квен-VL.gguf'),
-  modelPath: path.join(MODELS_DIR, 'Квен-VL.gguf'),
+  modelName: 'Автор/Квен-VL.gguf',
+  modelPath: path.join(MODELS_DIR, 'Автор', 'Квен-VL.gguf'),
   port: 5002,
   threads: 0,
 };
@@ -32,7 +33,7 @@ describe('FakeRuntimeProcess', () => {
 
     expect(runtime.getState()).toEqual({
       status: 'running',
-      model: 'Квен-VL.gguf',
+      model: 'Автор/Квен-VL.gguf',
       modelPath: START.modelPath,
       error: null,
       port: 5002,
@@ -83,6 +84,17 @@ describe('FakeRuntimeProcess', () => {
       launchConfig: null,
     });
     expect(() => runtime.crash(1)).toThrow(/idle/u);
+  });
+
+  it('renames only the model it holds', () => {
+    const runtime = new FakeRuntimeProcess({ defaultModelsDir: MODELS_DIR });
+    runtime.runAs({ modelPath: START.modelPath });
+
+    runtime.renameModel(path.join(MODELS_DIR, 'Другая.gguf'), 'Другая.gguf');
+    expect(runtime.getState().model).toBe('Квен-VL.gguf');
+
+    runtime.renameModel(START.modelPath, 'Автор/Квен-VL.gguf');
+    expect(runtime.getState().model).toBe('Автор/Квен-VL.gguf');
   });
 
   it('refuses to start without a binary, as the real manager does', async () => {

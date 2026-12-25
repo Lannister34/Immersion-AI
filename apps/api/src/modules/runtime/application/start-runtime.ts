@@ -4,8 +4,8 @@ import path from 'node:path';
 import type { RuntimeOverviewResponse, RuntimeStartCommand } from '@immersion/contracts/runtime';
 
 import { DEFAULT_RUNTIME_CONTEXT_SIZE } from '../domain/runtime-config-defaults.js';
+import { findListedModelName } from './find-listed-model-name.js';
 import { type GetRuntimeOverviewDependencies, getRuntimeOverview } from './get-runtime-overview.js';
-import { isScannedModelFile } from './is-scanned-model-file.js';
 import {
   RuntimeBinaryMissingError,
   RuntimeModelNotFoundError,
@@ -16,14 +16,17 @@ import type { RuntimeProcess } from './runtime-process.js';
 
 export interface StartRuntimeDependencies extends GetRuntimeOverviewDependencies {
   readonly launchContext: LaunchContextSource;
-  readonly runtimeProcess: Pick<RuntimeProcess, 'getEngineInfo' | 'getState' | 'start'>;
+  readonly runtimeProcess: Pick<RuntimeProcess, 'getEngineInfo' | 'getState' | 'renameModel' | 'start'>;
 }
 
-async function resolveLaunchContextSize(modelPath: string, dependencies: StartRuntimeDependencies): Promise<number> {
-  const { modelsDirs } = dependencies.runtimeConfig.read();
-  const { models } = await dependencies.modelScanner.scan(modelsDirs);
-  const model = models.find((candidate) => isScannedModelFile(candidate, modelPath));
-  const contextSize = dependencies.launchContext.contextSizeForModel(model?.name ?? path.basename(modelPath));
+async function resolveLaunchModelName(modelPath: string, dependencies: StartRuntimeDependencies): Promise<string> {
+  const { models } = await dependencies.modelScanner.scan(dependencies.runtimeConfig.read().modelsDirs);
+
+  return findListedModelName(models, modelPath) ?? path.basename(modelPath);
+}
+
+function resolveLaunchContextSize(modelName: string, launchContext: LaunchContextSource): number {
+  const contextSize = launchContext.contextSizeForModel(modelName);
 
   return contextSize > 0 ? contextSize : DEFAULT_RUNTIME_CONTEXT_SIZE;
 }
@@ -44,9 +47,10 @@ export async function startRuntime(
     throw new RuntimeBinaryMissingError();
   }
 
-  const contextSize = command.contextSize ?? (await resolveLaunchContextSize(command.modelPath, dependencies));
+  const modelName = await resolveLaunchModelName(command.modelPath, dependencies);
+  const contextSize = command.contextSize ?? resolveLaunchContextSize(modelName, dependencies.launchContext);
 
-  await dependencies.runtimeProcess.start({ ...command, contextSize });
+  await dependencies.runtimeProcess.start({ ...command, contextSize, modelName });
 
   return getRuntimeOverview(dependencies);
 }

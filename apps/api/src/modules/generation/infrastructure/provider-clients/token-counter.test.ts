@@ -82,6 +82,32 @@ describe('ProviderTokenCounter', () => {
     expect(http.requestLines()).toEqual([`POST ${TOKENIZE_URL}`, `POST ${TOKEN_COUNT_URL}`, `POST ${TOKEN_COUNT_URL}`]);
   });
 
+  it('sends the built-in server nothing that could carry a provider key', async () => {
+    const http = createHttpStub();
+    serveLlamaTokenize(http);
+
+    await buildCounter(http).countTokens(['abcd']);
+
+    expect(http.requests.map(({ headers }) => Object.fromEntries(headers))).toEqual([
+      { 'content-type': 'application/json' },
+      { 'content-type': 'application/json' },
+    ]);
+  });
+
+  it.each([
+    { tokens: 'много' },
+    { value: -1 },
+    { value: '5' },
+    [],
+    null,
+  ])('estimates instead of trusting an answer of the wrong shape: %j', async (payload) => {
+    const http = createHttpStub();
+    http.on('POST', TOKENIZE_URL, () => Response.json(payload));
+    http.on('POST', TOKEN_COUNT_URL, () => Response.json(payload));
+
+    await expect(buildCounter(http).countTokens(['abcdefgh'])).resolves.toEqual({ counts: [2], method: 'approximate' });
+  });
+
   it('counts a text again once a different model serves the same base URL', async () => {
     const http = createHttpStub();
     serveLlamaTokenize(http);
