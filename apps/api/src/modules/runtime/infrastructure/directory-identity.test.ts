@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { linkDirectory } from '../../../test-support/link-directory.js';
+import { modelFileIdentity } from '../domain/same-model-file.js';
 import { directoryIdentity } from './directory-identity.js';
 
 describe('directoryIdentity', () => {
@@ -49,6 +50,15 @@ describe('directoryIdentity', () => {
     expect((await identify(missing, 'linux')).identity).not.toBe((await identify(respelled, 'linux')).identity);
   });
 
+  it('keeps an unresolved directory with a parent segment apart from the one it collapses to, off Windows', async () => {
+    const throughLink = '/нет такого диска/ссылка/../модели';
+    const collapsed = '/нет такого диска/модели';
+
+    expect(await identify(throughLink, 'linux')).toEqual({ errors: [], identity: throughLink });
+    expect((await identify(collapsed, 'linux')).identity).not.toBe(throughLink);
+    expect(await identify(throughLink, 'win32')).toEqual(await identify(collapsed, 'win32'));
+  });
+
   it('keys a directory the file system refuses to resolve by its path and reports the error', async () => {
     const refusal = Object.assign(new Error('EACCES: realpath'), { code: 'EACCES' });
     vi.spyOn(fs, 'realpath').mockRejectedValue(refusal);
@@ -56,7 +66,7 @@ describe('directoryIdentity', () => {
     const { errors, identity } = await identify(folder);
 
     expect(errors).toEqual([refusal]);
-    expect(identity).toBe((await identify(folder)).identity);
+    expect(identity).toBe(modelFileIdentity(folder, process.platform));
     expect(identity).not.toBe((await identify(path.join(root, 'Другая'))).identity);
   });
 });

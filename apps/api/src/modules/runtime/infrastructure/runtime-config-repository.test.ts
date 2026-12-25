@@ -120,6 +120,30 @@ describe('RuntimeConfigRepository', () => {
     expect(settings.read()).toEqual({ llmServerConfig: { modelsDirs: [link, nested] } });
   });
 
+  it.skipIf(process.platform === 'win32')(
+    'off Windows keeps a folder reached through a link and a parent segment beside its namesake, also while it is gone',
+    async (context) => {
+      const root = await createTemporaryRoot();
+      const target = path.join(root, 'Диск', 'Цель');
+      const opened = path.join(root, 'Диск', 'Модели');
+      const namesake = path.join(root, 'Модели');
+      const throughLink = `${root}/Ссылка/../Модели`;
+      await fs.mkdir(target, { recursive: true });
+      await fs.mkdir(opened);
+      await fs.mkdir(namesake);
+      await linkDirectory(context, target, path.join(root, 'Ссылка'));
+      const { logs, repository, settings } = createRepository({});
+
+      await repository.merge({ modelsDirs: [throughLink, namesake, opened] });
+      expect(settings.read()).toEqual({ llmServerConfig: { modelsDirs: [throughLink, namesake] } });
+
+      await fs.rm(path.join(root, 'Диск'), { recursive: true });
+      await repository.merge({ modelsDirs: [throughLink, namesake] });
+      expect(settings.read()).toEqual({ llmServerConfig: { modelsDirs: [throughLink, namesake] } });
+      expect(logs.lines).toEqual([]);
+    },
+  );
+
   it('keeps a directory the file system refuses to resolve and logs the refusal', async () => {
     const { logs, repository, settings } = createRepository({});
     const locked = path.join(DATA_ROOT, 'Отключённый диск');

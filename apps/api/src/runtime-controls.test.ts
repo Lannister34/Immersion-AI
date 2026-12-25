@@ -175,7 +175,7 @@ describe('runtime control routes', () => {
     await fs.mkdir(modelsDir);
     await fs.writeFile(path.join(modelsDir, 'Квен-14B.Q4_K_M.gguf'), 'gguf');
 
-    const overview = await scanModelsIn(`${spelledWithForwardSlashes(modelsDir)}/../Модели/`, 'Модели', modelsDir);
+    const overview = await scanModelsIn(`${spelledWithForwardSlashes(modelsDir)}/./`, 'Модели', modelsDir);
 
     expect(overview.serverConfig.modelsDirs).toEqual([modelsDir]);
     expect(overview.modelsDirsStatus).toEqual([{ path: modelsDir, exists: true }]);

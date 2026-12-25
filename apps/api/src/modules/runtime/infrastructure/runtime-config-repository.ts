@@ -9,6 +9,7 @@ import { createIgnoredFieldLog, type IgnoredFieldLog } from '../../../platform/s
 import type { UserSettingsDocument } from '../../settings/index.js';
 import type { RuntimeConfigStore } from '../application/runtime-config-store.js';
 import { directoryIdentity } from './directory-identity.js';
+import { mayParentSegmentFollowLink } from './may-parent-segment-follow-link.js';
 import { decodeRuntimeConfig, mergeRuntimeConfig } from './stored-runtime-config.js';
 
 export interface RuntimeConfigRepositoryOptions {
@@ -65,7 +66,8 @@ export class RuntimeConfigRepository implements RuntimeConfigStore {
     const directoryByIdentity = new Map<string, string>();
 
     for (const spelled of directories) {
-      const directory = path.resolve(this.absoluteDirectory(spelled));
+      const absolute = this.absoluteDirectory(spelled);
+      const directory = mayParentSegmentFollowLink(absolute, process.platform) ? absolute : path.resolve(absolute);
       const identity = await directoryIdentity(directory, process.platform, (error) =>
         this.logger.warn(
           { code: errnoCodeOf(error), directory },

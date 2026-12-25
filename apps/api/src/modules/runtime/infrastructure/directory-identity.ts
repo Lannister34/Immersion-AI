@@ -1,4 +1,5 @@
 import { modelFileIdentity } from '../domain/same-model-file.js';
+import { mayParentSegmentFollowLink } from './may-parent-segment-follow-link.js';
 import { realDirectoryPath } from './real-directory-path.js';
 
 export async function directoryIdentity(
@@ -12,6 +13,10 @@ export async function directoryIdentity(
     realPath = await realDirectoryPath(directory);
   } catch (error) {
     onUnresolved(error);
+  }
+
+  if (realPath === null && mayParentSegmentFollowLink(directory, platform)) {
+    return directory;
   }
 
   return modelFileIdentity(realPath ?? directory, platform);
