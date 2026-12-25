@@ -1,13 +1,16 @@
 import { type SaveLorebookCommand, SaveLorebookCommandSchema } from '@immersion/contracts/lorebooks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { ApiError } from '../../../shared/api/api-error';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { buildTagCloud, filterByTags, toggleTag } from '../../../shared/lib/catalog-tags';
 import { pluralRu } from '../../../shared/lib/plural';
-import { PlusIcon, SearchIcon, UploadIcon } from '../../../shared/ui/icons';
+import { FileImportButton } from '../../../shared/ui/file-import-button';
+import { FilterChips } from '../../../shared/ui/filter-chips';
+import { PlusIcon, SearchIcon } from '../../../shared/ui/icons';
+import { ListState } from '../../../shared/ui/list-state';
 import { Topbar } from '../../../shared/ui/topbar';
 import { createLorebook } from '../api/save-lorebook';
 import { LorebookRow } from '../components/lorebook-row';
@@ -97,7 +100,6 @@ export function LorebooksScreen() {
   const [activeTags, setActiveTags] = useState<readonly string[]>([]);
   const [sortMode, setSortMode] = useState<LorebookSortMode>('updated');
   const [importError, setImportError] = useState<string | null>(null);
-  const importInputRef = useRef<HTMLInputElement | null>(null);
   const importMutation = useMutation({
     mutationFn: async (file: File) => {
       const text = await file.text();
@@ -109,11 +111,7 @@ export function LorebooksScreen() {
       await navigate({ to: '/lorebooks/$lorebookId', params: { lorebookId: response.lorebook.id } });
     },
   });
-  const handleImportClick = () => importInputRef.current?.click();
-  const handleImportFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = '';
-    if (!file) return;
+  const handleImportFile = (file: File) => {
     setImportError(null);
     importMutation.mutate(file, {
       onError: (error) => {
@@ -147,42 +145,38 @@ export function LorebooksScreen() {
 
   let body: ReactNode;
   if (query.isLoading) {
-    body = (
-      <div className="empty">
-        <p className="muted">Загружаем…</p>
-      </div>
-    );
+    body = <ListState status="loading" />;
   } else if (query.isError) {
     body = (
-      <div className="empty">
-        <h2>Не удалось загрузить лорбуки</h2>
-        <p>Проверьте rewrite API и повторите попытку.</p>
-      </div>
+      <ListState
+        isRetrying={query.isFetching}
+        onRetry={() => void query.refetch()}
+        status="error"
+        title="Не удалось загрузить лорбуки"
+      />
     );
   } else if (items.length === 0) {
     body = (
-      <div className="empty">
-        <h2>Папка лорбуков пуста</h2>
-        <p>
-          Создайте новый лорбук или положите .json-файлы в <code>data/worlds/</code>.
-        </p>
-        <div className="row gap-8" style={{ marginTop: 12, justifyContent: 'center' }}>
+      <ListState
+        actions={
           <Link className="btn btn--primary" to="/lorebooks/new">
             <PlusIcon size={13} /> Новый лорбук
           </Link>
-        </div>
-      </div>
+        }
+        description={
+          <>
+            Создайте новый лорбук или положите .json-файлы в <code>data/worlds/</code>.
+          </>
+        }
+        status="empty"
+        title="Папка лорбуков пуста"
+      />
     );
   } else if (filtered.length === 0) {
-    body = (
-      <div className="empty">
-        <h2>Ничего не найдено</h2>
-        <p>Поиск не дал совпадений по имени или тегам.</p>
-      </div>
-    );
+    body = <ListState description="Поиск не дал совпадений по имени или тегам." status="no-match" />;
   } else {
     body = (
-      <div className="card" style={{ padding: 0, overflow: 'hidden', display: 'grid', gridTemplateRows: 'auto 1fr' }}>
+      <div className="card card--clipped lorebook-list">
         <div className="lorebook-row lorebook-row--head">
           <span>Название</span>
           <span>Записей</span>
@@ -204,23 +198,12 @@ export function LorebooksScreen() {
       <Topbar
         actions={
           <>
-            <input
+            <FileImportButton
               accept=".json,application/json"
-              hidden
-              onChange={handleImportFileChange}
-              ref={importInputRef}
-              type="file"
-            />
-            <button
-              className="btn"
-              disabled={importMutation.isPending}
-              onClick={handleImportClick}
+              isPending={importMutation.isPending}
+              onFile={handleImportFile}
               title="Импорт .json-лорбука"
-              type="button"
-            >
-              <UploadIcon size={13} />{' '}
-              <span className="btn__label">{importMutation.isPending ? 'Импорт…' : 'Импорт'}</span>
-            </button>
+            />
             <Link className="btn btn--primary" to="/lorebooks/new">
               <PlusIcon size={13} /> Новый лорбук
             </Link>
@@ -234,9 +217,7 @@ export function LorebooksScreen() {
             <div>
               <h1 className="page__title">Лорбуки</h1>
               <div className="page__sub">{subtitle}</div>
-              {importError ? (
-                <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)', marginTop: 4 }}>{importError}</div>
-              ) : null}
+              {importError ? <div className="page__error">{importError}</div> : null}
             </div>
             <div className="row gap-8 page__actions">
               <div className="search search--wide">
@@ -253,31 +234,13 @@ export function LorebooksScreen() {
               </button>
             </div>
           </div>
-          {tagCloud.length > 0 ? (
-            <div className="filters" style={{ marginTop: 8 }}>
-              <button
-                aria-pressed={activeTags.length === 0}
-                className="filter-chip"
-                data-active={activeTags.length === 0 ? 'true' : 'false'}
-                onClick={() => setActiveTags([])}
-                type="button"
-              >
-                Все
-              </button>
-              {tagCloud.map(([tag, count]) => (
-                <button
-                  aria-pressed={activeTags.includes(tag)}
-                  className="filter-chip"
-                  data-active={activeTags.includes(tag) ? 'true' : 'false'}
-                  key={tag}
-                  onClick={() => setActiveTags((current) => toggleTag(current, tag))}
-                  type="button"
-                >
-                  {tag} <span className="dim">{count}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
+          <FilterChips
+            active={activeTags}
+            className="mt-8"
+            onClear={() => setActiveTags([])}
+            onToggle={(tag) => setActiveTags((current) => toggleTag(current, tag))}
+            options={tagCloud}
+          />
         </div>
         <div className="page__body">{body}</div>
       </div>

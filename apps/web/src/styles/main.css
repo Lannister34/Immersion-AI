@@ -6,6 +6,11 @@
   min-height: 0;
 }
 
+.main[data-dragging="true"] {
+  outline: 2px dashed var(--accent);
+  outline-offset: -8px;
+}
+
 .topbar {
   position: relative;
   display: grid;

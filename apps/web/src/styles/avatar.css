@@ -10,6 +10,39 @@
   overflow: hidden;
 }
 
+.avatar--picture {
+  border: 0;
+  color: white;
+}
+
+.avatar--card,
+.avatar--row {
+  grid-template: 100% / 100%;
+}
+
+.avatar--card {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+  color: oklch(1 0 0 / 0.82);
+  font-size: 38px;
+  letter-spacing: 1px;
+  user-select: none;
+}
+
+.avatar--row {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: var(--fz-xs);
+}
+
+.avatar__image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .avatar--24 {
   width: 24px;
   height: 24px;

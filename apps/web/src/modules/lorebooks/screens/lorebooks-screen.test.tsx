@@ -113,3 +113,27 @@ describe('LorebooksScreen filters', () => {
     expect(shownNames()).toEqual(['Том 2', 'Том 10']);
   });
 });
+
+describe('LorebooksScreen load failure', () => {
+  it('loads the list again when the retry is pressed', async () => {
+    let failuresLeft = 1;
+    stubFetch().mockImplementation(async (input) => {
+      if (!String(input).startsWith('/api/lorebooks')) return Response.json({ items: [] });
+      if (failuresLeft === 0) {
+        return Response.json({
+          items: [
+            { entryCount: 1, id: 'coast.json', name: 'Побережье', tags: [], updatedAt: '2026-10-02T09:00:00.000Z' },
+          ],
+        });
+      }
+      failuresLeft -= 1;
+      return Response.json({ code: 'internal_error', message: 'Unexpected error.' }, { status: 500 });
+    });
+    await renderWithProviders(<LorebooksScreen />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+
+    expect(await screen.findByText('Побережье')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Не удалось загрузить лорбуки' })).toBeNull();
+  });
+});

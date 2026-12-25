@@ -114,3 +114,21 @@ describe('PromptLibraryScreen', () => {
     expect(screen.getByText('Поиск не дал совпадений по имени или началу текста.')).toBeDefined();
   });
 });
+
+describe('PromptLibraryScreen load failure', () => {
+  it('loads the list again when the retry is pressed', async () => {
+    let failuresLeft = 1;
+    stubFetch().mockImplementation(async (input) => {
+      if (!String(input).startsWith('/api/prompt-library')) return Response.json({ items: [] });
+      if (failuresLeft === 0) return Response.json({ items: [LISTED] });
+      failuresLeft -= 1;
+      return Response.json({ code: 'internal_error', message: 'Unexpected error.' }, { status: 500 });
+    });
+    await renderWithProviders(<PromptLibraryScreen chatStarter={STARTER} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+
+    expect(await screen.findByText('Гейм-мастер по картинке')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Не удалось загрузить промпты' })).toBeNull();
+  });
+});

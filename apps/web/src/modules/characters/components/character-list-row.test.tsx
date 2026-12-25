@@ -39,4 +39,32 @@ describe('CharacterListRow', () => {
     expect(start.disabled).toBe(false);
     expect(commands).toEqual([{ characterId: CHARACTER.id }]);
   });
+
+  it('shows the initial in place of a picture that fails to load', async () => {
+    await renderWithProviders(
+      <table>
+        <tbody>
+          <CharacterListRow character={{ ...CHARACTER, avatarUrl: '/api/characters/шкипер.json/avatar' }} />
+        </tbody>
+      </table>,
+    );
+    expect(screen.queryByText('Ш')).toBeNull();
+
+    fireEvent.error(screen.getByRole('presentation'));
+
+    expect(screen.getByText('Ш')).toBeDefined();
+    expect(screen.queryByRole('presentation')).toBeNull();
+  });
+
+  it('reads the name once in the link beside the picture', async () => {
+    await renderWithProviders(
+      <table>
+        <tbody>
+          <CharacterListRow character={{ ...CHARACTER, avatarUrl: '/api/characters/шкипер.json/avatar' }} />
+        </tbody>
+      </table>,
+    );
+
+    expect(screen.getByRole('link', { name: 'Шкипер' })).toBeDefined();
+  });
 });

@@ -1,3 +1,47 @@
+.char-card {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  overflow: hidden;
+}
+
+.char-card__link {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.char-card__picture {
+  position: relative;
+  aspect-ratio: 3 / 4;
+}
+
+.char-card__info {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+}
+
+.char-card__name {
+  font-size: var(--fz-md);
+}
+
+.char-card__summary,
+.char-card__date {
+  font-size: var(--fz-xs);
+}
+
+.char-card__foot {
+  padding: 8px 12px;
+  border-top: 1px solid var(--hairline);
+  background: var(--bg-2);
+}
+
+.char-card__start {
+  position: relative;
+  z-index: 2;
+}
+
 .char-card__actions {
   position: absolute;
   top: 8px;

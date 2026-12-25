@@ -130,3 +130,21 @@ describe('ChatListScreen', () => {
     expect(screen.getAllByText(/^Глава /u).map((element) => element.textContent)).toEqual(['Глава 2', 'Глава 10']);
   });
 });
+
+describe('ChatListScreen load failure', () => {
+  it('loads the list again when the retry is pressed', async () => {
+    let failuresLeft = 1;
+    stubFetch().mockImplementation(async (input) => {
+      if (!String(input).startsWith('/api/chats')) return Response.json({ items: [] });
+      if (failuresLeft === 0) return Response.json({ items: [{ ...CREATED_CHAT, title: 'Ночь в гавани' }] });
+      failuresLeft -= 1;
+      return Response.json({ code: 'internal_error', message: 'Unexpected error.' }, { status: 500 });
+    });
+    await renderWithProviders(<ChatListScreen characterFilter={null} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+
+    expect(await screen.findByText('Ночь в гавани')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Не удалось загрузить чаты' })).toBeNull();
+  });
+});

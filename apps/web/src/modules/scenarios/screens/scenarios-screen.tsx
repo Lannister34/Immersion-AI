@@ -1,13 +1,16 @@
 import { type SaveScenarioCommand, SaveScenarioCommandSchema } from '@immersion/contracts/scenarios';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { ApiError } from '../../../shared/api/api-error';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { buildTagCloud, filterByTags, toggleTag } from '../../../shared/lib/catalog-tags';
 import { pluralRu } from '../../../shared/lib/plural';
-import { PlusIcon, SearchIcon, UploadIcon } from '../../../shared/ui/icons';
+import { FileImportButton } from '../../../shared/ui/file-import-button';
+import { FilterChips } from '../../../shared/ui/filter-chips';
+import { PlusIcon, SearchIcon } from '../../../shared/ui/icons';
+import { ListState } from '../../../shared/ui/list-state';
 import { Topbar } from '../../../shared/ui/topbar';
 import { createScenario } from '../api/save-scenario';
 import { ScenarioRow } from '../components/scenario-row';
@@ -58,7 +61,6 @@ export function ScenariosScreen() {
   const [activeTags, setActiveTags] = useState<readonly string[]>([]);
   const [sortMode, setSortMode] = useState<ScenarioSortMode>('updated');
   const [importError, setImportError] = useState<string | null>(null);
-  const importInputRef = useRef<HTMLInputElement | null>(null);
   const importMutation = useMutation({
     mutationFn: async (file: File) => {
       const text = await file.text();
@@ -71,11 +73,7 @@ export function ScenariosScreen() {
     },
   });
 
-  const handleImportClick = () => importInputRef.current?.click();
-  const handleImportFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = '';
-    if (!file) return;
+  const handleImportFile = (file: File) => {
     setImportError(null);
     importMutation.mutate(file, {
       onError: (error) => {
@@ -108,35 +106,35 @@ export function ScenariosScreen() {
     body = <ScenariosListSkeleton />;
   } else if (query.isError) {
     body = (
-      <div className="empty">
-        <h2>Не удалось загрузить сценарии</h2>
-        <p>Проверьте rewrite API и повторите попытку.</p>
-      </div>
+      <ListState
+        isRetrying={query.isFetching}
+        onRetry={() => void query.refetch()}
+        status="error"
+        title="Не удалось загрузить сценарии"
+      />
     );
   } else if (items.length === 0) {
     body = (
-      <div className="empty">
-        <h2>Папка сценариев пуста</h2>
-        <p>
-          Создайте новый сценарий или положите .json-файлы в <code>data/scenarios/</code>.
-        </p>
-        <div className="row gap-8" style={{ marginTop: 12, justifyContent: 'center' }}>
+      <ListState
+        actions={
           <Link className="btn btn--primary" to="/scenarios/new">
             <PlusIcon size={13} /> Новый сценарий
           </Link>
-        </div>
-      </div>
+        }
+        description={
+          <>
+            Создайте новый сценарий или положите .json-файлы в <code>data/scenarios/</code>.
+          </>
+        }
+        status="empty"
+        title="Папка сценариев пуста"
+      />
     );
   } else if (filtered.length === 0) {
-    body = (
-      <div className="empty">
-        <h2>Ничего не найдено</h2>
-        <p>Поиск не дал совпадений по имени, концепту или тегам.</p>
-      </div>
-    );
+    body = <ListState description="Поиск не дал совпадений по имени, концепту или тегам." status="no-match" />;
   } else {
     body = (
-      <div style={{ display: 'grid', gap: 10 }}>
+      <div className="card-stack">
         {filtered.map((scenario) => (
           <ScenarioRow key={scenario.id} scenario={scenario} />
         ))}
@@ -149,23 +147,12 @@ export function ScenariosScreen() {
       <Topbar
         actions={
           <>
-            <input
+            <FileImportButton
               accept=".json,application/json"
-              hidden
-              onChange={handleImportFileChange}
-              ref={importInputRef}
-              type="file"
-            />
-            <button
-              className="btn"
-              disabled={importMutation.isPending}
-              onClick={handleImportClick}
+              isPending={importMutation.isPending}
+              onFile={handleImportFile}
               title="Импорт .json-сценария"
-              type="button"
-            >
-              <UploadIcon size={13} />{' '}
-              <span className="btn__label">{importMutation.isPending ? 'Импорт…' : 'Импорт'}</span>
-            </button>
+            />
             <Link className="btn btn--primary" to="/scenarios/new">
               <PlusIcon size={13} /> Новый сценарий
             </Link>
@@ -179,9 +166,7 @@ export function ScenariosScreen() {
             <div>
               <h1 className="page__title">Сценарии</h1>
               <div className="page__sub">{subtitle}</div>
-              {importError ? (
-                <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)', marginTop: 4 }}>{importError}</div>
-              ) : null}
+              {importError ? <div className="page__error">{importError}</div> : null}
             </div>
             <div className="row gap-8 page__actions">
               <div className="search search--wide">
@@ -202,31 +187,13 @@ export function ScenariosScreen() {
               </button>
             </div>
           </div>
-          {tagCloud.length > 0 ? (
-            <div className="filters" style={{ marginTop: 8 }}>
-              <button
-                aria-pressed={activeTags.length === 0}
-                className="filter-chip"
-                data-active={activeTags.length === 0 ? 'true' : 'false'}
-                onClick={() => setActiveTags([])}
-                type="button"
-              >
-                Все
-              </button>
-              {tagCloud.map(([tag, count]) => (
-                <button
-                  aria-pressed={activeTags.includes(tag)}
-                  className="filter-chip"
-                  data-active={activeTags.includes(tag) ? 'true' : 'false'}
-                  key={tag}
-                  onClick={() => setActiveTags((current) => toggleTag(current, tag))}
-                  type="button"
-                >
-                  {tag} <span className="dim">{count}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
+          <FilterChips
+            active={activeTags}
+            className="mt-8"
+            onClear={() => setActiveTags([])}
+            onToggle={(tag) => setActiveTags((current) => toggleTag(current, tag))}
+            options={tagCloud}
+          />
         </div>
         <div className="page__body">{body}</div>
       </div>
