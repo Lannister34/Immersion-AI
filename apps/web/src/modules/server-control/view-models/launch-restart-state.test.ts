@@ -1,4 +1,4 @@
-import type { RuntimeLaunchConfig, RuntimeOverviewResponse } from '@immersion/contracts/runtime';
+import type { RuntimeLaunchConfig, RuntimeOverviewResponse, RuntimeServerStatus } from '@immersion/contracts/runtime';
 import { describe, expect, it } from 'vitest';
 
 import { toLaunchRestartState } from './launch-restart-state';
@@ -7,7 +7,7 @@ const MODEL_PATH = 'D:/Модели/Гемма-27B.gguf';
 const SAVED: RuntimeLaunchConfig = { contextSize: 32_256, flashAttention: true, gpuLayers: 99, threads: 0 };
 
 function overview(
-  status: RuntimeOverviewResponse['serverStatus']['status'],
+  status: RuntimeServerStatus,
   launchConfig: RuntimeLaunchConfig | null,
   modelPath = MODEL_PATH,
   visionProjectorPath: string | null = null,

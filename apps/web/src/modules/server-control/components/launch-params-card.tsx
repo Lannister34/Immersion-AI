@@ -1,25 +1,19 @@
-import type {
-  RuntimeConfigCommand,
-  RuntimeLaunchConfig,
-  RuntimeOverviewResponse,
-  RuntimeStartCommand,
-} from '@immersion/contracts/runtime';
-import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
+import type { RuntimeConfigCommand, RuntimeLaunchConfig, RuntimeOverviewResponse } from '@immersion/contracts/runtime';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useMemo } from 'react';
 
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { useServerSeededForm } from '../../../shared/hooks/use-server-seeded-form';
 import { PlayIcon } from '../../../shared/ui/icons';
 import { saveRuntimeConfig } from '../api/save-runtime-config';
-import { startRuntime } from '../api/start-runtime';
 import {
   type LaunchParamsFormState,
   launchParamsFormsEqual,
   parseLaunchParamsForm,
   toLaunchParamsForm,
 } from '../forms/launch-params-form-state';
+import { useStartRuntime } from '../mutations/use-start-runtime';
 import { runtimeOverviewQueryKey } from '../queries/runtime-overview-query';
-import { startRuntimeMutationKey } from '../queries/start-runtime-mutation-key';
 import { type LaunchFlags, sameLaunchFlags } from '../view-models/launch-flags';
 import { type LaunchRestartState, toLaunchRestartState } from '../view-models/launch-restart-state';
 
@@ -68,19 +62,13 @@ export function LaunchParamsCard({ overview }: LaunchParamsCardProps) {
   const savedForm = useMemo(() => toLaunchParamsForm(saved), [saved]);
   const [form, setForm] = useServerSeededForm(savedForm, launchParamsFormsEqual);
 
-  const setOverview = (next: RuntimeOverviewResponse) => {
-    queryClient.setQueryData(runtimeOverviewQueryKey, next);
-  };
   const saveMutation = useMutation({
     mutationFn: (command: RuntimeConfigCommand) => saveRuntimeConfig(command),
-    onSuccess: setOverview,
+    onSuccess: (next: RuntimeOverviewResponse) => {
+      queryClient.setQueryData(runtimeOverviewQueryKey, next);
+    },
   });
-  const restartMutation = useMutation({
-    mutationFn: (command: RuntimeStartCommand) => startRuntime(command),
-    mutationKey: startRuntimeMutationKey,
-    onSuccess: setOverview,
-  });
-  const isStarting = useIsMutating({ mutationKey: startRuntimeMutationKey }) > 0;
+  const restart = useStartRuntime();
 
   const parsed = parseLaunchParamsForm(form);
   const validationError = 'error' in parsed ? parsed.error : null;
@@ -100,7 +88,7 @@ export function LaunchParamsCard({ overview }: LaunchParamsCardProps) {
 
   const errorMessage =
     (saveMutation.error ? getApiErrorMessage(saveMutation.error, 'Не удалось сохранить параметры запуска.') : null) ??
-    (restartMutation.error ? getApiErrorMessage(restartMutation.error, 'Не удалось перезапустить модель.') : null);
+    (restart.error ? getApiErrorMessage(restart.error, 'Не удалось перезапустить модель.') : null);
 
   return (
     <section aria-label="Параметры запуска" className="card" style={{ padding: 18, display: 'grid', gap: 12 }}>
@@ -170,11 +158,11 @@ export function LaunchParamsCard({ overview }: LaunchParamsCardProps) {
           {restartState.kind === 'restart' ? (
             <button
               className="btn btn--xs btn--ghost-bordered"
-              disabled={isStarting}
-              onClick={() => restartMutation.mutate(restartState.command)}
+              disabled={restart.isAnyStartPending}
+              onClick={() => restart.start(restartState.command)}
               type="button"
             >
-              <PlayIcon size={11} /> {restartMutation.isPending ? 'Перезапускаем…' : 'Перезапустить'}
+              <PlayIcon size={11} /> {restart.isPending ? 'Перезапускаем…' : 'Перезапустить'}
             </button>
           ) : null}
         </div>

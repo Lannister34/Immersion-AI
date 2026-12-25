@@ -8,9 +8,9 @@ import {
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { renderWithProviders } from '../../test-support/render-with-providers';
-import { stubFetch } from '../../test-support/stub-fetch';
-import { ServerControlScreen } from '.';
+import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { stubFetch } from '../../../test-support/stub-fetch';
+import { ServerControlScreen } from '..';
 
 const ACTIVE_MODEL = 'Артемида-31B-Q4_K_M.gguf';
 
@@ -166,6 +166,22 @@ describe('ServerControlScreen', () => {
     await openLaunchParams(createOverview('idle'));
 
     expect(screen.getByText('ctx —')).toBeDefined();
+  });
+
+  it('shows the port the running server listens on, while a start from the list still asks for the saved one', async () => {
+    const running = createOverview('running');
+    const requests = await openLaunchParams({
+      ...running,
+      models: running.models.map((model) => ({ ...model, isActive: false })),
+      serverConfig: { ...running.serverConfig, port: 5002 },
+    });
+
+    expect(screen.getByText('port 5001')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /Запустить/ }));
+
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]).toMatchObject({ body: { port: 5002 }, method: 'POST' });
   });
 
   it('refuses to save GPU layers that are not a whole number', async () => {

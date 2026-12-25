@@ -7,12 +7,12 @@ import type {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 
-import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
-import { ErrorBanner } from '../../shared/ui/error-banner';
-import { FolderIcon, PlusIcon, SearchIcon, XIcon } from '../../shared/ui/icons';
-import { pickRuntimeDirectory } from './api/pick-runtime-directory';
-import { saveRuntimeConfig } from './api/save-runtime-config';
-import { runtimeOverviewQueryKey } from './queries/runtime-overview-query';
+import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { ErrorBanner } from '../../../shared/ui/error-banner';
+import { FolderIcon, PlusIcon, SearchIcon, XIcon } from '../../../shared/ui/icons';
+import { pickRuntimeDirectory } from '../api/pick-runtime-directory';
+import { saveRuntimeConfig } from '../api/save-runtime-config';
+import { runtimeOverviewQueryKey } from '../queries/runtime-overview-query';
 
 interface ModelDirsCardProps {
   dirsStatus: RuntimeModelsDirStatus[];
