@@ -556,7 +556,71 @@ describe('runtime control routes', () => {
     expect(response.statusCode).toBe(200);
     expect(overview.serverStatus).toMatchObject({ status: 'running', model: 'Квен-VL.gguf', modelPath, port: 5001 });
     expect(overview.serverStatus.pid).not.toBe(process.pid);
-    expect(api().fakeRuntime().starts).toEqual([{ ...RUNTIME_CONFIG, mmprojPath, modelPath }]);
+    expect(api().fakeRuntime().starts).toEqual([
+      { ...RUNTIME_CONFIG, mmprojPath, modelName: 'Квен-VL.gguf', modelPath },
+    ]);
+  });
+
+  it('reports a model started from a subfolder under its listed name, though its start path is spelled another way', async () => {
+    const modelsDir = await writeTwoModelsSharingAFileName();
+    await scanModelsIn(modelsDir);
+
+    const response = await api().app.inject({
+      method: 'POST',
+      url: '/api/runtime/start',
+      payload: {
+        ...RUNTIME_CONFIG,
+        modelPath: `${spelledWithForwardSlashes(modelsDir)}/mistral/../qwen/Квен-14B.Q4_K_M.gguf`,
+      },
+    });
+    const overview = RuntimeOverviewResponseSchema.parse(response.json());
+
+    expect(response.statusCode, response.body).toBe(200);
+    expect(overview.serverStatus.model).toBe('qwen/Квен-14B.Q4_K_M.gguf');
+    expect(overview.models.filter((model) => model.isActive).map((model) => model.name)).toEqual([
+      overview.serverStatus.model,
+    ]);
+  });
+
+  it('renames the running model with the list when a saved folder changes its listed name', async () => {
+    const modelsDir = await writeTwoModelsSharingAFileName();
+    const nestedDir = path.join(modelsDir, 'qwen');
+    await scanModelsIn(modelsDir);
+    runBuiltinServer(path.join(nestedDir, 'Квен-14B.Q4_K_M.gguf'));
+
+    const fromRoot = await scanModelsIn(modelsDir);
+    const fromNested = await scanModelsIn(nestedDir);
+    const endpoint = await api().modules.runtime.getRunningRuntimeEndpoint();
+
+    expect(fromRoot.serverStatus.model).toBe('qwen/Квен-14B.Q4_K_M.gguf');
+    expect(fromNested.serverStatus.model).toBe('Квен-14B.Q4_K_M.gguf');
+    expect(endpoint?.model).toBe('Квен-14B.Q4_K_M.gguf');
+  });
+
+  it('adopts a llama-server recorded under its bare file name and serves it under its listed name', async () => {
+    const pid = 2_147_483_606;
+    const port = 59_998;
+    const { app, dataRoot, http, modules, settings } = await createTestApi({ runtime: 'real' });
+    const modelPath = path.join(dataRoot, 'Модели', 'Автор', 'Квен-14B.gguf');
+    await fs.mkdir(path.dirname(modelPath), { recursive: true });
+    await fs.writeFile(modelPath, 'gguf');
+    await fs.writeFile(
+      path.join(dataRoot, '.llm-server.json'),
+      JSON.stringify({ pid, port, model: 'Квен-14B.gguf', modelPath }),
+    );
+    await settings.patch({ llmServerConfig: { modelsDirs: [path.join(dataRoot, 'Модели')] } });
+    const signals = vi.spyOn(process, 'kill').mockReturnValue(true);
+    http.on('GET', `http://127.0.0.1:${port}/health`, () => Response.json({ status: 'ok' }));
+
+    await modules.runtime.reconnect();
+    const endpoint = await modules.runtime.getRunningRuntimeEndpoint();
+    const response = await app.inject({ method: 'GET', url: '/api/runtime/overview' });
+    const overview = RuntimeOverviewResponseSchema.parse(response.json());
+
+    expect(endpoint?.model).toBe('Автор/Квен-14B.gguf');
+    expect(overview.serverStatus).toMatchObject({ model: 'Автор/Квен-14B.gguf', modelPath, pid, status: 'running' });
+    expect(overview.models).toMatchObject([{ isActive: true, name: 'Автор/Квен-14B.gguf' }]);
+    expect(signals.mock.calls.every(([signalled, signal]) => signalled === pid && signal === 0)).toBe(true);
   });
 
   it('stops a running model', async () => {

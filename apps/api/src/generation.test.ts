@@ -2454,6 +2454,7 @@ describe('generation routes', () => {
       },
     });
     runBuiltinServer(nestedModelPath);
+    await api().modules.runtime.reconnect();
     answerWith('Assistant reply from builtin runtime.');
     const chat = await createChat();
     const response = await api().app.inject({
@@ -2479,6 +2480,37 @@ describe('generation routes', () => {
       model: 'nested/secondary.gguf',
       stream: false,
     });
+  });
+
+  it('completes through the running model by its listed name while the stored runtime config and the model folders cannot be read', async () => {
+    const unreadable = (): never => {
+      throw new Error('EIO: i/o error, read');
+    };
+    const testApi = await createTestApi({
+      fixture: 'smoke',
+      overrides: {
+        modelScanner: { invalidate: () => undefined, scan: () => Promise.reject(new Error('EIO: i/o error, scandir')) },
+        runtimeConfig: { merge: unreadable, read: unreadable },
+      },
+    });
+    await testApi.settings.patch({ backendMode: 'builtin' });
+    testApi.fakeRuntime().runAs({
+      modelName: 'Автор/Квен-14B.gguf',
+      modelPath: path.join(testApi.dataRoot, 'Модели', 'Автор', 'Квен-14B.gguf'),
+      port: 6006,
+    });
+    testApi.http.on('POST', CHAT_COMPLETIONS_URL, () => openAiChatCompletion('Ответ модели.'));
+    const chat = await createChat(testApi);
+
+    const response = await testApi.app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply',
+      payload: { chatId: chat.id, message: 'Привет.' },
+    });
+    const completionIndex = testApi.http.requestLines().indexOf(`POST ${CHAT_COMPLETIONS_URL}`);
+
+    expect(response.statusCode, response.body).toBe(200);
+    expect(readProviderChatRequest(testApi.http, completionIndex)).toMatchObject({ model: 'Автор/Квен-14B.gguf' });
   });
 
   it('persists the user message without an assistant reply when the provider fails', async () => {
