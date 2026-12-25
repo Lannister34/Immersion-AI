@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Outlet } from '@tanstack/react-router';
 
-import { characterListQueryOptions } from '../../modules/characters/queries/character-list-query';
+import { characterListQueryOptions } from '../../modules/characters';
 import { chatListQueryOptions } from '../../modules/chats/data';
-import { lorebookListQueryOptions } from '../../modules/lorebooks/queries/lorebook-list-query';
+import { lorebookListQueryOptions } from '../../modules/lorebooks';
 import { libraryPromptListQueryOptions } from '../../modules/prompt-library';
-import { scenarioListQueryOptions } from '../../modules/scenarios/queries/scenario-list-query';
+import { scenarioListQueryOptions } from '../../modules/scenarios';
 import { useRuntimeBadge } from '../../modules/server-control';
 import { settingsOverviewQueryOptions } from '../../modules/settings';
 import { Sidebar } from './sidebar';

@@ -3,22 +3,22 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 
-import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
-import { useEditorDraft } from '../../shared/drafts/use-editor-draft';
-import { formatRelative } from '../../shared/lib/format-relative';
-import { ConfirmDeleteControl } from '../../shared/ui/confirm-delete-control';
-import { DraftRestoredNotice } from '../../shared/ui/draft-restored-notice';
-import { ErrorBanner } from '../../shared/ui/error-banner';
-import { Field } from '../../shared/ui/field';
-import { ChatIcon, SparkleIcon } from '../../shared/ui/icons';
-import { TemplateTextarea } from '../../shared/ui/template-textarea';
-import { Topbar } from '../../shared/ui/topbar';
-import { StartChatError, useStartChat } from '../chat-start';
-import { generateScenarioDraft, generateScenarioFirstMessage, useGenerationReadiness } from '../generation';
-import { createScenario, updateScenario } from './api/save-scenario';
-import { useDeleteScenario } from './mutations/use-delete-scenario';
-import { scenarioDetailQueryKey, scenarioDetailQueryOptions } from './queries/scenario-detail-query';
-import { scenarioListQueryKey } from './queries/scenario-list-query';
+import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { useEditorDraft } from '../../../shared/drafts/use-editor-draft';
+import { formatRelative } from '../../../shared/lib/format-relative';
+import { ConfirmDeleteControl } from '../../../shared/ui/confirm-delete-control';
+import { DraftRestoredNotice } from '../../../shared/ui/draft-restored-notice';
+import { ErrorBanner } from '../../../shared/ui/error-banner';
+import { Field } from '../../../shared/ui/field';
+import { ChatIcon, SparkleIcon } from '../../../shared/ui/icons';
+import { TemplateTextarea } from '../../../shared/ui/template-textarea';
+import { Topbar } from '../../../shared/ui/topbar';
+import { StartChatError, useStartChat } from '../../chat-start';
+import { generateScenarioDraft, generateScenarioFirstMessage, useGenerationReadiness } from '../../generation';
+import { createScenario, updateScenario } from '../api/save-scenario';
+import { useDeleteScenario } from '../mutations/use-delete-scenario';
+import { scenarioDetailQueryKey, scenarioDetailQueryOptions } from '../queries/scenario-detail-query';
+import { scenarioListQueryKey } from '../queries/scenario-list-query';
 
 interface ScenarioEditorScreenProps {
   scenarioId: string | null;

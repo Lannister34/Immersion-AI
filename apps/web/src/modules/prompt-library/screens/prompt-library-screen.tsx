@@ -2,23 +2,23 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 
-import { pluralRu } from '../../shared/lib/plural';
-import { PlusIcon, SearchIcon, UploadIcon } from '../../shared/ui/icons';
-import { Topbar } from '../../shared/ui/topbar';
-import { createLibraryPrompt } from './api/library-prompt-requests';
-import { LibraryPromptRow } from './components/library-prompt-row';
-import { libraryPromptErrorMessage } from './lib/library-prompt-errors';
+import { pluralRu } from '../../../shared/lib/plural';
+import { PlusIcon, SearchIcon, UploadIcon } from '../../../shared/ui/icons';
+import { Topbar } from '../../../shared/ui/topbar';
+import { createLibraryPrompt } from '../api/library-prompt-requests';
+import { LibraryPromptRow } from '../components/library-prompt-row';
+import { libraryPromptErrorMessage } from '../lib/library-prompt-errors';
 import {
   assertImportableLibraryPromptFile,
   LibraryPromptFileError,
   parseLibraryPromptFile,
-} from './lib/library-prompt-file';
-import type { LibraryPromptChatStarter } from './library-prompt-chat-starter';
+} from '../lib/library-prompt-file';
 import {
   libraryPromptDetailQueryKey,
   libraryPromptListQueryKey,
   libraryPromptListQueryOptions,
-} from './queries/library-prompt-queries';
+} from '../queries/library-prompt-queries';
+import type { LibraryPromptChatStarter } from '../view-models/library-prompt-chat-starter';
 
 const SKELETON_CARD_COUNT = 3;
 

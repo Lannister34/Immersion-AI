@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 
-import { Topbar } from '../../shared/ui/topbar';
-import { LibraryPromptForm } from './components/library-prompt-form';
-import { libraryPromptErrorMessage } from './lib/library-prompt-errors';
-import type { LibraryPromptChatStarter } from './library-prompt-chat-starter';
-import { useDeleteLibraryPrompt } from './mutations/use-delete-library-prompt';
-import { useDuplicateLibraryPrompt } from './mutations/use-duplicate-library-prompt';
-import { libraryPromptDetailQueryOptions } from './queries/library-prompt-queries';
+import { Topbar } from '../../../shared/ui/topbar';
+import { LibraryPromptForm } from '../components/library-prompt-form';
+import { libraryPromptErrorMessage } from '../lib/library-prompt-errors';
+import { useDeleteLibraryPrompt } from '../mutations/use-delete-library-prompt';
+import { useDuplicateLibraryPrompt } from '../mutations/use-duplicate-library-prompt';
+import { libraryPromptDetailQueryOptions } from '../queries/library-prompt-queries';
+import type { LibraryPromptChatStarter } from '../view-models/library-prompt-chat-starter';
 
 export interface LibraryPromptEditorScreenProps {
   chatStarter: LibraryPromptChatStarter;

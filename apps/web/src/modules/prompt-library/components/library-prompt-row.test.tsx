@@ -6,7 +6,7 @@ import { createEditorDraftStore } from '../../../shared/drafts/editor-draft-stor
 import { apiProblemError } from '../../../test-support/api-problem-error';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
-import type { LibraryPromptChatStarter } from '../library-prompt-chat-starter';
+import type { LibraryPromptChatStarter } from '../view-models/library-prompt-chat-starter';
 import { LibraryPromptRow } from './library-prompt-row';
 
 const PROMPT: LibraryPromptSummaryDto = {

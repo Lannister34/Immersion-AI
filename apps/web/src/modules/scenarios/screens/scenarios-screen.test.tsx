@@ -1,9 +1,9 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { renderWithProviders } from '../../test-support/render-with-providers';
-import { stubFetch } from '../../test-support/stub-fetch';
-import { ScenariosScreen } from './index';
+import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { stubFetch } from '../../../test-support/stub-fetch';
+import { ScenariosScreen } from './scenarios-screen';
 
 const SCENARIO_FILE = JSON.stringify({ content: 'Ночь в гавани.', name: 'Ночная гавань' });
 
