@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
+import { chatSessionDerivedQueryKey } from '../../chats/data';
 import { ServerControlScreen } from '..';
 import { providerSettingsQueryKey } from '../queries/provider-settings-query';
 
@@ -252,6 +253,25 @@ describe('ServerControlScreen provider settings', () => {
     fireEvent.click(modeButton('Внешний API'));
 
     await waitFor(() => expect(api.countOf('GET /api/generation/readiness')).toBe(2));
+  });
+
+  it('a saved model marks the prompt previews of every chat stale, since readiness names no external model', async () => {
+    arrangeServerApi('external');
+    const { queryClient } = await renderWithProviders(<ServerControlScreen />);
+    const previewKeys = ['mayak', 'gavan'].map((chatId) => [
+      ...chatSessionDerivedQueryKey(chatId),
+      'reply-preview',
+      '',
+    ]);
+    for (const queryKey of previewKeys) queryClient.setQueryData(queryKey, {});
+    const areStale = () => previewKeys.map((queryKey) => queryClient.getQueryState(queryKey)?.isInvalidated);
+    fireEvent.change(await screen.findByLabelText('Модель'), { target: { value: 'новая-модель' } });
+    expect(areStale()).toEqual([false, false]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    await screen.findByText(SAVED_NOTE);
+    expect(areStale()).toEqual([true, true]);
   });
 
   it('shows the saved confirmation after a successful save, without waiting for readiness', async () => {

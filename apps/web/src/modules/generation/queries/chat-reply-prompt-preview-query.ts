@@ -1,7 +1,7 @@
 import type { ChatReplyPromptPreviewResponse } from '@immersion/contracts/generation';
 import { type DataTag, type Query, queryOptions, type UnusedSkipTokenOptions } from '@tanstack/react-query';
 
-import { chatSessionDerivedQueryKey } from '../../chats/data';
+import { chatSessionDerivedQueryKey, isChatSessionDerivedQueryKey } from '../../chats/data';
 import { previewChatReplyPrompt } from '../api/preview-chat-reply-prompt';
 
 const REPLY_PREVIEW_SEGMENT = 'reply-preview';
@@ -23,8 +23,9 @@ function chatReplyPromptPreviewQueryKey(chatId: string, draftUserMessage: string
   return [...chatSessionDerivedQueryKey(chatId), REPLY_PREVIEW_SEGMENT, draftUserMessage];
 }
 
-export function isChatReplyPromptPreviewQueryKey([, , , , segment]: readonly unknown[]): boolean {
-  return segment === REPLY_PREVIEW_SEGMENT;
+export function isChatReplyPromptPreviewQueryKey(queryKey: readonly unknown[]): boolean {
+  const [, , , , segment] = queryKey;
+  return isChatSessionDerivedQueryKey(queryKey) && segment === REPLY_PREVIEW_SEGMENT;
 }
 
 function keepPreviousEstimateUnlessDraftLess(

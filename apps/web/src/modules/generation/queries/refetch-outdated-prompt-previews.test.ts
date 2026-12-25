@@ -127,6 +127,16 @@ describe('refetchOutdatedPromptPreviews', () => {
     expect(queryClient.getQueryState(options.queryKey)).toMatchObject({ fetchStatus: 'idle', isInvalidated: true });
   });
 
+  it('leaves a query of another area alone, even one with the same word at the same place', () => {
+    const queryClient = createTestQueryClient();
+    const foreignKey = ['lorebooks', 'session', CHAT_ID, 'derived', 'reply-preview', ''];
+    queryClient.setQueryData(foreignKey, { items: [] });
+
+    refetchOutdatedPromptPreviews(queryClient, READY);
+
+    expect(queryClient.getQueryState(foreignKey)?.isInvalidated).toBe(false);
+  });
+
   it('does not repeat a failed read on every poll', async () => {
     const { close, observer, queryClient } = openPreview(LOADING);
     vi.mocked(previewChatReplyPrompt).mockRejectedValue(new Error('The preview failed.'));

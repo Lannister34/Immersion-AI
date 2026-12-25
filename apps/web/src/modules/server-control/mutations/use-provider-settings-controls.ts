@@ -7,6 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { invalidateChatSessionDerivedQueries } from '../../chats/data';
 import { generationReadinessQueryKey } from '../../generation';
 import { saveProviderSettings } from '../api/save-provider-settings';
 import { providerSettingsQueryKey } from '../queries/provider-settings-query';
@@ -27,6 +28,7 @@ export function useProviderSettingsControls(activeMode: ProviderMode | undefined
       await queryClient.cancelQueries({ queryKey: providerSettingsQueryKey });
       queryClient.setQueryData(providerSettingsQueryKey, snapshot);
       void queryClient.invalidateQueries({ queryKey: generationReadinessQueryKey });
+      void invalidateChatSessionDerivedQueries(queryClient);
     },
   });
 

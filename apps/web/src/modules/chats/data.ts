@@ -5,5 +5,6 @@ export {
   chatSessionDerivedQueryKey,
   chatSessionQueryKey,
   chatSessionQueryOptions,
+  isChatSessionDerivedQueryKey,
 } from './queries/chat-session-query';
 export { appendOptimisticUserMessage } from './view-models/optimistic-chat-session';
