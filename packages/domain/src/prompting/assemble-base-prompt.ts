@@ -1,9 +1,21 @@
+import type { PromptTemplateField } from './invalid-prompt-template-error.js';
 import type { PromptInputSnapshot } from './prompt-input-snapshot.js';
-import { type PromptTemplateSourceSelection, resolvePromptTemplateSource } from './prompt-source.js';
+import {
+  type PromptTemplateSourceKind,
+  type PromptTemplateSourceSelection,
+  resolvePromptTemplateSource,
+} from './prompt-source.js';
 import { normalizePromptWhitespace } from './prompt-template.js';
 import type { PromptVariableValues } from './prompt-variable-registry.js';
 import { buildPromptVariableValues } from './prompt-variable-values.js';
 import { type PromptTemplateDiagnostics, renderPromptTemplate } from './render-prompt-template.js';
+import { withPromptTemplateField } from './with-prompt-template-field.js';
+
+const FIELD_BY_SOURCE: Readonly<Record<Exclude<PromptTemplateSourceKind, 'default-template'>, PromptTemplateField>> = {
+  'character-override': 'character-system-prompt',
+  'chat-override': 'chat-system-prompt',
+  'settings-template': 'profile-system-prompt',
+};
 
 export interface BasePromptAssemblyResult {
   diagnostics: PromptTemplateDiagnostics;
@@ -49,7 +61,9 @@ export function assembleBasePrompt(snapshot: PromptInputSnapshot): BasePromptAss
     ...(snapshot.character ? { characterSystemPrompt: snapshot.character.systemPrompt } : {}),
   });
   const variableValues = buildPromptVariableValues(snapshot);
-  const rendered = renderPromptTemplate(source.template, variableValues);
+  const render = () => renderPromptTemplate(source.template, variableValues);
+  const rendered =
+    source.kind === 'default-template' ? render() : withPromptTemplateField(FIELD_BY_SOURCE[source.kind], render);
 
   return Object.freeze({
     diagnostics: freezeDiagnostics(rendered.diagnostics),

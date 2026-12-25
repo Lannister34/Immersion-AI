@@ -174,3 +174,22 @@ describe('CharactersScreen load failure', () => {
     expect(screen.getByRole('heading', { name: 'Не удалось загрузить карточки' })).toBeDefined();
   });
 });
+
+describe('CharactersScreen import', () => {
+  it('says which field of a refused card is malformed', async () => {
+    const message = 'Ошибка в поле «Первая фраза» карточки персонажа: блок {{#if …}} не закрыт — добавьте {{/if}}.';
+    stubFetch().mockImplementation(async (_input, init) =>
+      init?.method === 'POST'
+        ? Response.json({ code: 'invalid_prompt_template', message }, { status: 422 })
+        : Response.json({ items: [character('mayak.json', 'Смотритель', '2026-10-01T09:00:00.000Z')] }),
+    );
+    const { container } = await renderWithProviders(<CharactersScreen />);
+    await screen.findByText('Смотритель');
+    const input = container.querySelector('input[type="file"]');
+    if (!input) throw new Error('The import file input is missing.');
+
+    fireEvent.change(input, { target: { files: [new File(['card'], 'irma.png', { type: 'image/png' })] } });
+
+    expect(await screen.findByText(message)).toBeDefined();
+  });
+});

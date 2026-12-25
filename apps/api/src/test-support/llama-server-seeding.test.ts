@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { createSerialQueue } from '../platform/concurrency/serial-queue.js';
 import { seedRunningLlamaServer } from './llama-server-seeding.js';
 import { createTestApi } from './test-api.js';
 
@@ -53,7 +54,7 @@ describe('seedRunningLlamaServer', () => {
   it('refuses a seed after a stop, whose removed record the app never reads again', async () => {
     const api = await createTestApi({ llamaServerBinary: true });
     await seedRunningLlamaServer(api, { modelPath: 'Квен.gguf' });
-    await api.dependencies.runtimeProcess.stop();
+    await api.dependencies.runtimeProcess.stop(createSerialQueue());
 
     await expect(seedRunningLlamaServer(api, { modelPath: 'Квен.gguf' })).rejects.toThrow('it reports idle');
   });

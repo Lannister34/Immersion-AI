@@ -4,10 +4,8 @@ import { Fragment } from 'react';
 
 import { UndoIcon } from '../../../shared/ui/icons';
 import { CONTEXT_TRIM_FIELD, DEFAULT_REPLY_TOKEN_LIMIT, describeReplyBudget } from '../../settings';
-import {
-  type AutoSavedGenerationSettings,
-  INHERIT_PRESET_VALUE,
-} from '../mutations/use-auto-saved-generation-settings';
+import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
+import { INHERIT_PRESET_VALUE } from '../view-models/generation-settings-draft';
 import {
   countSamplingOverrides,
   describeContextTrimStrategy,

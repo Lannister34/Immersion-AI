@@ -3,6 +3,7 @@ import { ProviderConnectionResponseSchema, type ProviderType } from '@immersion/
 import type { RuntimeServerStatus } from '@immersion/contracts/runtime';
 import { describe, expect, it, vi } from 'vitest';
 
+import { createSerialQueue } from './platform/concurrency/serial-queue.js';
 import { seedRunningLlamaServer } from './test-support/llama-server-seeding.js';
 import { OpenAiErrorFixtureSchema } from './test-support/openai-response-fixture-schemas.js';
 import { anthropicMessage, openAiChatCompletion } from './test-support/provider-responses.js';
@@ -141,12 +142,12 @@ describe('readiness, the reply, the connection test and the model probe judge a 
   async function beginStoppingServer(): Promise<void> {
     await runServer();
     vi.spyOn(api().llamaServer.processControl, 'kill').mockReturnValue(new Promise(() => undefined));
-    void api().dependencies.runtimeProcess.stop();
+    void api().dependencies.runtimeProcess.stop(createSerialQueue());
   }
 
   async function stopServer(): Promise<void> {
     await runServer();
-    await api().dependencies.runtimeProcess.stop();
+    await api().dependencies.runtimeProcess.stop(createSerialQueue());
   }
 
   it.each<[ProviderType, number]>([

@@ -1,3 +1,5 @@
+import { assertWritablePromptTemplate, withPromptTemplateField } from '@immersion/domain/prompting';
+
 import {
   type ChatGenerationSettingsRecord,
   type ChatWorldNotesRecord,
@@ -44,16 +46,18 @@ function planGreeting({ character, scenario, userName, userPersona }: NewChatPla
   if (template.trim().length === 0) {
     return null;
   }
-  return renderChatGreeting(template, {
-    character: character && {
-      description: character.description,
-      mesExample: character.exampleDialogue,
-      name: character.name,
-      personality: character.personality,
-    },
-    scenario: { content: scenario?.content ?? character?.scenario ?? null },
-    user: { name: userName, persona: userPersona },
-  });
+  return withPromptTemplateField(scenario ? 'scenario-first-message' : 'character-first-message', () =>
+    renderChatGreeting(template, {
+      character: character && {
+        description: character.description,
+        mesExample: character.exampleDialogue,
+        name: character.name,
+        personality: character.personality,
+      },
+      scenario: { content: scenario?.content ?? character?.scenario ?? null },
+      user: { name: userName, persona: userPersona },
+    }),
+  );
 }
 
 function planGenerationSettings(libraryPrompt: ChatLibraryPromptRecord | null): ChatGenerationSettingsRecord {
@@ -62,6 +66,7 @@ function planGenerationSettings(libraryPrompt: ChatLibraryPromptRecord | null): 
   if (!libraryPrompt) {
     return defaults;
   }
+  assertWritablePromptTemplate({ field: 'library-prompt-text', stored: null, template: libraryPrompt.text });
   return {
     ...defaults,
     systemPrompt: libraryPrompt.text,

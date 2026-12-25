@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { nodeCommandRunner } from '../../../platform/process/node-command-runner.js';
 import { launchIdleProcess } from '../../../test-support/launch-idle-process.js';
 import { PID_NO_SYSTEM_ASSIGNS } from '../../../test-support/pid-no-system-assigns.js';
-import { isExpectedProcess } from '../domain/process-identity.js';
+import { findProcessMismatch } from '../domain/process-identity.js';
 import { createNodeLlamaServerLauncher } from './node-llama-server-launcher.js';
 import { createProcessIdentityProbe } from './process-identity-probe.js';
 
@@ -29,10 +29,10 @@ describe('process identity probe against the operating system', () => {
       }
 
       const expected = { executablePath: process.execPath, startTime: first.startTime };
-      expect(isExpectedProcess(second, expected, process.platform)).toBe(true);
+      expect(findProcessMismatch(second, expected, process.platform)).toBeNull();
       expect(
-        isExpectedProcess(second, { ...expected, executablePath: `${process.execPath}-old` }, process.platform),
-      ).toBe(false);
+        findProcessMismatch(second, { ...expected, executablePath: `${process.execPath}-old` }, process.platform),
+      ).toBe('another-executable');
     },
     PROBE_RUN_TIMEOUT_MS,
   );

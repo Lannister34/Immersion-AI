@@ -32,8 +32,29 @@ describe('ProfileSettingsRepository', () => {
     const repository = new ProfileSettingsRepository({ document, logger: logs.logger });
     const profile = { ...DEFAULT_SETTINGS_PROFILE, userName: 'Вера' };
 
-    await expect(repository.replace(profile)).resolves.toEqual(profile);
+    await expect(repository.replace(profile, { assertWritable: () => undefined })).resolves.toEqual(profile);
     expect(repository.read()).toEqual(profile);
     expect(logs.lines).toEqual([]);
+  });
+
+  it('shows the guard the stored profile and writes nothing when the guard refuses', async () => {
+    const document = createInMemoryUserSettings({ userName: 'Вера' });
+    const repository = new ProfileSettingsRepository({ document, logger: createCapturingLogger().logger });
+    const seen: string[] = [];
+    const refusal = new Error('refused');
+
+    await expect(
+      repository.replace(
+        { ...DEFAULT_SETTINGS_PROFILE, userName: 'Анна' },
+        {
+          assertWritable: (current) => {
+            seen.push(current.userName);
+            throw refusal;
+          },
+        },
+      ),
+    ).rejects.toBe(refusal);
+    expect(seen).toEqual(['Вера']);
+    expect(repository.read().userName).toBe('Вера');
   });
 });

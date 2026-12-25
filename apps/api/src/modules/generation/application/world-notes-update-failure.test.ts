@@ -1,3 +1,4 @@
+import { assertWritablePromptTemplate } from '@immersion/domain/prompting';
 import { describe, expect, it } from 'vitest';
 
 import { InvalidChatGenerationSettingsResolutionError } from '../../prompting/index.js';
@@ -35,6 +36,19 @@ describe('worldNotesUpdateFailureMessage', () => {
 
     expect(worldNotesUpdateFailureMessage(unavailable)).toBe(unavailable.message);
     expect(worldNotesUpdateFailureMessage(invalid)).toBe(invalid.message);
+  });
+
+  it('names the field and the defect of a malformed prompt template in the words of its form', () => {
+    let refusal: unknown;
+    try {
+      assertWritablePromptTemplate({ field: 'chat-system-prompt', stored: null, template: 'Ты ведущий. {{/if}}' });
+    } catch (error) {
+      refusal = error;
+    }
+
+    expect(worldNotesUpdateFailureMessage(refusal)).toMatch(
+      /^Ошибка в поле «Итоговый промпт» этого чата: .*«Ты ведущий/,
+    );
   });
 
   it('hides the message of anything else', () => {

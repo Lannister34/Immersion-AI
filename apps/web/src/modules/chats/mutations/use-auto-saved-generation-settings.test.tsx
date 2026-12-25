@@ -1,12 +1,21 @@
-import type { ChatGenerationSettingsDto, ChatSystemPromptOriginDto } from '@immersion/contracts/chats';
+import {
+  type ChatGenerationSettingsDto,
+  ChatGenerationSettingsDtoSchema,
+  type ChatSessionDto,
+  type ChatSystemPromptOriginDto,
+} from '@immersion/contracts/chats';
 import { useQuery } from '@tanstack/react-query';
 import { act, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { buildChatSession } from '../../../test-support/chat-session-fixture';
+import { createDeferred } from '../../../test-support/create-deferred';
+import type { TestProvidersOptions } from '../../../test-support/create-test-providers';
 import { createTestQueryClient } from '../../../test-support/create-test-query-client';
 import { renderHookWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
+import { EMPTY_CHAT_DRAFT } from '../drafts/chat-draft';
+import { createChatDraftStore } from '../drafts/chat-draft-store';
 import { rereadChatSession } from '../queries/chat-session-cache';
 import { chatSessionQueryKey, chatSessionQueryOptions } from '../queries/chat-session-query';
 import { useAutoSavedGenerationSettings } from './use-auto-saved-generation-settings';
@@ -157,5 +166,181 @@ describe('useAutoSavedGenerationSettings', () => {
 
     await waitFor(() => expect(result.current.saved).toBe('Из другой вкладки'));
     expect(result.current.form.draft.additionalInstructions).toBe('Пиши короче');
+  });
+
+  describe('when the server refuses the settings', () => {
+    const REFUSAL = 'Ошибка в поле «Итоговый промпт» этого чата: блок {{#if …}} не закрыт — добавьте {{/if}}.';
+    const MALFORMED = 'Ты ведущий. {{#if user}}';
+
+    function sessionWith(settings: ChatGenerationSettingsDto): ChatSessionDto {
+      return { ...buildChatSession('chat-1', ['Привет']), generationSettings: settings };
+    }
+
+    function stubSavingServer(firstAnswer: Promise<void> = Promise.resolve()) {
+      const saves: ChatGenerationSettingsDto[] = [];
+      let stored = SETTINGS;
+      stubFetch().mockImplementation(async (_input, init) => {
+        if (init?.method !== 'PUT') return Response.json(sessionWith(stored));
+        const settings = ChatGenerationSettingsDtoSchema.parse(JSON.parse(String(init.body)));
+        saves.push(settings);
+        if (saves.length === 1) await firstAnswer;
+        if (settings.systemPrompt === MALFORMED) {
+          return Response.json({ code: 'invalid_prompt_template', message: REFUSAL }, { status: 422 });
+        }
+        stored = settings;
+        return Response.json(sessionWith(stored));
+      });
+      return {
+        changeOnPhone: (changes: Partial<ChatGenerationSettingsDto>) => {
+          stored = { ...stored, ...changes };
+          return sessionWith(stored);
+        },
+        saves,
+      };
+    }
+
+    async function openPanel(
+      providers: Pick<TestProvidersOptions, 'chatDraftStore' | 'queryClient'> = {},
+      session: ChatSessionDto = sessionWith(SETTINGS),
+    ) {
+      const queryClient = providers.queryClient ?? createTestQueryClient();
+      queryClient.setQueryData(chatSessionQueryKey('chat-1'), session);
+      return renderHookWithProviders(
+        () => {
+          const { data } = useQuery({ ...chatSessionQueryOptions('chat-1'), staleTime: 60_000 });
+          return {
+            form: useAutoSavedGenerationSettings('chat-1', data?.generationSettings ?? SETTINGS),
+            saved: data?.generationSettings,
+          };
+        },
+        { ...providers, queryClient },
+      );
+    }
+
+    it('shows its reason, keeps the typed text and does not send it again', async () => {
+      const { saves } = stubSavingServer();
+      const { result } = await openPanel();
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+
+      act(() => result.current.form.setSystemPrompt(MALFORMED));
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+      expect(result.current.form.saveError).toBe(REFUSAL);
+      expect(result.current.form.draft.systemPrompt).toBe(MALFORMED);
+      expect(saves).toHaveLength(1);
+    });
+
+    it('keeps text typed while an earlier save was still running, although that save brought other settings', async () => {
+      const firstSave = createDeferred<void>();
+      const { saves } = stubSavingServer(firstSave.promise);
+      const { result } = await openPanel();
+
+      act(() => result.current.form.setSamplerPresetId('preset-1'));
+      await waitFor(() => expect(saves).toHaveLength(1));
+      act(() => result.current.form.setSystemPrompt(MALFORMED, { immediate: true }));
+      firstSave.resolve();
+
+      await waitFor(() => expect(result.current.form.saveError).toBe(REFUSAL));
+      expect(result.current.saved?.samplerPresetId).toBe('preset-1');
+      expect(result.current.form.draft).toMatchObject({ samplerPresetId: 'preset-1', systemPrompt: MALFORMED });
+    });
+
+    it('brings the text and the reason back when the panel is closed and opened again', async () => {
+      const { saves } = stubSavingServer();
+      const chatDraftStore = createChatDraftStore();
+      const first = await openPanel({ chatDraftStore });
+
+      act(() => first.result.current.form.setSystemPrompt(MALFORMED, { immediate: true }));
+      await waitFor(() => expect(saves).toHaveLength(1));
+      first.unmount();
+      await waitFor(() => expect(chatDraftStore.read('chat-1').refusedSettings).not.toBeNull());
+      const second = await openPanel({ chatDraftStore });
+
+      expect(second.result.current.form.draft.systemPrompt).toBe(MALFORMED);
+      expect(second.result.current.form.saveError).toBe(REFUSAL);
+      expect(saves).toHaveLength(1);
+    });
+
+    it('shows a refusal that arrived after the panel was closed and opened again', async () => {
+      const answer = createDeferred<void>();
+      const { saves } = stubSavingServer(answer.promise);
+      const chatDraftStore = createChatDraftStore();
+      const first = await openPanel({ chatDraftStore });
+      act(() => first.result.current.form.setSystemPrompt(MALFORMED, { immediate: true }));
+      await waitFor(() => expect(saves).toHaveLength(1));
+      first.unmount();
+
+      const second = await openPanel({ chatDraftStore });
+      answer.resolve();
+
+      await waitFor(() => expect(second.result.current.form.saveError).toBe(REFUSAL));
+      expect(second.result.current.form.draft.systemPrompt).toBe(MALFORMED);
+    });
+
+    it('takes settings changed on another device around the refused text and does not undo them', async () => {
+      const server = stubSavingServer();
+      const queryClient = createTestQueryClient();
+      const { result } = await openPanel({ queryClient });
+      act(() => result.current.form.setSystemPrompt(MALFORMED, { immediate: true }));
+      await waitFor(() => expect(result.current.form.saveError).toBe(REFUSAL));
+
+      server.changeOnPhone({ additionalInstructions: 'Короче.', samplerPresetId: 'preset-2' });
+      await act(() => rereadChatSession(queryClient, 'chat-1'));
+      await waitFor(() => expect(result.current.form.draft.samplerPresetId).toBe('preset-2'));
+      server.changeOnPhone({ samplerPresetId: 'preset-3' });
+      await act(() => rereadChatSession(queryClient, 'chat-1'));
+
+      await waitFor(() => expect(result.current.form.draft.samplerPresetId).toBe('preset-3'));
+      expect(result.current.form.draft).toMatchObject({ additionalInstructions: 'Короче.', systemPrompt: MALFORMED });
+      expect(result.current.form.saveError).toBe(REFUSAL);
+
+      act(() => result.current.form.setSystemPrompt('Ты ведущий.', { immediate: true }));
+      await waitFor(() => expect(result.current.form.saveError).toBeNull());
+      expect(server.saves.at(-1)).toEqual({
+        ...SETTINGS,
+        additionalInstructions: 'Короче.',
+        samplerPresetId: 'preset-3',
+        systemPrompt: 'Ты ведущий.',
+      });
+    });
+
+    it('opens on newer server settings with only the refused text laid over them', async () => {
+      const firstSave = createDeferred<void>();
+      const server = stubSavingServer(firstSave.promise);
+      const chatDraftStore = createChatDraftStore();
+      const first = await openPanel({ chatDraftStore });
+      act(() => first.result.current.form.setSamplerPresetId('preset-1'));
+      await waitFor(() => expect(server.saves).toHaveLength(1));
+      act(() => first.result.current.form.setSystemPrompt(MALFORMED, { immediate: true }));
+      firstSave.resolve();
+      await waitFor(() => expect(first.result.current.form.saveError).toBe(REFUSAL));
+      first.unmount();
+
+      const second = await openPanel({ chatDraftStore }, server.changeOnPhone({ samplerPresetId: 'preset-2' }));
+
+      expect(second.result.current.form.draft).toMatchObject({
+        samplerPresetId: 'preset-2',
+        systemPrompt: MALFORMED,
+      });
+    });
+
+    it('forgets the refusal once the corrected text is saved', async () => {
+      stubSavingServer();
+      const chatDraftStore = createChatDraftStore();
+      const { result } = await openPanel({ chatDraftStore });
+      const corrected = `${MALFORMED}{{user}}{{/if}}`;
+
+      act(() => result.current.form.setSystemPrompt(MALFORMED, { immediate: true }));
+      await waitFor(() => expect(result.current.form.saveError).toBe(REFUSAL));
+      act(() => result.current.form.setSystemPrompt(corrected, { immediate: true }));
+
+      await waitFor(() => expect(result.current.saved?.systemPrompt).toBe(corrected));
+      expect(result.current.form.saveError).toBeNull();
+      expect(result.current.form.draft.systemPrompt).toBe(corrected);
+      expect(chatDraftStore.read('chat-1')).toBe(EMPTY_CHAT_DRAFT);
+    });
   });
 });

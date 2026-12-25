@@ -18,8 +18,8 @@ export interface SeededLlamaServer {
 
 const SEEDED_PORT = 6006;
 
-export async function seedRunningLlamaServer(
-  { dataRoot, dependencies, llamaServer, modules }: TestApi,
+export async function leaveLlamaServerBehind(
+  { dataRoot, dependencies, llamaServer }: TestApi,
   {
     launchConfig = null,
     mmprojPath = null,
@@ -58,8 +58,14 @@ export async function seedRunningLlamaServer(
   });
   llamaServer.leaveRunning(pid, executablePath);
   llamaServer.setHealthy(port, true);
-  await modules.runtime.reconnect();
-  const adopted = runtimeProcess.getState();
+
+  return pid;
+}
+
+export async function seedRunningLlamaServer(api: TestApi, server: SeededLlamaServer): Promise<number> {
+  const pid = await leaveLlamaServerBehind(api, server);
+  await api.modules.runtime.reconnect();
+  const adopted = api.dependencies.runtimeProcess.getState();
 
   if (adopted.status !== 'running' || adopted.pid !== pid) {
     throw new Error(

@@ -1,6 +1,6 @@
 import type { ChatGenerationSettingsDto } from '@immersion/contracts/chats';
 
-import { type GenerationSettingsDraft, INHERIT_PRESET_VALUE } from '../mutations/use-auto-saved-generation-settings';
+import { type GenerationSettingsDraft, INHERIT_PRESET_VALUE } from './generation-settings-draft';
 
 export function isContextDraftSaved(draft: GenerationSettingsDraft, saved: ChatGenerationSettingsDto): boolean {
   const savedContext = saved.sampling.maxContextLength === null ? '' : String(saved.sampling.maxContextLength);

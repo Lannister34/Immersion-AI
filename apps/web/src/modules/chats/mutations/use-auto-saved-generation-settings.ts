@@ -1,32 +1,31 @@
 import type { ChatGenerationSettingsDto, ChatSystemPromptOriginDto } from '@immersion/contracts/chats';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { useChatDraftState } from '../drafts/use-chat-draft-state';
+import {
+  type GenerationSettingsDraft,
+  generationSettingsDraftsEqual,
+  INHERIT_PRESET_VALUE,
+  toGenerationSettingsDraft,
+} from '../view-models/generation-settings-draft';
+import { type GenerationSettingsEdit, rebaseGenerationSettingsEdit } from '../view-models/generation-settings-edit';
 import {
   createEmptySamplingDraft,
   parseSamplingDraft,
   type SamplingOverrideErrors,
   type SamplingOverrideKey,
-  type SamplingOverridesDraft,
-  samplingDraftsEqual,
-  toSamplingDraft,
 } from '../view-models/sampling-overrides';
-import { type SystemPromptDraft, systemPromptMode } from '../view-models/system-prompt-link';
+import {
+  type SystemPromptDraft,
+  systemPromptDraftsEqual,
+  systemPromptMode,
+  systemPromptOriginsEqual,
+} from '../view-models/system-prompt-link';
 import { useUpdateChatGenerationSettings } from './use-update-chat-generation-settings';
-
-export const INHERIT_PRESET_VALUE = '';
 
 const IMMEDIATE_DELAY_MS = 0;
 const TYPING_DELAY_MS = 500;
 const RETRY_WHILE_IN_FLIGHT_MS = 200;
-
-export interface GenerationSettingsDraft {
-  additionalInstructions: string;
-  samplerPresetId: string;
-  sampling: SamplingOverridesDraft;
-  systemPrompt: string;
-  systemPromptOrigin: ChatSystemPromptOriginDto | null;
-}
 
 export interface AutoSavedGenerationSettings {
   adoptSamplerPreset: (presetId: string) => void;
@@ -42,68 +41,53 @@ export interface AutoSavedGenerationSettings {
   setSystemPrompt: (value: string, options?: { immediate?: boolean }) => void;
 }
 
-function toDraft(generationSettings: ChatGenerationSettingsDto): GenerationSettingsDraft {
-  return {
-    additionalInstructions: generationSettings.additionalInstructions ?? '',
-    samplerPresetId: generationSettings.samplerPresetId ?? INHERIT_PRESET_VALUE,
-    sampling: toSamplingDraft(generationSettings.sampling),
-    systemPrompt: generationSettings.systemPrompt ?? '',
-    systemPromptOrigin: generationSettings.systemPromptOrigin,
-  };
-}
-
-function systemPromptsEqual(left: SystemPromptDraft, right: SystemPromptDraft): boolean {
-  return left.systemPrompt === right.systemPrompt && originsEqual(left.systemPromptOrigin, right.systemPromptOrigin);
-}
-
-function originsEqual(left: ChatSystemPromptOriginDto | null, right: ChatSystemPromptOriginDto | null): boolean {
-  if (left === null || right === null) return left === right;
-  return (
-    left.promptId === right.promptId &&
-    left.baselineRevision === right.baselineRevision &&
-    left.baselineText === right.baselineText
-  );
-}
-
 function savedSystemPrompt(draft: GenerationSettingsDraft): string | null {
   if (draft.systemPromptOrigin !== null) return draft.systemPrompt;
   return draft.systemPrompt.trim().length > 0 ? draft.systemPrompt : null;
-}
-
-function draftsEqual(left: GenerationSettingsDraft, right: GenerationSettingsDraft): boolean {
-  return (
-    left.additionalInstructions === right.additionalInstructions &&
-    left.samplerPresetId === right.samplerPresetId &&
-    left.systemPrompt === right.systemPrompt &&
-    originsEqual(left.systemPromptOrigin, right.systemPromptOrigin) &&
-    samplingDraftsEqual(left.sampling, right.sampling)
-  );
 }
 
 export function useAutoSavedGenerationSettings(
   chatId: string,
   generationSettings: ChatGenerationSettingsDto,
 ): AutoSavedGenerationSettings {
-  const baseline = useMemo(() => toDraft(generationSettings), [generationSettings]);
-  const [draft, setDraft] = useState<GenerationSettingsDraft>(baseline);
+  const { refusedSettings } = useChatDraftState(chatId);
+  const baseline = useMemo(() => toGenerationSettingsDraft(generationSettings), [generationSettings]);
+  const [edit, setEdit] = useState<GenerationSettingsEdit>(() =>
+    refusedSettings === null
+      ? { base: baseline, draft: baseline }
+      : rebaseGenerationSettingsEdit(refusedSettings, baseline),
+  );
   const [syncedBaseline, setSyncedBaseline] = useState(baseline);
+  const [syncedRefusal, setSyncedRefusal] = useState(refusedSettings);
   const [errors, setErrors] = useState<SamplingOverrideErrors>({});
   const [pendingSave, setPendingSave] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightRef = useRef(false);
-  const latestDraftRef = useRef(draft);
+  const latestEditRef = useRef(edit);
   const mutation = useUpdateChatGenerationSettings(chatId);
 
+  const { draft } = edit;
   const hasUnsavedEdits = pendingSave || inFlightRef.current;
 
-  if (!draftsEqual(syncedBaseline, baseline) && !hasUnsavedEdits) {
+  if (!generationSettingsDraftsEqual(syncedBaseline, baseline) && !hasUnsavedEdits) {
     setSyncedBaseline(baseline);
-    setDraft(baseline);
-    setErrors({});
+    if (refusedSettings === null) {
+      setEdit({ base: baseline, draft: baseline });
+      setErrors({});
+    } else {
+      setEdit(rebaseGenerationSettingsEdit(edit, baseline));
+    }
+  }
+
+  if (refusedSettings !== syncedRefusal && !hasUnsavedEdits) {
+    setSyncedRefusal(refusedSettings);
+    if (refusedSettings !== null && generationSettingsDraftsEqual(edit.draft, edit.base)) {
+      setEdit(rebaseGenerationSettingsEdit(refusedSettings, baseline));
+    }
   }
 
   useLayoutEffect(() => {
-    latestDraftRef.current = draft;
+    latestEditRef.current = edit;
   });
 
   useEffect(
@@ -114,6 +98,11 @@ export function useAutoSavedGenerationSettings(
     },
     [],
   );
+
+  const replaceEdit = (next: GenerationSettingsEdit) => {
+    latestEditRef.current = next;
+    setEdit(next);
+  };
 
   const commit = (next: GenerationSettingsDraft) => {
     if (inFlightRef.current) {
@@ -136,13 +125,19 @@ export function useAutoSavedGenerationSettings(
     inFlightRef.current = true;
     mutation.mutate(
       {
-        additionalInstructions: next.additionalInstructions.trim().length > 0 ? next.additionalInstructions : null,
-        samplerPresetId: next.samplerPresetId === INHERIT_PRESET_VALUE ? null : next.samplerPresetId,
-        sampling: parsedSampling.overrides,
-        systemPrompt: savedSystemPrompt(next),
-        systemPromptOrigin: next.systemPromptOrigin,
+        command: {
+          additionalInstructions: next.additionalInstructions.trim().length > 0 ? next.additionalInstructions : null,
+          samplerPresetId: next.samplerPresetId === INHERIT_PRESET_VALUE ? null : next.samplerPresetId,
+          sampling: parsedSampling.overrides,
+          systemPrompt: savedSystemPrompt(next),
+          systemPromptOrigin: next.systemPromptOrigin,
+        },
+        edit: { base: latestEditRef.current.base, draft: next },
       },
       {
+        onSuccess: (session) => {
+          replaceEdit({ ...latestEditRef.current, base: toGenerationSettingsDraft(session.generationSettings) });
+        },
         onSettled: () => {
           inFlightRef.current = false;
           if (!timerRef.current) {
@@ -154,8 +149,7 @@ export function useAutoSavedGenerationSettings(
   };
 
   const schedule = (next: GenerationSettingsDraft, delay: number) => {
-    latestDraftRef.current = next;
-    setDraft(next);
+    replaceEdit({ ...latestEditRef.current, draft: next });
     setPendingSave(true);
 
     if (timerRef.current) {
@@ -180,7 +174,7 @@ export function useAutoSavedGenerationSettings(
         IMMEDIATE_DELAY_MS,
       );
     },
-    saveError: mutation.error ? getApiErrorMessage(mutation.error, 'Не удалось сохранить настройки чата.') : null,
+    saveError: refusedSettings?.message ?? null,
     setAdditionalInstructions: (value) => {
       schedule({ ...draft, additionalInstructions: value }, TYPING_DELAY_MS);
     },
@@ -194,16 +188,16 @@ export function useAutoSavedGenerationSettings(
       schedule({ ...draft, samplerPresetId: presetId }, IMMEDIATE_DELAY_MS);
     },
     relinkSystemPrompt: (origin, startedFrom) => {
-      const latest = latestDraftRef.current;
+      const latest = latestEditRef.current.draft;
       const stillOnSameSource =
-        originsEqual(latest.systemPromptOrigin, startedFrom.systemPromptOrigin) &&
+        systemPromptOriginsEqual(latest.systemPromptOrigin, startedFrom.systemPromptOrigin) &&
         systemPromptMode(latest) === systemPromptMode(startedFrom);
       if (!stillOnSameSource) return;
       schedule({ ...latest, systemPromptOrigin: origin }, IMMEDIATE_DELAY_MS);
     },
     replaceSystemPrompt: (text, origin, expected) => {
-      const latest = latestDraftRef.current;
-      if (expected && !systemPromptsEqual(latest, expected)) return;
+      const latest = latestEditRef.current.draft;
+      if (expected && !systemPromptDraftsEqual(latest, expected)) return;
       schedule({ ...latest, systemPrompt: text, systemPromptOrigin: origin }, IMMEDIATE_DELAY_MS);
     },
     setSystemPrompt: (value, options) => {

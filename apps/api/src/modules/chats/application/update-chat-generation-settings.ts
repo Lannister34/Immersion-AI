@@ -3,7 +3,11 @@ import {
   type UpdateChatGenerationSettingsResponse,
   UpdateChatGenerationSettingsResponseSchema,
 } from '@immersion/contracts/chats';
-import { type ReplyBudgetSettings, replyLimitExceedsContext } from '@immersion/domain/prompting';
+import {
+  assertWritablePromptTemplate,
+  type ReplyBudgetSettings,
+  replyLimitExceedsContext,
+} from '@immersion/domain/prompting';
 
 import type { Clock } from '../../../platform/clock/clock.js';
 import { ReplyLimitExceedsContextError } from '../../settings/index.js';
@@ -109,6 +113,11 @@ export async function updateChatGenerationSettings(
         if (impossibleBudget && !keepsReplyBudgetFields(current, nextSettings)) {
           throw new ReplyLimitExceedsContextError(impossibleBudget);
         }
+        assertWritablePromptTemplate({
+          field: 'chat-system-prompt',
+          stored: current.systemPrompt,
+          template: nextSettings.systemPrompt ?? '',
+        });
       },
     },
   );

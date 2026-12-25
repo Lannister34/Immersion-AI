@@ -91,6 +91,22 @@ describe('LibraryPromptEditorScreen', () => {
     });
   });
 
+  it('says what is malformed in a refused text and keeps it', async () => {
+    const message = 'Ошибка в поле «Текст промпта» в библиотеке: блок {{#if …}} не закрыт — добавьте {{/if}}.';
+    serve(
+      [detail('Веди игру.', '1111111111111111')],
+      [Response.json({ code: 'invalid_prompt_template', message }, { status: 422 })],
+    );
+    await renderWithProviders(<LibraryPromptEditorScreen chatStarter={idleStarter()} promptId={PROMPT_ID} />);
+    await waitFor(() => expect(textField().value).toBe('Веди игру.'));
+
+    fireEvent.change(textField(), { target: { value: 'Веди {{#if user}}игру.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    expect(await screen.findByText(message)).toBeDefined();
+    expect(textField().value).toBe('Веди {{#if user}}игру.');
+  });
+
   it('warns when the prompt changed meanwhile and overwrites only after asking, with the fresh revision', async () => {
     const requests = serve(
       [detail('Первая версия.', '1111111111111111'), detail('Версия из чата.', '3333333333333333')],
