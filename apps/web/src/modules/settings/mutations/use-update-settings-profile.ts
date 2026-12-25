@@ -5,7 +5,7 @@ import type {
 } from '@immersion/contracts/settings';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { chatReplyPromptPreviewQueryRootKey } from '../../generation';
+import { invalidateChatSessionDerivedQueries } from '../../chats/data';
 import { updateSettingsProfile } from '../api/update-settings-profile';
 import { settingsOverviewQueryKey } from '../queries/settings-overview-query';
 
@@ -29,7 +29,7 @@ export function useUpdateSettingsProfile(options: UseUpdateSettingsProfileOption
       }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: settingsOverviewQueryKey }),
-        queryClient.invalidateQueries({ queryKey: chatReplyPromptPreviewQueryRootKey }),
+        invalidateChatSessionDerivedQueries(queryClient),
       ]);
     },
   });

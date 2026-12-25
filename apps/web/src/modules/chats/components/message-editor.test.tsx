@@ -14,7 +14,14 @@ function EditorWithDraft(handlers: EditorWithDraftProps) {
   const [draft, setDraft] = useState(SAVED);
 
   return (
-    <MessageEditor bubbleClassName="bubble" draft={draft} onDraftChange={setDraft} savedContent={SAVED} {...handlers} />
+    <MessageEditor
+      bubbleClassName="bubble"
+      draft={draft}
+      hasSubmitted={false}
+      onDraftChange={setDraft}
+      savedContent={SAVED}
+      {...handlers}
+    />
   );
 }
 
