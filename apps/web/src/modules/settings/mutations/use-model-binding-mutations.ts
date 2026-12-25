@@ -1,44 +1,15 @@
-import type { ModelBindingMutationResponse, SettingsOverviewResponse } from '@immersion/contracts/settings';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { ModelBindingMutationResponse, ModelPresetBindingDto } from '@immersion/contracts/settings';
 
 import { deleteModelBinding, upsertModelBinding } from '../api/model-binding';
-import { settingsOverviewQueryKey } from '../queries/settings-overview-query';
+import type { SettingsMutation, SettingsMutationOptions } from './settings-mutation';
+import { useSamplerMutation } from './use-sampler-mutation';
 
-function patchOverviewSampler(
-  queryClient: ReturnType<typeof useQueryClient>,
-  sampler: SettingsOverviewResponse['sampler'],
-) {
-  const cached = queryClient.getQueryData<SettingsOverviewResponse>(settingsOverviewQueryKey);
-  if (cached) {
-    queryClient.setQueryData<SettingsOverviewResponse>(settingsOverviewQueryKey, { ...cached, sampler });
-  }
+export function useUpsertModelBinding(
+  options?: SettingsMutationOptions<ModelBindingMutationResponse>,
+): SettingsMutation<ModelBindingMutationResponse, ModelPresetBindingDto> {
+  return useSamplerMutation(({ modelName, presetId }) => upsertModelBinding(modelName, { presetId }), options);
 }
 
-interface UpsertModelBindingVariables {
-  modelName: string;
-  presetId: string;
-}
-
-export function useUpsertModelBinding(options: { onSuccess?: (response: ModelBindingMutationResponse) => void } = {}) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ modelName, presetId }: UpsertModelBindingVariables) => upsertModelBinding(modelName, { presetId }),
-    onSuccess: async (response) => {
-      patchOverviewSampler(queryClient, response.sampler);
-      await queryClient.invalidateQueries({ queryKey: settingsOverviewQueryKey });
-      options.onSuccess?.(response);
-    },
-  });
-}
-
-export function useDeleteModelBinding(options: { onSuccess?: () => void } = {}) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (modelName: string) => deleteModelBinding(modelName),
-    onSuccess: async (response) => {
-      patchOverviewSampler(queryClient, response.sampler);
-      await queryClient.invalidateQueries({ queryKey: settingsOverviewQueryKey });
-      options.onSuccess?.();
-    },
-  });
+export function useDeleteModelBinding(): SettingsMutation<ModelBindingMutationResponse, string> {
+  return useSamplerMutation((modelName) => deleteModelBinding(modelName));
 }

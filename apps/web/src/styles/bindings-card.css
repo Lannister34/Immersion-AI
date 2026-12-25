@@ -1,0 +1,19 @@
+.bindings-card {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+}
+
+.bindings-card__title {
+  margin: 0;
+  font-size: var(--fz-xl);
+  font-weight: 600;
+}
+
+.bindings-card__note {
+  font-size: var(--fz-xs);
+}
+
+.bindings-card__empty {
+  font-size: var(--fz-sm);
+}

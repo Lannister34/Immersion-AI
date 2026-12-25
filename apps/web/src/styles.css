@@ -48,6 +48,7 @@
 @import "./styles/settings-card.css";
 @import "./styles/profile-card.css";
 @import "./styles/sampler-card.css";
+@import "./styles/bindings-card.css";
 @import "./styles/binding-row.css";
 @import "./styles/binding-form.css";
 @import "./styles/runtime-page.css";

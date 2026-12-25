@@ -192,6 +192,41 @@ test('saves the Default preset with values off the old step grid', async ({ page
   await expect(page.getByLabel('Max Length', { exact: true })).toHaveValue('600');
 });
 
+test('adds a model binding, changes its preset and deletes it', async ({ page }) => {
+  const modelName = 'Маяк #2 Q5.gguf';
+  const bindingAnswer = (method: string) =>
+    page.waitForResponse(
+      (response) =>
+        response.url().includes('/api/settings/sampler/bindings/') && response.request().method() === method,
+    );
+  await page.goto('/settings');
+
+  const added = bindingAnswer('PUT');
+  await page.getByLabel('Имя файла модели').fill(modelName);
+  await page.getByRole('button', { name: 'Привязать' }).click();
+  expect((await added).status()).toBe(200);
+  await expect(page.getByLabel('Имя файла модели')).toHaveValue('');
+  const rowPreset = page.getByLabel(`Preset модели ${modelName}`);
+  await expect(rowPreset).toHaveValue('default');
+
+  await page.getByLabel('Имя файла модели').fill('nedopisa');
+  const changed = bindingAnswer('PUT');
+  await rowPreset.selectOption('smoke-model-preset');
+  expect((await changed).status()).toBe(200);
+  await expect(rowPreset).toBeEnabled();
+  await expect(page.getByLabel('Имя файла модели')).toHaveValue('nedopisa');
+
+  await page.reload();
+  await expect(rowPreset).toHaveValue('smoke-model-preset');
+
+  const row = page.locator('.binding-row').filter({ has: rowPreset });
+  await row.getByRole('button', { name: 'Удалить привязку' }).click();
+  const deleted = bindingAnswer('DELETE');
+  await row.getByRole('button', { exact: true, name: 'Удалить' }).click();
+  expect((await deleted).status()).toBe(200);
+  await expect(rowPreset).toHaveCount(0);
+});
+
 test('shows a route-level not-found screen for unknown paths', async ({ page }) => {
   await page.goto('/missing-route');
 
