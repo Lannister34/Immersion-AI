@@ -3,8 +3,12 @@ import type { FastifyPluginAsync } from 'fastify';
 
 import type { LogPort } from '../../platform/logging/log-port.js';
 import { getSettingsOverview } from './application/get-settings-overview.js';
+import {
+  resolveSamplerPresetForModel,
+  type SamplerPresetResolution,
+} from './application/resolve-sampler-preset-for-model.js';
+import { toSettingsSamplerOverview } from './application/settings-sampler-overview.js';
 import type { UserSettingsDocument } from './application/user-settings-document.js';
-import { resolveSamplerPresetForModel } from './domain/sampler-settings.js';
 import { ProfileSettingsRepository } from './infrastructure/profile-settings-repository.js';
 import { SamplerSettingsRepository } from './infrastructure/sampler-settings-repository.js';
 import { StoredSettingsReader } from './infrastructure/stored-settings-reader.js';
@@ -20,7 +24,7 @@ export interface SettingsModule {
   getSettingsOverview(): SettingsOverviewResponse;
   getProfileUserName(): string;
   findSamplerPreset(presetId: string): SamplerPresetSummary | null;
-  resolveSamplerPresetForModel(modelName: string | null): SamplerPresetSummary;
+  resolveSamplerPresetForModel(modelName: string | null): SamplerPresetResolution;
 }
 
 export function createSettingsModule({ logger, userSettings }: SettingsModuleDependencies): SettingsModule {
@@ -33,6 +37,7 @@ export function createSettingsModule({ logger, userSettings }: SettingsModuleDep
     getSettingsOverview: () => getSettingsOverview({ settingsReader }),
     getProfileUserName: () => profileSettings.read().userName,
     findSamplerPreset: (presetId) => samplerSettings.read().presets.find((preset) => preset.id === presetId) ?? null,
-    resolveSamplerPresetForModel: (modelName) => resolveSamplerPresetForModel(samplerSettings.read(), modelName),
+    resolveSamplerPresetForModel: (modelName) =>
+      resolveSamplerPresetForModel(toSettingsSamplerOverview(samplerSettings.read()), modelName),
   };
 }

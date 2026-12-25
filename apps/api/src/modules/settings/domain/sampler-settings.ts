@@ -25,15 +25,6 @@ export function getActivePresetId(settings: SamplerSettings): string {
   return settings.chosenPresetId ?? settings.presets[0].id;
 }
 
-export function resolveSamplerPresetForModel(
-  settings: SamplerSettings,
-  modelName: string | null,
-): SamplerPresetSummary {
-  const boundPresetId = settings.modelBindings.get(modelName?.trim() ?? '');
-
-  return getSamplerPreset(settings, boundPresetId ?? getActivePresetId(settings));
-}
-
 export function getTakenPresetIds(settings: SamplerSettings): ReadonlySet<string> {
   return new Set([...settings.nonPresetEntryIds, ...settings.presets.map((preset) => preset.id)]);
 }

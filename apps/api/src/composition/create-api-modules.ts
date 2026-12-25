@@ -63,7 +63,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
       hasActiveGeneration: () => trackedCompletions.hasInFlightCompletion() || generationJobs.hasActiveJob(),
     },
     launchContext: {
-      contextSizeForModel: (modelName) => settings.resolveSamplerPresetForModel(modelName).maxContextLength,
+      contextSizeForModel: (modelName) => settings.resolveSamplerPresetForModel(modelName).preset.maxContextLength,
     },
     logger,
     modelScanner,
@@ -131,7 +131,9 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
       chatCompletionClient: trackedCompletions,
       clock,
       providers,
-      settings,
+      settings: {
+        resolveSamplerPresetForModel: (modelName) => settings.resolveSamplerPresetForModel(modelName).preset,
+      },
       tokenCounter,
     }),
   };

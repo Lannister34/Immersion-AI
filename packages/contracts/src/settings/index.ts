@@ -40,6 +40,13 @@ export {
   type ContextTrimStrategy,
   ContextTrimStrategySchema,
   DEFAULT_SAMPLING_PARAMETERS,
+  type ProviderSamplingParameters,
+  type SamplingOverrideFlags,
+  SamplingOverrideFlagsSchema,
+  type SamplingOverrides,
+  SamplingOverridesSchema,
   type SamplingParameterKey,
+  SamplingParameterKeySchema,
+  type SamplingParameters,
   SamplingParametersSchema,
 } from './sampling.js';

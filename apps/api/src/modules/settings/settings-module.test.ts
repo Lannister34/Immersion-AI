@@ -44,7 +44,7 @@ describe('settings module reads', () => {
       samplerPresets: [storedSamplerPreset('тёплый', 'Тёплый'), storedSamplerPreset('холодный', 'Холодный')],
     });
 
-    expect(settings.resolveSamplerPresetForModel('Квен.gguf').id).toBe('холодный');
+    expect(settings.resolveSamplerPresetForModel('Квен.gguf').preset.id).toBe('холодный');
     expect(read).toHaveBeenCalledTimes(1);
   });
 

@@ -1,6 +1,6 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 import type { PromptContextWindow } from '@immersion/contracts/generation';
-import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
+import type { ProviderSamplingParameters, SettingsOverviewResponse } from '@immersion/contracts/settings';
 import type { PromptCharacterSnapshot } from '@immersion/domain/prompting';
 
 import {
@@ -10,27 +10,17 @@ import {
 } from './build-chat-reply-prompt.js';
 import { resolvePromptContextWindow } from './prompt-context-window.js';
 import type { GenerationSettingsSource } from './prompting-ports.js';
+import { toProviderSampling } from './provider-sampling.js';
 import {
-  type ResolvedChatGenerationSamplingSettings,
   type ResolvedChatGenerationSettings,
   resolveChatGenerationSettings,
 } from './resolve-chat-generation-settings.js';
 import { heuristicTokenCounter, type TokenCounter } from './token-counter.js';
 
-export interface ChatReplyProviderSamplingSettings {
-  minP: number;
-  presencePenalty: number;
-  repeatPenalty: number;
-  repeatPenaltyRange: number;
-  temperature: number;
-  topK: number;
-  topP: number;
-}
-
 export interface ChatReplyProviderRequestPlan {
   maxTokens: number | null;
   messages: ChatReplyPromptMessage[];
-  sampling: ChatReplyProviderSamplingSettings;
+  sampling: ProviderSamplingParameters;
 }
 
 export interface ChatReplyGenerationPlan {
@@ -65,18 +55,6 @@ function toPromptSamplerPreset(
     contextTrimStrategy: resolvedSettings.sampling.contextTrimStrategy,
     maxContextLength: resolvedSettings.sampling.maxContextLength,
     maxTokens: resolvedSettings.sampling.maxTokens,
-  };
-}
-
-function toProviderSampling(sampling: ResolvedChatGenerationSamplingSettings): ChatReplyProviderSamplingSettings {
-  return {
-    minP: sampling.minP,
-    presencePenalty: sampling.presencePenalty,
-    repeatPenalty: sampling.repeatPenalty,
-    repeatPenaltyRange: sampling.repeatPenaltyRange,
-    temperature: sampling.temperature,
-    topK: sampling.topK,
-    topP: sampling.topP,
   };
 }
 
