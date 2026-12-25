@@ -429,6 +429,7 @@ describe('generation routes', () => {
           port: 6006,
           threads: 0,
         });
+        expect(api().dependencies.runtimeProcess.getState().status).toBe('starting');
       },
     ],
   ])('previews without a model name or its bound preset for %s', async (_case, configure) => {
