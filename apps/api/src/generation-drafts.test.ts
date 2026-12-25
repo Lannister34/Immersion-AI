@@ -16,6 +16,8 @@ import { openSocketRequest } from './test-support/open-socket-request.js';
 import { readProviderChatRequest } from './test-support/provider-chat-request.js';
 import type { ProviderChatRequestFixture } from './test-support/provider-chat-request-fixture-schema.js';
 import { openAiChatCompletion, providerFailure } from './test-support/provider-responses.js';
+import { REPLY_EVERY_DRAFT_ACCEPTS } from './test-support/reply-every-draft-accepts.js';
+import { storedPresetProviderSampling } from './test-support/stored-preset-provider-sampling.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
 const PROVIDER_URL = 'http://127.0.0.1:6006';
@@ -796,6 +798,27 @@ describe('generation draft routes', () => {
       code: 'provider_generation_failed',
       message: `Модель вернула ${problem}. Попробуйте ещё раз.`,
     });
+  });
+
+  it.each(DRAFT_REQUESTS)('drafts use the model-bound preset: %s', async (url, payload) => {
+    answerWith(REPLY_EVERY_DRAFT_ACCEPTS);
+
+    const response = await api().app.inject({ method: 'POST', payload, url });
+
+    expect(response.statusCode, response.body).toBe(200);
+    expect(readProviderChatRequest(api().http)).toMatchObject(storedPresetProviderSampling(await modelBoundPreset()));
+  });
+
+  it('drafts use the active preset for a model without a binding', async () => {
+    await api().settings.useExternalProvider({ model: 'модель без привязки', url: PROVIDER_URL });
+    answerWith(REPLY_EVERY_DRAFT_ACCEPTS);
+    const [url, payload] = CHARACTER;
+
+    await api().app.inject({ method: 'POST', payload, url });
+
+    expect(readProviderChatRequest(api().http)).toMatchObject(
+      storedPresetProviderSampling(await api().settings.samplerPreset('default')),
+    );
   });
 
   it.each(

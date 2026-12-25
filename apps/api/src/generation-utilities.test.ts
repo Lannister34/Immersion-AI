@@ -5,9 +5,11 @@ import { CreateChatResponseSchema, GetChatSessionResponseSchema } from '@immersi
 import { GenerateChatTitleResponseSchema, GenerateFirstMessageResponseSchema } from '@immersion/contracts/generation';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { chatGenerationSettingsFixture } from './test-support/chat-generation-settings-fixture.js';
 import { openSocketRequest } from './test-support/open-socket-request.js';
 import { readProviderChatRequest } from './test-support/provider-chat-request.js';
 import { openAiChatCompletion, providerFailure } from './test-support/provider-responses.js';
+import { storedPresetProviderSampling } from './test-support/stored-preset-provider-sampling.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
 const PROVIDER_URL = 'http://127.0.0.1:6006';
@@ -98,6 +100,41 @@ describe('generation utility routes', () => {
       const submittedContent = requestBody.messages.map((message) => message.content).join('\n');
       expect(submittedContent).toContain('Расскажи про обжиг керамики.');
       expect(submittedContent).toContain('same language as the conversation');
+    });
+
+    it.each([
+      { chatPreset: 'the preset bound to the model', override: 1.5, presetId: null, sent: 0.3 },
+      { chatPreset: 'the preset of the chat', override: 0.1, presetId: 'default', sent: 0.1 },
+    ])('samples a title with $chatPreset and the overrides of the chat, at a temperature of at most 0.3: $override', async ({
+      override,
+      presetId,
+      sent,
+    }) => {
+      answerWith('Обжиг керамики');
+      const chat = await createChat();
+      await seedChatMessages(chat.id);
+      const { sampling } = chatGenerationSettingsFixture();
+      const settingsResponse = await api().app.inject({
+        method: 'PUT',
+        url: `/api/chats/${chat.id}/generation-settings`,
+        payload: chatGenerationSettingsFixture({
+          samplerPresetId: presetId,
+          sampling: { ...sampling, minP: 0, temperature: override, topK: 33 },
+        }),
+      });
+      const preset = await api().settings.samplerPreset(presetId ?? 'smoke-model-preset');
+
+      expect(settingsResponse.statusCode, settingsResponse.body).toBe(200);
+
+      await api().app.inject({ method: 'POST', url: '/api/generation/chat-title', payload: { chatId: chat.id } });
+
+      expect(readProviderChatRequest(api().http)).toMatchObject({
+        ...storedPresetProviderSampling(preset),
+        max_tokens: 48,
+        min_p: 0,
+        temperature: sent,
+        top_k: 33,
+      });
     });
 
     it('returns 409 chat_empty for a chat without messages and does not call the provider', async () => {

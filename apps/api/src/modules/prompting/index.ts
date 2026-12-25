@@ -1,6 +1,7 @@
 export type { ChatReplyPromptMessage } from './application/build-chat-reply-prompt.js';
 export type { ChatPromptContext } from './application/load-chat-prompt-context.js';
 export type { GenerationSettingsSource } from './application/prompting-ports.js';
+export { toProviderSampling } from './application/provider-sampling.js';
 export {
   InvalidChatGenerationSettingsResolutionError,
   type ResolvedChatGenerationSettings,

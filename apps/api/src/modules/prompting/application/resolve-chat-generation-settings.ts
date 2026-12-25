@@ -1,49 +1,24 @@
-import type { ChatGenerationSettingsDto, ChatSamplingOverridesDto } from '@immersion/contracts/chats';
-import type { ReplyTokenLimit } from '@immersion/contracts/fields';
+import type { ChatGenerationSettingsDto } from '@immersion/contracts/chats';
 import type {
-  ContextTrimStrategy,
   SamplerPresetSummary,
+  SamplingOverrideFlags,
+  SamplingParameters,
   SettingsOverviewResponse,
 } from '@immersion/contracts/settings';
 
-import { resolveActiveSamplerPreset } from '../../settings/index.js';
+import { resolveSamplerPresetForModel, type SamplerPresetResolution } from '../../settings/index.js';
+import { mergeSamplingOverrides } from './merge-sampling-overrides.js';
 
-export type SamplerPresetResolutionSource = 'active_preset' | 'chat_preset' | 'model_binding';
-
-export interface AppliedChatSamplingOverrides {
-  contextTrimStrategy: boolean;
-  maxContextLength: boolean;
-  maxTokens: boolean;
-  minP: boolean;
-  presencePenalty: boolean;
-  repeatPenalty: boolean;
-  repeatPenaltyRange: boolean;
-  temperature: boolean;
-  topK: boolean;
-  topP: boolean;
-}
-
-export interface ResolvedChatGenerationSamplingSettings {
-  contextTrimStrategy: ContextTrimStrategy;
-  maxContextLength: number;
-  maxTokens: ReplyTokenLimit;
-  minP: number;
-  presencePenalty: number;
-  repeatPenalty: number;
-  repeatPenaltyRange: number;
-  temperature: number;
-  topK: number;
-  topP: number;
-}
+type ChatSamplerPresetSource = SamplerPresetResolution['source'] | 'chat_preset';
 
 export interface ResolvedChatGenerationSettings {
-  appliedChatOverrides: AppliedChatSamplingOverrides;
+  appliedChatOverrides: SamplingOverrideFlags;
   ignoredChatSamplerPresetId: string | null;
   modelBindingPresetId: string | null;
   modelName: string | null;
   samplerPreset: SamplerPresetSummary;
-  samplerPresetSource: SamplerPresetResolutionSource;
-  sampling: ResolvedChatGenerationSamplingSettings;
+  samplerPresetSource: ChatSamplerPresetSource;
+  sampling: SamplingParameters;
 }
 
 export class InvalidChatGenerationSettingsResolutionError extends Error {
@@ -53,75 +28,36 @@ export class InvalidChatGenerationSettingsResolutionError extends Error {
   }
 }
 
-interface SamplerPresetResolution {
+interface ChatSamplerPresetResolution {
   ignoredChatSamplerPresetId: string | null;
   modelBindingPresetId: string | null;
   preset: SamplerPresetSummary;
-  source: SamplerPresetResolutionSource;
-}
-
-function hasOverride<Key extends keyof ChatSamplingOverridesDto>(
-  overrides: ChatSamplingOverridesDto,
-  key: Key,
-): boolean {
-  return overrides[key] !== null;
-}
-
-function findPresetById(settings: SettingsOverviewResponse, presetId: string | null) {
-  if (!presetId) {
-    return null;
-  }
-
-  return settings.sampler.presets.find((preset) => preset.id === presetId) ?? null;
-}
-
-function resolveModelBinding(settings: SettingsOverviewResponse, modelName: string | null) {
-  const normalizedModelName = modelName?.trim();
-
-  if (!normalizedModelName) {
-    return null;
-  }
-
-  return settings.sampler.modelBindings.find((binding) => binding.modelName === normalizedModelName) ?? null;
+  source: ChatSamplerPresetSource;
 }
 
 function resolveSamplerPreset(
   settings: SettingsOverviewResponse,
   modelName: string | null,
-  chatGenerationSettings: ChatGenerationSettingsDto,
-): SamplerPresetResolution {
-  const chatPreset = findPresetById(settings, chatGenerationSettings.samplerPresetId);
-
-  if (chatPreset) {
+  { samplerPresetId }: ChatGenerationSettingsDto,
+): ChatSamplerPresetResolution {
+  if (!samplerPresetId) {
     return {
-      ignoredChatSamplerPresetId: null,
-      modelBindingPresetId: null,
-      preset: chatPreset,
-      source: 'chat_preset',
+      ...resolveSamplerPresetForModel(settings.sampler, modelName),
+      ignoredChatSamplerPresetId: samplerPresetId,
     };
   }
 
-  if (chatGenerationSettings.samplerPresetId) {
-    throw new InvalidChatGenerationSettingsResolutionError(chatGenerationSettings.samplerPresetId);
-  }
+  const chatPreset = settings.sampler.presets.find((preset) => preset.id === samplerPresetId);
 
-  const modelBinding = resolveModelBinding(settings, modelName);
-  const modelBoundPreset = modelBinding ? findPresetById(settings, modelBinding.presetId) : null;
-
-  if (modelBinding && modelBoundPreset) {
-    return {
-      ignoredChatSamplerPresetId: chatGenerationSettings.samplerPresetId,
-      modelBindingPresetId: modelBinding.presetId,
-      preset: modelBoundPreset,
-      source: 'model_binding',
-    };
+  if (!chatPreset) {
+    throw new InvalidChatGenerationSettingsResolutionError(samplerPresetId);
   }
 
   return {
-    ignoredChatSamplerPresetId: chatGenerationSettings.samplerPresetId,
-    modelBindingPresetId: modelBinding?.presetId ?? null,
-    preset: resolveActiveSamplerPreset(settings),
-    source: 'active_preset',
+    ignoredChatSamplerPresetId: null,
+    modelBindingPresetId: null,
+    preset: chatPreset,
+    source: 'chat_preset',
   };
 }
 
@@ -131,37 +67,18 @@ export function resolveChatGenerationSettings(
   chatGenerationSettings: ChatGenerationSettingsDto,
 ): ResolvedChatGenerationSettings {
   const presetResolution = resolveSamplerPreset(settings, modelName, chatGenerationSettings);
-  const overrides = chatGenerationSettings.sampling;
+  const { appliedOverrides, sampling } = mergeSamplingOverrides(
+    presetResolution.preset,
+    chatGenerationSettings.sampling,
+  );
 
   return {
-    appliedChatOverrides: {
-      contextTrimStrategy: hasOverride(overrides, 'contextTrimStrategy'),
-      maxContextLength: hasOverride(overrides, 'maxContextLength'),
-      maxTokens: hasOverride(overrides, 'maxTokens'),
-      minP: hasOverride(overrides, 'minP'),
-      presencePenalty: hasOverride(overrides, 'presencePenalty'),
-      repeatPenalty: hasOverride(overrides, 'repeatPenalty'),
-      repeatPenaltyRange: hasOverride(overrides, 'repeatPenaltyRange'),
-      temperature: hasOverride(overrides, 'temperature'),
-      topK: hasOverride(overrides, 'topK'),
-      topP: hasOverride(overrides, 'topP'),
-    },
+    appliedChatOverrides: appliedOverrides,
     ignoredChatSamplerPresetId: presetResolution.ignoredChatSamplerPresetId,
     modelBindingPresetId: presetResolution.modelBindingPresetId,
     modelName: modelName?.trim() || null,
     samplerPreset: presetResolution.preset,
     samplerPresetSource: presetResolution.source,
-    sampling: {
-      contextTrimStrategy: overrides.contextTrimStrategy ?? presetResolution.preset.contextTrimStrategy,
-      maxContextLength: overrides.maxContextLength ?? presetResolution.preset.maxContextLength,
-      maxTokens: overrides.maxTokens ?? presetResolution.preset.maxTokens,
-      minP: overrides.minP ?? presetResolution.preset.minP,
-      presencePenalty: overrides.presencePenalty ?? presetResolution.preset.presencePenalty,
-      repeatPenalty: overrides.repeatPenalty ?? presetResolution.preset.repeatPenalty,
-      repeatPenaltyRange: overrides.repeatPenaltyRange ?? presetResolution.preset.repeatPenaltyRange,
-      temperature: overrides.temperature ?? presetResolution.preset.temperature,
-      topK: overrides.topK ?? presetResolution.preset.topK,
-      topP: overrides.topP ?? presetResolution.preset.topP,
-    },
+    sampling,
   };
 }

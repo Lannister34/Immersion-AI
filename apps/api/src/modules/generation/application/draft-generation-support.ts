@@ -1,9 +1,9 @@
-import type { ChatGenerationSettingsDto } from '@immersion/contracts/chats';
 import { TAG_LIST_MAX_COUNT, TAG_MAX_LENGTH } from '@immersion/contracts/fields';
-import type { ResponseLanguage } from '@immersion/contracts/settings';
+import type { ProviderSamplingParameters, ResponseLanguage } from '@immersion/contracts/settings';
 
-import { resolveChatGenerationSettings } from '../../prompting/index.js';
-import type { ChatCompletionEndpoint, ChatCompletionSamplingOptions } from './chat-completion-client.js';
+import { toProviderSampling } from '../../prompting/index.js';
+import { resolveSamplerPresetForModel } from '../../settings/index.js';
+import type { ChatCompletionEndpoint } from './chat-completion-client.js';
 import { cutDraftText } from './cut-draft-text.js';
 import type { DraftGenerationDependencies } from './generation-ports.js';
 import { replacePlayerName } from './replace-player-name.js';
@@ -14,29 +14,10 @@ export interface DraftGenerationContext {
   endpoint: ChatCompletionEndpoint;
   language: DraftPromptLanguage;
   languageSentence: string;
-  sampling: ChatCompletionSamplingOptions;
+  sampling: ProviderSamplingParameters;
   userName: string;
   userPersona: string;
 }
-
-const NO_CHAT_GENERATION_SETTINGS: ChatGenerationSettingsDto = {
-  additionalInstructions: null,
-  samplerPresetId: null,
-  sampling: {
-    contextTrimStrategy: null,
-    maxContextLength: null,
-    maxTokens: null,
-    minP: null,
-    presencePenalty: null,
-    repeatPenalty: null,
-    repeatPenaltyRange: null,
-    temperature: null,
-    topK: null,
-    topP: null,
-  },
-  systemPrompt: null,
-  systemPromptOrigin: null,
-};
 
 const DRAFT_PROMPT_LANGUAGES: Record<ResponseLanguage, DraftPromptLanguage> = {
   en: 'en',
@@ -81,21 +62,13 @@ export async function resolveDraftGenerationContext(
 ): Promise<DraftGenerationContext> {
   const endpoint = await dependencies.providers.resolveGenerationProviderEndpoint();
   const settings = dependencies.settings.getSettingsOverview();
-  const resolved = resolveChatGenerationSettings(settings, endpoint.model, NO_CHAT_GENERATION_SETTINGS);
+  const { preset } = resolveSamplerPresetForModel(settings.sampler, endpoint.model);
 
   return {
     endpoint,
     language: DRAFT_PROMPT_LANGUAGES[settings.profile.responseLanguage],
     languageSentence: DRAFT_LANGUAGE_SENTENCES[settings.profile.responseLanguage],
-    sampling: {
-      minP: resolved.sampling.minP,
-      presencePenalty: resolved.sampling.presencePenalty,
-      repeatPenalty: resolved.sampling.repeatPenalty,
-      repeatPenaltyRange: resolved.sampling.repeatPenaltyRange,
-      temperature: resolved.sampling.temperature,
-      topK: resolved.sampling.topK,
-      topP: resolved.sampling.topP,
-    },
+    sampling: toProviderSampling(preset),
     userName: settings.profile.userName,
     userPersona: settings.profile.userPersona,
   };

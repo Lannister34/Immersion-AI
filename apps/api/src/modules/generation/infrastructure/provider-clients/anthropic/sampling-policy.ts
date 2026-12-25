@@ -1,4 +1,4 @@
-import type { ChatCompletionSamplingOptions } from '../../../application/chat-completion-client.js';
+import type { ProviderSamplingParameters } from '@immersion/contracts/settings';
 import type { AnthropicSampling } from './request-wire.js';
 
 export type AnthropicSamplingSupport = 'full' | 'none' | 'temperature-and-top-k';
@@ -26,7 +26,7 @@ export function resolveAnthropicSamplingSupport(model: string): AnthropicSamplin
 }
 
 export function buildAnthropicSamplingPayload(
-  sampling: ChatCompletionSamplingOptions,
+  sampling: ProviderSamplingParameters,
   support: AnthropicSamplingSupport,
 ): AnthropicSampling {
   if (support === 'none') {
