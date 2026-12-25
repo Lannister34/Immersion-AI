@@ -1,42 +1,66 @@
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
+import type { CommandRunner } from '../../../platform/process/command-runner.js';
+import { nodeCommandRunner } from '../../../platform/process/node-command-runner.js';
+import { launchIdleProcess } from '../../../test-support/launch-idle-process.js';
+import { PID_NO_SYSTEM_ASSIGNS } from '../../../test-support/pid-no-system-assigns.js';
 import { createNodeLlamaServerLauncher } from './node-llama-server-launcher.js';
 import { createNodeProcessControl } from './node-process-control.js';
 
-const PID_NO_SYSTEM_ASSIGNS = 2_147_483_647;
+function taskkillAnswering(exitCode: number) {
+  return vi.fn<CommandRunner>().mockResolvedValue({ exitCode, stderr: '', stdout: '' });
+}
 
 describe('node process control', () => {
   it('sees a running process as alive and ends it, so an adopted llama-server can be stopped', async () => {
-    const { lines, logger } = createCapturingLogger();
-    const control = createNodeProcessControl({ logger });
-    const launched = createNodeLlamaServerLauncher().launch(
-      process.execPath,
-      ['-e', 'setTimeout(() => {}, 60_000);'],
-      () => undefined,
-    );
-    onTestFinished(() => launched.forceKill());
-    const exited = new Promise<void>((resolve) => launched.onExit(() => resolve()));
-    const { pid } = launched;
-
-    if (pid === null) {
-      throw new Error('The test process did not start.');
-    }
+    const control = createNodeProcessControl({ commandRunner: nodeCommandRunner, platform: process.platform });
+    const { exited, pid } = launchIdleProcess(createNodeLlamaServerLauncher());
 
     expect(control.isAlive(pid)).toBe(true);
     await control.kill(pid);
     await exited;
 
     expect(control.isAlive(pid)).toBe(false);
-    expect(lines).toEqual([]);
+  });
+
+  it('ends a process by a signal off Windows, running no command', async () => {
+    const commandRunner = taskkillAnswering(0);
+    const { exited, pid } = launchIdleProcess(createNodeLlamaServerLauncher());
+
+    await createNodeProcessControl({ commandRunner, platform: 'linux' }).kill(pid);
+    await exited;
+
+    expect(commandRunner).not.toHaveBeenCalled();
   });
 
   it('sees a process that does not exist as gone, and kills nothing for it', async () => {
-    const { lines, logger } = createCapturingLogger();
-    const control = createNodeProcessControl({ logger });
+    const commandRunner = taskkillAnswering(0);
+    const control = createNodeProcessControl({ commandRunner, platform: 'win32' });
 
     expect(control.isAlive(PID_NO_SYSTEM_ASSIGNS)).toBe(false);
     await expect(control.kill(PID_NO_SYSTEM_ASSIGNS)).resolves.toBeUndefined();
-    expect(lines).toEqual([]);
+    expect(commandRunner).not.toHaveBeenCalled();
+  });
+
+  it('asks taskkill for that one process, never for its tree, and gives it 10 seconds', async () => {
+    const commandRunner = taskkillAnswering(0);
+
+    await createNodeProcessControl({ commandRunner, platform: 'win32' }).kill(process.pid);
+
+    expect(commandRunner.mock.calls).toEqual([
+      ['taskkill', ['/PID', String(process.pid), '/F'], expect.objectContaining({ input: '', timeoutMs: 10_000 })],
+    ]);
+  });
+
+  it('treats taskkill exit 128 as already gone', async () => {
+    const control = createNodeProcessControl({ commandRunner: taskkillAnswering(128), platform: 'win32' });
+
+    await expect(control.kill(process.pid)).resolves.toBeUndefined();
+  });
+
+  it('reports a taskkill that was refused as a failed kill', async () => {
+    const control = createNodeProcessControl({ commandRunner: taskkillAnswering(1), platform: 'win32' });
+
+    await expect(control.kill(process.pid)).rejects.toThrow('taskkill exited with code 1');
   });
 });

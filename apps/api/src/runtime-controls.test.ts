@@ -653,16 +653,17 @@ describe('runtime control routes', () => {
   it('adopts a llama-server recorded under its bare file name and serves it under its listed name', async () => {
     const pid = 2_147_483_606;
     const port = 59_998;
-    const { app, dataRoot, llamaServer, modules, settings } = await createTestApi({ runtime: 'real' });
+    const { app, dataRoot, llamaServer, modules, projectRoot, settings } = await createTestApi({ runtime: 'real' });
+    const executablePath = path.join(projectRoot, 'bin', 'llama-server');
     const modelPath = path.join(dataRoot, 'Модели', 'Автор', 'Квен-14B.gguf');
     await fs.mkdir(path.dirname(modelPath), { recursive: true });
     await fs.writeFile(modelPath, 'gguf');
     await fs.writeFile(
       path.join(dataRoot, '.llm-server.json'),
-      JSON.stringify({ pid, port, model: 'Квен-14B.gguf', modelPath }),
+      JSON.stringify({ pid, port, executablePath, model: 'Квен-14B.gguf', modelPath }),
     );
     await settings.patch({ llmServerConfig: { modelsDirs: [path.join(dataRoot, 'Модели')] } });
-    llamaServer.alive.add(pid);
+    llamaServer.leaveRunning(pid, executablePath);
     llamaServer.setHealthy(port, true);
 
     await modules.runtime.reconnect();
@@ -739,7 +740,8 @@ describe('runtime control routes on the real llama-server manager, in a project 
   it('says in the overview and the readiness that a server is stopping, until it is gone', async () => {
     const pid = 2_147_483_607;
     const port = 59_997;
-    const { app, dataRoot, llamaServer, modules, settings } = api();
+    const { app, dataRoot, llamaServer, modules, projectRoot, settings } = api();
+    const executablePath = path.join(projectRoot, 'bin', 'llama-server');
     const modelPath = path.join(dataRoot, 'Квен-14B.gguf');
     const readServerStatus = async () => {
       const response = await app.inject({ method: 'GET', url: '/api/runtime/overview' });
@@ -749,9 +751,9 @@ describe('runtime control routes on the real llama-server manager, in a project 
     await settings.patch({ backendMode: 'builtin' });
     await fs.writeFile(
       path.join(dataRoot, '.llm-server.json'),
-      JSON.stringify({ pid, port, model: 'Квен-14B.gguf', modelPath }),
+      JSON.stringify({ pid, port, executablePath, model: 'Квен-14B.gguf', modelPath }),
     );
-    llamaServer.alive.add(pid);
+    llamaServer.leaveRunning(pid, executablePath);
     llamaServer.setHealthy(port, true);
     const killed = createDeferred<void>();
     const kill = vi.spyOn(llamaServer.processControl, 'kill').mockReturnValue(killed.promise);

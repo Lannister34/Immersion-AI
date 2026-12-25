@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 
 import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
 import { FakeLlamaServerHost } from '../../../test-support/fake-llama-server-host.js';
+import { InMemoryProcessRecord } from '../../../test-support/in-memory-process-record.js';
 import { useTemporaryDataRoot } from '../../../test-support/use-temporary-data-root.js';
 import { createRuntimeLogFile } from '../infrastructure/runtime-log-file.js';
-import { createRuntimeProcessRecordFile } from '../infrastructure/runtime-process-record-file.js';
 import { type ApplyRuntimeContextDependencies, applyRuntimeContext } from './apply-runtime-context.js';
 import { LlmProcessManager } from './llm-process-manager.js';
 
@@ -29,7 +29,8 @@ describe('applyRuntimeContext tells a failed stop from a failed launch', () => {
       host,
       logFile: createRuntimeLogFile({ filePath: path.join(dataRoot(), 'logs', 'llm-server.log'), logger }),
       logger,
-      processRecord: createRuntimeProcessRecordFile({ filePath: path.join(dataRoot(), '.llm-server.json'), logger }),
+      platform: 'linux',
+      processRecord: new InMemoryProcessRecord(),
       projectRoot: dataRoot(),
     });
     onTestFinished(() => runtimeProcess.dispose());

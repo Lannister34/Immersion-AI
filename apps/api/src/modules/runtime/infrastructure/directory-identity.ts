@@ -1,4 +1,4 @@
-import { modelFileIdentity } from '../domain/same-model-file.js';
+import { filePathIdentity } from '../domain/file-path-identity.js';
 import { mayParentSegmentFollowLink } from './may-parent-segment-follow-link.js';
 import { realDirectoryPath } from './real-directory-path.js';
 
@@ -19,5 +19,5 @@ export async function directoryIdentity(
     return directory;
   }
 
-  return modelFileIdentity(realPath ?? directory, platform);
+  return filePathIdentity(realPath ?? directory, platform);
 }

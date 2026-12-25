@@ -1,3 +1,5 @@
+import type { ProcessIdentity } from '../domain/process-identity.js';
+
 export interface LlamaServerBinary {
   readonly executablePath: string;
   readonly runtimeRoot: string;
@@ -28,29 +30,40 @@ export interface OsProcessControl {
   kill(pid: number): Promise<void>;
 }
 
+export interface ProcessIdentityReadOptions {
+  readonly signal: AbortSignal;
+}
+
+export interface ProcessIdentityProbe {
+  read(pid: number, options: ProcessIdentityReadOptions): Promise<ProcessIdentity | null>;
+}
+
 export interface LlamaHealthProbe {
   isHealthy(port: number, timeoutMs: number): Promise<boolean>;
 }
 
 export interface LlamaServerHost {
   readonly healthProbe: LlamaHealthProbe;
+  readonly identityProbe: ProcessIdentityProbe;
   readonly launcher: LlamaServerLauncher;
   readonly processControl: OsProcessControl;
 }
 
 export interface RuntimeProcessRecord {
-  pid: number;
-  port: number;
-  model: string;
-  modelPath: string;
-  mmprojPath?: string | null;
-  launchConfig?: unknown;
+  readonly pid: number;
+  readonly port: number;
+  readonly model: string;
+  readonly modelPath: string;
+  readonly mmprojPath: string | null;
+  readonly launchConfig?: unknown;
+  readonly executablePath: string | null;
+  readonly processStartTime: string | null;
 }
 
 export interface RuntimeProcessRecordStore {
   read(): RuntimeProcessRecord | null;
-  write(record: RuntimeProcessRecord): void;
-  remove(): void;
+  write(record: RuntimeProcessRecord): Promise<void>;
+  remove(): Promise<void>;
 }
 
 export interface RuntimeLogFile {
