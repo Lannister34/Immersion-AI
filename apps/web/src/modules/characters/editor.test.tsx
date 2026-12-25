@@ -208,3 +208,26 @@ describe('CharacterEditorScreen chat start', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Персонаж не найден.');
   });
 });
+
+describe('CharacterEditorScreen delete', () => {
+  it('stays open and says why when the delete is refused', async () => {
+    const refusal = { code: 'storage_file_busy', message: 'Карточка занята другой программой.' };
+    stubFetch().mockImplementation((input, init) => {
+      if (!String(input).endsWith(`/api/characters/${CREATED_CHARACTER.id}`)) return new Promise<Response>(() => {});
+      return Promise.resolve(
+        init?.method === 'DELETE'
+          ? Response.json(refusal, { status: 503 })
+          : Response.json({ character: CREATED_CHARACTER }),
+      );
+    });
+    await renderWithProviders(<CharacterEditorScreen characterId={CREATED_CHARACTER.id} />);
+    await screen.findByRole('heading', { level: 1, name: 'Шкипер' });
+
+    fireEvent.click(screen.getByRole('button', { name: /Удалить/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Да, удалить' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(refusal.message);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Да, удалить' }).disabled).toBe(false);
+    expect(field('Имя *').value).toBe('Шкипер');
+  });
+});
