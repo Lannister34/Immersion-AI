@@ -12,6 +12,12 @@ export interface RuntimeLaunch {
 
 export type RuntimeLifecycle =
   | { readonly status: 'idle'; readonly port: number }
+  | {
+      readonly status: 'verifying';
+      readonly launch: RuntimeLaunch;
+      readonly recordedPid: number;
+      readonly stopRequested: boolean;
+    }
   | { readonly status: 'starting'; readonly launch: RuntimeLaunch; readonly pid: number | null }
   | { readonly status: 'running' | 'stopping'; readonly launch: RuntimeLaunch; readonly pid: number }
   | {
@@ -25,7 +31,11 @@ export type RuntimeLifecycleEvent =
   | { readonly type: 'launch-requested'; readonly launch: RuntimeLaunch }
   | { readonly type: 'launched'; readonly pid: number }
   | { readonly type: 'launch-failed'; readonly reason: string }
-  | { readonly type: 'adopted'; readonly launch: RuntimeLaunch; readonly pid: number }
+  | { readonly type: 'record-failed'; readonly pid: number; readonly reason: string }
+  | { readonly type: 'recorded-process-found'; readonly launch: RuntimeLaunch; readonly pid: number }
+  | { readonly type: 'recorded-process-verified'; readonly pid: number }
+  | { readonly type: 'recorded-process-rejected'; readonly pid: number }
+  | { readonly type: 'recorded-process-unverifiable'; readonly pid: number }
   | { readonly type: 'became-healthy'; readonly pid: number }
   | { readonly type: 'startup-timed-out'; readonly pid: number; readonly timeoutMinutes: number }
   | { readonly type: 'stop-requested' }
@@ -38,16 +48,31 @@ export function initialRuntimeLifecycle(): RuntimeLifecycle {
 }
 
 export function trackedPid(state: RuntimeLifecycle): number | null {
-  return state.status === 'idle' ? null : state.pid;
+  return state.status === 'idle' || state.status === 'verifying' ? null : state.pid;
 }
 
 export function isSettled({ status }: RuntimeLifecycle): boolean {
-  return status !== 'starting' && status !== 'stopping';
+  return status === 'idle' || status === 'running' || status === 'error';
+}
+
+export function mayAdoptProcess(state: RuntimeLifecycle): boolean {
+  return state.status === 'idle' || (state.status === 'error' && state.pid === null);
+}
+
+function isVerifying(
+  state: RuntimeLifecycle,
+  pid: number,
+): state is Extract<RuntimeLifecycle, { readonly status: 'verifying' }> {
+  return state.status === 'verifying' && state.recordedPid === pid;
 }
 
 function requestStop(state: RuntimeLifecycle): RuntimeLifecycle {
   if (state.status === 'idle' || state.status === 'stopping') {
     return state;
+  }
+
+  if (state.status === 'verifying') {
+    return state.stopRequested ? state : { ...state, stopRequested: true };
   }
 
   return state.pid === null
@@ -58,6 +83,7 @@ function requestStop(state: RuntimeLifecycle): RuntimeLifecycle {
 function loseProcess(state: RuntimeLifecycle, exitCode: number | null): RuntimeLifecycle {
   switch (state.status) {
     case 'idle':
+    case 'verifying':
       return state;
     case 'stopping':
       return { port: state.launch.port, status: 'idle' };
@@ -76,7 +102,9 @@ function loseProcess(state: RuntimeLifecycle, exitCode: number | null): RuntimeL
 export function transitionRuntimeLifecycle(state: RuntimeLifecycle, event: RuntimeLifecycleEvent): RuntimeLifecycle {
   switch (event.type) {
     case 'launch-requested':
-      return trackedPid(state) === null ? { launch: event.launch, pid: null, status: 'starting' } : state;
+      return trackedPid(state) === null && state.status !== 'verifying'
+        ? { launch: event.launch, pid: null, status: 'starting' }
+        : state;
 
     case 'launched':
       return state.status === 'starting' && state.pid === null ? { ...state, pid: event.pid } : state;
@@ -91,8 +119,38 @@ export function transitionRuntimeLifecycle(state: RuntimeLifecycle, event: Runti
           }
         : state;
 
-    case 'adopted':
-      return state.status === 'idle' ? { launch: event.launch, pid: event.pid, status: 'starting' } : state;
+    case 'record-failed':
+      return (state.status === 'starting' || state.status === 'running') && state.pid === event.pid
+        ? {
+            launch: state.launch,
+            message: `Запущенный llama-server остановлен: не удалось сохранить запись о его процессе (${event.reason})`,
+            pid: event.pid,
+            status: 'error',
+          }
+        : state;
+
+    case 'recorded-process-found':
+      return mayAdoptProcess(state)
+        ? { launch: event.launch, recordedPid: event.pid, status: 'verifying', stopRequested: false }
+        : state;
+
+    case 'recorded-process-verified':
+      return isVerifying(state, event.pid)
+        ? { launch: state.launch, pid: event.pid, status: state.stopRequested ? 'stopping' : 'starting' }
+        : state;
+
+    case 'recorded-process-rejected':
+      return isVerifying(state, event.pid) ? { port: state.launch.port, status: 'idle' } : state;
+
+    case 'recorded-process-unverifiable':
+      return isVerifying(state, event.pid)
+        ? {
+            launch: state.launch,
+            message: `Не удалось проверить, что процесс ${event.pid} — это llama-server, запущенный раньше. Его модель может занимать память; запуск и остановка повторят проверку`,
+            pid: null,
+            status: 'error',
+          }
+        : state;
 
     case 'became-healthy':
       return state.status === 'starting' && state.pid === event.pid
@@ -113,7 +171,7 @@ export function transitionRuntimeLifecycle(state: RuntimeLifecycle, event: Runti
       return requestStop(state);
 
     case 'stop-failed':
-      return state.status !== 'idle' && state.pid === event.pid
+      return state.status !== 'idle' && trackedPid(state) === event.pid
         ? {
             launch: state.launch,
             message: `Не удалось остановить llama-server (процесс ${event.pid})`,
@@ -130,6 +188,14 @@ export function transitionRuntimeLifecycle(state: RuntimeLifecycle, event: Runti
         ? { ...state, launch: { ...state.launch, modelName: event.modelName } }
         : state;
   }
+}
+
+function reportedStatus(state: RuntimeLifecycle): RuntimeStatusSnapshot['status'] {
+  if (state.status !== 'verifying') {
+    return state.status;
+  }
+
+  return state.stopRequested ? 'stopping' : 'starting';
 }
 
 export function toRuntimeStatusSnapshot(state: RuntimeLifecycle): RuntimeStatusSnapshot {
@@ -150,8 +216,8 @@ export function toRuntimeStatusSnapshot(state: RuntimeLifecycle): RuntimeStatusS
     launchConfig: state.launch.launchConfig,
     model: state.launch.modelName,
     modelPath: state.launch.modelPath,
-    pid: state.pid,
+    pid: trackedPid(state),
     port: state.launch.port,
-    status: state.status,
+    status: reportedStatus(state),
   };
 }

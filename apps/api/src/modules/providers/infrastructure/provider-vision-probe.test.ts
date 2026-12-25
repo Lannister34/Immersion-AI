@@ -1,3 +1,4 @@
+import type { VisionSupport } from '@immersion/contracts/generation';
 import type { ProviderApiKind } from '@immersion/contracts/providers';
 import { describe, expect, it } from 'vitest';
 
@@ -125,31 +126,23 @@ describe('ProviderVisionProbe', () => {
     await expect(probe.getVisionSupport(TARGET)).resolves.toBe('unknown');
   });
 
-  it('answers for cloud providers by model name, without asking them', async () => {
-    const { probe, http } = buildProbe({});
-    const anthropic = {
-      apiKey: 'sk-ant',
-      apiKind: 'anthropic' as const,
-      baseUrl: 'https://api.anthropic.com/v1',
-      provider: 'anthropic' as const,
-    };
-    const openai = {
-      apiKey: 'sk-oa',
-      apiKind: 'openai-cloud' as const,
-      baseUrl: 'https://api.openai.com/v1',
-      provider: 'openai' as const,
-    };
+  it.each<[ProviderApiKind, string, VisionSupport]>([
+    ['anthropic', 'claude-sonnet-4-5', 'supported'],
+    ['anthropic', 'claude-3-5-haiku-20241022', 'unknown'],
+    ['openai-cloud', 'gpt-4o', 'supported'],
+    ['openai-cloud', 'gpt-3.5-turbo', 'unsupported'],
+    ['openai-cloud', 'o3-mini', 'unknown'],
+  ])('never sends a request to the %s API: %s reads as %s by its name alone', async (apiKind, model, support) => {
+    const { probe, http } = buildProbe({ 'http://127.0.0.1:5001/props': { modalities: { vision: true } } });
 
-    await expect(probe.getVisionSupport({ ...anthropic, model: 'claude-sonnet-4-5' })).resolves.toBe('supported');
-    await expect(probe.getVisionSupport({ ...openai, model: 'gpt-4o' })).resolves.toBe('supported');
-    await expect(probe.getVisionSupport({ ...openai, model: 'gpt-3.5-turbo' })).resolves.toBe('unsupported');
+    await expect(probe.getVisionSupport({ ...TARGET, apiKey: 'sk-cloud', apiKind, model })).resolves.toBe(support);
     expect(http.requests).toEqual([]);
   });
 
-  it('still probes the server when the provider is a local OpenAI-compatible one', async () => {
+  it('asks an OpenAI-compatible server about a model named like a cloud one', async () => {
     const { probe } = buildProbe({ 'http://127.0.0.1:5001/props': { modalities: { vision: true } } });
 
-    await expect(probe.getVisionSupport({ ...TARGET, provider: 'custom' })).resolves.toBe('supported');
+    await expect(probe.getVisionSupport({ ...TARGET, model: 'gpt-3.5-turbo' })).resolves.toBe('supported');
   });
 
   it('asks the server root when the configured url ends in /v1', async () => {
@@ -250,26 +243,22 @@ describe('ProviderVisionProbe', () => {
     );
   });
 
-  it.each<[ProviderApiKind, string]>([
-    ['anthropic', 'sk-canary-vision'],
-    ['openai-cloud', 'Bearer sk-canary-vision'],
-    ['openai-compatible', 'Bearer sk-canary-vision'],
-  ])('refuses a redirect from the %s server, so its key never reaches the redirect target', async (apiKind, sentKey) => {
+  it('refuses a redirect from the server, so its key never reaches the redirect target', async () => {
     const servers = await startRedirectingServers();
     const probe = new ProviderVisionProbe({ clock: createManualClock(), httpFetch: globalHttpFetch });
 
     const support = await probe.getVisionSupport({
       apiKey: 'sk-canary-vision',
-      apiKind,
+      apiKind: 'openai-compatible',
       baseUrl: `${servers.redirectingOrigin}/v1`,
       model: 'Qwen3-VL',
     });
 
     expect(support).toBe('unknown');
-    expect(servers.redirected.map(({ headers }) => headers['x-api-key'] ?? headers.authorization)).toEqual([
-      sentKey,
-      sentKey,
-      sentKey,
+    expect(servers.redirected.map(({ headers }) => headers.authorization)).toEqual([
+      'Bearer sk-canary-vision',
+      'Bearer sk-canary-vision',
+      'Bearer sk-canary-vision',
     ]);
     expect(servers.collected).toEqual([]);
   });

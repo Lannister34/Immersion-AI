@@ -8,7 +8,6 @@ const TARGET: VisionProbeTarget = {
   apiKind: 'openai-compatible',
   baseUrl: 'http://127.0.0.1:5001',
   model: 'Qwen3-VL',
-  provider: 'custom',
 };
 
 describe('visionProbeCacheKey', () => {
@@ -29,7 +28,6 @@ describe('visionProbeCacheKey', () => {
     ['API kind', { apiKind: 'anthropic' }],
     ['base URL', { baseUrl: 'http://127.0.0.1:5002' }],
     ['model', { model: 'Qwen3' }],
-    ['provider', { provider: 'koboldcpp' }],
   ])('differs for another %s', (_name, change) => {
     expect(visionProbeCacheKey({ ...TARGET, ...change })).not.toBe(visionProbeCacheKey(TARGET));
   });

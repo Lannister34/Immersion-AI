@@ -9,6 +9,8 @@ const providerIssueMessages: Record<ProviderUsabilityIssue, string> = {
   builtin_not_running: 'Встроенный сервер не запущен.',
   model_missing: 'Модель провайдера не выбрана. Выберите её на странице API.',
   url_invalid: 'URL внешнего API должен быть абсолютным HTTP(S)-адресом.',
+  url_login_unsupported:
+    'Логин и пароль в URL внешнего API не поддерживаются. Уберите их, а ключ укажите в поле «API-ключ» на странице API.',
   url_missing: 'URL внешнего API не настроен.',
 };
 

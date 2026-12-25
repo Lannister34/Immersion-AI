@@ -2,7 +2,7 @@ export { GenerationProviderUnavailableError } from './application/generation-pro
 export { describeProviderReadinessIssue } from './application/provider-issue-messages.js';
 export type { VisionProbe } from './application/vision-probe.js';
 export { providerAuthHeaders } from './domain/provider-auth-headers.js';
-export { resolveProviderApiUrl, resolveProviderModelUrl } from './domain/provider-url.js';
+export { hasUrlLogin, resolveProviderApiUrl, resolveProviderModelUrl } from './domain/provider-url.js';
 export type {
   ActiveProviderStatus,
   ExternalProviderIssue,

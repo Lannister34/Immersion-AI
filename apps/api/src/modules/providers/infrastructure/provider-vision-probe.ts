@@ -1,10 +1,10 @@
 import type { VisionSupport } from '@immersion/contracts/generation';
-import type { ProviderType } from '@immersion/contracts/providers';
 
 import type { Clock } from '../../../platform/clock/clock.js';
 import { fetchJson } from '../../../platform/outbound-http/fetch-json.js';
 import type { HttpFetch } from '../../../platform/outbound-http/http-fetch.js';
 import type { VisionProbe, VisionProbeTarget } from '../application/vision-probe.js';
+import { resolveCatalogVisionSupport, visionSourceByApiKind } from '../domain/cloud-vision-models.js';
 import { providerAuthHeaders } from '../domain/provider-auth-headers.js';
 import { normalizeProviderBaseUrl, resolveProviderServerRoot } from '../domain/provider-url.js';
 import { type LlamaPropsPayload, LlamaPropsPayloadSchema } from './llama-props-payload-schema.js';
@@ -35,20 +35,6 @@ function toVisionSupport(hasVision: boolean): VisionSupport {
 
 function readLlamaProps(payload: LlamaPropsPayload | null): VisionSupport {
   return payload === null ? 'unknown' : toVisionSupport(payload.modalities.vision);
-}
-
-const TEXT_ONLY_MODEL_PATTERNS = [/^claude-2/u, /^claude-instant/u, /^gpt-3\.5/u, /^text-/u, /^davinci/u, /^babbage/u];
-
-function readCloudModelSupport(provider: ProviderType, model: string | null): VisionSupport {
-  if (provider !== 'anthropic' && provider !== 'openai') {
-    return 'unknown';
-  }
-
-  if (!model) {
-    return 'unknown';
-  }
-
-  return TEXT_ONLY_MODEL_PATTERNS.some((pattern) => pattern.test(model)) ? 'unsupported' : 'supported';
 }
 
 function matchesModel(entry: LmStudioModel, model: string | null): boolean {
@@ -96,12 +82,10 @@ export class ProviderVisionProbe implements VisionProbe {
   }
 
   private async detect(target: VisionProbeTarget): Promise<VisionSupport> {
-    if (target.provider) {
-      const cloudSupport = readCloudModelSupport(target.provider, target.model);
+    const source = visionSourceByApiKind[target.apiKind];
 
-      if (cloudSupport !== 'unknown') {
-        return cloudSupport;
-      }
+    if (source.kind === 'catalog') {
+      return resolveCatalogVisionSupport(source, target.model);
     }
 
     const baseUrl = normalizeProviderBaseUrl(target.baseUrl);

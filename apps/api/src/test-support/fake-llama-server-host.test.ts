@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LaunchedLlamaServer } from '../modules/runtime/index.js';
-import { FakeLlamaServerHost } from './fake-llama-server-host.js';
+import { FAKE_PROCESS_START_TIME, FakeLlamaServerHost } from './fake-llama-server-host.js';
 
 const EXECUTABLE = 'D:/Проект/bin/llama-server';
 const PORT = 59_999;
@@ -132,6 +132,27 @@ describe('FakeLlamaServerHost', () => {
     expect(host.kills).toEqual([42, 900_001]);
     expect([...host.alive]).toEqual([]);
     expect(onExit.mock.calls).toEqual([[null]]);
+  });
+
+  it('identifies a running server by its executable and start time, and no process that is gone or unknown', async () => {
+    const { signal } = new AbortController();
+    const read = (pid: number) => host.identityProbe.read(pid, { signal });
+    launch();
+    host.leaveRunning(42, 'C:/Windows/explorer.exe', '2026-12-25T10:30:00.000Z');
+    host.alive.add(43);
+
+    await expect(read(900_001)).resolves.toEqual({
+      image: { kind: 'executable-path', path: EXECUTABLE },
+      startTime: FAKE_PROCESS_START_TIME,
+    });
+    await expect(read(42)).resolves.toEqual({
+      image: { kind: 'executable-path', path: 'C:/Windows/explorer.exe' },
+      startTime: '2026-12-25T10:30:00.000Z',
+    });
+    await expect(read(43)).resolves.toBeNull();
+    host.exit(900_001, 0);
+    await expect(read(900_001)).resolves.toBeNull();
+    expect(host.identityChecks).toEqual([900_001, 42, 43, 900_001]);
   });
 
   it('answers a health check only as arranged for its port, and records it', async () => {

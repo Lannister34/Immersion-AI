@@ -1,0 +1,1 @@
+export const PID_NO_SYSTEM_ASSIGNS = 2_147_483_647;

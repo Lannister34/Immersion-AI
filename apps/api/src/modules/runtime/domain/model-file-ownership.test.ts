@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-
+import { filePathIdentity } from './file-path-identity.js';
 import { pickModelFileOwners } from './model-file-ownership.js';
-import { modelFileIdentity } from './same-model-file.js';
 
 interface ScannedFile {
   readonly name: string;
@@ -15,8 +14,8 @@ function pickOwnersOnWindows(files: readonly ScannedFile[]) {
   return pickModelFileOwners(
     files.map(({ realPath, ...file }) => ({
       ...file,
-      identity: modelFileIdentity(file.path, 'win32'),
-      realIdentity: modelFileIdentity(realPath ?? file.path, 'win32'),
+      identity: filePathIdentity(file.path, 'win32'),
+      realIdentity: filePathIdentity(realPath ?? file.path, 'win32'),
     })),
   );
 }

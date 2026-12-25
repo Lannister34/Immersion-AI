@@ -3,6 +3,8 @@ export type {
   LaunchedLlamaServer,
   LlamaServerHost,
   LlamaServerOutputStream,
+  RuntimeProcessRecord,
+  RuntimeProcessRecordStore,
 } from './application/llama-server-ports.js';
 export { LlmProcessManager } from './application/llm-process-manager.js';
 export type { ModelScanner } from './application/model-scanner.js';

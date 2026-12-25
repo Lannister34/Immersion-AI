@@ -11,6 +11,11 @@ export interface RecordedHealthCheck {
   readonly timeoutMs: number;
 }
 
+interface FakeProcessIdentity {
+  readonly executablePath: string;
+  readonly startTime: string;
+}
+
 interface FakeChild {
   readonly errorListeners: Array<(error: Error) => void>;
   readonly exitListeners: Array<(code: number | null) => void>;
@@ -20,13 +25,17 @@ interface FakeChild {
 
 const FIRST_SYNTHETIC_PID = 900_001;
 
+export const FAKE_PROCESS_START_TIME = '2026-12-25T09:00:00.000Z';
+
 export class FakeLlamaServerHost implements LlamaServerHost {
   readonly launches: RecordedLaunch[] = [];
   readonly healthChecks: RecordedHealthCheck[] = [];
   readonly terminations: number[] = [];
   readonly forcedKills: number[] = [];
   readonly kills: number[] = [];
+  readonly identityChecks: number[] = [];
   readonly alive = new Set<number>();
+  private readonly identities = new Map<number, FakeProcessIdentity>();
   private readonly children = new Map<number, FakeChild>();
   private readonly healthyPorts = new Set<number>();
   private readonly deafToTermination = new Set<number>();
@@ -39,7 +48,7 @@ export class FakeLlamaServerHost implements LlamaServerHost {
       const child: FakeChild = { emitOutput: onOutputLine, errorListeners: [], exitListeners: [], exited: false };
       const failure = this.nextLaunchFailure;
       this.nextLaunchFailure = null;
-      const pid = failure === null ? this.track(child) : null;
+      const pid = failure === null ? this.track(child, executablePath) : null;
       this.launches.push({ args, executablePath, pid });
 
       if (failure !== null) {
@@ -71,6 +80,17 @@ export class FakeLlamaServerHost implements LlamaServerHost {
     },
   };
 
+  readonly identityProbe: LlamaServerHost['identityProbe'] = {
+    read: async (pid) => {
+      this.identityChecks.push(pid);
+      const identity = this.alive.has(pid) ? this.identities.get(pid) : undefined;
+
+      return identity === undefined
+        ? null
+        : { image: { kind: 'executable-path', path: identity.executablePath }, startTime: identity.startTime };
+    },
+  };
+
   readonly healthProbe: LlamaServerHost['healthProbe'] = {
     isHealthy: async (port, timeoutMs) => {
       this.healthChecks.push({ port, timeoutMs });
@@ -78,6 +98,11 @@ export class FakeLlamaServerHost implements LlamaServerHost {
       return this.healthyPorts.has(port);
     },
   };
+
+  leaveRunning(pid: number, executablePath: string, startTime = FAKE_PROCESS_START_TIME): void {
+    this.alive.add(pid);
+    this.identities.set(pid, { executablePath, startTime });
+  }
 
   failNextLaunch(message: string): void {
     this.nextLaunchFailure = message;
@@ -124,11 +149,11 @@ export class FakeLlamaServerHost implements LlamaServerHost {
     }
   }
 
-  private track(child: FakeChild): number {
+  private track(child: FakeChild, executablePath: string): number {
     const pid = this.nextPid;
     this.nextPid += 1;
     this.children.set(pid, child);
-    this.alive.add(pid);
+    this.leaveRunning(pid, executablePath);
 
     return pid;
   }
