@@ -22,6 +22,16 @@ import {
   useGenerationReadiness,
 } from '../../generation';
 import { settingsOverviewQueryOptions } from '../../settings';
+import { BubbleMessage } from '../components/bubble-message';
+import { ChatActionsMenu } from '../components/chat-actions-menu';
+import { ChatHeader } from '../components/chat-header';
+import { ChatPhoneTitle } from '../components/chat-phone-title';
+import { ChatTitleEditor } from '../components/chat-title-editor';
+import { Composer } from '../components/composer';
+import { ImageDropZone } from '../components/image-drop-zone';
+import { RightPanel } from '../components/right-panel';
+import { StreamingReply } from '../components/streaming-reply';
+import { useNarrowChatSheet } from '../components/use-narrow-chat-sheet';
 import { useBranchChat } from '../mutations/use-branch-chat';
 import { SEND_FAILED_MESSAGE, useChatDraft } from '../mutations/use-chat-draft';
 import { useDeleteChat } from '../mutations/use-delete-chat';
@@ -44,16 +54,6 @@ import {
   startMessageEdit,
 } from '../view-models/message-edit-target';
 import { toPendingRuntimeContext } from '../view-models/pending-runtime-context';
-import { BubbleMessage } from './bubble-message';
-import { ChatActionsMenu } from './chat-actions-menu';
-import { ChatHeader } from './chat-header';
-import { ChatPhoneTitle } from './chat-phone-title';
-import { ChatTitleEditor } from './chat-title-editor';
-import { Composer } from './composer';
-import { ImageDropZone } from './image-drop-zone';
-import { RightPanel } from './right-panel';
-import { StreamingReply } from './streaming-reply';
-import { useNarrowChatSheet } from './use-narrow-chat-sheet';
 
 export interface ChatSessionScreenProps {
   chatId: string;
