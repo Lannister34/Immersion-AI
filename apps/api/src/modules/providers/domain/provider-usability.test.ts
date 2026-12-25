@@ -65,6 +65,9 @@ describe('resolveActiveProviderStatus', () => {
     ['url_missing', 'openai', { url: ' \t ' }],
     ['url_invalid', 'custom', { url: 'ftp://127.0.0.1:6001' }],
     ['url_invalid', 'anthropic', { url: 'not-a-url' }],
+    ['url_login_unsupported', 'custom', { url: 'http://писатель:пароль@127.0.0.1:6001' }],
+    ['url_login_unsupported', 'custom', { url: 'http://writer@127.0.0.1:6001' }],
+    ['url_login_unsupported', 'openai', { url: 'https://:hunter2@proxy.example/v1' }],
     ['api_key_missing', 'openai', { model: 'gpt-4o' }],
     ['api_key_missing', 'openai', { apiKey: '   ', model: 'gpt-4o' }],
     ['api_key_missing', 'anthropic', { apiKey: 'sk-canary\nbreak' }],
@@ -105,6 +108,25 @@ describe('resolveActiveProviderStatus', () => {
 });
 
 describe('resolveProviderTarget', () => {
+  it('keeps the address of a url with a login out of the refusal', () => {
+    expect(resolveProviderTarget(externalSettings('custom', { url: 'http://writer:hunter2@127.0.0.1' }), null)).toEqual(
+      {
+        baseUrl: null,
+        issue: 'url_login_unsupported',
+        ok: false,
+      },
+    );
+  });
+
+  it('reads a url with an @ in its path or an empty login as an ordinary address', () => {
+    expect(
+      resolveProviderTarget(externalSettings('custom', { url: 'http://:@127.0.0.1:6001/@writer:5' }), null),
+    ).toEqual({
+      ok: true,
+      target: { apiKey: null, apiKind: 'openai-compatible', baseUrl: 'http://127.0.0.1:6001/@writer:5' },
+    });
+  });
+
   it('needs no model, so the models of a cloud provider can be listed before one is chosen', () => {
     expect(resolveProviderTarget(externalSettings('openai', { apiKey: 'sk-stored' }), null)).toEqual({
       ok: true,
