@@ -1,4 +1,4 @@
-import { avatarContentTypeOf } from './avatar-image-format.js';
+import { detectImageMimeType } from '../../../platform/images/image-signatures.js';
 import type { CharacterAvatarStore } from './character-avatar-store.js';
 import type { CharacterCardStore } from './character-card-store.js';
 import { CharacterAvatarNotFoundError, CharacterNotFoundError } from './character-errors.js';
@@ -29,7 +29,7 @@ export async function getCharacterAvatar(
   }
   return {
     bytes: avatar.bytes,
-    contentType: avatarContentTypeOf(avatar.bytes),
+    contentType: detectImageMimeType(avatar.bytes) ?? 'application/octet-stream',
     version: avatar.version,
   };
 }

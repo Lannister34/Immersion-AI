@@ -1,11 +1,17 @@
 import type { CharacterDetailDto, UploadCharacterAvatarCommand } from '@immersion/contracts/characters';
-import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/fields';
+import { IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/fields';
 
-import { detectAvatarImageFormat } from './avatar-image-format.js';
+import { decodeImageUpload, type ImageUploadRefusalMessages } from '../../../platform/images/decode-image-upload.js';
+import { NEW_IMAGE_FILE_EXTENSION } from '../../../platform/images/image-file-extensions.js';
 import type { CharacterAvatarStore } from './character-avatar-store.js';
 import type { CharacterCardStore } from './character-card-store.js';
 import { CharacterNotFoundError, InvalidAvatarImageError } from './character-errors.js';
 import { findCharacter } from './find-character.js';
+
+const AVATAR_REFUSAL_MESSAGES: ImageUploadRefusalMessages = {
+  empty: 'Файл аватара пуст.',
+  tooLarge: `Файл аватара больше ${IMAGE_UPLOAD_MAX_MEGABYTES} МБ.`,
+};
 
 export interface UploadCharacterAvatarDependencies {
   readonly characterAvatars: Pick<CharacterAvatarStore, 'versionOf' | 'write'>;
@@ -22,20 +28,12 @@ export async function uploadCharacterAvatar(
     throw new CharacterNotFoundError(characterId);
   }
 
-  const bytes = Buffer.from(command.contentBase64, 'base64');
-  if (bytes.length === 0) {
-    throw new InvalidAvatarImageError('Файл аватара пуст.');
-  }
-  if (bytes.length > IMAGE_UPLOAD_MAX_BYTES) {
-    throw new InvalidAvatarImageError(`Файл аватара больше ${IMAGE_UPLOAD_MAX_MEGABYTES} МБ.`);
+  const image = decodeImageUpload(command, AVATAR_REFUSAL_MESSAGES);
+  if (!image.accepted) {
+    throw new InvalidAvatarImageError(image.message);
   }
 
-  const format = detectAvatarImageFormat(bytes);
-  if (!format || format.mimeType !== command.mimeType) {
-    throw new InvalidAvatarImageError('Содержимое файла не совпадает с заявленным форматом изображения.');
-  }
-
-  await characterAvatars.write(summary.id, bytes, format.extension);
+  await characterAvatars.write(summary.id, image.bytes, NEW_IMAGE_FILE_EXTENSION[image.mimeType]);
 
   const detail = await findCharacter(summary.id, { characterAvatars, characterCards });
   if (!detail) {

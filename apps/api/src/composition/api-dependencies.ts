@@ -10,9 +10,9 @@ import {
 import { type ChatAttachmentStore, type ChatRepository, FileChatRepository } from '../modules/chats/index.js';
 import {
   type ChatCompletionClient,
-  createChatCompletionClient,
   type GenerationJobRegistry,
   InMemoryGenerationJobRegistry,
+  ProviderChatCompletionClient,
   ProviderTokenCounter,
   systemUpdaterTimers,
   type UpdaterTimers,
@@ -121,7 +121,7 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
     runtimeProcess,
     runtimeConfig,
     modelScanner,
-    chatCompletionClient: overrides.chatCompletionClient ?? createChatCompletionClient({ httpFetch, logger }),
+    chatCompletionClient: overrides.chatCompletionClient ?? new ProviderChatCompletionClient({ httpFetch, logger }),
     characterCards:
       overrides.characterCards ?? createFileCharacterCardStore({ directory: charactersDirectory, logger }),
     characterAvatars:

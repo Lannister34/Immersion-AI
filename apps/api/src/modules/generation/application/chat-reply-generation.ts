@@ -33,6 +33,7 @@ import type {
   PromptPlanPort,
   ProviderEndpointResolver,
 } from './generation-ports.js';
+import { toChatCompletionMessages } from './to-chat-completion-messages.js';
 import type { WorldNotesUpdater } from './world-notes-updater.js';
 
 export interface ChatReplyGenerationDependencies {
@@ -184,7 +185,7 @@ async function runChatCompletionForSession(
     const completion = await dependencies.chatCompletionClient.completeChat({
       endpoint,
       maxTokens: generationPlan.providerRequest.maxTokens,
-      messages: generationPlan.providerRequest.messages,
+      messages: toChatCompletionMessages(generationPlan.providerRequest.messages),
       ...(streamingDelta ? { onDelta: streamingDelta } : {}),
       sampling: generationPlan.providerRequest.sampling,
       signal: options.signal,

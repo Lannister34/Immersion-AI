@@ -47,8 +47,8 @@ async function requestDraft<TCommand>(
     endpoint: context.endpoint,
     maxTokens: spec.maxTokens,
     messages: [
-      { role: 'system', content: prompt.systemInstruction },
-      { role: 'user', content: prompt.userPrompt(command, context) },
+      { role: 'system', parts: [{ type: 'text', text: prompt.systemInstruction }] },
+      { role: 'user', parts: [{ type: 'text', text: prompt.userPrompt(command, context) }] },
     ],
     sampling: spec.adjustSampling?.(context.sampling, command) ?? context.sampling,
     serverExtensions: SKIP_THINKING_SERVER_EXTENSIONS,

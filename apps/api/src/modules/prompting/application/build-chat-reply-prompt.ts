@@ -1,4 +1,4 @@
-import type { ChatSessionDto } from '@immersion/contracts/chats';
+import type { ChatMessageRole, ChatSessionDto } from '@immersion/contracts/chats';
 import type { ContextBudgetStatus, TokenCountMethod } from '@immersion/contracts/generation';
 import type {
   ContextTrimStrategy,
@@ -13,14 +13,13 @@ import {
   computePromptBudget,
   type PromptBudget,
   type PromptCharacterSnapshot,
-  type PromptTranscriptRole,
   trimTranscript,
 } from '@immersion/domain/prompting';
 
 import { countTokensHeuristic, type TokenCounter } from './token-counter.js';
 import { buildWorldNotesSection } from './world-notes-section.js';
 
-export type ChatReplyPromptRole = 'assistant' | 'system' | 'user';
+export type ChatReplyPromptRole = ChatMessageRole;
 
 export interface ChatReplyPromptMessage {
   content: string;
@@ -82,10 +81,6 @@ const EMPTY_SYSTEM_PROMPT_TEMPLATE = '';
 
 function isContextualChat(session: ChatSessionDto) {
   return session.characterName !== null || session.chat.characterName !== null;
-}
-
-function toPromptTranscriptRole(role: ChatSessionDto['messages'][number]['role']): PromptTranscriptRole {
-  return role;
 }
 
 function getLanguageInstruction(responseLanguage: ResponseLanguage) {
@@ -256,35 +251,18 @@ interface UntrimmedChatReplyPrompt {
 }
 
 function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): UntrimmedChatReplyPrompt {
-  const activePreset = input.samplerPreset;
   const character = input.character ?? null;
   const shouldUseContextualPromptSettings = character !== null || isContextualChat(input.session);
   const defaultSystemPromptTemplate = resolveDefaultSystemPromptTemplate(shouldUseContextualPromptSettings, character);
   const snapshot = buildPromptInputSnapshot({
     ...(character ? { character } : {}),
-    ...(input.characterScenarioContent ? { scenario: { content: input.characterScenarioContent, name: null } } : {}),
-    chat: {
-      customSystemPrompt: input.session.generationSettings.systemPrompt,
-      id: input.session.chat.id,
-      title: input.session.chat.title,
-      transcript: input.session.messages.map((message) => ({
-        content: message.content,
-        id: message.id,
-        role: toPromptTranscriptRole(message.role),
-      })),
-    },
-    generation: {
-      maxContextTokens: activePreset.maxContextLength,
-      replyMaxTokens: activePreset.maxTokens,
-      trimStrategy: activePreset.contextTrimStrategy,
-    },
+    ...(input.characterScenarioContent ? { scenario: { content: input.characterScenarioContent } } : {}),
+    chatSystemPrompt: input.session.generationSettings.systemPrompt,
     settings: {
       defaultSystemPromptTemplate,
-      responseLanguage: shouldUseContextualPromptSettings ? input.settings.profile.responseLanguage : 'none',
       systemPromptTemplate: shouldUseContextualPromptSettings
         ? input.settings.profile.systemPromptTemplate.trim() || null
         : null,
-      thinkingEnabled: input.settings.profile.thinkingEnabled,
     },
     user: {
       name: input.session.userName,

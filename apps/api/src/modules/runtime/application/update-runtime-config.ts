@@ -14,11 +14,8 @@ export async function updateRuntimeConfig(
   dependencies: UpdateRuntimeConfigDependencies,
 ): Promise<RuntimeOverviewResponse> {
   const { contextSize: _contextSizeComesFromThePreset, ...launchSettings } = command;
-  const patch = launchSettings.modelsDirs
-    ? { ...launchSettings, modelsDirs: [...new Set(launchSettings.modelsDirs)] }
-    : launchSettings;
 
-  await dependencies.runtimeConfig.merge(patch);
+  await dependencies.runtimeConfig.merge(launchSettings);
   dependencies.modelScanner.invalidate();
 
   return getRuntimeOverview(dependencies);

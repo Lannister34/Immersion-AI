@@ -10,6 +10,7 @@ import type {
   ChatLibraryPromptReader,
   ChatScenarioReader,
   ProfileUserNameSource,
+  ProfileUserPersonaSource,
 } from './chats-ports.js';
 import { planNewChat } from './plan-new-chat.js';
 
@@ -18,7 +19,7 @@ export interface CreateChatDependencies {
   readonly chatRepository: Pick<ChatRepository, 'createGenericChat'>;
   readonly clock: Clock;
   readonly libraryPrompts: ChatLibraryPromptReader;
-  readonly profile: ProfileUserNameSource;
+  readonly profile: ProfileUserNameSource & ProfileUserPersonaSource;
   readonly scenarios: ChatScenarioReader;
 }
 
@@ -28,6 +29,7 @@ export async function createChat(
 ): Promise<CreateChatResponse> {
   const createdAt = clock.now().toISOString();
   const userName = profile.getProfileUserName();
+  const { userPersona } = profile.getSettingsOverview().profile;
 
   const libraryPrompt = command.systemPromptId ? await libraryPrompts.getLibraryPrompt(command.systemPromptId) : null;
   const scenario = command.scenarioId ? await scenarios.getScenario(command.scenarioId) : null;
@@ -39,6 +41,7 @@ export async function createChat(
     scenario,
     titleOverride: command.title ?? null,
     userName,
+    userPersona,
   });
 
   const summary = await chatRepository.createGenericChat({

@@ -131,17 +131,18 @@ describe('probeProviderModels', () => {
     expect(JSON.stringify(response)).not.toContain('sk-typed-secret');
   });
 
-  it('names the network error code of an unreachable provider', async () => {
-    const refused = new TypeError('fetch failed', {
-      cause: Object.assign(new Error('connect'), { code: 'ECONNREFUSED' }),
-    });
+  it.each([
+    'ECONNREFUSED',
+    'ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION',
+  ])('names the network error code %s of an unreachable provider', async (code) => {
+    const refused = new TypeError('fetch failed', { cause: Object.assign(new Error('connect'), { code }) });
 
     const response = await probeProviderModels(
       { provider: 'custom', url: 'http://127.0.0.1:6001' },
       { httpFetch: () => Promise.reject(refused), providerSettings: storedProviderSettings() },
     );
 
-    expect(response.issue?.message).toBe('Провайдер недоступен (ECONNREFUSED).');
+    expect(response.issue?.message).toBe(`Провайдер недоступен (${code}).`);
   });
 
   it.each<ProviderType>([

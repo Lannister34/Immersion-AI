@@ -10,6 +10,7 @@ import type { ModelScanner, RuntimeModelScanResult, ScannedModelSummary } from '
 import { pickModelFileOwners } from '../domain/model-file-ownership.js';
 import { modelFileIdentity } from '../domain/same-model-file.js';
 import { pairVisionProjectors, type ScannedGgufFile } from '../domain/vision-projector-pairing.js';
+import { directoryIdentity } from './directory-identity.js';
 import {
   type ModelTreeTruncation,
   type ModelTreeWalkLimits,
@@ -17,7 +18,6 @@ import {
   walkModelTree,
 } from './model-tree-walk.js';
 import { readModelTreeFolder } from './read-model-tree-folder.js';
-import { realDirectoryPath } from './real-directory-path.js';
 
 const MODEL_SCAN_TTL_MS = 3_000;
 const MODEL_TREE_WALK_LIMITS: ModelTreeWalkLimits = { maxFolderDepth: 6, maxEntries: 10_000 };
@@ -86,21 +86,19 @@ async function scanModels(modelsDirs: readonly string[]): Promise<ModelDirectori
       truncated.push({ directory: modelsDir, truncations: walk.truncations });
     }
 
-    let realModelsDir = modelsDir;
-
-    if (walk.exists) {
-      try {
-        realModelsDir = (await realDirectoryPath(modelsDir)) ?? modelsDir;
-      } catch (error) {
-        unresolved.push({ directory: modelsDir, code: errnoCodeOf(error) });
-      }
+    if (!walk.exists) {
+      continue;
     }
+
+    const realFolderIdentity = await directoryIdentity(modelsDir, process.platform, (error) =>
+      unresolved.push({ directory: modelsDir, code: errnoCodeOf(error) }),
+    );
 
     for (const file of walk.files) {
       candidates.push({
         ...file,
         identity: modelFileIdentity(file.path, process.platform),
-        realIdentity: modelFileIdentity(path.join(realModelsDir, file.name), process.platform),
+        realIdentity: modelFileIdentity(path.join(realFolderIdentity, file.name), process.platform),
         sourceDirectory: modelsDir,
         sourceIndex,
       });

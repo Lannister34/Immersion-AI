@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { resolvePromptTemplateSource } from './prompt-source.js';
 
 const currentDefaultPrompt = 'CURRENT_DEFAULT_PROMPT';
-const legacyDefaultPromptEn = 'LEGACY_DEFAULT_PROMPT_EN';
-const legacyDefaultPromptRu = 'LEGACY_DEFAULT_PROMPT_RU';
 
 describe('prompt template source precedence', () => {
   it('prefers chat overrides over every lower-priority source', () => {
@@ -12,7 +10,6 @@ describe('prompt template source precedence', () => {
       chatSystemPrompt: 'chat override',
       characterSystemPrompt: 'character override',
       defaultSystemPromptTemplate: currentDefaultPrompt,
-      knownDefaultSystemPromptTemplates: [legacyDefaultPromptEn, legacyDefaultPromptRu, currentDefaultPrompt],
       settingsSystemPromptTemplate: 'settings template',
     });
 
@@ -73,23 +70,9 @@ describe('prompt template source precedence', () => {
     });
   });
 
-  it('uses the built-in default when the settings template still matches a known default', () => {
+  it('uses the customized settings template over the built-in default', () => {
     const result = resolvePromptTemplateSource({
       defaultSystemPromptTemplate: currentDefaultPrompt,
-      knownDefaultSystemPromptTemplates: [legacyDefaultPromptEn, legacyDefaultPromptRu, currentDefaultPrompt],
-      settingsSystemPromptTemplate: legacyDefaultPromptEn,
-    });
-
-    expect(result).toEqual({
-      kind: 'default-template',
-      template: currentDefaultPrompt,
-    });
-  });
-
-  it('uses the customized settings template when it is not a known default', () => {
-    const result = resolvePromptTemplateSource({
-      defaultSystemPromptTemplate: currentDefaultPrompt,
-      knownDefaultSystemPromptTemplates: [legacyDefaultPromptEn, legacyDefaultPromptRu, currentDefaultPrompt],
       settingsSystemPromptTemplate: 'custom settings template',
     });
 
@@ -102,7 +85,6 @@ describe('prompt template source precedence', () => {
   it('allows an empty custom settings template', () => {
     const result = resolvePromptTemplateSource({
       defaultSystemPromptTemplate: currentDefaultPrompt,
-      knownDefaultSystemPromptTemplates: [legacyDefaultPromptEn, legacyDefaultPromptRu, currentDefaultPrompt],
       settingsSystemPromptTemplate: '',
     });
 
