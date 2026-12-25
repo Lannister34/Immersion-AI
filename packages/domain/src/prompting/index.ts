@@ -1,12 +1,13 @@
 export { assembleBasePrompt, type BasePromptAssemblyResult } from './assemble-base-prompt.js';
 export { assertWritablePromptTemplate } from './assert-writable-prompt-template.js';
-export {
-  computePromptBudget,
-  type PromptBudget,
-  resolveContextWindowSize,
-  resolvePendingContextSize,
-} from './context-budget.js';
+export { resolveContextWindowSize, resolvePendingContextSize } from './context-budget.js';
 export { InvalidPromptTemplateError, type PromptTemplateField } from './invalid-prompt-template-error.js';
+export {
+  type ContextBudgetEstimate,
+  type ContextBudgetStatus,
+  type PromptPartKind,
+  planContextBudget,
+} from './plan-context-budget.js';
 export {
   buildPromptInputSnapshot,
   type PromptCharacterSnapshot,
@@ -17,5 +18,5 @@ export { buildPromptVariableValues, type PromptVariableSource } from './prompt-v
 export { type PromptTemplateDiagnostics, renderPromptTemplate } from './render-prompt-template.js';
 export { type ReplyBudgetSettings, replyLimitExceedsContext } from './reply-limit-exceeds-context.js';
 export type { ReplyTokenLimit } from './reply-token-limit.js';
-export { type PromptContextTrimStrategy, trimTranscript } from './trim-transcript.js';
+export type { PromptContextTrimStrategy } from './trim-transcript.js';
 export { withPromptTemplateField } from './with-prompt-template-field.js';
