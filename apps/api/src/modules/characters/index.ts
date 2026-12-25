@@ -1,4 +1,6 @@
-export type { CharacterStore } from './application/character-store.js';
+export type { CharacterAvatarStore } from './application/character-avatar-store.js';
+export type { CharacterCardStore } from './application/character-card-store.js';
 export { type CharactersModule, createCharactersModule } from './characters-module.js';
-export { createFileCharacterStore } from './infrastructure/file-character-store.js';
+export { createFileCharacterAvatarStore } from './infrastructure/file-character-avatar-store.js';
+export { createFileCharacterCardStore } from './infrastructure/file-character-card-store.js';
 export { charactersProblems } from './interface/http/characters-problems.js';

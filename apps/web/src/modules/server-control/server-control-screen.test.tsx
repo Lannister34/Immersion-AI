@@ -1,3 +1,4 @@
+import type { ProviderSettingsSnapshot } from '@immersion/contracts/providers';
 import {
   RuntimeConfigSnapshotSchema,
   type RuntimeLaunchConfig,
@@ -12,6 +13,13 @@ import { stubFetch } from '../../test-support/stub-fetch';
 import { ServerControlScreen } from '.';
 
 const ACTIVE_MODEL = 'Артемида-31B-Q4_K_M.gguf';
+
+const BUILTIN_PROVIDER: ProviderSettingsSnapshot = {
+  activeProvider: 'custom',
+  mode: 'builtin',
+  providerConfigs: {},
+  providerDefinitions: [],
+};
 
 const SAVED_LAUNCH: RuntimeLaunchConfig = { contextSize: 8192, flashAttention: true, gpuLayers: 999, threads: 0 };
 
@@ -54,9 +62,12 @@ function createOverview(
 
 async function renderWithRuntime(status: RuntimeServerStatus): Promise<HTMLElement> {
   const overview = createOverview(status);
-  stubFetch().mockImplementation((input) =>
-    String(input).endsWith('/api/runtime/overview') ? Promise.resolve(Response.json(overview)) : new Promise(() => {}),
-  );
+  stubFetch().mockImplementation((input) => {
+    const url = String(input);
+    if (url.endsWith('/api/runtime/overview')) return Promise.resolve(Response.json(overview));
+    if (url.endsWith('/api/providers/settings')) return Promise.resolve(Response.json(BUILTIN_PROVIDER));
+    return new Promise(() => {});
+  });
 
   await renderWithProviders(<ServerControlScreen />);
 
@@ -78,6 +89,7 @@ async function openLaunchParams(overview: RuntimeOverviewResponse): Promise<Reco
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
 
     if (url.endsWith('/api/runtime/overview')) return Promise.resolve(Response.json(current));
+    if (url.endsWith('/api/providers/settings')) return Promise.resolve(Response.json(BUILTIN_PROVIDER));
     if (method === 'GET') return new Promise(() => {});
 
     requests.push({ body, method, url });

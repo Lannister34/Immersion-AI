@@ -1,4 +1,5 @@
 import type { CharacterDetailDto } from '@immersion/contracts/characters';
+import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/fields';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -73,10 +74,11 @@ function type(label: string, value: string) {
   fireEvent.change(field(label), { target: { value } });
 }
 
-function pickAvatar(container: HTMLElement) {
+const PNG_FILE = new File([new Uint8Array([137, 80, 78, 71])], 'shkiper.png', { type: 'image/png' });
+
+function pickAvatar(container: HTMLElement, file = PNG_FILE) {
   const input = container.querySelector('input[type="file"]');
   if (!input) throw new Error('The avatar file input is missing.');
-  const file = new File([new Uint8Array([137, 80, 78, 71])], 'shkiper.png', { type: 'image/png' });
   fireEvent.change(input, { target: { files: [file] } });
 }
 
@@ -97,6 +99,22 @@ describe('CharacterEditorScreen drafts', () => {
     expect(field('Имя *').value).toBe('Шкипер');
     expect(screen.getByText(PENDING_AVATAR_HINT)).toBeDefined();
     expect(screen.getByRole('status').textContent).toContain(RESTORED_NOTICE);
+  });
+
+  it('refuses an avatar of another format or over the size limit where it is picked, until a good one is', async () => {
+    serveCharacters();
+    const { container } = await openNewCharacter(createEditorDraftStore());
+
+    pickAvatar(container, new File(['GIF89a'], 'shkiper.gif', { type: 'image/gif' }));
+    expect(screen.getByText('Поддерживаются только PNG, JPEG и WebP.')).toBeDefined();
+
+    pickAvatar(container, new File([new Uint8Array(IMAGE_UPLOAD_MAX_BYTES + 1)], 'big.png', { type: 'image/png' }));
+    expect(screen.getByText(`Файл больше ${IMAGE_UPLOAD_MAX_MEGABYTES} МБ.`)).toBeDefined();
+    expect(screen.queryByText(PENDING_AVATAR_HINT)).toBeNull();
+
+    pickAvatar(container);
+    expect(screen.queryByText(`Файл больше ${IMAGE_UPLOAD_MAX_MEGABYTES} МБ.`)).toBeNull();
+    expect(screen.getByText(PENDING_AVATAR_HINT)).toBeDefined();
   });
 
   it('keeps a draft that holds only the generation concept', async () => {
@@ -145,5 +163,48 @@ describe('CharacterEditorScreen drafts', () => {
     expect(field('Имя *').value).toBe('');
     expect(screen.queryByRole('status')).toBeNull();
     expect(server.creates).toBe(1);
+  });
+});
+
+describe('CharacterEditorScreen chat start', () => {
+  function refuseChatStart(readEntity: () => Response): unknown[] {
+    const commands: unknown[] = [];
+    stubFetch().mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/chats') && init?.method === 'POST') {
+        commands.push(JSON.parse(String(init.body)));
+        return Promise.resolve(
+          Response.json({ code: 'character_not_found', message: 'Персонаж не найден.' }, { status: 404 }),
+        );
+      }
+      if (url.endsWith(`/api/characters/${CREATED_CHARACTER.id}`)) return Promise.resolve(readEntity());
+      return new Promise<Response>(() => {});
+    });
+    return commands;
+  }
+
+  it('shows why the chat did not start and offers the button again', async () => {
+    const commands = refuseChatStart(() => Response.json({ character: CREATED_CHARACTER }));
+    await renderWithProviders(<CharacterEditorScreen characterId={CREATED_CHARACTER.id} />);
+    await screen.findByRole('heading', { level: 1, name: 'Шкипер' });
+    const start = screen.getByTitle<HTMLButtonElement>('Создать новый чат с этим персонажем');
+
+    fireEvent.click(start);
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Персонаж не найден.');
+    expect(start.disabled).toBe(false);
+    expect(commands).toEqual([{ characterId: CREATED_CHARACTER.id }]);
+  });
+
+  it('shows a failed start even when the character itself could not be loaded', async () => {
+    refuseChatStart(() =>
+      Response.json({ code: 'character_not_found', message: 'Персонаж не найден.' }, { status: 404 }),
+    );
+    await renderWithProviders(<CharacterEditorScreen characterId={CREATED_CHARACTER.id} />);
+    await screen.findByRole('heading', { level: 2, name: 'Не удалось загрузить карточку' });
+
+    fireEvent.click(screen.getByTitle('Создать новый чат с этим персонажем'));
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Персонаж не найден.');
   });
 });

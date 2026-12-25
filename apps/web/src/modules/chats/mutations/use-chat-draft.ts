@@ -1,9 +1,9 @@
-import { ChatAttachmentMimeTypeSchema, type ChatMessageAttachmentDto } from '@immersion/contracts/chats';
+import type { ChatMessageAttachmentDto } from '@immersion/contracts/chats';
 import { useMutation } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
 
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
-import { readFileAsBase64 } from '../../../shared/lib/read-file-as-base64';
+import { readImageUpload } from '../../../shared/lib/read-image-upload';
 import { uploadChatAttachment } from '../api/upload-chat-attachment';
 import {
   beginChatDraftSend,
@@ -41,9 +41,7 @@ export function useChatDraft(chatId: string): ChatDraft {
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
       try {
-        const mimeType = ChatAttachmentMimeTypeSchema.parse(file.type);
-        const contentBase64 = await readFileAsBase64(file);
-        const { attachment } = await uploadChatAttachment(chatId, { contentBase64, mimeType });
+        const { attachment } = await uploadChatAttachment(chatId, await readImageUpload(file));
         store.update(chatId, (draft) => finishChatDraftUpload(draft, attachment));
       } catch (error) {
         const message = getApiErrorMessage(error, 'Не удалось загрузить изображение.');

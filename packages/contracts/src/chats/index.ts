@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { base64LengthFor } from '../fields/base64-length.js';
+import { ImageMimeTypeSchema } from '../fields/image-mime-type.js';
 import { ReplyTokenLimitSchema } from '../fields/reply-token-limit.js';
 import { CHAT_IMPORT_MAX_BYTES, IMAGE_UPLOAD_MAX_BYTES } from '../fields/upload-limits.js';
 import { createFileIdSchema } from '../file-ids/file-id-schema.js';
@@ -35,12 +36,9 @@ export type ChatSummaryDto = z.infer<typeof ChatSummaryDtoSchema>;
 export const ChatAttachmentIdSchema = createFileIdSchema('Chat attachment id');
 export type ChatAttachmentId = z.infer<typeof ChatAttachmentIdSchema>;
 
-export const ChatAttachmentMimeTypeSchema = z.enum(['image/png', 'image/jpeg', 'image/webp']);
-export type ChatAttachmentMimeType = z.infer<typeof ChatAttachmentMimeTypeSchema>;
-
 export const ChatMessageAttachmentDtoSchema = z.object({
   id: ChatAttachmentIdSchema,
-  mimeType: ChatAttachmentMimeTypeSchema,
+  mimeType: ImageMimeTypeSchema,
   url: z.string().min(1),
 });
 export type ChatMessageAttachmentDto = z.infer<typeof ChatMessageAttachmentDtoSchema>;
@@ -58,7 +56,7 @@ export type ChatMessageDto = z.infer<typeof ChatMessageDtoSchema>;
 
 export const UploadChatAttachmentCommandSchema = z.object({
   contentBase64: z.string().min(1).max(base64LengthFor(IMAGE_UPLOAD_MAX_BYTES)),
-  mimeType: ChatAttachmentMimeTypeSchema,
+  mimeType: ImageMimeTypeSchema,
 });
 export type UploadChatAttachmentCommand = z.infer<typeof UploadChatAttachmentCommandSchema>;
 

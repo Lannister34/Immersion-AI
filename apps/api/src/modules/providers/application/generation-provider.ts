@@ -58,7 +58,7 @@ export async function resolveGenerationProviderEndpoint(
   const baseUrl = normalizeProviderBaseUrl(config.url);
 
   if (baseUrl === null) {
-    throw new GenerationProviderUnavailableError(`Provider URL is invalid: ${config.url}`);
+    throw new GenerationProviderUnavailableError('URL внешнего API должен быть абсолютным HTTP(S)-адресом.');
   }
 
   const provider = settings.activeProvider;

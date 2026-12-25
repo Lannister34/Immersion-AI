@@ -630,7 +630,7 @@ describe('OpenAI-compatible endpoint', () => {
     expect(response.statusCode).toBe(503);
     expect(OpenAiErrorFixtureSchema.parse(response.json()).error).toEqual({
       code: 'provider_unavailable',
-      message: 'Provider URL is invalid: ftp://127.0.0.1:6006',
+      message: 'URL внешнего API должен быть абсолютным HTTP(S)-адресом.',
       type: 'server_error',
     });
     expect(api().http.requestLines()).toEqual([]);

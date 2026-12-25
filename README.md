@@ -164,6 +164,12 @@ are reported as errors instead of being silently ignored. When a reasoning model
 whole budget on thinking, the answer comes back with `finish_reason: "length"` and the
 thinking in `reasoning_content`, not as an error.
 
+`finish_reason` follows the provider: `length` for a reply cut at the token limit, `content_filter`
+for one its filter stopped, `stop` otherwise. Any other reply without text is also `length`.
+`usage` is the provider's count, or an estimate when the provider sends none. A stream carries it,
+in one more chunk with empty `choices` before `[DONE]`, when the request sets
+`stream_options: {"include_usage": true}`.
+
 Errors on `/v1`, a malformed body and an unknown `/v1` route included, come back in OpenAI's
 error shape, `{ "error": { "message", "type", "code" } }`, which OpenAI client libraries read.
 A failure after a stream has started arrives as one more `data:` event in that shape, followed by
@@ -386,6 +392,12 @@ OpenAI-совместимым серверам. Облакам OpenAI и Anthrop
 `n > 1` возвращают ошибку, а не молчаливую подмену. Если модель-рассуждатель потратила весь
 лимит на размышления, ответ приходит с `finish_reason: "length"` и мыслями в
 `reasoning_content` — это не ошибка.
+
+`finish_reason` берётся у провайдера: `length` — ответ обрезан по лимиту токенов,
+`content_filter` — его остановил фильтр, `stop` — всё остальное. Любой другой ответ без текста —
+тоже `length`. `usage` — подсчёт провайдера, а если он его не прислал, то оценка. В стриме `usage`
+приходит, если запрос задал `stream_options: {"include_usage": true}`: ещё одним чанком с пустым
+`choices` перед `[DONE]`.
 
 Ошибки `/v1`, включая неразборчивое тело запроса и неизвестный адрес под `/v1`, приходят
 в формате ошибки OpenAI, `{ "error": { "message", "type", "code" } }`, который читают

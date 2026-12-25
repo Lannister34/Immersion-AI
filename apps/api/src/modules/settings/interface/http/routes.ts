@@ -10,18 +10,22 @@ import type { FastifyPluginAsync } from 'fastify';
 import { parseRequest } from '../../../../platform/http/parse-request.js';
 import { getSettingsOverview } from '../../application/get-settings-overview.js';
 import { deleteModelBinding, upsertModelBinding } from '../../application/model-binding-mutations.js';
+import type { ProfileSettingsStore } from '../../application/profile-settings-store.js';
 import {
   createSamplerPreset,
   deleteSamplerPreset,
   setActiveSamplerPreset,
   updateSamplerPreset,
 } from '../../application/sampler-preset-mutations.js';
+import type { SamplerSettingsStore } from '../../application/sampler-settings-store.js';
+import type { SettingsReader } from '../../application/settings-reader.js';
 import { updateSettingsProfile } from '../../application/update-settings-profile.js';
-import type { UserSettingsDocument } from '../../application/user-settings-document.js';
 import { ModelBindingRouteParamsSchema, PresetRouteParamsSchema } from './request-schemas.js';
 
 export interface SettingsRoutesDependencies {
-  readonly userSettings: UserSettingsDocument;
+  readonly profileSettings: Pick<ProfileSettingsStore, 'replace'>;
+  readonly samplerSettings: Pick<SamplerSettingsStore, 'update'>;
+  readonly settingsReader: SettingsReader;
 }
 
 export function createSettingsRoutes(dependencies: SettingsRoutesDependencies): FastifyPluginAsync {

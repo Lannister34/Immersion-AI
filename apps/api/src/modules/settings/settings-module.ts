@@ -1,12 +1,19 @@
 import type { SamplerPresetSummary, SettingsOverviewResponse } from '@immersion/contracts/settings';
 import type { FastifyPluginAsync } from 'fastify';
 
-import { resolveSamplerPresetForModel } from './application/active-sampler-preset.js';
-import { getProfileUserName } from './application/get-profile-user-name.js';
+import type { LogPort } from '../../platform/logging/log-port.js';
 import { getSettingsOverview } from './application/get-settings-overview.js';
-import { createSettingsRoutes, type SettingsRoutesDependencies } from './interface/http/routes.js';
+import type { UserSettingsDocument } from './application/user-settings-document.js';
+import { resolveSamplerPresetForModel } from './domain/sampler-settings.js';
+import { ProfileSettingsRepository } from './infrastructure/profile-settings-repository.js';
+import { SamplerSettingsRepository } from './infrastructure/sampler-settings-repository.js';
+import { StoredSettingsReader } from './infrastructure/stored-settings-reader.js';
+import { createSettingsRoutes } from './interface/http/routes.js';
 
-export type SettingsModuleDependencies = SettingsRoutesDependencies;
+export interface SettingsModuleDependencies {
+  readonly logger: LogPort;
+  readonly userSettings: UserSettingsDocument;
+}
 
 export interface SettingsModule {
   readonly routes: FastifyPluginAsync;
@@ -16,14 +23,16 @@ export interface SettingsModule {
   resolveSamplerPresetForModel(modelName: string | null): SamplerPresetSummary;
 }
 
-export function createSettingsModule(dependencies: SettingsModuleDependencies): SettingsModule {
+export function createSettingsModule({ logger, userSettings }: SettingsModuleDependencies): SettingsModule {
+  const profileSettings = new ProfileSettingsRepository({ document: userSettings, logger });
+  const samplerSettings = new SamplerSettingsRepository({ document: userSettings, logger });
+  const settingsReader = new StoredSettingsReader({ document: userSettings, profileSettings, samplerSettings });
+
   return {
-    routes: createSettingsRoutes(dependencies),
-    getSettingsOverview: () => getSettingsOverview(dependencies),
-    getProfileUserName: () => getProfileUserName(dependencies),
-    findSamplerPreset: (presetId) =>
-      getSettingsOverview(dependencies).sampler.presets.find((preset) => preset.id === presetId) ?? null,
-    resolveSamplerPresetForModel: (modelName) =>
-      resolveSamplerPresetForModel(getSettingsOverview(dependencies), modelName),
+    routes: createSettingsRoutes({ profileSettings, samplerSettings, settingsReader }),
+    getSettingsOverview: () => getSettingsOverview({ settingsReader }),
+    getProfileUserName: () => profileSettings.read().userName,
+    findSamplerPreset: (presetId) => samplerSettings.read().presets.find((preset) => preset.id === presetId) ?? null,
+    resolveSamplerPresetForModel: (modelName) => resolveSamplerPresetForModel(samplerSettings.read(), modelName),
   };
 }

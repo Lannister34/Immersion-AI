@@ -1,5 +1,6 @@
+import { imageMimeTypeOfFileName } from '../../../platform/images/image-file-extensions.js';
+import { detectImageMimeType } from '../../../platform/images/image-signatures.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
-import { detectImageMimeType, mimeTypeOfAttachmentId } from '../domain/attachment-image-format.js';
 import type { ChatAttachmentStore } from './chat-attachment-store.js';
 import type { ChatAttachmentQuery } from './get-chat-attachment.js';
 
@@ -19,7 +20,15 @@ export async function readChatAttachmentDataUrl(
     return null;
   }
 
-  const mimeType = detectImageMimeType(bytes) ?? mimeTypeOfAttachmentId(attachmentId);
+  const mimeType = detectImageMimeType(bytes) ?? imageMimeTypeOfFileName(attachmentId);
 
-  return mimeType ? `data:${mimeType};base64,${bytes.toString('base64')}` : null;
+  if (!mimeType) {
+    logger.warn(
+      { attachmentId, chatId },
+      'Chat attachment is not a recognized image; the image is left out of the prompt',
+    );
+    return null;
+  }
+
+  return `data:${mimeType};base64,${bytes.toString('base64')}`;
 }

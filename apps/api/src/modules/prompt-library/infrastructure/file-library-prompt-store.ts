@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 
 import type { LibraryPromptDetailDto } from '@immersion/contracts/prompt-library';
@@ -8,7 +7,10 @@ import { hasErrnoCode } from '../../../platform/errno.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { writeJsonFileAtomically } from '../../../platform/storage/atomic-file.js';
 import { resolveContainedFilePath } from '../../../platform/storage/contained-path.js';
+import { claimFileName } from '../../../platform/storage/exclusive-file.js';
 import { fileBaseNameFrom } from '../../../platform/storage/file-base-name.js';
+import { fileNameCandidates } from '../../../platform/storage/file-name-candidates.js';
+import { jsonFileText } from '../../../platform/storage/json-file-text.js';
 import { createListedFileNameFilter } from '../../../platform/storage/listed-file-name-filter.js';
 import { LibraryPromptUnreadableError } from '../application/library-prompt-errors.js';
 import type { LibraryPromptStore } from '../application/library-prompt-store.js';
@@ -34,16 +36,6 @@ type StoredReadResult =
 
 function isPromptFileName(fileName: string): boolean {
   return fileName.toLowerCase().endsWith(FILE_EXTENSION);
-}
-
-async function fileExists(filePath: string): Promise<boolean> {
-  try {
-    await fs.access(filePath);
-    return true;
-  } catch (error) {
-    if (hasErrnoCode(error, 'ENOENT')) return false;
-    throw error;
-  }
 }
 
 export function createFileLibraryPromptStore({ directory, logger }: FileLibraryPromptStoreOptions): LibraryPromptStore {
@@ -81,15 +73,6 @@ export function createFileLibraryPromptStore({ directory, logger }: FileLibraryP
     return { kind: 'found', modifiedAt: stats.mtime.toISOString(), stored };
   }
 
-  async function uniqueIdFor(name: string): Promise<string> {
-    const base = fileBaseNameFrom(name, ID_FALLBACK_BASE);
-    const preferred = `${base}${FILE_EXTENSION}`;
-    if (!(await fileExists(resolveContainedFilePath(directory, preferred)))) {
-      return preferred;
-    }
-    return `${base}-${randomUUID().slice(0, 8)}${FILE_EXTENSION}`;
-  }
-
   return {
     async listLibraryPrompts() {
       let entries: string[];
@@ -124,20 +107,21 @@ export function createFileLibraryPromptStore({ directory, logger }: FileLibraryP
       return result.kind === 'found' ? storedLibraryPromptDetail(id, result.stored, result.modifiedAt) : null;
     },
 
-    createLibraryPrompt(fields, savedAt) {
-      return writes.run(async () => {
-        await fs.mkdir(directory, { recursive: true });
-        const id = await uniqueIdFor(fields.name);
-        const written = {
-          createdAt: savedAt,
-          keepWorldNotes: fields.keepWorldNotes,
-          name: fields.name,
-          text: fields.text,
-          updatedAt: savedAt,
-        };
-        await writeJsonFileAtomically(resolveContainedFilePath(directory, id), toStoredLibraryPromptPayload(written));
-        return writtenLibraryPromptDetail(id, written);
+    async createLibraryPrompt(fields, savedAt) {
+      const written = {
+        createdAt: savedAt,
+        keepWorldNotes: fields.keepWorldNotes,
+        name: fields.name,
+        text: fields.text,
+        updatedAt: savedAt,
+      };
+      const id = await claimFileName({
+        candidates: fileNameCandidates(fileBaseNameFrom(fields.name, ID_FALLBACK_BASE), FILE_EXTENSION),
+        content: jsonFileText(toStoredLibraryPromptPayload(written)),
+        directory,
+        logger,
       });
+      return writtenLibraryPromptDetail(id, written);
     },
 
     updateLibraryPrompt(id, update, savedAt, guard) {

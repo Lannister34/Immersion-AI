@@ -1,8 +1,10 @@
 import fs from 'node:fs/promises';
+import path from 'node:path';
 
 import type { RuntimeModelsDirStatus } from '@immersion/contracts/runtime';
 
 import type { Clock } from '../../../platform/clock/clock.js';
+import { errnoCodeOf } from '../../../platform/errno.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import type { ModelScanner, RuntimeModelScanResult, ScannedModelSummary } from '../application/model-scanner.js';
 import { pickModelFileOwners } from '../domain/model-file-ownership.js';
@@ -15,6 +17,7 @@ import {
   walkModelTree,
 } from './model-tree-walk.js';
 import { readModelTreeFolder } from './read-model-tree-folder.js';
+import { realDirectoryPath } from './real-directory-path.js';
 
 const MODEL_SCAN_TTL_MS = 3_000;
 const MODEL_TREE_WALK_LIMITS: ModelTreeWalkLimits = { maxFolderDepth: 6, maxEntries: 10_000 };
@@ -33,6 +36,8 @@ interface ModelScanCacheEntry {
 interface ScannedModelFile extends Omit<ScannedModelSummary, 'visionProjectorPath'>, ScannedGgufFile {}
 
 interface ModelFileCandidate extends WalkedGgufFile {
+  readonly identity: string;
+  readonly realIdentity: string;
   readonly sourceDirectory: string;
   readonly sourceIndex: number;
 }
@@ -42,9 +47,15 @@ interface TruncatedModelsDir {
   readonly truncations: readonly ModelTreeTruncation[];
 }
 
+interface UnresolvedModelsDir {
+  readonly directory: string;
+  readonly code: string | null;
+}
+
 interface ModelDirectoriesScan {
   readonly result: RuntimeModelScanResult;
   readonly truncated: readonly TruncatedModelsDir[];
+  readonly unresolved: readonly UnresolvedModelsDir[];
 }
 
 async function statFileSize(filePath: string) {
@@ -64,6 +75,7 @@ function toModelSummaries(files: ScannedModelFile[]): ScannedModelSummary[] {
 async function scanModels(modelsDirs: readonly string[]): Promise<ModelDirectoriesScan> {
   const directories: RuntimeModelsDirStatus[] = [];
   const truncated: TruncatedModelsDir[] = [];
+  const unresolved: UnresolvedModelsDir[] = [];
   const candidates: ModelFileCandidate[] = [];
 
   for (const [sourceIndex, modelsDir] of modelsDirs.entries()) {
@@ -74,20 +86,37 @@ async function scanModels(modelsDirs: readonly string[]): Promise<ModelDirectori
       truncated.push({ directory: modelsDir, truncations: walk.truncations });
     }
 
+    let realModelsDir = modelsDir;
+
+    if (walk.exists) {
+      try {
+        realModelsDir = (await realDirectoryPath(modelsDir)) ?? modelsDir;
+      } catch (error) {
+        unresolved.push({ directory: modelsDir, code: errnoCodeOf(error) });
+      }
+    }
+
     for (const file of walk.files) {
-      candidates.push({ ...file, sourceDirectory: modelsDir, sourceIndex });
+      candidates.push({
+        ...file,
+        identity: modelFileIdentity(file.path, process.platform),
+        realIdentity: modelFileIdentity(path.join(realModelsDir, file.name), process.platform),
+        sourceDirectory: modelsDir,
+        sourceIndex,
+      });
     }
   }
 
   const files: ScannedModelFile[] = [];
 
-  for (const file of pickModelFileOwners(candidates, (filePath) => modelFileIdentity(filePath, process.platform))) {
+  for (const file of pickModelFileOwners(candidates)) {
     const size = await statFileSize(file.path);
 
     if (size !== null) {
       files.push({
         name: file.name,
         path: file.path,
+        reachablePaths: file.reachablePaths,
         size,
         sourceDirectory: file.sourceDirectory,
         containingDirectory: file.containingDirectory,
@@ -95,14 +124,14 @@ async function scanModels(modelsDirs: readonly string[]): Promise<ModelDirectori
     }
   }
 
-  return { result: { directories, models: toModelSummaries(files) }, truncated };
+  return { result: { directories, models: toModelSummaries(files) }, truncated, unresolved };
 }
 
 export class ModelDirectoryScanner implements ModelScanner {
   private readonly clock: Clock;
   private readonly logger: Pick<LogPort, 'warn'>;
   private cache: ModelScanCacheEntry | null = null;
-  private lastReportedTruncation = '';
+  private readonly lastReported = new Map<string, string>();
 
   constructor({ clock, logger }: ModelDirectoryScannerOptions) {
     this.clock = clock;
@@ -117,8 +146,17 @@ export class ModelDirectoryScanner implements ModelScanner {
       return this.cache.scan;
     }
 
-    const { result: scan, truncated } = await scanModels(modelsDirs);
-    this.reportTruncation(truncated);
+    const { result: scan, truncated, unresolved } = await scanModels(modelsDirs);
+    this.warnOnChange(
+      truncated,
+      { truncated, limits: MODEL_TREE_WALK_LIMITS },
+      'model-scan: skipped part of the models directories',
+    );
+    this.warnOnChange(
+      unresolved,
+      { unresolved },
+      'model-scan: could not resolve the real path of a models directory; its models may be listed twice',
+    );
 
     this.cache = {
       expiresAt: now + MODEL_SCAN_TTL_MS,
@@ -133,20 +171,17 @@ export class ModelDirectoryScanner implements ModelScanner {
     this.cache = null;
   }
 
-  private reportTruncation(truncated: readonly TruncatedModelsDir[]): void {
-    const signature = JSON.stringify(truncated);
+  private warnOnChange(problems: readonly unknown[], context: Record<string, unknown>, message: string): void {
+    const signature = JSON.stringify(problems);
 
-    if (signature === this.lastReportedTruncation) {
+    if (signature === this.lastReported.get(message)) {
       return;
     }
 
-    this.lastReportedTruncation = signature;
+    this.lastReported.set(message, signature);
 
-    if (truncated.length > 0) {
-      this.logger.warn(
-        { truncated, limits: MODEL_TREE_WALK_LIMITS },
-        'model-scan: skipped part of the models directories',
-      );
+    if (problems.length > 0) {
+      this.logger.warn(context, message);
     }
   }
 }

@@ -1,15 +1,13 @@
-import { type CharacterListResponse, CharacterListResponseSchema } from '@immersion/contracts/characters';
+import {
+  type CharacterListResponse,
+  CharacterListResponseSchema,
+  type CharacterSummaryDto,
+} from '@immersion/contracts/characters';
 
-import type { CharacterStore } from './character-store.js';
-
-export interface CharacterChatUsageRecord {
-  chatCount: number;
-  lastChatAt: string | null;
-}
-
-export interface CharacterChatStatsPort {
-  getCharacterChatStats(): Promise<ReadonlyMap<string, CharacterChatUsageRecord>>;
-}
+import type { CharacterAvatarStore } from './character-avatar-store.js';
+import type { CharacterCardStore } from './character-card-store.js';
+import type { CharacterChatStatsPort, CharacterChatUsageRecord } from './character-chat-stats.js';
+import { toCharacterSummaryDto } from './character-dto.js';
 
 export function resolveCharacterChatUsage(
   stats: ReadonlyMap<string, CharacterChatUsageRecord>,
@@ -30,20 +28,22 @@ export function resolveCharacterChatUsage(
 }
 
 export interface ListCharactersDependencies {
-  readonly characterStore: Pick<CharacterStore, 'listCharacters'>;
+  readonly characterAvatars: Pick<CharacterAvatarStore, 'versionOf'>;
+  readonly characterCards: Pick<CharacterCardStore, 'list'>;
   readonly chatStats: CharacterChatStatsPort;
 }
 
 export async function listCharacters({
-  characterStore,
+  characterAvatars,
+  characterCards,
   chatStats,
 }: ListCharactersDependencies): Promise<CharacterListResponse> {
-  const [summaries, stats] = await Promise.all([characterStore.listCharacters(), chatStats.getCharacterChatStats()]);
+  const [summaries, stats] = await Promise.all([characterCards.list(), chatStats.getCharacterChatStats()]);
 
-  return CharacterListResponseSchema.parse({
-    items: summaries.map((summary) => ({
-      ...summary,
-      ...resolveCharacterChatUsage(stats, summary.id),
-    })),
-  });
+  const items: CharacterSummaryDto[] = [];
+  for (const summary of summaries) {
+    const avatarVersion = await characterAvatars.versionOf(summary.id);
+    items.push(toCharacterSummaryDto(summary, avatarVersion, resolveCharacterChatUsage(stats, summary.id)));
+  }
+  return CharacterListResponseSchema.parse({ items });
 }

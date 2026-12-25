@@ -98,6 +98,44 @@ describe('settings profile routes', () => {
     expect(persisted.activePresetId).toBe('demo');
   });
 
+  it('PUT /profile keeps the message formatting keys it does not know', async () => {
+    const { app, settings } = api();
+    await settings.write({ messageFormatting: { actionsItalic: true, цветРеплик: 'синий' } });
+
+    const response = await app.inject({
+      method: 'PUT',
+      url: '/api/settings/profile',
+      payload: { ...PROFILE_COMMAND, messageFormatting: { actionsItalic: false, quotesHighlighted: true } },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      profile: { ...PROFILE_COMMAND, messageFormatting: { actionsItalic: false, quotesHighlighted: true } },
+    });
+    expect((await settings.read()).messageFormatting).toEqual({
+      actionsItalic: false,
+      quotesHighlighted: true,
+      цветРеплик: 'синий',
+    });
+  });
+
+  it.each([
+    ['of spaces', '   ', 'User'],
+    ['empty', '', 'User'],
+    ['with surrounding spaces', '  Алексей 🌙 ', 'Алексей 🌙'],
+  ])('shows one name in the overview and in a new chat for a stored user name %s', async (_label, stored, shown) => {
+    const { app, settings } = api();
+    await settings.write({ userName: stored });
+
+    const overview = await app.inject({ method: 'GET', url: '/api/settings/overview' });
+    const created = await app.inject({ method: 'POST', url: '/api/chats', payload: { title: 'Имя' } });
+    const { chat } = CreateChatResponseSchema.parse(created.json());
+    const session = await app.inject({ method: 'GET', url: `/api/chats/${chat.id}` });
+
+    expect(SettingsOverviewResponseSchema.parse(overview.json()).profile.userName).toBe(shown);
+    expect(GetChatSessionResponseSchema.parse(session.json()).userName).toBe(shown);
+  });
+
   it('PUT /profile rejects an empty user name', async () => {
     const response = await api().app.inject({
       method: 'PUT',

@@ -2,8 +2,8 @@ import type { ChatSessionDto } from '@immersion/contracts/chats';
 import type { ApiProblem } from '@immersion/contracts/problems';
 
 export class ProviderGenerationError extends Error {
-  constructor(message = 'Provider failed to generate a reply.') {
-    super(message);
+  constructor(message = 'Provider failed to generate a reply.', options?: ErrorOptions) {
+    super(message, options);
     this.name = 'ProviderGenerationError';
   }
 }

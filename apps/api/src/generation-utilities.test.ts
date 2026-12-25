@@ -310,6 +310,48 @@ describe('generation utility routes', () => {
       expect(lastMessage?.content).toContain('Start the conversation');
     });
 
+    describe('the opening instruction in each response language', () => {
+      const CHARACTER_OPENING =
+        "Begin the role-play now. Write Ария's opening message to Тестер: set the scene in character and invite a response. Write only the message itself, with no preamble or commentary.";
+      const FREE_CHAT_OPENING =
+        'Start the conversation: write a short, friendly opening message that invites the user to talk. Write only the message itself, with no preamble or commentary.';
+
+      async function openingInstruction(responseLanguage: string, chatBindings: object): Promise<unknown> {
+        await api().settings.patch({ responseLanguage });
+        answerWith('Привет!');
+        const chat = await createChat(chatBindings);
+        const response = await api().app.inject({
+          method: 'POST',
+          url: '/api/generation/first-message',
+          payload: { chatId: chat.id },
+        });
+
+        expect(response.statusCode).toBe(200);
+
+        return readProviderChatRequest(api().http).messages.at(-1)?.content;
+      }
+
+      it.each([
+        ['ru', `${CHARACTER_OPENING} Write it in Russian.`],
+        ['en', `${CHARACTER_OPENING} Write it in English.`],
+        ['none', `${CHARACTER_OPENING} Write it in the same language as the character and scenario description.`],
+      ])('asks a character to open the chat: %s', async (responseLanguage, instruction) => {
+        const charactersDir = path.join(api().dataRoot, 'characters');
+        await fs.mkdir(charactersDir, { recursive: true });
+        await fs.writeFile(path.join(charactersDir, 'Aria.json'), JSON.stringify({ name: 'Ария' }), 'utf8');
+
+        expect(await openingInstruction(responseLanguage, { characterId: 'Aria.json' })).toBe(instruction);
+      });
+
+      it.each([
+        ['ru', `${FREE_CHAT_OPENING} Write it in Russian.`],
+        ['en', `${FREE_CHAT_OPENING} Write it in English.`],
+        ['none', FREE_CHAT_OPENING],
+      ])('asks for a friendly opener in a free chat: %s', async (responseLanguage, instruction) => {
+        expect(await openingInstruction(responseLanguage, { title: 'Свободный чат' })).toBe(instruction);
+      });
+    });
+
     it('returns 409 chat_not_empty for a chat that already has messages', async () => {
       answerWith('Should not be called.');
       const chat = await createChat();

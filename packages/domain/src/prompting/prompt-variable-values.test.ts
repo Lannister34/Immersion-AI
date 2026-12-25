@@ -1,42 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildPromptInputSnapshot } from './prompt-input-snapshot.js';
-import { buildPromptVariableValues } from './prompt-variable-values.js';
+import { buildPromptVariableValues, type PromptVariableSource } from './prompt-variable-values.js';
+
+const NOBODY: PromptVariableSource = { character: null, scenario: null, user: { name: null, persona: null } };
 
 describe('prompt variable values', () => {
-  it('projects the current canonical prompt variables from the snapshot', () => {
-    const snapshot = buildPromptInputSnapshot({
-      character: {
-        description: 'Private detective.',
-        mesExample: '<START>\n{{char}}: Quiet.',
-        name: 'Morgan',
-        personality: 'Reserved',
-        systemPrompt: '{{char}} does not trust {{user}}.',
-      },
-      chat: {
-        id: 'chat-1',
-      },
-      generation: {
-        maxContextTokens: 8192,
-        replyMaxTokens: 600,
-        trimStrategy: 'trim_middle',
-      },
-      scenario: {
-        content: '{{user}} arrives for a late-night interrogation with {{char}}.',
-        name: 'Interrogation',
-      },
-      settings: {
-        defaultSystemPromptTemplate: 'DEFAULT_PROMPT',
-        responseLanguage: 'ru',
-        thinkingEnabled: true,
-      },
-      user: {
-        name: 'Alex',
-        persona: 'Witness',
-      },
-    });
-
-    expect(buildPromptVariableValues(snapshot)).toEqual({
+  it('projects the current canonical prompt variables from the character, the scenario and the user', () => {
+    expect(
+      buildPromptVariableValues({
+        character: {
+          description: 'Private detective.',
+          mesExample: '<START>\n{{char}}: Quiet.',
+          name: 'Morgan',
+          personality: 'Reserved',
+        },
+        scenario: { content: '{{user}} arrives for a late-night interrogation with {{char}}.' },
+        user: { name: 'Alex', persona: 'Witness' },
+      }),
+    ).toEqual({
       'character.description': 'Private detective.',
       'character.exampleDialogue': '<START>\n{{char}}: Quiet.',
       'character.name': 'Morgan',
@@ -47,54 +28,23 @@ describe('prompt variable values', () => {
     });
   });
 
-  it('renders the user name it is given, with no fallback of its own', () => {
-    const snapshotFor = (user?: { name?: string | null }) =>
-      buildPromptInputSnapshot({
-        chat: {
-          id: 'chat-2',
-        },
-        generation: {
-          maxContextTokens: 8192,
-          replyMaxTokens: 600,
-          trimStrategy: 'trim_middle',
-        },
-        settings: {
-          defaultSystemPromptTemplate: 'DEFAULT_PROMPT',
-          responseLanguage: 'ru',
-          thinkingEnabled: true,
-        },
-        ...(user ? { user } : {}),
-      });
-
-    expect(buildPromptVariableValues(snapshotFor({ name: 'Алексей 🌙' }))['user.name']).toBe('Алексей 🌙');
-    expect(buildPromptVariableValues(snapshotFor({ name: '   ' }))['user.name']).toBe('   ');
-    expect(buildPromptVariableValues(snapshotFor({ name: '' }))['user.name']).toBe('');
-    expect(buildPromptVariableValues(snapshotFor())).toMatchObject({
+  it('leaves the character and scenario variables empty when the chat has neither', () => {
+    expect(buildPromptVariableValues(NOBODY)).toEqual({
+      'character.description': null,
+      'character.exampleDialogue': null,
+      'character.name': null,
+      'character.personality': null,
+      'scenario.content': null,
       'user.name': null,
       'user.persona': null,
     });
   });
 
-  it('freezes the projected values object', () => {
-    const snapshot = buildPromptInputSnapshot({
-      chat: {
-        id: 'chat-5',
-      },
-      generation: {
-        maxContextTokens: 8192,
-        replyMaxTokens: 600,
-        trimStrategy: 'trim_middle',
-      },
-      settings: {
-        defaultSystemPromptTemplate: 'DEFAULT_PROMPT',
-        responseLanguage: 'ru',
-        thinkingEnabled: true,
-      },
-      user: {
-        name: 'Alex',
-      },
-    });
+  it.each(['Алексей 🌙', '   ', ''])('renders the user name %j as given, with no fallback of its own', (name) => {
+    expect(buildPromptVariableValues({ ...NOBODY, user: { name, persona: null } })['user.name']).toBe(name);
+  });
 
-    expect(Object.isFrozen(buildPromptVariableValues(snapshot))).toBe(true);
+  it('freezes the projected values object', () => {
+    expect(Object.isFrozen(buildPromptVariableValues(NOBODY))).toBe(true);
   });
 });

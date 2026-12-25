@@ -32,7 +32,7 @@ describe('providers problems', () => {
     expect(response.statusCode).toBe(409);
     expect(response.json()).toEqual({
       code: 'generation_provider_unavailable',
-      message: 'Provider URL is invalid: ftp://127.0.0.1:5001',
+      message: 'URL внешнего API должен быть абсолютным HTTP(S)-адресом.',
     });
     expect(http.requests).toEqual([]);
     expect(logs.lines.filter((line) => line.level === 'error')).toEqual([]);

@@ -1,8 +1,17 @@
+import { mapWithConcurrency } from '../../../platform/concurrency/map-with-concurrency.js';
 import type { SerialQueue } from '../../../platform/concurrency/serial-queue.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
-import type { ChatSearchQuery, ChatSearchTextRecord, ChatSummaryRecord } from '../../chats/index.js';
+import type {
+  ChatFileStatRecord,
+  ChatIndexEntryRead,
+  ChatSearchQuery,
+  ChatSearchTextRecord,
+  ChatSummaryRecord,
+} from '../../chats/index.js';
 import type { CharacterChatStatsRecord, ChatIndex } from '../application/chat-index.js';
 import type { ChatIndexSource } from '../application/chat-index-source.js';
+
+const CHAT_INDEX_READ_CONCURRENCY = 16;
 
 export interface InMemoryChatIndexDependencies {
   readonly source: ChatIndexSource;
@@ -98,29 +107,33 @@ export class InMemoryChatIndex implements ChatIndex {
       return !slot || slot.fileMtimeMs !== stat.fileMtimeMs || slot.fileSize !== stat.fileSize;
     });
 
-    await Promise.all(
-      changed.map(async (stat) => {
-        try {
-          const parsed = await this.source.readChatSummaryWithSearchText(stat.chatId);
-          if (!parsed) {
-            this.slots.delete(stat.chatId);
+    await mapWithConcurrency(changed, CHAT_INDEX_READ_CONCURRENCY, (stat) => this.refreshSlot(stat));
+  }
 
-            return;
-          }
+  private async refreshSlot({ chatId, fileMtimeMs, fileSize }: ChatFileStatRecord): Promise<void> {
+    let read: ChatIndexEntryRead;
+    try {
+      read = await this.source.readChatIndexEntry(chatId);
+    } catch (error) {
+      this.logger.warn({ chatId, err: error }, 'Chat index: reading the chat file failed; it will be retried');
 
-          this.slots.set(stat.chatId, {
-            data: { searchText: parsed.searchText, summary: parsed.summary },
-            fileMtimeMs: stat.fileMtimeMs,
-            fileSize: stat.fileSize,
-          });
-        } catch (error) {
-          this.logger.warn(
-            { chatId: stat.chatId, err: error },
-            'Chat index: failed to parse chat file; excluding it from the listing',
-          );
-          this.slots.set(stat.chatId, { data: null, fileMtimeMs: stat.fileMtimeMs, fileSize: stat.fileSize });
-        }
-      }),
-    );
+      return;
+    }
+
+    switch (read.kind) {
+      case 'entry':
+        this.slots.set(chatId, { data: read.entry, fileMtimeMs, fileSize });
+        break;
+      case 'missing':
+        this.slots.delete(chatId);
+        break;
+      case 'malformed':
+        this.logger.warn(
+          { chatId, lineNumber: read.lineNumber, reason: read.reason },
+          'Chat index: the chat file is malformed; excluding it from the listing until it changes',
+        );
+        this.slots.set(chatId, { data: null, fileMtimeMs, fileSize });
+        break;
+    }
   }
 }

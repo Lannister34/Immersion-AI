@@ -63,20 +63,25 @@ describe('resolveGenerationProviderEndpoint', () => {
     'ftp://127.0.0.1:5001',
     'http://',
     '/',
-  ])('reports the unusable external URL %s as GenerationProviderUnavailableError naming it', async (url) => {
+    'user:секрет@192.168.1.5:5001',
+    'http://user:секрет@host:99999',
+    'ftp://user:секрет@host',
+  ])('reports the unusable external URL %s as GenerationProviderUnavailableError, never repeating it, since it may hold a password', async (url) => {
     await expect(
       resolveOn({ activeProvider: 'custom', backendMode: 'external', providerConfigs: { custom: { url } } }),
-    ).rejects.toEqual(new GenerationProviderUnavailableError(`Provider URL is invalid: ${url}`));
+    ).rejects.toEqual(
+      new GenerationProviderUnavailableError('URL внешнего API должен быть абсолютным HTTP(S)-адресом.'),
+    );
   });
 
-  it('names the unusable URL before the missing key, in the order readiness reports them', async () => {
+  it('reports the unusable URL before the missing key, in the order readiness reports them', async () => {
     await expect(
       resolveOn({
         activeProvider: 'openai',
         backendMode: 'external',
         providerConfigs: { openai: { url: 'not-a-url' } },
       }),
-    ).rejects.toThrow('Provider URL is invalid: not-a-url');
+    ).rejects.toThrow('URL внешнего API должен быть абсолютным HTTP(S)-адресом.');
   });
 
   it('carries the external URL normalized', async () => {

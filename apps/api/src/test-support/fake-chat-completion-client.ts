@@ -7,7 +7,8 @@ import type {
 export interface ScriptedChatCompletion {
   readonly content: string;
   readonly reasoning?: string;
-  readonly stoppedAtTokenLimit?: boolean;
+  readonly finishReason?: ChatCompletionResponse['finishReason'];
+  readonly usage?: ChatCompletionResponse['usage'];
 }
 
 export class FakeChatCompletionClient implements ChatCompletionClient {
@@ -34,8 +35,9 @@ export class FakeChatCompletionClient implements ChatCompletionClient {
 
     return Promise.resolve({
       content: next.content,
+      finishReason: next.finishReason === undefined ? 'stop' : next.finishReason,
       reasoning: next.reasoning ?? '',
-      stoppedAtTokenLimit: next.stoppedAtTokenLimit ?? false,
+      usage: next.usage ?? null,
     });
   }
 }

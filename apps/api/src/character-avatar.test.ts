@@ -97,10 +97,27 @@ describe('character avatar upload API', () => {
       payload: { contentBase64: PNG_BYTES.toString('base64'), mimeType: 'image/jpeg' },
     });
     expect(response.statusCode).toBe(400);
-    expect(response.json()).toMatchObject({ code: 'invalid_avatar_image' });
+    expect(response.json()).toEqual({
+      code: 'invalid_avatar_image',
+      message: 'Содержимое файла не совпадает с заявленным форматом изображения.',
+    });
 
     const avatarResponse = await app.inject({ method: 'GET', url: avatarUrlOf(character.id) });
     expect(avatarResponse.statusCode).toBe(404);
+  });
+
+  it('rejects an avatar whose base64 holds no bytes with its empty-file message', async () => {
+    const { app } = api();
+    const character = await createJsonCharacter(app);
+
+    const response = await app.inject({
+      method: 'PUT',
+      url: avatarUrlOf(character.id),
+      payload: { contentBase64: '====', mimeType: 'image/png' },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ code: 'invalid_avatar_image', message: 'Файл аватара пуст.' });
   });
 
   it('rejects an avatar one byte over the image upload limit with its size message', async () => {

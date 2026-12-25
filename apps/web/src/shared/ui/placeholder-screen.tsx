@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { Topbar } from '../../app/layout/topbar';
+import { Topbar } from './topbar';
 
 interface PlaceholderScreenProps {
   eyebrow: string;

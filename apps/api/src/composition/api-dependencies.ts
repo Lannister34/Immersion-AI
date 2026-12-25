@@ -1,13 +1,18 @@
 import path from 'node:path';
 
 import type { ApiConfig } from '../config/api-config.js';
-import { type CharacterStore, createFileCharacterStore } from '../modules/characters/index.js';
+import {
+  type CharacterAvatarStore,
+  type CharacterCardStore,
+  createFileCharacterAvatarStore,
+  createFileCharacterCardStore,
+} from '../modules/characters/index.js';
 import { type ChatAttachmentStore, type ChatRepository, FileChatRepository } from '../modules/chats/index.js';
 import {
   type ChatCompletionClient,
-  createChatCompletionClient,
   type GenerationJobRegistry,
   InMemoryGenerationJobRegistry,
+  ProviderChatCompletionClient,
   ProviderTokenCounter,
   systemUpdaterTimers,
   type UpdaterTimers,
@@ -29,6 +34,7 @@ import {
   ModelDirectoryScanner,
   type ModelScanner,
   RuntimeConfigRepository,
+  type RuntimeConfigStore,
   type RuntimeProcess,
 } from '../modules/runtime/index.js';
 import { createFileScenarioStore, type ScenarioStore } from '../modules/scenarios/index.js';
@@ -49,9 +55,11 @@ export interface ApiDependencies {
   readonly httpFetch: HttpFetch;
   readonly userSettings: UserSettingsDocument;
   readonly runtimeProcess: RuntimeProcess;
+  readonly runtimeConfig: RuntimeConfigStore;
   readonly modelScanner: ModelScanner;
   readonly chatCompletionClient: ChatCompletionClient;
-  readonly characterStore: CharacterStore;
+  readonly characterCards: CharacterCardStore;
+  readonly characterAvatars: CharacterAvatarStore;
   readonly lorebookStore: LorebookStore;
   readonly scenarioStore: ScenarioStore;
   readonly libraryPromptStore: LibraryPromptStore;
@@ -86,13 +94,16 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
   const runtimeProcess =
     overrides.runtimeProcess ??
     new LlmProcessManager({ dataRoot: config.dataRoot, httpFetch, logger, projectRoot: config.projectRoot });
+  const runtimeConfig =
+    overrides.runtimeConfig ??
+    new RuntimeConfigRepository({
+      dataRoot: config.dataRoot,
+      defaultModelsDir: () => runtimeProcess.getEngineInfo().defaultModelsDir,
+      document: userSettings,
+      logger,
+    });
   const modelScanner = overrides.modelScanner ?? new ModelDirectoryScanner({ clock, logger });
-  const runtimeEndpoint = {
-    dataRoot: config.dataRoot,
-    modelScanner,
-    runtimeConfig: new RuntimeConfigRepository({ document: userSettings, runtimeProcess }),
-    runtimeProcess,
-  };
+  const charactersDirectory = path.join(config.dataRoot, 'characters');
   const chatRepository =
     overrides.chatRepository ??
     new FileChatRepository({
@@ -108,11 +119,13 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
     httpFetch,
     userSettings,
     runtimeProcess,
+    runtimeConfig,
     modelScanner,
-    chatCompletionClient: overrides.chatCompletionClient ?? createChatCompletionClient({ httpFetch, logger }),
-    characterStore:
-      overrides.characterStore ??
-      createFileCharacterStore({ directory: path.join(config.dataRoot, 'characters'), logger }),
+    chatCompletionClient: overrides.chatCompletionClient ?? new ProviderChatCompletionClient({ httpFetch, logger }),
+    characterCards:
+      overrides.characterCards ?? createFileCharacterCardStore({ directory: charactersDirectory, logger }),
+    characterAvatars:
+      overrides.characterAvatars ?? createFileCharacterAvatarStore({ directory: charactersDirectory, logger }),
     lorebookStore:
       overrides.lorebookStore ?? createFileLorebookStore({ directory: path.join(config.dataRoot, 'worlds'), logger }),
     scenarioStore:
@@ -135,7 +148,9 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
         resolveTokenizeTarget: createBuiltinTokenizeTargetResolver({
           log: logger,
           providers: { getProviderSettings: () => getProviderSettings({ providerSettings }) },
-          runtime: { getRunningRuntimeEndpoint: () => getRunningRuntimeEndpoint(runtimeEndpoint) },
+          runtime: {
+            getRunningRuntimeEndpoint: () => getRunningRuntimeEndpoint({ modelScanner, runtimeConfig, runtimeProcess }),
+          },
         }),
       }),
     visionProbe: overrides.visionProbe ?? new ProviderVisionProbe({ clock, httpFetch }),

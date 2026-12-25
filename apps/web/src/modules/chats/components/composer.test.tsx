@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { buildChatReplyPromptPreview } from '../../../test-support/chat-reply-prompt-preview-fixture';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { CHAT_TEXT_LIMITS } from '../view-models/chat-text-limits';
 import { type ContextStats, toContextStats } from '../view-models/context-stats';
 import { Composer, type ComposerProps } from './composer';
 
@@ -126,6 +127,12 @@ describe('Composer', () => {
 
     expect(pasted).toBe(true);
     expect(onAttachmentsNotice).not.toHaveBeenCalled();
+  });
+
+  it('the composer textarea stops at the contract message length', async () => {
+    await renderComposer();
+
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox').maxLength).toBe(CHAT_TEXT_LIMITS.message);
   });
 
   it('shows why the draft cannot be sent', async () => {

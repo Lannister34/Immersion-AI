@@ -1,11 +1,13 @@
 import type { ReplyChannel } from '@immersion/domain/generation';
 
-import type { ChatCompletionClient } from '../../generation/index.js';
+import type { ChatCompletionClient, ChatCompletionUsage } from '../../generation/index.js';
 import type { ChatReplyPromptMessage, TokenCounter } from '../../prompting/index.js';
 import { assertSupportedRequest } from '../domain/assert-supported-request.js';
 import { normalizeOpenAiMessages } from '../domain/normalize-openai-messages.js';
 import type { OpenAiChatCompletionRequest } from '../domain/openai-chat-completion-request-schema.js';
+import type { OpenAiFinishReason } from '../domain/openai-chat-completion-response-schema.js';
 import type { OpenAiCompatProvidersPort, OpenAiCompatSettingsPort } from './openai-compat-ports.js';
+import { resolveFinishReason } from './resolve-finish-reason.js';
 
 const HANDLED_REQUEST_KEYS = new Set([
   'max_completion_tokens',
@@ -49,12 +51,10 @@ export interface OpenAiChatCompletionOptions {
 
 export interface OpenAiChatCompletionResult {
   content: string;
+  finishReason: OpenAiFinishReason;
   model: string;
   reasoning: string;
-  usage: {
-    completionTokens: number;
-    promptTokens: number;
-  };
+  usage: ChatCompletionUsage;
 }
 
 function toPromptMessages(request: OpenAiChatCompletionRequest): ChatReplyPromptMessage[] {
@@ -65,7 +65,11 @@ function toPromptMessages(request: OpenAiChatCompletionRequest): ChatReplyPrompt
   }));
 }
 
-async function countUsage(counter: TokenCounter, promptMessages: ChatReplyPromptMessage[], reply: string) {
+async function countUsage(
+  counter: TokenCounter,
+  promptMessages: ChatReplyPromptMessage[],
+  reply: string,
+): Promise<ChatCompletionUsage> {
   const [promptCounts, replyCounts] = await Promise.all([
     counter.countTokens(promptMessages.map((message) => message.content)),
     counter.countTokens([reply]),
@@ -116,8 +120,9 @@ export async function createOpenAiChatCompletion(
 
   return {
     content: completion.content,
+    finishReason: resolveFinishReason(completion),
     model,
     reasoning: completion.reasoning,
-    usage: await countUsage(dependencies.tokenCounter, messages, completion.content),
+    usage: completion.usage ?? (await countUsage(dependencies.tokenCounter, messages, completion.content)),
   };
 }

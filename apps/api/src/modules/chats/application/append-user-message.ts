@@ -1,6 +1,6 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 
-import { attachmentRecordOf } from '../domain/attachment-image-format.js';
+import { attachmentRecordOf } from '../domain/attachment-record-of.js';
 import { type AppendChatMessagesDependencies, appendChatMessages } from './append-chat-messages.js';
 
 export interface AppendUserMessageInput {

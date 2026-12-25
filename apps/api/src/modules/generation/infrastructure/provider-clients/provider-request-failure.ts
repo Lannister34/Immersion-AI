@@ -1,3 +1,5 @@
+import { fetchFailureCodeOf } from '../../../../platform/outbound-http/fetch-failure-code.js';
+import { RedirectRefusedError } from '../../../../platform/outbound-http/fetch-refusing-redirects.js';
 import { ProviderGenerationError } from '../../application/generation-errors.js';
 
 const TIMEOUT_MESSAGES_BY_CAUSE: ReadonlyMap<string, string> = new Map([
@@ -13,16 +15,6 @@ const TIMEOUT_MESSAGES_BY_CAUSE: ReadonlyMap<string, string> = new Map([
 
 const OVERALL_TIMEOUT_MESSAGE = 'Ответ модели не уложился в отведённое время, запрос прерван.';
 
-function codeOfCause(error: Error): string | undefined {
-  const { cause } = error;
-
-  if (typeof cause === 'object' && cause !== null && 'code' in cause && typeof cause.code === 'string') {
-    return cause.code;
-  }
-
-  return undefined;
-}
-
 export function transportTimeoutMessage(error: unknown): string | undefined {
   if (!(error instanceof Error)) {
     return undefined;
@@ -32,17 +24,37 @@ export function transportTimeoutMessage(error: unknown): string | undefined {
     return OVERALL_TIMEOUT_MESSAGE;
   }
 
-  const code = codeOfCause(error);
+  const code = fetchFailureCodeOf(error);
 
-  return code === undefined ? undefined : TIMEOUT_MESSAGES_BY_CAUSE.get(code);
+  return code === null ? undefined : TIMEOUT_MESSAGES_BY_CAUSE.get(code);
 }
 
-export function providerRequestFailure(error: unknown): ProviderGenerationError {
-  const timeoutMessage = transportTimeoutMessage(error);
+function ownExplanation(error: unknown): string | undefined {
+  return error instanceof RedirectRefusedError ? error.message : transportTimeoutMessage(error);
+}
 
-  if (timeoutMessage !== undefined) {
-    return new ProviderGenerationError(timeoutMessage);
+function describeNetworkFailure(error: unknown, providerUrl: URL | null): string {
+  const code = fetchFailureCodeOf(error);
+  const reason = code === null ? '' : ` (${code})`;
+  const address = providerUrl === null ? '' : `: ${providerUrl.origin}`;
+
+  return `Провайдер недоступен${reason}${address}.`;
+}
+
+export function providerRequestFailure(error: unknown, providerBaseUrl: string): ProviderGenerationError {
+  const explanation = ownExplanation(error);
+
+  if (explanation !== undefined) {
+    return new ProviderGenerationError(explanation, { cause: error });
   }
 
-  return new ProviderGenerationError(error instanceof Error ? error.message : 'Provider request failed.');
+  const providerUrl = URL.parse(providerBaseUrl);
+
+  if (providerUrl !== null && (providerUrl.username !== '' || providerUrl.password !== '')) {
+    return new ProviderGenerationError(
+      `В адресе провайдера указаны логин или пароль, такой адрес не поддерживается: ${providerUrl.origin}.`,
+    );
+  }
+
+  return new ProviderGenerationError(describeNetworkFailure(error, providerUrl), { cause: error });
 }

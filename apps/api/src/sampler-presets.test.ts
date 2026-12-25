@@ -1,8 +1,9 @@
+import fs from 'node:fs/promises';
+
 import {
   type CreateSamplerPresetCommand,
   DEFAULT_SAMPLING_PARAMETERS,
   DeleteSamplerPresetResponseSchema,
-  SamplerPresetInputSchema,
   SamplerPresetMutationResponseSchema,
   SetActiveSamplerPresetResponseSchema,
   SettingsOverviewResponseSchema,
@@ -11,6 +12,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { snapshotDataRoot } from './test-support/data-root-snapshot.js';
 import { storedSamplerPreset } from './test-support/stored-sampler-preset.js';
+import { textBytes } from './test-support/text-bytes.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
 const BASE_PRESET: CreateSamplerPresetCommand = {
@@ -267,10 +269,132 @@ describe('Default preset on a fresh install', () => {
     expect(payload.sampler.activePresetId).toBe('default');
     expect(payload.sampler.presets).toEqual([{ id: 'default', name: 'Default', ...DEFAULT_SAMPLING_PARAMETERS }]);
   });
+
+  it('saves the Default preset on a fresh install', async () => {
+    const { app, settings } = api();
+    const response = await app.inject({
+      method: 'PUT',
+      url: '/api/settings/sampler/presets/default',
+      payload: { ...DEFAULT_SAMPLING_PARAMETERS, name: 'Default', temperature: 0.7 },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(SamplerPresetMutationResponseSchema.parse(response.json()).preset.temperature).toBe(0.7);
+    expect(await settings.read()).toEqual({
+      samplerPresets: [storedSamplerPreset('default', 'Default', { max_length: 'unlimited', temperature: 0.7 })],
+    });
+  });
+
+  it('activates the Default preset on a fresh install', async () => {
+    const { app, settings } = api();
+    const response = await app.inject({
+      method: 'PUT',
+      url: '/api/settings/sampler/active-preset',
+      payload: { presetId: 'default' },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(SetActiveSamplerPresetResponseSchema.parse(response.json()).sampler.activePresetId).toBe('default');
+    expect(await settings.read()).toEqual({
+      activePresetId: 'default',
+      samplerPresets: [storedSamplerPreset('default', 'Default', { max_length: 'unlimited' })],
+    });
+  });
+
+  it('keeps Default, still active, after the first created preset', async () => {
+    const response = await api().app.inject({
+      method: 'POST',
+      url: '/api/settings/sampler/presets',
+      payload: { ...BASE_PRESET, name: 'Ролевая' },
+    });
+    const { preset, sampler } = SamplerPresetMutationResponseSchema.parse(response.json());
+
+    expect(response.statusCode).toBe(201);
+    expect(sampler.presets.map((candidate) => candidate.id)).toEqual(['default', preset.id]);
+    expect(sampler.activePresetId).toBe('default');
+  });
+
+  it('refuses to delete the only preset, the one it never stored', async () => {
+    const { app, dataRoot } = api();
+    const before = await snapshotDataRoot(dataRoot);
+    const response = await app.inject({ method: 'DELETE', url: '/api/settings/sampler/presets/default' });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ code: 'last_sampler_preset' });
+    expect(await snapshotDataRoot(dataRoot)).toEqual(before);
+  });
 });
 
-describe('DEFAULT_SAMPLING_PARAMETERS', () => {
-  it('accepts the default sampling values as a preset input', () => {
-    expect(SamplerPresetInputSchema.safeParse({ ...DEFAULT_SAMPLING_PARAMETERS, name: 'Default' }).success).toBe(true);
+describe('hand-edited sampler presets', () => {
+  const api = useTestApi();
+
+  it('refuses to delete the last visible preset when a nameless entry is stored', async () => {
+    const { app, dataRoot, settings } = api();
+    await settings.writeRaw(
+      textBytes(
+        JSON.stringify({ samplerPresets: [storedSamplerPreset('only', 'Единственная'), { id: 'draft', name: '' }] }),
+      ),
+    );
+    const before = await snapshotDataRoot(dataRoot);
+
+    const response = await app.inject({ method: 'DELETE', url: '/api/settings/sampler/presets/only' });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ code: 'last_sampler_preset' });
+    expect(await snapshotDataRoot(dataRoot)).toEqual(before);
+  });
+
+  it('keeps unknown keys of the updated preset, its neighbours and the document', async () => {
+    const { app, settings } = api();
+    const neighbour = { id: 'sosed', name: 'Сосед', temperature: 'горячо', xtc: { порог: 0.1 } };
+    await settings.writeRaw(
+      textBytes(
+        JSON.stringify({
+          futureModule: { flag: true },
+          samplerPresets: [storedSamplerPreset('tuned', 'Настроенная', { mirostat: 2 }), neighbour],
+        }),
+      ),
+    );
+
+    const response = await app.inject({
+      method: 'PUT',
+      url: '/api/settings/sampler/presets/tuned',
+      payload: { ...BASE_PRESET, name: 'Настроенная', temperature: 0.4 },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(JSON.parse(await fs.readFile(settings.path, 'utf8'))).toEqual({
+      futureModule: { flag: true },
+      samplerPresets: [storedSamplerPreset('tuned', 'Настроенная', { mirostat: 2, temperature: 0.4 }), neighbour],
+    });
+  });
+
+  it('saves the preset whose id has surrounding spaces, not the one with the trimmed id', async () => {
+    const { app, settings } = api();
+    const trimmed = storedSamplerPreset('x', 'Без пробелов');
+    const spaced = storedSamplerPreset(' x ', 'С пробелами');
+    await settings.write({ samplerPresets: [trimmed, spaced] });
+
+    const response = await app.inject({
+      method: 'PUT',
+      url: '/api/settings/sampler/presets/%20x%20',
+      payload: { ...BASE_PRESET, name: 'С пробелами', temperature: 0.4 },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(SamplerPresetMutationResponseSchema.parse(response.json()).preset.id).toBe(' x ');
+    expect(await settings.read()).toEqual({ samplerPresets: [trimmed, { ...spaced, temperature: 0.4 }] });
+  });
+
+  it('deletes the preset whose id has surrounding spaces, not the one with the trimmed id', async () => {
+    const { app, settings } = api();
+    const trimmed = storedSamplerPreset('x', 'Без пробелов');
+    await settings.write({ samplerPresets: [trimmed, storedSamplerPreset(' x ', 'С пробелами')] });
+
+    const response = await app.inject({ method: 'DELETE', url: '/api/settings/sampler/presets/%20x%20' });
+
+    expect(response.statusCode).toBe(200);
+    expect(DeleteSamplerPresetResponseSchema.parse(response.json()).sampler.presets.map(({ id }) => id)).toEqual(['x']);
+    expect(await settings.read()).toEqual({ samplerPresets: [trimmed] });
   });
 });

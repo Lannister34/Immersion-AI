@@ -6,14 +6,18 @@ import path from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { type ApiConfig, parseApiConfig } from '../config/api-config.js';
-import { type CharacterStore, createFileCharacterStore } from '../modules/characters/index.js';
+import {
+  type CharacterCardStore,
+  createFileCharacterAvatarStore,
+  createFileCharacterCardStore,
+} from '../modules/characters/index.js';
 import { FileChatRepository } from '../modules/chats/index.js';
 import { InMemoryGenerationJobRegistry } from '../modules/generation/index.js';
 import { type ChatIndex, InMemoryChatIndex } from '../modules/indexing/index.js';
 import { createFileLorebookStore } from '../modules/lorebooks/index.js';
 import { heuristicTokenCounter } from '../modules/prompting/index.js';
 import type { VisionProbe } from '../modules/providers/index.js';
-import { LlmProcessManager, ModelDirectoryScanner } from '../modules/runtime/index.js';
+import { LlmProcessManager, ModelDirectoryScanner, type RuntimeConfigStore } from '../modules/runtime/index.js';
 import { createFileScenarioStore } from '../modules/scenarios/index.js';
 import { UserSettingsFile } from '../modules/settings/index.js';
 import type { Clock } from '../platform/clock/clock.js';
@@ -36,7 +40,6 @@ import { createApiDependencies } from './api-dependencies.js';
 import { createApiModules } from './create-api-modules.js';
 
 const projectRoot = path.join(os.tmpdir(), 'Проекты', 'Immersion AI');
-const CONCURRENT_DISK_APPENDS_TIMEOUT_MS = 30_000;
 
 async function claimConfig(): Promise<ApiConfig> {
   const project = await createTemporaryProject('empty');
@@ -87,15 +90,29 @@ describe('createApiDependencies', () => {
     };
     const generationJobs = new InMemoryGenerationJobRegistry({ clock });
     const visionProbe: VisionProbe = { getVisionSupport: () => Promise.resolve('supported') };
-    const characterStore = createFileCharacterStore({ directory: path.join(projectRoot, 'персонажи'), logger });
+    const charactersDirectory = path.join(projectRoot, 'персонажи');
+    const characterCards = createFileCharacterCardStore({ directory: charactersDirectory, logger });
+    const characterAvatars = createFileCharacterAvatarStore({ directory: charactersDirectory, logger });
     const lorebookStore = createFileLorebookStore({ directory: path.join(projectRoot, 'миры'), logger });
     const scenarioStore = createFileScenarioStore({ directory: path.join(projectRoot, 'сценарии'), logger });
     const userSettings = createInMemoryUserSettings();
     const runtimeProcess = new FakeRuntimeProcess({ defaultModelsDir: path.join(projectRoot, 'models') });
+    const runtimeConfig: RuntimeConfigStore = {
+      merge: () => Promise.resolve(),
+      read: () => ({
+        contextSize: 8192,
+        flashAttention: false,
+        gpuLayers: 0,
+        modelsDirs: [],
+        port: 5001,
+        threads: 0,
+      }),
+    };
     const modelScanner = new ModelDirectoryScanner({ clock, logger });
 
     const dependencies = createApiDependencies(parseApiConfig({}, projectRoot), {
-      characterStore,
+      characterAvatars,
+      characterCards,
       chatCompletionClient,
       chatIndex,
       chatRepository,
@@ -105,6 +122,7 @@ describe('createApiDependencies', () => {
       logger,
       lorebookStore,
       modelScanner,
+      runtimeConfig,
       runtimeProcess,
       scenarioStore,
       tokenCounter: heuristicTokenCounter,
@@ -121,11 +139,13 @@ describe('createApiDependencies', () => {
     expect(dependencies.generationJobs).toBe(generationJobs);
     expect(dependencies.tokenCounter).toBe(heuristicTokenCounter);
     expect(dependencies.visionProbe).toBe(visionProbe);
-    expect(dependencies.characterStore).toBe(characterStore);
+    expect(dependencies.characterCards).toBe(characterCards);
+    expect(dependencies.characterAvatars).toBe(characterAvatars);
     expect(dependencies.lorebookStore).toBe(lorebookStore);
     expect(dependencies.scenarioStore).toBe(scenarioStore);
     expect(dependencies.userSettings).toBe(userSettings);
     expect(dependencies.runtimeProcess).toBe(runtimeProcess);
+    expect(dependencies.runtimeConfig).toBe(runtimeConfig);
     expect(dependencies.modelScanner).toBe(modelScanner);
   });
 
@@ -141,7 +161,8 @@ describe('createApiDependencies', () => {
     expect(second.generationJobs).not.toBe(first.generationJobs);
     expect(second.tokenCounter).not.toBe(first.tokenCounter);
     expect(second.visionProbe).not.toBe(first.visionProbe);
-    expect(second.characterStore).not.toBe(first.characterStore);
+    expect(second.characterCards).not.toBe(first.characterCards);
+    expect(second.characterAvatars).not.toBe(first.characterAvatars);
     expect(second.lorebookStore).not.toBe(first.lorebookStore);
     expect(second.scenarioStore).not.toBe(first.scenarioStore);
     expect(first.runtimeProcess).toBeInstanceOf(LlmProcessManager);
@@ -235,6 +256,27 @@ describe('createApiDependencies', () => {
     });
     expect(runtimeProcess.getState()).toMatchObject({ status: 'idle', pid: null });
     await expect(fs.stat(path.join(config.dataRoot, '.llm-server.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('reads the stored runtime config of one app through one repository, for its routes and its token counter alike', async () => {
+    const { logger, lines } = createCapturingLogger();
+    const runtimeProcess = new FakeRuntimeProcess({ defaultModelsDir: path.join(projectRoot, 'models') });
+    runtimeProcess.runAs({ modelPath: path.join(projectRoot, 'models', 'Квен.gguf'), port: 6012 });
+    const http = createHttpStub();
+    http.on('POST', 'http://127.0.0.1:6012/tokenize', () => Response.json({ tokens: [1, 2] }));
+    const dependencies = createApiDependencies(parseApiConfig({}, projectRoot), {
+      httpFetch: http.fetch,
+      logger,
+      runtimeProcess,
+      userSettings: createInMemoryUserSettings({ backendMode: 'builtin', llmServerConfig: { threads: -1 } }),
+    });
+    const modules = createApiModules(dependencies);
+
+    await modules.runtime.getRuntimeOverview();
+    const counted = await dependencies.tokenCounter.countTokens(['Привет.']);
+
+    expect(counted.counts).toEqual([2]);
+    expect(lines.map((line) => line.fields)).toEqual([['llmServerConfig.threads']]);
   });
 
   it('resolves the generation provider from the overridden settings document', async () => {
@@ -357,7 +399,7 @@ describe('createApiDependencies', () => {
     await writeJson(path.join(config.dataRoot, 'prompts', 'Ведущий.json'), { name: 'Ведущий', text: 'Веди игру.' });
     const dependencies = createApiDependencies(config, { logger: createCapturingLogger().logger });
 
-    expect((await dependencies.characterStore.listCharacters()).map((item) => item.id)).toEqual(['Ирис.json']);
+    expect((await dependencies.characterCards.list()).map((item) => item.id)).toEqual(['Ирис.json']);
     expect((await dependencies.lorebookStore.listLorebooks()).map((item) => item.id)).toEqual(['Мир.json']);
     expect((await dependencies.scenarioStore.listScenarios()).map((item) => item.id)).toEqual(['Порт.json']);
     expect((await dependencies.libraryPromptStore.listLibraryPrompts()).map((item) => item.id)).toEqual([
@@ -371,11 +413,11 @@ describe('createApiDependencies', () => {
     await writeJson(path.join(firstConfig.dataRoot, 'characters', 'Первый.json'), { name: 'Первый' });
     await writeJson(path.join(secondConfig.dataRoot, 'characters', 'Второй.json'), { name: 'Второй' });
     const logger = createCapturingLogger().logger;
-    const first: CharacterStore = createApiDependencies(firstConfig, { logger }).characterStore;
-    const second: CharacterStore = createApiDependencies(secondConfig, { logger }).characterStore;
+    const first: CharacterCardStore = createApiDependencies(firstConfig, { logger }).characterCards;
+    const second: CharacterCardStore = createApiDependencies(secondConfig, { logger }).characterCards;
 
-    expect((await first.listCharacters()).map((item) => item.name)).toEqual(['Первый']);
-    expect((await second.listCharacters()).map((item) => item.name)).toEqual(['Второй']);
+    expect((await first.list()).map((item) => item.name)).toEqual(['Первый']);
+    expect((await second.list()).map((item) => item.name)).toEqual(['Второй']);
   });
 
   it('two apps on different data roots keep separate chat indexes and write queues', async () => {
@@ -414,34 +456,30 @@ describe('createApiDependencies', () => {
     expect(firstSession?.messages.map((message) => message.content)).toEqual(['Только в первом', 'Ждёт']);
   });
 
-  it(
-    'concurrent appends to one chat through one app are serialized',
-    async () => {
-      const config = await claimConfig();
-      const dependencies = createApiDependencies(config, {
-        clock: createManualClock(),
-        logger: createCapturingLogger().logger,
-      });
-      const modules = createApiModules(dependencies);
-      const chat = await dependencies.chatRepository.createGenericChat({
-        createdAt: '2026-10-01T00:00:00.000Z',
-        id: 'busy-chat',
-        title: 'Очередь',
-        userName: 'Тестер',
-      });
-      const contents = Array.from({ length: 12 }, (_, index) => `реплика ${index.toString().padStart(2, '0')}`);
+  it('concurrent appends to one chat through one app are serialized', async () => {
+    const config = await claimConfig();
+    const dependencies = createApiDependencies(config, {
+      clock: createManualClock(),
+      logger: createCapturingLogger().logger,
+    });
+    const modules = createApiModules(dependencies);
+    const chat = await dependencies.chatRepository.createGenericChat({
+      createdAt: '2026-10-01T00:00:00.000Z',
+      id: 'busy-chat',
+      title: 'Очередь',
+      userName: 'Тестер',
+    });
+    const contents = Array.from({ length: 12 }, (_, index) => `реплика ${index.toString().padStart(2, '0')}`);
 
-      await Promise.all(
-        contents.map((content, index) =>
-          modules.chats.appendChatMessages(chat.id, [
-            { content, createdAt: `2026-10-01T00:00:${(index + 1).toString().padStart(2, '0')}.000Z`, role: 'user' },
-          ]),
-        ),
-      );
+    await Promise.all(
+      contents.map((content, index) =>
+        modules.chats.appendChatMessages(chat.id, [
+          { content, createdAt: `2026-10-01T00:00:${(index + 1).toString().padStart(2, '0')}.000Z`, role: 'user' },
+        ]),
+      ),
+    );
 
-      const stored = await readStoredChatFile(chatFilePath(config, 'busy-chat'));
-      expect(stored.messages.map((message) => message.mes)).toEqual(contents);
-    },
-    CONCURRENT_DISK_APPENDS_TIMEOUT_MS,
-  );
+    const stored = await readStoredChatFile(chatFilePath(config, 'busy-chat'));
+    expect(stored.messages.map((message) => message.mes)).toEqual(contents);
+  });
 });

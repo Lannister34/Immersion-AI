@@ -2,5 +2,5 @@ staged=$(mktemp)
 trap 'rm -f "$staged"' EXIT
 npx --no biome check --staged --no-errors-on-unmatched --error-on-warnings
 git diff --cached --name-only --diff-filter=ACMR -z >"$staged"
-xargs -0 -r npx --no devkit-comments -- <"$staged"
+xargs -0 -r -s 6000 npx --no devkit-comments -- <"$staged"
 xargs -0 -r node packages/tooling/src/launchers/check-launchers.mjs -- <"$staged"

@@ -24,6 +24,12 @@ describe('buildCharacterCardPng', () => {
     expect(png.includes(Buffer.from(CARD_BASE64, 'latin1'))).toBe(true);
   });
 
+  it('stores a payload that is not an object as it is', () => {
+    const nullBase64 = Buffer.from('null', 'utf8').toString('base64');
+
+    expect(buildCharacterCardPng(null).includes(Buffer.from(nullBase64, 'latin1'))).toBe(true);
+  });
+
   it('stores the card under chara in a tEXt chunk by default', () => {
     const png = buildCharacterCardPng(CARD);
 

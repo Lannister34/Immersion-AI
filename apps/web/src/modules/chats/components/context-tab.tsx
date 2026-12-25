@@ -1,5 +1,6 @@
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
 import type { WorldNotesEditor } from '../mutations/use-world-notes-editor';
+import { CHAT_TEXT_LIMITS } from '../view-models/chat-text-limits';
 import { systemPromptMode } from '../view-models/system-prompt-link';
 import { ChatBindings, type ChatBindingsProps } from './chat-bindings';
 import { FinalPromptSection } from './final-prompt-section';
@@ -51,7 +52,7 @@ export function ContextTab({
           autoComplete="off"
           className="textarea context-tab__instructions"
           id="chat-additional-instructions"
-          maxLength={20_000}
+          maxLength={CHAT_TEXT_LIMITS.additionalInstructions}
           onChange={(event) => {
             const { value } = event.currentTarget;
             form.setAdditionalInstructions(value);

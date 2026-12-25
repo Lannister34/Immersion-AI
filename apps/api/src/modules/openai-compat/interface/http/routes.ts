@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { ServerResponse } from 'node:http';
 
-import type { FastifyPluginAsync, FastifyReply } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 
 import type { Clock } from '../../../../platform/clock/clock.js';
 import {
@@ -10,6 +9,8 @@ import {
 } from '../../../../platform/http/client-disconnect-signal.js';
 import { parseRequest } from '../../../../platform/http/parse-request.js';
 import { installNotFoundHandler, installProblemHandler } from '../../../../platform/http/problem-handler.js';
+import { openSseStream, type SseStream } from '../../../../platform/http/sse-stream.js';
+import type { ChatCompletionUsage } from '../../../generation/index.js';
 import { GenerationProviderUnavailableError } from '../../../providers/index.js';
 import {
   createOpenAiChatCompletion,
@@ -23,7 +24,10 @@ import type {
   OpenAiChatCompletionDelta,
   OpenAiChatCompletionResponse,
   OpenAiFinishReason,
-} from '../../domain/openai-chat-completion-response.js';
+  OpenAiUsage,
+} from '../../domain/openai-chat-completion-response-schema.js';
+import type { OpenAiModelList } from '../../domain/openai-model-list-schema.js';
+import { requestsStreamUsage } from '../../domain/requests-stream-usage.js';
 import { openAiCompatProblems, toUnexpectedOpenAiProblem } from './openai-compat-problems.js';
 import { type OpenAiErrorEnvelope, toOpenAiErrorEnvelope } from './openai-error-envelope.js';
 
@@ -37,8 +41,12 @@ interface CompletionIdentity {
   id: string;
 }
 
-function toFinishReason(result: OpenAiChatCompletionResult): OpenAiFinishReason {
-  return result.content ? 'stop' : 'length';
+function toUsage({ completionTokens, promptTokens }: ChatCompletionUsage): OpenAiUsage {
+  return {
+    completion_tokens: completionTokens,
+    prompt_tokens: promptTokens,
+    total_tokens: promptTokens + completionTokens,
+  };
 }
 
 function toChatCompletionResponse(
@@ -48,7 +56,7 @@ function toChatCompletionResponse(
   return {
     choices: [
       {
-        finish_reason: toFinishReason(result),
+        finish_reason: result.finishReason,
         index: 0,
         message: {
           content: result.content,
@@ -61,11 +69,7 @@ function toChatCompletionResponse(
     id: identity.id,
     model: result.model,
     object: 'chat.completion',
-    usage: {
-      completion_tokens: result.usage.completionTokens,
-      prompt_tokens: result.usage.promptTokens,
-      total_tokens: result.usage.promptTokens + result.usage.completionTokens,
-    },
+    usage: toUsage(result.usage),
   };
 }
 
@@ -84,8 +88,19 @@ function toChatCompletionChunk(
   };
 }
 
-function writeSseData(stream: ServerResponse, payload: OpenAiChatCompletionChunk | OpenAiErrorEnvelope) {
-  stream.write(`data: ${JSON.stringify(payload)}\n\n`);
+function toUsageChunk(identity: CompletionIdentity, result: OpenAiChatCompletionResult): OpenAiChatCompletionChunk {
+  return {
+    choices: [],
+    created: identity.created,
+    id: identity.id,
+    model: result.model,
+    object: 'chat.completion.chunk',
+    usage: toUsage(result.usage),
+  };
+}
+
+function sendPayload(stream: SseStream, payload: OpenAiChatCompletionChunk | OpenAiErrorEnvelope) {
+  stream.send({ data: JSON.stringify(payload) });
 }
 
 async function findConfiguredModel(providers: OpenAiCompatProvidersPort): Promise<string | null> {
@@ -98,16 +113,6 @@ async function findConfiguredModel(providers: OpenAiCompatProvidersPort): Promis
 
     throw error;
   }
-}
-
-function openStream(reply: FastifyReply) {
-  reply.hijack();
-  reply.raw.writeHead(200, {
-    'Cache-Control': 'no-cache, no-transform',
-    Connection: 'keep-alive',
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'X-Accel-Buffering': 'no',
-  });
 }
 
 function unixSecondsOf(clock: Clock): number {
@@ -141,7 +146,7 @@ export function createOpenAiCompatRoutes(dependencies: OpenAiCompatRoutesDepende
       return {
         data: models.map((id) => ({ created, id, object: 'model', owned_by: 'immersion' })),
         object: 'list',
-      };
+      } satisfies OpenAiModelList;
     });
 
     app.post('/chat/completions', async (request, reply) => {
@@ -155,69 +160,71 @@ export function createOpenAiCompatRoutes(dependencies: OpenAiCompatRoutesDepende
         return toChatCompletionResponse(result, identity);
       }
 
-      let streamOpened = false;
+      const opened: { stream?: SseStream } = {};
       let deltaCount = 0;
 
-      const writeChunk = (
+      const sendChunk = (
+        stream: SseStream,
         model: string,
         delta: OpenAiChatCompletionDelta,
         finishReason: OpenAiFinishReason | null = null,
       ) => {
-        writeSseData(reply.raw, toChatCompletionChunk(identity, model, delta, finishReason));
+        sendPayload(stream, toChatCompletionChunk(identity, model, delta, finishReason));
       };
 
-      const ensureStream = (model: string) => {
-        if (streamOpened) {
-          return;
+      const ensureStream = (model: string): SseStream => {
+        if (opened.stream === undefined) {
+          opened.stream = openSseStream(reply, { heartbeatMs: null });
+          sendChunk(opened.stream, model, { content: '', role: 'assistant' });
         }
 
-        openStream(reply);
-        streamOpened = true;
-        writeChunk(model, { content: '', role: 'assistant' });
+        return opened.stream;
       };
 
       try {
         const result = await createOpenAiChatCompletion(command, dependencies, {
           onDelta: (delta, channel, model) => {
-            if (signal.aborted || !reply.raw.writable) {
+            if (signal.aborted) {
               return;
             }
 
-            ensureStream(model);
+            const stream = ensureStream(model);
             deltaCount += 1;
-            writeChunk(model, channel === 'reasoning' ? { reasoning_content: delta } : { content: delta });
+            sendChunk(stream, model, channel === 'reasoning' ? { reasoning_content: delta } : { content: delta });
           },
           signal,
         });
 
-        ensureStream(result.model);
+        const stream = ensureStream(result.model);
 
         if (deltaCount === 0 && result.reasoning) {
-          writeChunk(result.model, { reasoning_content: result.reasoning });
+          sendChunk(stream, result.model, { reasoning_content: result.reasoning });
         }
 
         if (deltaCount === 0 && result.content) {
-          writeChunk(result.model, { content: result.content });
+          sendChunk(stream, result.model, { content: result.content });
         }
 
-        writeChunk(result.model, {}, toFinishReason(result));
+        sendChunk(stream, result.model, {}, result.finishReason);
+
+        if (requestsStreamUsage(command)) {
+          sendPayload(stream, toUsageChunk(identity, result));
+        }
       } catch (error) {
-        if (!streamOpened) {
+        if (opened.stream === undefined) {
           throw error;
         }
 
         if (!handledAsClientDisconnect(error, reply)) {
           request.log.error({ err: error }, 'OpenAI-compatible chat completion failed after its stream opened');
-          writeSseData(
-            reply.raw,
+          sendPayload(
+            opened.stream,
             toOpenAiErrorEnvelope(openAiCompatProblems.map(error) ?? toUnexpectedOpenAiProblem(error)),
           );
         }
       } finally {
-        if (streamOpened && !signal.aborted) {
-          reply.raw.write('data: [DONE]\n\n');
-          reply.raw.end();
-        }
+        opened.stream?.send({ data: '[DONE]' });
+        opened.stream?.close();
       }
 
       return reply;

@@ -77,17 +77,11 @@ const CONTINUE_REPLY_INSTRUCTION = [
   'output only the continuation text.',
 ].join(' ');
 
-function buildContinuationLanguageSentence(responseLanguage: ResponseLanguage): string {
-  if (responseLanguage === 'ru') {
-    return 'Write the continuation in Russian.';
-  }
-
-  if (responseLanguage === 'en') {
-    return 'Write the continuation in English.';
-  }
-
-  return 'Write the continuation in the same language as your previous reply.';
-}
+const CONTINUATION_LANGUAGE_SENTENCES: Record<ResponseLanguage, string> = {
+  en: 'Write the continuation in English.',
+  none: 'Write the continuation in the same language as your previous reply.',
+  ru: 'Write the continuation in Russian.',
+};
 
 function mapChatReplyGenerationError(error: unknown, session: ChatSessionDto): unknown {
   if (error instanceof GenerationProviderUnavailableError) {
@@ -257,7 +251,7 @@ function assistantReplyOf(
     content: completion.content,
     createdAt: dependencies.clock.now().toISOString(),
     reasoning: completion.reasoning,
-    stoppedAtTokenLimit: completion.stoppedAtTokenLimit,
+    stoppedAtTokenLimit: completion.finishReason === 'length',
   };
 }
 
@@ -363,8 +357,7 @@ export async function completeChatReplyContinuationForSession(
     session,
     dependencies,
     options,
-    (settings) =>
-      `${CONTINUE_REPLY_INSTRUCTION} ${buildContinuationLanguageSentence(settings.profile.responseLanguage)}`,
+    (settings) => `${CONTINUE_REPLY_INSTRUCTION} ${CONTINUATION_LANGUAGE_SENTENCES[settings.profile.responseLanguage]}`,
   );
 
   const sessionAfterContinuation = await saveOntoTranscriptRead(session, CONTINUATION_NOT_SAVED_MESSAGE, () =>
@@ -373,7 +366,7 @@ export async function completeChatReplyContinuationForSession(
         continuation: continuationResponse.content,
         expectedContentPrefix: lastMessage.content,
         expectedMessageIndex: session.messages.length,
-        stoppedAtTokenLimit: continuationResponse.stoppedAtTokenLimit,
+        stoppedAtTokenLimit: continuationResponse.finishReason === 'length',
         updatedAt: dependencies.clock.now().toISOString(),
       }),
     ),
