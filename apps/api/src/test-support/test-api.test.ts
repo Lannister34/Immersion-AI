@@ -7,6 +7,7 @@ import { HealthResponseSchema } from '@immersion/contracts/system';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { findProjectRoot } from '../config/find-project-root.js';
+import { FakeLlamaServerHost } from './fake-llama-server-host.js';
 import { requestOverSocket } from './socket-request.js';
 import { createTestApi } from './test-api.js';
 
@@ -83,6 +84,15 @@ describe('createTestApi', () => {
         err: expect.objectContaining({ message: expect.stringContaining('Unexpected directory pick in a test') }),
       }),
     );
+  });
+
+  it('hands the app a llama-server host that starts no process, with the fake runtime and with the real manager', async () => {
+    for (const runtime of ['fake', 'real'] as const) {
+      const api = await createTestApi({ runtime });
+
+      expect(api.llamaServer).toBeInstanceOf(FakeLlamaServerHost);
+      expect(api.dependencies.llamaServerHost).toBe(api.llamaServer);
+    }
   });
 
   it('starts the clock the app reads where the options say', async () => {

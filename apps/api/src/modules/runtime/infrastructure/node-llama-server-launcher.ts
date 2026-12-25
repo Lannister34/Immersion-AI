@@ -1,12 +1,6 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 
-export type LlamaServerOutputStream = 'stderr' | 'stdout';
-
-export type LlamaServerOutputListener = (stream: LlamaServerOutputStream, line: string) => void;
-
-export interface LlamaServerLauncher {
-  launch(executablePath: string, args: readonly string[], onOutputLine: LlamaServerOutputListener): ChildProcess;
-}
+import type { LlamaServerLauncher } from '../application/llama-server-ports.js';
 
 function splitChunkIntoLines(data: Buffer): string[] {
   return data.toString().split('\n').filter(Boolean);
@@ -35,7 +29,22 @@ export function createNodeLlamaServerLauncher(): LlamaServerLauncher {
 
       spawned.unref();
 
-      return spawned;
+      return {
+        pid: spawned.pid ?? null,
+        hasExited: () => spawned.exitCode !== null,
+        onError(listener) {
+          spawned.on('error', listener);
+        },
+        onExit(listener) {
+          spawned.on('exit', (code) => listener(code));
+        },
+        terminate() {
+          spawned.kill('SIGTERM');
+        },
+        forceKill() {
+          spawned.kill('SIGKILL');
+        },
+      };
     },
   };
 }

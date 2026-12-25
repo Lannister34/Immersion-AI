@@ -25,6 +25,17 @@ export const API_LAYERS = [
 
 export const API_SERVER_ENTRY = 'server.ts';
 
+export const API_NODE_MODULE_OWNERS = {
+  child_process: {
+    folders: ['platform/process/', 'modules/runtime/infrastructure/'],
+    instead: 'run a command through CommandRunner, and llama-server through LlamaServerHost',
+  },
+  process: {
+    folders: [],
+    instead: 'use the global process, whose env Biome keeps to config/read-api-config.ts',
+  },
+};
+
 export const PACKAGE_IMPORT_ALLOWANCES = {
   contracts: { externals: [/^zod(?:\/|$)/], workspacePackages: [], nodeBuiltins: false },
   domain: { externals: [], workspacePackages: [], nodeBuiltins: false },

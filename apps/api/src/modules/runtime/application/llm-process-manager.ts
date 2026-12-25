@@ -1,4 +1,3 @@
-import type { ChildProcess } from 'node:child_process';
 import path from 'node:path';
 
 import {
@@ -9,33 +8,30 @@ import {
 } from '@immersion/contracts/runtime';
 
 import type { LogPort } from '../../../platform/logging/log-port.js';
-import type { HttpFetch } from '../../../platform/outbound-http/http-fetch.js';
-import { RuntimeBinaryMissingError } from '../application/runtime-errors.js';
-import type { RuntimeProcess, RuntimeStartConfig } from '../application/runtime-process.js';
 import { DEFAULT_LLAMA_SERVER_PORT } from '../domain/llama-server-address.js';
 import { buildLlamaServerArgs } from '../domain/llama-server-args.js';
-import { createLlamaHealthProbe, type LlamaHealthProbe } from './llama-health-probe.js';
-import { createLlamaServerBinaryLocator, type LlamaServerBinaryLocator } from './llama-server-binary-locator.js';
-import { createNodeLlamaServerLauncher, type LlamaServerLauncher } from './node-llama-server-launcher.js';
-import { createNodeProcessControl, type ProcessControl } from './node-process-control.js';
-import { createRuntimeLogFile, type RuntimeLogFile } from './runtime-log-file.js';
-import {
-  createRuntimeProcessRecordFile,
-  type RuntimeProcessRecord,
-  type RuntimeProcessRecordFile,
-} from './runtime-process-record-file.js';
+import type {
+  LaunchedLlamaServer,
+  LlamaServerBinaryLocator,
+  LlamaServerHost,
+  RuntimeLogFile,
+  RuntimeProcessRecord,
+  RuntimeProcessRecordStore,
+} from './llama-server-ports.js';
+import { RuntimeBinaryMissingError } from './runtime-errors.js';
+import type { RuntimeProcess, RuntimeStartConfig } from './runtime-process.js';
 
-const PID_FILE_NAME = '.llm-server.json';
-const LOG_FILE_NAME = 'llm-server.log';
 const MAX_LOG_LINES = 100;
 const STARTUP_TIMEOUT_MINUTES = 5;
 const STARTUP_TIMEOUT_MS = STARTUP_TIMEOUT_MINUTES * 60 * 1000;
 const STARTUP_TIMEOUT_ERROR = `Модель не загрузилась за ${STARTUP_TIMEOUT_MINUTES} мин и была остановлена. Возможно, не хватает оперативной или видеопамяти.`;
 
 export interface LlmProcessManagerOptions {
-  readonly dataRoot: string;
-  readonly httpFetch: HttpFetch;
+  readonly binaryLocator: LlamaServerBinaryLocator;
+  readonly host: LlamaServerHost;
+  readonly logFile: RuntimeLogFile;
   readonly logger: LogPort;
+  readonly processRecord: RuntimeProcessRecordStore;
   readonly projectRoot: string;
 }
 
@@ -63,14 +59,12 @@ export class LlmProcessManager implements RuntimeProcess {
   private readonly projectRoot: string;
   private readonly logger: LogPort;
   private readonly binaryLocator: LlamaServerBinaryLocator;
-  private readonly launcher: LlamaServerLauncher;
-  private readonly processControl: ProcessControl;
-  private readonly healthProbe: LlamaHealthProbe;
-  private readonly recordFile: RuntimeProcessRecordFile;
+  private readonly host: LlamaServerHost;
+  private readonly processRecord: RuntimeProcessRecordStore;
   private readonly logFile: RuntimeLogFile;
   private malformedLaunchConfigPid: number | null = null;
   private disposed = false;
-  private childProcess: ChildProcess | null = null;
+  private childProcess: LaunchedLlamaServer | null = null;
   private visionProjectorPath: string | null = null;
   private listedModel: ListedModel | null = null;
   private healthPollTimer: ReturnType<typeof setInterval> | null = null;
@@ -88,16 +82,13 @@ export class LlmProcessManager implements RuntimeProcess {
     launchConfig: null,
   };
 
-  constructor({ dataRoot, httpFetch, logger, projectRoot }: LlmProcessManagerOptions) {
+  constructor({ binaryLocator, host, logFile, logger, processRecord, projectRoot }: LlmProcessManagerOptions) {
     this.projectRoot = projectRoot;
     this.logger = logger;
-    // TODO: receive the adapters from the composition root (RT-05b)
-    this.binaryLocator = createLlamaServerBinaryLocator({ projectRoot });
-    this.launcher = createNodeLlamaServerLauncher();
-    this.processControl = createNodeProcessControl({ logger });
-    this.healthProbe = createLlamaHealthProbe({ httpFetch });
-    this.recordFile = createRuntimeProcessRecordFile({ filePath: path.join(dataRoot, PID_FILE_NAME), logger });
-    this.logFile = createRuntimeLogFile({ filePath: path.join(dataRoot, 'logs', LOG_FILE_NAME), logger });
+    this.binaryLocator = binaryLocator;
+    this.host = host;
+    this.processRecord = processRecord;
+    this.logFile = logFile;
   }
 
   getEngineInfo(): RuntimeEngineInfo {
@@ -127,7 +118,7 @@ export class LlmProcessManager implements RuntimeProcess {
       return null;
     }
 
-    return this.visionProjectorPath ?? this.recordFile.read()?.mmprojPath ?? null;
+    return this.visionProjectorPath ?? this.processRecord.read()?.mmprojPath ?? null;
   }
 
   getLogs(): string[] {
@@ -164,15 +155,15 @@ export class LlmProcessManager implements RuntimeProcess {
 
     this.logFile.open();
 
-    const spawned = this.launcher.launch(binary.executablePath, buildLlamaServerArgs(config), (stream, line) => {
+    const spawned = this.host.launcher.launch(binary.executablePath, buildLlamaServerArgs(config), (stream, line) => {
       this.pushLog(stream === 'stderr' ? `[stderr] ${line}` : line);
     });
 
     this.childProcess = spawned;
-    this.state.pid = spawned.pid ?? null;
+    this.state.pid = spawned.pid;
 
     if (this.state.pid) {
-      this.recordFile.write({
+      this.processRecord.write({
         pid: this.state.pid,
         port: config.port,
         model: config.modelName,
@@ -182,19 +173,19 @@ export class LlmProcessManager implements RuntimeProcess {
       });
     }
 
-    spawned.on('error', (error) => {
+    spawned.onError((error) => {
       this.childProcess = null;
       this.setStateStatus('error', {
         error: `Не удалось запустить llama-server: ${error.message}`,
         pid: null,
       });
-      this.recordFile.remove();
+      this.processRecord.remove();
       this.cleanupTimers();
     });
 
-    spawned.on('exit', (code) => {
+    spawned.onExit((code) => {
       this.childProcess = null;
-      this.recordFile.remove();
+      this.processRecord.remove();
 
       if (this.abortedStartError !== null) {
         this.setStateStatus('error', { error: this.abortedStartError, pid: null });
@@ -226,14 +217,14 @@ export class LlmProcessManager implements RuntimeProcess {
   }
 
   async reconnect(): Promise<void> {
-    const pidFile = this.recordFile.read();
+    const pidFile = this.processRecord.read();
 
     if (!pidFile) {
       return;
     }
 
-    if (!this.processControl.isAlive(pidFile.pid)) {
-      this.recordFile.remove();
+    if (!this.host.processControl.isAlive(pidFile.pid)) {
+      this.processRecord.remove();
       return;
     }
 
@@ -247,7 +238,7 @@ export class LlmProcessManager implements RuntimeProcess {
       launchConfig: this.readPidFileLaunchConfig(pidFile),
     });
 
-    if (await this.healthProbe.isHealthy(pidFile.port, 3000)) {
+    if (await this.host.healthProbe.isHealthy(pidFile.port, 3000)) {
       this.setStateStatus('running', {
         error: null,
       });
@@ -387,7 +378,7 @@ export class LlmProcessManager implements RuntimeProcess {
     }
 
     this.healthPollTimer = setInterval(async () => {
-      if (await this.healthProbe.isHealthy(port, 2000)) {
+      if (await this.host.healthProbe.isHealthy(port, 2000)) {
         this.setStateStatus('running', {
           error: null,
         });
@@ -404,14 +395,14 @@ export class LlmProcessManager implements RuntimeProcess {
   }
 
   private getDetachedRuntimeState(): RuntimeProcessRecord | null {
-    const pidFile = this.recordFile.read();
+    const pidFile = this.processRecord.read();
 
     if (!pidFile) {
       return null;
     }
 
-    if (!this.processControl.isAlive(pidFile.pid)) {
-      this.recordFile.remove();
+    if (!this.host.processControl.isAlive(pidFile.pid)) {
+      this.processRecord.remove();
       return null;
     }
 
@@ -427,31 +418,31 @@ export class LlmProcessManager implements RuntimeProcess {
 
       await new Promise<void>((resolve) => {
         const forceKillTimer = setTimeout(() => {
-          if (proc.exitCode === null) {
-            proc.kill('SIGKILL');
+          if (!proc.hasExited()) {
+            proc.forceKill();
           }
         }, 5000);
 
-        proc.once('exit', () => {
+        proc.onExit(() => {
           clearTimeout(forceKillTimer);
           resolve();
         });
 
-        proc.kill('SIGTERM');
+        proc.terminate();
       });
     } else if (activePid) {
-      await this.processControl.kill(activePid);
+      await this.host.processControl.kill(activePid);
     } else {
-      const pidFile = this.recordFile.read();
+      const pidFile = this.processRecord.read();
 
       if (pidFile) {
-        await this.processControl.kill(pidFile.pid);
+        await this.host.processControl.kill(pidFile.pid);
       }
     }
 
     this.childProcess = null;
     this.logFile.close();
-    this.recordFile.remove();
+    this.processRecord.remove();
 
     if (this.abortedStartError !== null) {
       const error = this.abortedStartError;

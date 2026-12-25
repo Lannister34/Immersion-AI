@@ -652,7 +652,7 @@ describe('runtime control routes', () => {
   it('adopts a llama-server recorded under its bare file name and serves it under its listed name', async () => {
     const pid = 2_147_483_606;
     const port = 59_998;
-    const { app, dataRoot, http, modules, settings } = await createTestApi({ runtime: 'real' });
+    const { app, dataRoot, llamaServer, modules, settings } = await createTestApi({ runtime: 'real' });
     const modelPath = path.join(dataRoot, 'Модели', 'Автор', 'Квен-14B.gguf');
     await fs.mkdir(path.dirname(modelPath), { recursive: true });
     await fs.writeFile(modelPath, 'gguf');
@@ -661,8 +661,8 @@ describe('runtime control routes', () => {
       JSON.stringify({ pid, port, model: 'Квен-14B.gguf', modelPath }),
     );
     await settings.patch({ llmServerConfig: { modelsDirs: [path.join(dataRoot, 'Модели')] } });
-    const signals = vi.spyOn(process, 'kill').mockReturnValue(true);
-    http.on('GET', `http://127.0.0.1:${port}/health`, () => Response.json({ status: 'ok' }));
+    llamaServer.alive.add(pid);
+    llamaServer.setHealthy(port, true);
 
     await modules.runtime.reconnect();
     const endpoint = await modules.runtime.getRunningRuntimeEndpoint();
@@ -672,7 +672,8 @@ describe('runtime control routes', () => {
     expect(endpoint?.model).toBe('Автор/Квен-14B.gguf');
     expect(overview.serverStatus).toMatchObject({ model: 'Автор/Квен-14B.gguf', modelPath, pid, status: 'running' });
     expect(overview.models).toMatchObject([{ isActive: true, name: 'Автор/Квен-14B.gguf' }]);
-    expect(signals.mock.calls.every(([signalled, signal]) => signalled === pid && signal === 0)).toBe(true);
+    expect(llamaServer.launches).toEqual([]);
+    expect(llamaServer.kills).toEqual([]);
   });
 
   it('stops a running model', async () => {

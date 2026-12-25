@@ -33,6 +33,7 @@ import type { HttpFetch } from '../platform/outbound-http/http-fetch.js';
 import { createCapturingLogger } from '../test-support/capturing-logger.js';
 import { createDeferred } from '../test-support/deferred.js';
 import { FakeChatCompletionClient } from '../test-support/fake-chat-completion-client.js';
+import { FakeLlamaServerHost } from '../test-support/fake-llama-server-host.js';
 import { FakeRuntimeProcess } from '../test-support/fake-runtime-process.js';
 import { createHttpStub } from '../test-support/http-stub.js';
 import { createInMemoryUserSettings } from '../test-support/in-memory-user-settings.js';
@@ -107,6 +108,7 @@ describe('createApiDependencies', () => {
     const scenarioStore = createFileScenarioStore({ directory: path.join(projectRoot, 'сценарии'), logger });
     const userSettings = createInMemoryUserSettings();
     const runtimeProcess = new FakeRuntimeProcess({ defaultModelsDir: path.join(projectRoot, 'models') });
+    const llamaServerHost = new FakeLlamaServerHost();
     const runtimeConfig: RuntimeConfigStore = {
       merge: () => Promise.resolve(),
       read: () => ({
@@ -131,6 +133,7 @@ describe('createApiDependencies', () => {
       directoryPicker,
       generationJobs,
       httpFetch,
+      llamaServerHost,
       logger,
       lorebookStore,
       modelScanner,
@@ -156,6 +159,7 @@ describe('createApiDependencies', () => {
     expect(dependencies.lorebookStore).toBe(lorebookStore);
     expect(dependencies.scenarioStore).toBe(scenarioStore);
     expect(dependencies.userSettings).toBe(userSettings);
+    expect(dependencies.llamaServerHost).toBe(llamaServerHost);
     expect(dependencies.runtimeProcess).toBe(runtimeProcess);
     expect(dependencies.runtimeConfig).toBe(runtimeConfig);
     expect(dependencies.modelScanner).toBe(modelScanner);
@@ -178,6 +182,7 @@ describe('createApiDependencies', () => {
     expect(second.characterAvatars).not.toBe(first.characterAvatars);
     expect(second.lorebookStore).not.toBe(first.lorebookStore);
     expect(second.scenarioStore).not.toBe(first.scenarioStore);
+    expect(second.llamaServerHost).not.toBe(first.llamaServerHost);
     expect(first.runtimeProcess).toBeInstanceOf(LlmProcessManager);
     expect(second.runtimeProcess).not.toBe(first.runtimeProcess);
     expect(first.modelScanner).toBeInstanceOf(ModelDirectoryScanner);
@@ -257,10 +262,10 @@ describe('createApiDependencies', () => {
       path.join(config.dataRoot, '.llm-server.json'),
       JSON.stringify({ model: 'model.gguf', modelPath: 'model.gguf', pid: 2_147_483_646, port: 5001 }),
     );
-    vi.spyOn(process, 'kill').mockImplementation(() => {
-      throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
+    const { runtimeProcess } = createApiDependencies(config, {
+      llamaServerHost: new FakeLlamaServerHost(),
+      logger: createCapturingLogger().logger,
     });
-    const { runtimeProcess } = createApiDependencies(config, { logger: createCapturingLogger().logger });
 
     expect(runtimeProcess.getEngineInfo()).toEqual({
       defaultModelsDir: path.join(config.projectRoot, 'models'),
@@ -269,6 +274,38 @@ describe('createApiDependencies', () => {
     });
     expect(runtimeProcess.getState()).toMatchObject({ status: 'idle', pid: null });
     await expect(fs.stat(path.join(config.dataRoot, '.llm-server.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('runs llama-server through the overridden host and keeps its PID file and log in the configured data root', async () => {
+    const config = await claimConfig();
+    const executablePath = path.join(config.projectRoot, 'bin', 'llama-server');
+    const modelPath = path.join(config.projectRoot, 'models', 'Квен.gguf');
+    await fs.mkdir(path.dirname(executablePath), { recursive: true });
+    await fs.writeFile(executablePath, '');
+    const llamaServerHost = new FakeLlamaServerHost();
+    const { runtimeProcess } = createApiDependencies(config, {
+      llamaServerHost,
+      logger: createCapturingLogger().logger,
+    });
+    onTestFinished(() => runtimeProcess.dispose());
+
+    await runtimeProcess.start({
+      contextSize: 8192,
+      flashAttention: false,
+      gpuLayers: 0,
+      modelName: 'Квен.gguf',
+      modelPath,
+      port: 59_997,
+      threads: 0,
+    });
+
+    expect(llamaServerHost.launches).toEqual([expect.objectContaining({ executablePath, pid: 900_001 })]);
+    const pidFile: unknown = JSON.parse(await fs.readFile(path.join(config.dataRoot, '.llm-server.json'), 'utf8'));
+    expect(pidFile).toMatchObject({ modelPath, pid: 900_001, port: 59_997 });
+    await expect
+      .poll(() => fs.stat(path.join(config.dataRoot, 'logs', 'llm-server.log')).catch(() => null))
+      .not.toBeNull();
+    await runtimeProcess.stop();
   });
 
   it('counts tokens on the running server without reading the stored runtime config, which the runtime routes read', async () => {

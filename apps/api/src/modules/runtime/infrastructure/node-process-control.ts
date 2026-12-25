@@ -1,11 +1,7 @@
 import { execSync } from 'node:child_process';
 
 import type { LogPort } from '../../../platform/logging/log-port.js';
-
-export interface ProcessControl {
-  isAlive(pid: number): boolean;
-  kill(pid: number): Promise<void>;
-}
+import type { OsProcessControl } from '../application/llama-server-ports.js';
 
 export interface NodeProcessControlOptions {
   readonly logger: LogPort;
@@ -20,7 +16,7 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
-export function createNodeProcessControl({ logger }: NodeProcessControlOptions): ProcessControl {
+export function createNodeProcessControl({ logger }: NodeProcessControlOptions): OsProcessControl {
   return {
     isAlive: isProcessAlive,
     async kill(pid) {

@@ -20,6 +20,7 @@
   },
   "plugins": [
     "./packages/tooling/src/lint-plugins/form-field-autocomplete-off.grit",
+    "./packages/tooling/src/lint-plugins/process-env-by-name.grit",
     "./packages/tooling/src/lint-plugins/settled-wait-only.grit"
   ],
   "formatter": {
