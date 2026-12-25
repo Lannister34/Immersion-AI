@@ -200,12 +200,13 @@ export function parseSamplingDraft(draft: SamplingOverridesDraft): SamplingDraft
   const parsed = ChatSamplingOverridesDtoSchema.safeParse(candidate);
 
   if (!parsed.success) {
-    const failedKey = ChatSamplingOverridesDtoSchema.keyof().safeParse(parsed.error.issues[0]?.path[0]);
+    for (const issue of parsed.error.issues) {
+      const failedKey = ChatSamplingOverridesDtoSchema.keyof().safeParse(issue.path[0]);
 
-    return {
-      errors: failedKey.success ? { [failedKey.data]: 'Недопустимое значение' } : {},
-      overrides: null,
-    };
+      if (failedKey.success) errors[failedKey.data] = 'Недопустимое значение';
+    }
+
+    return { errors, overrides: null };
   }
 
   return { errors: {}, overrides: parsed.data };

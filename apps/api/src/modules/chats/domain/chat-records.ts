@@ -1,4 +1,5 @@
 import type { ReplyTokenLimit } from '@immersion/contracts/fields';
+import type { ContextTrimStrategy } from '@immersion/contracts/settings';
 
 import type { ChatMessageAttachmentRecord } from './chat-attachment-record.js';
 
@@ -93,7 +94,7 @@ export interface AppendChatMessageInput {
   stoppedAtTokenLimit?: boolean;
 }
 
-export type ChatContextTrimStrategyRecord = 'trim_middle' | 'trim_start';
+export type ChatContextTrimStrategyRecord = ContextTrimStrategy;
 
 export interface ChatSamplingOverridesRecord {
   contextTrimStrategy: ChatContextTrimStrategyRecord | null;

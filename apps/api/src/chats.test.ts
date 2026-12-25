@@ -226,7 +226,7 @@ describe('chat routes', () => {
     });
   });
 
-  it('rejects an invalid generation-settings payload with 400 validation_error', async () => {
+  it('rejects a chat topP above 1 with 400 validation_error', async () => {
     const { app } = api();
     const createResponse = await app.inject({
       method: 'POST',
@@ -246,7 +246,7 @@ describe('chat routes', () => {
         systemPrompt: null,
         sampling: {
           contextTrimStrategy: null,
-          maxContextLength: 0,
+          maxContextLength: null,
           maxTokens: null,
           minP: null,
           presencePenalty: null,
@@ -254,7 +254,7 @@ describe('chat routes', () => {
           repeatPenaltyRange: null,
           temperature: null,
           topK: null,
-          topP: null,
+          topP: 5,
         },
       },
     });
@@ -595,7 +595,10 @@ describe('chat routes', () => {
       ['an empty stored sampler_preset_id', { sampler_preset_id: '', system_prompt: 'Коротко.' }],
       [
         'out-of-range stored sampling overrides',
-        { sampling: { max_context_length: 0, temperature: 'тепло', top_k: -1 }, system_prompt: 'Коротко.' },
+        {
+          sampling: { max_context_length: -1, temperature: 'тепло', top_k: -1, top_p: 5 },
+          system_prompt: 'Коротко.',
+        },
       ],
     ])('opens a chat with %s', async (_name, generationSettings) => {
       await writeGenericChatFile('degraded', [storedHeader(generationSettings), firstMessage]);

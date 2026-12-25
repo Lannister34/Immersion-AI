@@ -14,7 +14,6 @@ import {
   LOREBOOK_ENTRY_KEY_MAX_COUNT,
   LOREBOOK_ENTRY_KEY_MAX_LENGTH,
   LOREBOOK_NAME_MAX_LENGTH,
-  ReplyTokenLimitSchema,
   SCENARIO_FIELD_MAX_LENGTH,
   TAG_LIST_MAX_COUNT,
   TAG_MAX_LENGTH,
@@ -22,6 +21,11 @@ import {
 import { ApiProblemSchema } from '../problems/index.js';
 import { ProviderModeSchema, ProviderTypeSchema } from '../providers/settings.js';
 import { RuntimeContextSizeSchema, RuntimeServerStatusSchema } from '../runtime/overview.js';
+import {
+  ProviderSamplingParametersSchema,
+  SamplingOverrideFlagsSchema,
+  SamplingParametersSchema,
+} from '../settings/sampling.js';
 
 export const GenerationReadinessStatusSchema = z.enum(['blocked', 'ready']);
 export type GenerationReadinessStatus = z.infer<typeof GenerationReadinessStatusSchema>;
@@ -135,41 +139,6 @@ export const ChatReplyPromptPreviewMessageSchema = z.object({
 });
 export type ChatReplyPromptPreviewMessage = z.infer<typeof ChatReplyPromptPreviewMessageSchema>;
 
-export const ChatReplyPromptPreviewSamplingSchema = z.object({
-  contextTrimStrategy: z.enum(['trim_middle', 'trim_start']),
-  maxContextLength: z.number().int().nonnegative(),
-  maxTokens: ReplyTokenLimitSchema,
-  minP: z.number().nonnegative(),
-  presencePenalty: z.number(),
-  repeatPenalty: z.number().nonnegative(),
-  repeatPenaltyRange: z.number().int().nonnegative(),
-  temperature: z.number().nonnegative(),
-  topK: z.number().int().nonnegative(),
-  topP: z.number().nonnegative(),
-});
-export type ChatReplyPromptPreviewSampling = z.infer<typeof ChatReplyPromptPreviewSamplingSchema>;
-
-export const ChatReplyPromptPreviewProviderSamplingSchema = ChatReplyPromptPreviewSamplingSchema.omit({
-  contextTrimStrategy: true,
-  maxContextLength: true,
-  maxTokens: true,
-});
-export type ChatReplyPromptPreviewProviderSampling = z.infer<typeof ChatReplyPromptPreviewProviderSamplingSchema>;
-
-export const ChatReplyPromptPreviewOverrideFlagsSchema = z.object({
-  contextTrimStrategy: z.boolean(),
-  maxContextLength: z.boolean(),
-  maxTokens: z.boolean(),
-  minP: z.boolean(),
-  presencePenalty: z.boolean(),
-  repeatPenalty: z.boolean(),
-  repeatPenaltyRange: z.boolean(),
-  temperature: z.boolean(),
-  topK: z.boolean(),
-  topP: z.boolean(),
-});
-export type ChatReplyPromptPreviewOverrideFlags = z.infer<typeof ChatReplyPromptPreviewOverrideFlagsSchema>;
-
 export const ChatReplyPromptPreviewSourceSchema = z.object({
   kind: z.enum(['chat-override', 'character-override', 'settings-template', 'default-template']),
 });
@@ -231,14 +200,14 @@ export const ChatReplyPromptPreviewResponseSchema = z.object({
     trimmedMessageCount: z.number().int().nonnegative(),
   }),
   effectiveSettings: z.object({
-    appliedChatOverrides: ChatReplyPromptPreviewOverrideFlagsSchema,
+    appliedChatOverrides: SamplingOverrideFlagsSchema,
     ignoredChatSamplerPresetId: z.string().nullable(),
     modelBindingPresetId: z.string().nullable(),
     modelName: z.string().nullable(),
     samplerPresetId: z.string().min(1),
     samplerPresetName: z.string().min(1),
     samplerPresetSource: z.enum(['active_preset', 'chat_preset', 'model_binding']),
-    sampling: ChatReplyPromptPreviewSamplingSchema,
+    sampling: SamplingParametersSchema,
   }),
   provider: z.object({
     contextSize: z.number().int().positive().nullable(),
@@ -248,7 +217,7 @@ export const ChatReplyPromptPreviewResponseSchema = z.object({
   request: z.object({
     maxTokens: z.number().int().positive().nullable(),
     messages: z.array(ChatReplyPromptPreviewMessageSchema),
-    sampling: ChatReplyPromptPreviewProviderSamplingSchema,
+    sampling: ProviderSamplingParametersSchema,
   }),
 });
 export type ChatReplyPromptPreviewResponse = z.infer<typeof ChatReplyPromptPreviewResponseSchema>;

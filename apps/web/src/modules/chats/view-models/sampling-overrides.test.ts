@@ -1,9 +1,6 @@
-import {
-  ChatContextTrimStrategySchema,
-  type ChatSamplingOverridesDto,
-  ChatSamplingOverridesDtoSchema,
-} from '@immersion/contracts/chats';
+import { type ChatSamplingOverridesDto, ChatSamplingOverridesDtoSchema } from '@immersion/contracts/chats';
 import { ReplyTokenLimitSchema } from '@immersion/contracts/fields';
+import { ContextTrimStrategySchema } from '@immersion/contracts/settings';
 import { describe, expect, it } from 'vitest';
 
 import { numberLimitsOf } from '../../../shared/lib/schema-limits';
@@ -98,7 +95,7 @@ describe('chat sampling fields', () => {
   it('the trim select offers exactly the strategies a chat can override with', () => {
     const offered = CONTEXT_TRIM_FIELD.options.map((option) => option.value);
 
-    expect([...offered].sort()).toEqual([...ChatContextTrimStrategySchema.options].sort());
+    expect([...offered].sort()).toEqual([...ContextTrimStrategySchema.options].sort());
   });
 });
 
@@ -262,6 +259,33 @@ describe('parseSamplingDraft', () => {
     const result = parseSamplingDraft({ ...createEmptySamplingDraft(), maxContextLength: '65536' });
 
     expect(result.overrides?.maxContextLength).toBe(65536);
+  });
+
+  it('a topP above 1 typed by hand is a field error, not a save', () => {
+    const typed = { ...createEmptySamplingDraft(), temperature: '0.7' };
+
+    expect(parseSamplingDraft({ ...typed, topP: '1' }).overrides).toMatchObject({ temperature: 0.7, topP: 1 });
+    for (const topP of ['5', '1,01']) {
+      expect(parseSamplingDraft({ ...typed, topP })).toEqual({
+        errors: { topP: 'Недопустимое значение' },
+        overrides: null,
+      });
+    }
+  });
+
+  it('marks every field above its limit, not only the first', () => {
+    const result = parseSamplingDraft({ ...createEmptySamplingDraft(), temperature: '99', topK: '40', topP: '5' });
+
+    expect(result).toEqual({
+      errors: { temperature: 'Недопустимое значение', topP: 'Недопустимое значение' },
+      overrides: null,
+    });
+  });
+
+  it('accepts a context of 0, which a preset may hold too', () => {
+    expect(
+      parseSamplingDraft({ ...createEmptySamplingDraft(), maxContextLength: '0' }).overrides?.maxContextLength,
+    ).toBe(0);
   });
 
   it('reports a value only the contract rejects as invalid on its own field', () => {
