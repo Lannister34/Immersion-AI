@@ -100,4 +100,17 @@ describe('PromptLibraryScreen', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Файл больше 512 КБ — это не похоже на промпт.');
     expect(requests.filter((request) => request.method === 'POST')).toEqual([]);
   });
+
+  it('finds a prompt by the start of its text, which is all the list holds of it', async () => {
+    serve();
+    await renderWithProviders(<PromptLibraryScreen chatStarter={STARTER} />);
+    await screen.findByText('Гейм-мастер по картинке');
+    const search = screen.getByPlaceholderText('Имя или начало текста…');
+
+    fireEvent.change(search, { target: { value: 'ВСТРОЕННЫЙ' } });
+    expect(screen.getByText('Гейм-мастер по картинке')).toBeDefined();
+
+    fireEvent.change(search, { target: { value: 'детектив' } });
+    expect(screen.getByText('Поиск не дал совпадений по имени или началу текста.')).toBeDefined();
+  });
 });

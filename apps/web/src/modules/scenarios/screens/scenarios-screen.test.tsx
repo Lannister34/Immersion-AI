@@ -1,3 +1,4 @@
+import type { ScenarioSummaryDto } from '@immersion/contracts/scenarios';
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
@@ -64,5 +65,62 @@ describe('ScenariosScreen import', () => {
 
     expect(await screen.findByText('Не удалось прочитать файл сценария: нужен JSON-объект сценария.')).toBeDefined();
     expect(server.importRequests()).toBe(0);
+  });
+});
+
+describe('ScenariosScreen filters', () => {
+  const harbour: ScenarioSummaryDto = {
+    concept: 'Контрабанда в порту.',
+    createdAt: null,
+    id: 'harbour.json',
+    name: 'Ночь 10',
+    preview: 'Контрабанда в порту.',
+    tags: ['нуар', 'море'],
+    updatedAt: '2026-10-02T09:00:00.000Z',
+  };
+  const forest: ScenarioSummaryDto = {
+    ...harbour,
+    concept: null,
+    id: 'forest.json',
+    name: 'Ночь 2',
+    preview: null,
+    tags: ['море'],
+  };
+
+  function shownNames(): (string | null)[] {
+    return screen.queryAllByText(/^Ночь /u).map((element) => element.textContent);
+  }
+
+  async function renderScenarios() {
+    stubFetch().mockImplementation(async () => Response.json({ items: [harbour, forest] }));
+    await renderWithProviders(<ScenariosScreen />);
+    await screen.findByText('Ночь 10');
+  }
+
+  it('finds a scenario by its concept, which the search promises', async () => {
+    await renderScenarios();
+
+    fireEvent.change(screen.getByPlaceholderText('Имя, концепт, тег…'), { target: { value: 'контрабанда' } });
+
+    expect(shownNames()).toEqual(['Ночь 10']);
+  });
+
+  it('narrows the list by a pressed tag until it is pressed again', async () => {
+    await renderScenarios();
+    const tag = screen.getByRole('button', { name: 'нуар 1' });
+
+    fireEvent.click(tag);
+    expect(shownNames()).toEqual(['Ночь 10']);
+
+    fireEvent.click(tag);
+    expect(shownNames()).toEqual(['Ночь 10', 'Ночь 2']);
+  });
+
+  it('orders by name with numbers by value', async () => {
+    await renderScenarios();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Активность ↓' }));
+
+    expect(shownNames()).toEqual(['Ночь 2', 'Ночь 10']);
   });
 });
