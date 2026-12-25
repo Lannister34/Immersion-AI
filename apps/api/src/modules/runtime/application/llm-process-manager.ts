@@ -7,6 +7,7 @@ import {
   type RuntimeStatusSnapshot,
 } from '@immersion/contracts/runtime';
 
+import type { SerialQueue } from '../../../platform/concurrency/serial-queue.js';
 import { settlesWithin } from '../../../platform/concurrency/settles-within.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { buildLlamaServerArgs } from '../domain/llama-server-args.js';
@@ -17,7 +18,9 @@ import {
   type RuntimeLaunch,
   type RuntimeLifecycle,
   type RuntimeLifecycleEvent,
+  servesLaunch,
   toRuntimeStatusSnapshot,
+  toStatusBeforeAwaitedStop,
   trackedPid,
   transitionRuntimeLifecycle,
 } from '../domain/runtime-lifecycle.js';
@@ -31,7 +34,11 @@ import type {
 } from './llama-server-ports.js';
 import { RuntimeBinaryMissingError } from './runtime-errors.js';
 import type { RuntimeProcess, RuntimeStartConfig } from './runtime-process.js';
-import { type RecordedProcessVerification, verifyRecordedProcess } from './verify-recorded-process.js';
+import {
+  type DroppedRecordReason,
+  type RecordedProcessVerification,
+  verifyRecordedProcess,
+} from './verify-recorded-process.js';
 
 const MAX_LOG_LINES = 100;
 const STARTUP_TIMEOUT_MINUTES = 5;
@@ -40,7 +47,7 @@ const STOP_ANSWER_MS = 5_000;
 const FORCE_KILL_DELAY_MS = 5_000;
 const KILL_CONFIRMATION_MS = 3_000;
 const LIVENESS_CHECK_MS = 2_000;
-const KILLED_LIVENESS_CHECK_MS = 100;
+const SIGNALLED_LIVENESS_CHECK_MS = 100;
 
 export interface LlmProcessManagerOptions {
   readonly binaryLocator: LlamaServerBinaryLocator;
@@ -51,6 +58,8 @@ export interface LlmProcessManagerOptions {
   readonly processRecord: RuntimeProcessRecordStore;
   readonly projectRoot: string;
 }
+
+type AdoptedExitCause = 'signalled' | 'unprompted';
 
 type AdoptionOutcome = 'adopted' | 'nothing-to-adopt' | 'unverifiable';
 
@@ -100,6 +109,7 @@ export class LlmProcessManager implements RuntimeProcess {
   private adoptedRecord: RuntimeProcessRecord | null = null;
   private adoption: Promise<AdoptionOutcome> | null = null;
   private ending: Promise<void> | null = null;
+  private stopsAwaitingTurn = 0;
   private healthPollTimer: ReturnType<typeof setInterval> | null = null;
   private startTimeout: ReturnType<typeof setTimeout> | null = null;
   private livenessTimer: ReturnType<typeof setInterval> | null = null;
@@ -136,7 +146,9 @@ export class LlmProcessManager implements RuntimeProcess {
   }
 
   getState(): RuntimeStatusSnapshot {
-    return toRuntimeStatusSnapshot(this.lifecycle);
+    const snapshot = toRuntimeStatusSnapshot(this.lifecycle);
+
+    return this.stopsAwaitingTurn > 0 ? toStatusBeforeAwaitedStop(snapshot) : snapshot;
   }
 
   renameModel(modelPath: string, modelName: string): void {
@@ -156,9 +168,26 @@ export class LlmProcessManager implements RuntimeProcess {
       return;
     }
 
-    const adoption = await this.requestStop();
+    const launch = toRequestedLaunch(config);
+    const adoption = this.lifecycle.status === 'error' ? 'nothing-to-adopt' : await this.adoptRecordedProcess();
 
-    if (adoption === 'unverifiable' || trackedPid(this.lifecycle) !== null || this.disposal.signal.aborted) {
+    if (adoption === 'unverifiable') {
+      return;
+    }
+
+    if (this.alreadyServes(launch)) {
+      this.renameModel(launch.modelPath, launch.modelName);
+
+      if (adoption === 'adopted') {
+        await this.followAdoptedStartup();
+      }
+
+      return;
+    }
+
+    const stopOutcome = await this.requestStop({ isJustVerified: adoption === 'adopted' });
+
+    if (stopOutcome === 'unverifiable' || trackedPid(this.lifecycle) !== null || this.disposal.signal.aborted) {
       return;
     }
 
@@ -168,24 +197,67 @@ export class LlmProcessManager implements RuntimeProcess {
       throw new RuntimeBinaryMissingError();
     }
 
-    await this.launch(binary.executablePath, config);
+    await this.launch(binary.executablePath, config, launch);
   }
 
-  async stop(): Promise<void> {
+  async stop(turns: SerialQueue): Promise<void> {
     if (this.disposal.signal.aborted) {
       return;
     }
 
-    const stopping = this.requestStop();
+    this.stopsAwaitingTurn += 1;
+    const stopping = turns.run(() => this.takeStopTurn());
 
     if (await settlesWithin(stopping, { signal: this.disposal.signal, timeoutMs: STOP_ANSWER_MS })) {
       await stopping;
+      return;
     }
+
+    stopping.catch((error: unknown) => {
+      this.logger.error({ err: error }, 'llm-process: a stop failed after it had been answered');
+    });
   }
 
   async reconnect(): Promise<void> {
     await this.adoptRecordedProcess();
+    await this.followAdoptedStartup();
+  }
 
+  waitUntilSettled(): Promise<RuntimeStatusSnapshot> {
+    if (isSettled(this.lifecycle) || this.disposal.signal.aborted) {
+      return Promise.resolve(toRuntimeStatusSnapshot(this.lifecycle));
+    }
+
+    return new Promise((resolve) => {
+      this.settleWaiters.push(resolve);
+    });
+  }
+
+  dispose(): void {
+    this.disposal.abort();
+    this.stopWatchingStartup();
+    this.stopWatchingLiveness();
+    this.logFile.close();
+    this.releaseSettleWaiters();
+  }
+
+  private async takeStopTurn(): Promise<void> {
+    this.stopsAwaitingTurn -= 1;
+
+    if (!this.disposal.signal.aborted) {
+      await this.requestStop();
+    }
+  }
+
+  private alreadyServes(launch: RuntimeLaunch): boolean {
+    if (this.adoptedRecord !== null) {
+      this.noticeAdoptedExit(this.adoptedRecord.pid, 'unprompted');
+    }
+
+    return servesLaunch(this.lifecycle, launch);
+  }
+
+  private async followAdoptedStartup(): Promise<void> {
     if (this.adoptedRecord === null || this.lifecycle.status !== 'starting') {
       return;
     }
@@ -200,24 +272,6 @@ export class LlmProcessManager implements RuntimeProcess {
     if (this.lifecycle.status === 'starting' && this.lifecycle.pid === pid) {
       this.watchStartup(pid, port);
     }
-  }
-
-  waitUntilSettled(): Promise<RuntimeStatusSnapshot> {
-    if (isSettled(this.lifecycle) || this.disposal.signal.aborted) {
-      return Promise.resolve(this.getState());
-    }
-
-    return new Promise((resolve) => {
-      this.settleWaiters.push(resolve);
-    });
-  }
-
-  dispose(): void {
-    this.disposal.abort();
-    this.stopWatchingStartup();
-    this.stopWatchingLiveness();
-    this.logFile.close();
-    this.releaseSettleWaiters();
   }
 
   private dispatch(event: RuntimeLifecycleEvent): void {
@@ -272,12 +326,11 @@ export class LlmProcessManager implements RuntimeProcess {
 
   private releaseSettleWaiters(): void {
     for (const resolve of this.settleWaiters.splice(0)) {
-      resolve(this.getState());
+      resolve(toRuntimeStatusSnapshot(this.lifecycle));
     }
   }
 
-  private async launch(executablePath: string, config: RuntimeStartConfig): Promise<void> {
-    const launch = toRequestedLaunch(config);
+  private async launch(executablePath: string, config: RuntimeStartConfig, launch: RuntimeLaunch): Promise<void> {
     this.logBuffer.length = 0;
     this.dispatch({ launch, type: 'launch-requested' });
     this.logFile.open();
@@ -369,6 +422,7 @@ export class LlmProcessManager implements RuntimeProcess {
     }
 
     if (!this.host.processControl.isAlive(record.pid)) {
+      this.logDroppedRecord(record.pid, 'no-such-process');
       void this.processRecord.remove();
       return Promise.resolve('nothing-to-adopt');
     }
@@ -392,7 +446,7 @@ export class LlmProcessManager implements RuntimeProcess {
       case 'verified':
         this.adoptedRecord = verification.record;
         this.dispatch({ pid, type: 'recorded-process-verified' });
-        this.watchLiveness(pid, LIVENESS_CHECK_MS);
+        this.watchLiveness(pid, 'unprompted');
         void this.completeRecord(record, verification.record);
         return 'adopted';
 
@@ -418,7 +472,7 @@ export class LlmProcessManager implements RuntimeProcess {
     });
 
     if (verification.kind === 'another-process') {
-      this.logger.warn({ pid }, 'llm-process: the recorded process is not our llama-server; it is left alone');
+      this.logDroppedRecord(pid, verification.reason);
     } else if (verification.kind === 'unverifiable' && !signal.aborted) {
       this.logger.warn(
         { err: verification.cause, pid },
@@ -427,6 +481,10 @@ export class LlmProcessManager implements RuntimeProcess {
     }
 
     return verification;
+  }
+
+  private logDroppedRecord(pid: number, reason: DroppedRecordReason): void {
+    this.logger.warn({ pid, reason }, 'llm-process: dropped the record of a llama-server without signalling its PID');
   }
 
   private async completeRecord(stored: RuntimeProcessRecord, verified: RuntimeProcessRecord): Promise<void> {
@@ -470,13 +528,13 @@ export class LlmProcessManager implements RuntimeProcess {
     return null;
   }
 
-  private async requestStop(): Promise<AdoptionOutcome> {
+  private async requestStop({ isJustVerified } = { isJustVerified: false }): Promise<AdoptionOutcome> {
     const adopting = this.adoptRecordedProcess();
     this.dispatch({ type: 'stop-requested' });
     const adoption = await adopting;
 
     if (adoption !== 'unverifiable') {
-      await this.endTrackedProcess({ isJustVerified: adoption === 'adopted' });
+      await this.endTrackedProcess({ isJustVerified: isJustVerified || adoption === 'adopted' });
     }
 
     return adoption;
@@ -528,7 +586,7 @@ export class LlmProcessManager implements RuntimeProcess {
     }
 
     if (verification === 'another-process') {
-      this.dispatch({ code: null, pid, type: 'exited' });
+      this.dispatch({ pid, type: 'lost' });
       return;
     }
 
@@ -537,15 +595,15 @@ export class LlmProcessManager implements RuntimeProcess {
       return;
     }
 
+    this.watchLiveness(pid, 'signalled');
     await this.sendSignal(pid, () => this.host.processControl.kill(pid));
-    this.noticeAdoptedExit(pid);
-    this.watchLiveness(pid, KILLED_LIVENESS_CHECK_MS);
+    this.noticeAdoptedExit(pid, 'signalled');
 
     if ((await settlesWithin(ended, { signal, timeoutMs: KILL_CONFIRMATION_MS })) || signal.aborted) {
       return;
     }
 
-    this.watchLiveness(pid, LIVENESS_CHECK_MS);
+    this.watchLiveness(pid, 'unprompted');
     this.reportFailedStop(pid);
   }
 
@@ -568,20 +626,23 @@ export class LlmProcessManager implements RuntimeProcess {
     }
   }
 
-  private noticeAdoptedExit(pid: number): void {
+  private noticeAdoptedExit(pid: number, cause: AdoptedExitCause): void {
     if (!this.host.processControl.isAlive(pid)) {
-      this.dispatch({ code: null, pid, type: 'exited' });
+      this.dispatch(cause === 'signalled' ? { code: null, pid, type: 'exited' } : { pid, type: 'lost' });
     }
   }
 
-  private watchLiveness(pid: number, intervalMs: number): void {
+  private watchLiveness(pid: number, cause: AdoptedExitCause): void {
     this.stopWatchingLiveness();
 
     if (this.disposal.signal.aborted || trackedPid(this.lifecycle) !== pid) {
       return;
     }
 
-    this.livenessTimer = setInterval(() => this.noticeAdoptedExit(pid), intervalMs);
+    this.livenessTimer = setInterval(
+      () => this.noticeAdoptedExit(pid, cause),
+      cause === 'signalled' ? SIGNALLED_LIVENESS_CHECK_MS : LIVENESS_CHECK_MS,
+    );
   }
 
   private stopWatchingLiveness(): void {

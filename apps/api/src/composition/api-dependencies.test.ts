@@ -28,6 +28,7 @@ import { UserSettingsFile } from '../modules/settings/index.js';
 import type { Clock } from '../platform/clock/clock.js';
 import { systemClock } from '../platform/clock/system-clock.js';
 import { createKeyedSerialQueue } from '../platform/concurrency/keyed-serial-queue.js';
+import { createSerialQueue } from '../platform/concurrency/serial-queue.js';
 import { globalHttpFetch } from '../platform/outbound-http/global-http-fetch.js';
 import type { HttpFetch } from '../platform/outbound-http/http-fetch.js';
 import { createCapturingLogger } from '../test-support/capturing-logger.js';
@@ -306,7 +307,7 @@ describe('createApiDependencies', () => {
     await expect
       .poll(() => fs.stat(path.join(config.dataRoot, 'logs', 'llm-server.log')).catch(() => null))
       .not.toBeNull();
-    await runtimeProcess.stop();
+    await runtimeProcess.stop(createSerialQueue());
   });
 
   it('counts tokens on the running server without reading the stored runtime config, which the runtime routes read', async () => {

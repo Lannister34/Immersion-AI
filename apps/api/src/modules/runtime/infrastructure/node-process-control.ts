@@ -34,14 +34,14 @@ function signalUnlessGone(pid: number, signal: 'SIGKILL' | 'SIGTERM'): void {
 }
 
 async function endWindowsProcess(pid: number, commandRunner: CommandRunner): Promise<void> {
-  const { exitCode } = await commandRunner('taskkill', ['/PID', String(pid), '/F'], {
+  const { exitCode, stderr } = await commandRunner('taskkill', ['/PID', String(pid), '/F'], {
     input: '',
     signal: new AbortController().signal,
     timeoutMs: TASKKILL_TIMEOUT_MS,
   });
 
   if (exitCode !== 0 && exitCode !== TASKKILL_PROCESS_NOT_FOUND) {
-    throw new Error(`taskkill exited with code ${exitCode}`);
+    throw new Error(`taskkill exited with code ${exitCode}: ${stderr.trim()}`);
   }
 }
 

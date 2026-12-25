@@ -7,7 +7,9 @@ import {
   type RuntimeLaunch,
   type RuntimeLifecycle,
   type RuntimeLifecycleEvent,
+  servesLaunch,
   toRuntimeStatusSnapshot,
+  toStatusBeforeAwaitedStop,
   trackedPid,
   transitionRuntimeLifecycle,
 } from './runtime-lifecycle.js';
@@ -139,6 +141,59 @@ describe('runtime lifecycle', () => {
     });
   });
 
+  it('says that a timed-out model ended by itself, not that it was stopped, when its process is found gone', () => {
+    expect(toRuntimeStatusSnapshot(stateAfter(...TIMED_OUT, { pid: PID, type: 'lost' }))).toEqual({
+      ...LAUNCH_SNAPSHOT,
+      error: `Модель не загрузилась за 5 мин: её процесс (${PID}) уже завершился сам. Возможно, не хватает оперативной или видеопамяти.`,
+      pid: null,
+      status: 'error',
+    });
+  });
+
+  it.each([
+    ['idle, after a stop', STOPPING, { error: null, status: 'idle' }],
+    ['an error, while it ran', RUNNING, { error: 'llama-server завершился с кодом неизвестно', status: 'error' }],
+    ['the failed stop it had survived', FAILED_STOP, { error: `Не удалось остановить llama-server (процесс ${PID})` }],
+  ] as const)('reports a process found gone as %s', (_outcome, events, reported) => {
+    const lost = stateAfter(...events, { pid: PID, type: 'lost' });
+
+    expect(toRuntimeStatusSnapshot(lost)).toMatchObject(reported);
+    expect(trackedPid(lost)).toBeNull();
+  });
+
+  it('serves a launch only while a process starts or runs with every setting of it, under any name', () => {
+    const sameUnderAnotherName = { ...LAUNCH, modelName: 'Модель.gguf' };
+    const unknownSettings = { ...LAUNCH, launchConfig: null };
+
+    expect(servesLaunch(stateAfter(...STARTED), sameUnderAnotherName)).toBe(true);
+    expect(servesLaunch(stateAfter(...RUNNING), sameUnderAnotherName)).toBe(true);
+    expect(servesLaunch(stateAfter(...RUNNING), { ...LAUNCH, modelPath: 'd:\\Модели\\Гемма\\Модель.gguf' })).toBe(
+      false,
+    );
+    expect(servesLaunch(stateAfter(...RUNNING), unknownSettings)).toBe(false);
+    expect(
+      servesLaunch(
+        stateAfter({ ...FOUND, launch: unknownSettings }, { pid: PID, type: 'recorded-process-verified' }),
+        unknownSettings,
+      ),
+    ).toBe(false);
+
+    for (const events of [[], [FOUND], STARTED.slice(0, 1), STOPPING, CRASHED, TIMED_OUT, FAILED_STOP]) {
+      expect(servesLaunch(stateAfter(...events), LAUNCH)).toBe(false);
+    }
+  });
+
+  it('shows a state a stop waits behind as stopping, but keeps an error with its message', () => {
+    for (const events of [[], STARTED, RUNNING]) {
+      const snapshot = toRuntimeStatusSnapshot(stateAfter(...events));
+
+      expect(toStatusBeforeAwaitedStop(snapshot)).toEqual({ ...snapshot, status: 'stopping' });
+    }
+
+    const failed = toRuntimeStatusSnapshot(stateAfter(...CRASHED));
+    expect(toStatusBeforeAwaitedStop(failed)).toEqual(failed);
+  });
+
   it('keeps tracking a process whose stop failed, so the next stop signals it again', () => {
     const failed = stateAfter(...FAILED_STOP);
 
@@ -228,7 +283,7 @@ describe('runtime lifecycle', () => {
 
     expect(toRuntimeStatusSnapshot(unverifiable)).toEqual({
       ...LAUNCH_SNAPSHOT,
-      error: expect.stringContaining(`Не удалось проверить, что процесс ${PID}`),
+      error: `Не удалось проверить, что процесс ${PID} — это llama-server, запущенный раньше. Его модель может занимать память; запуск и остановка повторят проверку. Если она снова не удастся, найдите процесс ${PID} в диспетчере задач и, если это llama-server, завершите его вручную.`,
       pid: null,
       status: 'error',
     });
@@ -274,6 +329,7 @@ describe('runtime lifecycle', () => {
 
   it.each([
     ['exit', { code: 1, pid: LATER_PID, type: 'exited' }],
+    ['loss', { pid: LATER_PID, type: 'lost' }],
     ['health', { pid: LATER_PID, type: 'became-healthy' }],
     ['startup timeout', { pid: LATER_PID, timeoutMinutes: 5, type: 'startup-timed-out' }],
     ['failed stop', { pid: LATER_PID, type: 'stop-failed' }],
