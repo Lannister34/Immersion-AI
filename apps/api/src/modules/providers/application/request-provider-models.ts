@@ -10,6 +10,7 @@ const connectionIssueCodes: Record<ProviderTargetIssue, ProviderConnectionIssueC
   api_key_missing: 'provider_api_key_missing',
   builtin_not_running: 'builtin_runtime_not_running',
   url_invalid: 'provider_url_invalid',
+  url_login_unsupported: 'provider_url_login_unsupported',
   url_missing: 'provider_url_missing',
 };
 

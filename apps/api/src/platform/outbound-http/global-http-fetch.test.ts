@@ -16,4 +16,20 @@ describe('globalHttpFetch', () => {
     ]);
     expect(await response.json()).toEqual({ choices: [{ message: { content: 'Привет' } }] });
   });
+
+  it.each([
+    'http://writer:hunter2@127.0.0.1:59998/v1/models',
+    'http://writer@127.0.0.1:59998/v1/models',
+    'http://:hunter2@127.0.0.1:59998/v1/models',
+  ])('cannot build a request for %s: fetch refuses a url with a login before it connects, and quotes it', async (url) => {
+    const refusal = await globalHttpFetch(url, {}).catch((error: unknown) => error);
+
+    expect(refusal).toBeInstanceOf(TypeError);
+    expect(refusal).toMatchObject({ message: expect.stringMatching(/includes credentials/u) });
+    expect(String(refusal)).toContain(url);
+  });
+
+  it('builds a request for a url whose login and password are both empty', () => {
+    expect(new Request('http://:@127.0.0.1:59998/v1/models').url).toBe('http://127.0.0.1:59998/v1/models');
+  });
 });

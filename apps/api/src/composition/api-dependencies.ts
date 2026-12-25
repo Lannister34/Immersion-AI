@@ -93,7 +93,9 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
       logger,
       queue: createSerialQueue(),
     });
-  const llamaServerHost = overrides.llamaServerHost ?? createNodeLlamaServerHost({ httpFetch, logger });
+  const llamaServerHost =
+    overrides.llamaServerHost ??
+    createNodeLlamaServerHost({ commandRunner: nodeCommandRunner, httpFetch, platform: process.platform });
   const runtimeProcess =
     overrides.runtimeProcess ??
     new LlmProcessManager({
@@ -101,9 +103,11 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
       host: llamaServerHost,
       logFile: createRuntimeLogFile({ filePath: path.join(config.dataRoot, 'logs', 'llm-server.log'), logger }),
       logger,
+      platform: process.platform,
       processRecord: createRuntimeProcessRecordFile({
         filePath: path.join(config.dataRoot, '.llm-server.json'),
         logger,
+        queue: createSerialQueue(),
       }),
       projectRoot: config.projectRoot,
     });

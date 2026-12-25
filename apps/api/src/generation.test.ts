@@ -189,8 +189,24 @@ describe('generation routes', () => {
       apiKind: 'openai-compatible',
       baseUrl: PROVIDER_URL,
       model: 'smoke-model',
-      provider: 'custom',
     });
+  });
+
+  it('reports vision unknown for o3-mini and sends nothing to the cloud', async () => {
+    const testApi = await createTestApi({ fixture: 'smoke' });
+    await testApi.settings.patch({
+      activeProvider: 'openai',
+      backendMode: 'external',
+      providerConfigs: { openai: { apiKey: 'sk-test', model: 'o3-mini', url: 'https://api.openai.com/v1' } },
+    });
+
+    const response = await testApi.app.inject({ method: 'GET', url: '/api/generation/readiness' });
+
+    expect(GenerationReadinessResponseSchema.parse(response.json())).toMatchObject({
+      status: 'ready',
+      visionSupport: 'unknown',
+    });
+    expect(testApi.http.requestLines()).toEqual([]);
   });
 
   it('blocks generation readiness when the external provider URL is missing', async () => {

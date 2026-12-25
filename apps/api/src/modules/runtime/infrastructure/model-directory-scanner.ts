@@ -7,8 +7,8 @@ import type { Clock } from '../../../platform/clock/clock.js';
 import { errnoCodeOf } from '../../../platform/errno.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import type { ModelScanner, RuntimeModelScanResult, ScannedModelSummary } from '../application/model-scanner.js';
+import { filePathIdentity } from '../domain/file-path-identity.js';
 import { pickModelFileOwners } from '../domain/model-file-ownership.js';
-import { modelFileIdentity } from '../domain/same-model-file.js';
 import { pairVisionProjectors, type ScannedGgufFile } from '../domain/vision-projector-pairing.js';
 import { directoryIdentity } from './directory-identity.js';
 import {
@@ -97,8 +97,8 @@ async function scanModels(modelsDirs: readonly string[]): Promise<ModelDirectori
     for (const file of walk.files) {
       candidates.push({
         ...file,
-        identity: modelFileIdentity(file.path, process.platform),
-        realIdentity: modelFileIdentity(path.join(realFolderIdentity, file.name), process.platform),
+        identity: filePathIdentity(file.path, process.platform),
+        realIdentity: filePathIdentity(path.join(realFolderIdentity, file.name), process.platform),
         sourceDirectory: modelsDir,
         sourceIndex,
       });

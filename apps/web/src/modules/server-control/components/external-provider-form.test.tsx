@@ -244,6 +244,26 @@ describe('ExternalProviderForm', () => {
     });
   });
 
+  it('shows why a url with a login cannot be asked for its models, in the words of the API', async () => {
+    const message = 'Логин и пароль в URL внешнего API не поддерживаются.';
+    stubFetch().mockResolvedValue(
+      Response.json({
+        activeProvider: 'openai',
+        endpoint: null,
+        issue: { code: 'provider_url_login_unsupported', message },
+        mode: 'external',
+        models: [],
+        status: 'error',
+      }),
+    );
+    await renderForm(OPENAI_WITH_SAVED_KEY);
+
+    changeUrl('https://writer:hunter2@proxy.example/v1');
+    clickButton('Список моделей');
+
+    expect(await screen.findByText(message)).toBeDefined();
+  });
+
   it('the confirmation disappears after the next edit', async () => {
     const { onSave } = await renderForm(OPENAI_WITH_SAVED_KEY);
     onSave.mockResolvedValue({

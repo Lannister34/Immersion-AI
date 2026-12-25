@@ -12,6 +12,7 @@ export const ProviderConnectionIssueCodeSchema = z.enum([
   'provider_invalid_response',
   'provider_unreachable',
   'provider_url_invalid',
+  'provider_url_login_unsupported',
   'provider_url_missing',
 ]);
 export type ProviderConnectionIssueCode = z.infer<typeof ProviderConnectionIssueCodeSchema>;

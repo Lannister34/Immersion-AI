@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   initialRuntimeLifecycle,
   isSettled,
+  mayAdoptProcess,
   type RuntimeLaunch,
   type RuntimeLifecycle,
   type RuntimeLifecycleEvent,
@@ -30,6 +31,7 @@ const STARTED: RuntimeLifecycleEvent[] = [
   { launch: LAUNCH, type: 'launch-requested' },
   { pid: PID, type: 'launched' },
 ];
+const FOUND: RuntimeLifecycleEvent = { launch: LAUNCH, pid: PID, type: 'recorded-process-found' };
 const RUNNING: RuntimeLifecycleEvent[] = [...STARTED, { pid: PID, type: 'became-healthy' }];
 const STOPPING: RuntimeLifecycleEvent[] = [...RUNNING, { type: 'stop-requested' }];
 const TIMED_OUT: RuntimeLifecycleEvent[] = [...STARTED, { pid: PID, timeoutMinutes: 5, type: 'startup-timed-out' }];
@@ -185,12 +187,89 @@ describe('runtime lifecycle', () => {
     }
   });
 
-  it('adopts a process only while idle', () => {
-    const adoption: RuntimeLifecycleEvent = { launch: LATER_LAUNCH, pid: LATER_PID, type: 'adopted' };
-    const running = stateAfter(...RUNNING);
+  it('shows a recorded process as starting without a pid until it is verified, so nothing can signal it', () => {
+    const verifying = stateAfter(FOUND);
 
-    expect(stateAfter(adoption)).toEqual({ launch: LATER_LAUNCH, pid: LATER_PID, status: 'starting' });
-    expect(transitionRuntimeLifecycle(running, adoption)).toBe(running);
+    expect(toRuntimeStatusSnapshot(verifying)).toEqual({
+      ...LAUNCH_SNAPSHOT,
+      error: null,
+      pid: null,
+      status: 'starting',
+    });
+    expect(trackedPid(verifying)).toBeNull();
+    expect(isSettled(verifying)).toBe(false);
+    expect(transitionRuntimeLifecycle(verifying, { pid: PID, type: 'recorded-process-verified' })).toEqual({
+      launch: LAUNCH,
+      pid: PID,
+      status: 'starting',
+    });
+  });
+
+  it('shows stopping once a stop is requested while a recorded process is verified, and tracks it for that stop', () => {
+    const verifying = stateAfter(FOUND, { type: 'stop-requested' });
+
+    expect(toRuntimeStatusSnapshot(verifying)).toMatchObject({ pid: null, status: 'stopping' });
+    expect(transitionRuntimeLifecycle(verifying, { type: 'stop-requested' })).toBe(verifying);
+    expect(transitionRuntimeLifecycle(verifying, { pid: PID, type: 'recorded-process-verified' })).toMatchObject({
+      pid: PID,
+      status: 'stopping',
+    });
+  });
+
+  it('forgets a recorded process that is not our llama-server', () => {
+    expect(toRuntimeStatusSnapshot(stateAfter(FOUND, { pid: PID, type: 'recorded-process-rejected' }))).toEqual({
+      ...IDLE_SNAPSHOT,
+      port: LAUNCH.port,
+    });
+  });
+
+  it('reports a recorded process it could not verify as an error without a pid, which may be verified again', () => {
+    const unverifiable = stateAfter(FOUND, { pid: PID, type: 'recorded-process-unverifiable' });
+
+    expect(toRuntimeStatusSnapshot(unverifiable)).toEqual({
+      ...LAUNCH_SNAPSHOT,
+      error: expect.stringContaining(`Не удалось проверить, что процесс ${PID}`),
+      pid: null,
+      status: 'error',
+    });
+    expect(mayAdoptProcess(unverifiable)).toBe(true);
+    expect(transitionRuntimeLifecycle(unverifiable, FOUND)).toEqual(stateAfter(FOUND));
+  });
+
+  it('looks for a recorded process only while it tracks and verifies none', () => {
+    for (const events of [STARTED, RUNNING, STOPPING, TIMED_OUT, FAILED_STOP, [FOUND]]) {
+      const state = stateAfter(...events);
+
+      expect(mayAdoptProcess(state)).toBe(false);
+      expect(transitionRuntimeLifecycle(state, { ...FOUND, launch: LATER_LAUNCH })).toBe(state);
+    }
+  });
+
+  it('launches nothing while a recorded process is verified', () => {
+    const verifying = stateAfter(FOUND);
+
+    expect(transitionRuntimeLifecycle(verifying, { launch: LATER_LAUNCH, type: 'launch-requested' })).toBe(verifying);
+  });
+
+  it('keeps the name a recorded model is given while it is verified', () => {
+    const adopted = stateAfter(
+      FOUND,
+      { modelName: 'Автор/Модель.gguf', modelPath: LAUNCH.modelPath, type: 'model-renamed' },
+      { pid: PID, type: 'recorded-process-verified' },
+    );
+
+    expect(toRuntimeStatusSnapshot(adopted).model).toBe('Автор/Модель.gguf');
+  });
+
+  it('reports a launch that could not be recorded as an error and tracks its process until that is gone', () => {
+    const unrecorded = stateAfter(...STARTED, { pid: PID, reason: 'EACCES', type: 'record-failed' });
+
+    expect(toRuntimeStatusSnapshot(unrecorded)).toMatchObject({
+      error: 'Запущенный llama-server остановлен: не удалось сохранить запись о его процессе (EACCES)',
+      pid: PID,
+      status: 'error',
+    });
+    expect(trackedPid(transitionRuntimeLifecycle(unrecorded, { code: 0, pid: PID, type: 'exited' }))).toBeNull();
   });
 
   it.each([
@@ -198,8 +277,12 @@ describe('runtime lifecycle', () => {
     ['health', { pid: LATER_PID, type: 'became-healthy' }],
     ['startup timeout', { pid: LATER_PID, timeoutMinutes: 5, type: 'startup-timed-out' }],
     ['failed stop', { pid: LATER_PID, type: 'stop-failed' }],
+    ['failed record', { pid: LATER_PID, reason: 'EACCES', type: 'record-failed' }],
+    ['verification', { pid: LATER_PID, type: 'recorded-process-verified' }],
+    ['rejection', { pid: LATER_PID, type: 'recorded-process-rejected' }],
+    ['failed verification', { pid: LATER_PID, type: 'recorded-process-unverifiable' }],
   ] as const)('ignores the %s of a process it no longer tracks', (_name, event) => {
-    for (const events of [[], STARTED, RUNNING, STOPPING, FAILED_STOP, CRASHED]) {
+    for (const events of [[], [FOUND], STARTED, RUNNING, STOPPING, FAILED_STOP, CRASHED]) {
       const state = stateAfter(...events);
 
       expect(transitionRuntimeLifecycle(state, event)).toBe(state);
