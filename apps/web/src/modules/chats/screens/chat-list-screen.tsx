@@ -1,3 +1,4 @@
+import type { ChatSummaryDto } from '@immersion/contracts/chats';
 import { CHAT_IMPORT_MAX_BYTES, CHAT_IMPORT_MAX_MEGABYTES } from '@immersion/contracts/fields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -5,6 +6,7 @@ import { type ChangeEvent, type ReactNode, useDeferredValue, useMemo, useRef, us
 
 import { isApiProblem } from '../../../shared/api/api-error';
 import { unconfirmedWriteMessage } from '../../../shared/api/unconfirmed-write-message';
+import { compareLatestFirst, compareNames } from '../../../shared/lib/catalog-order';
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { pluralRu } from '../../../shared/lib/plural';
 import { readFileAsBase64 } from '../../../shared/lib/read-file-as-base64';
@@ -17,6 +19,13 @@ import { NewChatPromptSelect } from '../components/new-chat-prompt-select';
 import { chatListQueryKey, chatListQueryOptions } from '../queries/chat-list-query';
 
 const CREATE_CHAT_FAILED_MESSAGE = 'Не удалось создать чат. Проверьте rewrite API и попробуйте ещё раз.';
+
+type ChatSortMode = 'updated' | 'name';
+
+const CHAT_ORDER: Readonly<Record<ChatSortMode, (left: ChatSummaryDto, right: ChatSummaryDto) => number>> = {
+  name: (left, right) => compareNames(left.title, right.title),
+  updated: compareLatestFirst,
+};
 
 class ImportFileTooLargeError extends Error {
   constructor() {
@@ -93,7 +102,7 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
   const queryClient = useQueryClient();
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [search, setSearch] = useState('');
-  const [sortMode, setSortMode] = useState<'updated' | 'name'>('updated');
+  const [sortMode, setSortMode] = useState<ChatSortMode>('updated');
 
   const applyCharacterFilter = (name: string | null) => {
     void navigate({ to: '/chat', search: name === null ? {} : { character: name } });
@@ -151,11 +160,7 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
     const filteredItems = characterFilter
       ? allItems.filter((item) => (item.characterName ?? 'Свободный') === characterFilter)
       : allItems;
-    const collator = new Intl.Collator('ru');
-    return [...filteredItems].sort((left, right) => {
-      if (sortMode === 'name') return collator.compare(left.title, right.title);
-      return right.updatedAt.localeCompare(left.updatedAt);
-    });
+    return [...filteredItems].sort(CHAT_ORDER[sortMode]);
   }, [allItems, characterFilter, sortMode]);
 
   const lastUpdated = allItems[0]?.updatedAt;

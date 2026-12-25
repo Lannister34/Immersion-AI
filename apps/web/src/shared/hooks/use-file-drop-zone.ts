@@ -1,5 +1,7 @@
 import { type DragEvent, useState } from 'react';
 
+import { dragLeavesZone } from '../lib/drag-leaves-zone';
+
 export interface FileDropZoneHandlers {
   onDragEnter: (event: DragEvent<HTMLElement>) => void;
   onDragLeave: (event: DragEvent<HTMLElement>) => void;
@@ -16,11 +18,6 @@ function carriesFiles(event: DragEvent<HTMLElement>): boolean {
   return Array.from(event.dataTransfer.types).includes('Files');
 }
 
-function leavesZone(event: DragEvent<HTMLElement>): boolean {
-  const next = event.relatedTarget;
-  return !(next instanceof Node && event.currentTarget.contains(next));
-}
-
 export function useFileDropZone(onDropFiles: (files: File[]) => void): FileDropZone {
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
 
@@ -32,7 +29,7 @@ export function useFileDropZone(onDropFiles: (files: File[]) => void): FileDropZ
         setIsDraggingFiles(true);
       },
       onDragLeave: (event) => {
-        if (leavesZone(event)) {
+        if (dragLeavesZone(event)) {
           setIsDraggingFiles(false);
         }
       },

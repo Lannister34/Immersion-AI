@@ -4,6 +4,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { type ChangeEvent, type DragEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { dragLeavesZone } from '../../../shared/lib/drag-leaves-zone';
 import { readPreference, writePreference } from '../../../shared/lib/persisted-preference';
 import { pluralRu } from '../../../shared/lib/plural';
 import { readFileAsBase64 } from '../../../shared/lib/read-file-as-base64';
@@ -13,6 +14,12 @@ import { importCharacterCard } from '../api/import-character-card';
 import { CharacterCard } from '../components/character-card';
 import { CharacterListRow } from '../components/character-list-row';
 import { characterListQueryKey, characterListQueryOptions } from '../queries/character-list-query';
+import {
+  CHARACTER_ORDER,
+  CHARACTER_SEARCH_PLACEHOLDER,
+  type CharacterSortMode,
+  searchCharacters,
+} from '../view-models/character-catalog';
 
 function characterCardsLabel(count: number): string {
   return `${pluralRu(count, ['карта', 'карты', 'карт'])} в библиотеке`;
@@ -67,7 +74,7 @@ export function CharactersScreen() {
   const queryClient = useQueryClient();
   const query = useQuery(characterListQueryOptions());
   const [search, setSearch] = useState('');
-  const [sortMode, setSortMode] = useState<'updated' | 'name'>('updated');
+  const [sortMode, setSortMode] = useState<CharacterSortMode>('updated');
   const [viewMode, setViewMode] = useState<CharactersViewMode>(readStoredViewMode);
 
   const switchViewMode = (mode: CharactersViewMode) => {
@@ -78,15 +85,7 @@ export function CharactersScreen() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const items = query.data?.items ?? [];
   const filtered = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    const matched = needle ? items.filter((item) => item.name.toLowerCase().includes(needle)) : items;
-    const collator = new Intl.Collator('ru');
-    return [...matched].sort((left, right) => {
-      if (sortMode === 'name') {
-        return collator.compare(left.name, right.name);
-      }
-      return right.updatedAt.localeCompare(left.updatedAt);
-    });
+    return [...searchCharacters(items, search)].sort(CHARACTER_ORDER[sortMode]);
   }, [items, search, sortMode]);
 
   const importMutation = useMutation({
@@ -119,9 +118,7 @@ export function CharactersScreen() {
   };
 
   const handleDragLeave = (event: DragEvent<HTMLElement>) => {
-    const nextTarget = event.relatedTarget as Node | null;
-    const pointerLeftWindow = nextTarget === null;
-    if (pointerLeftWindow || !event.currentTarget.contains(nextTarget)) {
+    if (dragLeavesZone(event)) {
       setDragActive(false);
     }
   };
@@ -177,7 +174,7 @@ export function CharactersScreen() {
     body = (
       <div className="empty">
         <h2>Ничего не найдено</h2>
-        <p>Поиск не дал совпадений по имени файла.</p>
+        <p>Поиск не дал совпадений по имени или файлу.</p>
       </div>
     );
   } else if (viewMode === 'grid') {
@@ -239,7 +236,7 @@ export function CharactersScreen() {
                 <input
                   autoComplete="off"
                   onChange={(event) => setSearch(event.currentTarget.value)}
-                  placeholder="Имя или файл…"
+                  placeholder={CHARACTER_SEARCH_PLACEHOLDER}
                   value={search}
                 />
               </div>
