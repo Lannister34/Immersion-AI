@@ -1,22 +1,17 @@
 import type { LorebookDetailDto } from '@immersion/contracts/lorebooks';
 
+import { toLorebookDetailDto } from './lorebook-dto.js';
+import { LorebookNotFoundError } from './lorebook-errors.js';
 import type { LorebookStore } from './lorebook-store.js';
 
-export class LorebookNotFoundError extends Error {
-  constructor(lorebookId: string) {
-    super(`Lorebook not found: ${lorebookId}`);
-    this.name = 'LorebookNotFoundError';
-  }
-}
-
 export interface GetLorebookDependencies {
-  readonly lorebookStore: Pick<LorebookStore, 'readLorebookDetail'>;
+  readonly lorebookStore: Pick<LorebookStore, 'read'>;
 }
 
 export async function getLorebook(id: string, { lorebookStore }: GetLorebookDependencies): Promise<LorebookDetailDto> {
-  const detail = await lorebookStore.readLorebookDetail(id);
-  if (!detail) {
+  const record = await lorebookStore.read(id);
+  if (!record) {
     throw new LorebookNotFoundError(id);
   }
-  return detail;
+  return toLorebookDetailDto(record);
 }
