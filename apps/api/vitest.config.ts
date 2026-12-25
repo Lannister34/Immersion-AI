@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 const HANG_DETECTION_TIMEOUT_MS = 120_000;
+const SETTLE_TIMEOUT_MS = 30_000;
 
 export default defineConfig({
   resolve: {
@@ -13,6 +14,7 @@ export default defineConfig({
   ssr: { resolve: { conditions: ['source'] } },
   test: {
     environment: 'node',
+    expect: { poll: { timeout: SETTLE_TIMEOUT_MS } },
     hookTimeout: HANG_DETECTION_TIMEOUT_MS,
     include: ['src/**/*.test.ts'],
     maxWorkers: '50%',

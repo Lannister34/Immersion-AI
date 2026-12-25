@@ -1,6 +1,7 @@
 import { problem } from '../../../../platform/http/problem.js';
 import { createProblemTable, type ProblemTable, problemFor } from '../../../../platform/http/problem-table.js';
 import {
+  DirectoryPickerFailedError,
   GenerationInProgressError,
   PathPickerUnsupportedError,
   RuntimeBinaryMissingError,
@@ -24,6 +25,13 @@ export const runtimeProblems: ProblemTable = createProblemTable(
       501,
       'directory_picker_unsupported',
       'Системный диалог выбора каталога недоступен на этой платформе — введите путь вручную.',
+    ),
+  ),
+  problemFor(DirectoryPickerFailedError, () =>
+    problem(
+      502,
+      'directory_picker_failed',
+      'Не удалось открыть системный диалог выбора каталога. Введите путь вручную.',
     ),
   ),
 );

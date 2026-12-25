@@ -43,7 +43,7 @@ $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
 if ($ImmersionInput) { $dialog.SelectedPath = $ImmersionInput }
 $result = $dialog.ShowDialog($owner)
 $owner.Close()
-if ($result -eq 'OK') { $dialog.SelectedPath }
+@{ path = if ($result -eq 'OK') { $dialog.SelectedPath } else { $null } } | ConvertTo-Json -Compress
 `;
 
 const MAC_PICKER_SCRIPT = ['-e', 'POSIX path of (choose folder)'];
