@@ -163,4 +163,28 @@ describe('createOpenAiChatCompletion', () => {
       usage: { completionTokens: 'Здравствуй!'.length, promptTokens: 'Кратко.'.length + 'Привет.'.length },
     });
   });
+
+  it('counts the text parts of a multimodal message and leaves its images out of the estimate', async () => {
+    const { client, dependencies } = createInMemoryPorts();
+    client.reply({ content: 'ок' });
+    const content = [
+      { text: 'Картинка A:', type: 'text' },
+      { image_url: { url: 'data:image/png;base64,AAAA' }, type: 'image_url' },
+      { text: 'Сравни.', type: 'text' },
+    ];
+
+    const result = await createOpenAiChatCompletion(command({ messages: [{ content, role: 'user' }] }), dependencies);
+
+    expect(result.usage.promptTokens).toBe('Картинка A:'.length + 'Сравни.'.length);
+    expect(client.requests[0]?.messages).toEqual([
+      {
+        parts: [
+          { text: 'Картинка A:', type: 'text' },
+          { type: 'image', url: 'data:image/png;base64,AAAA' },
+          { text: 'Сравни.', type: 'text' },
+        ],
+        role: 'user',
+      },
+    ]);
+  });
 });

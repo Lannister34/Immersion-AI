@@ -93,11 +93,16 @@ export async function generateChatTitle(
     messages: [
       {
         role: 'system',
-        content: TITLE_SYSTEM_INSTRUCTION,
+        parts: [{ type: 'text', text: TITLE_SYSTEM_INSTRUCTION }],
       },
       {
         role: 'user',
-        content: `Conversation transcript:\n\n${buildTranscriptExcerpt(session.messages)}\n\nWrite the title for this conversation.`,
+        parts: [
+          {
+            type: 'text',
+            text: `Conversation transcript:\n\n${buildTranscriptExcerpt(session.messages)}\n\nWrite the title for this conversation.`,
+          },
+        ],
       },
     ],
     sampling: {

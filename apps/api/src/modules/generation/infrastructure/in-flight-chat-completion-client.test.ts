@@ -17,7 +17,7 @@ const REQUEST: ChatCompletionRequest = {
     model: 'm',
   },
   maxTokens: null,
-  messages: [{ content: 'Привет.', role: 'user' }],
+  messages: [{ parts: [{ text: 'Привет.', type: 'text' }], role: 'user' }],
   sampling: { minP: 0, presencePenalty: 0, repeatPenalty: 1, repeatPenaltyRange: 0, temperature: 1, topK: 0, topP: 1 },
 };
 

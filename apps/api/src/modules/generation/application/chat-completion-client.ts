@@ -1,7 +1,6 @@
+import type { ChatMessageRole } from '@immersion/contracts/chats';
 import type { ProviderApiKind } from '@immersion/contracts/providers';
 import type { ReplyChannel } from '@immersion/domain/generation';
-
-import type { ChatReplyPromptMessage } from '../../prompting/index.js';
 
 export interface ChatCompletionEndpoint {
   apiKey: string | null;
@@ -21,11 +20,20 @@ export interface ChatCompletionSamplingOptions {
   topP: number;
 }
 
+export type ChatCompletionMessagePart =
+  | { readonly text: string; readonly type: 'text' }
+  | { readonly type: 'image'; readonly url: string };
+
+export interface ChatCompletionMessage {
+  readonly parts: readonly ChatCompletionMessagePart[];
+  readonly role: ChatMessageRole;
+}
+
 export interface ChatCompletionRequest {
   allowEmptyContent?: boolean | undefined;
   endpoint: ChatCompletionEndpoint;
   maxTokens: number | null;
-  messages: ChatReplyPromptMessage[];
+  messages: readonly ChatCompletionMessage[];
   onDelta?: ((delta: string, channel: ReplyChannel) => void) | undefined;
   requireCompleteReply?: boolean | undefined;
   sampling: ChatCompletionSamplingOptions;

@@ -146,6 +146,10 @@ async function requestOf(promptCase: PromptCase, responseLanguage: ResponseLangu
   return request;
 }
 
+function textOf(message: ChatCompletionRequest['messages'][number]): string {
+  return message.parts.map((part) => (part.type === 'text' ? part.text : `[${part.type}]`)).join('\n');
+}
+
 function transcribe(title: string, request: ChatCompletionRequest): string {
   const settings = {
     maxTokens: request.maxTokens,
@@ -153,13 +157,13 @@ function transcribe(title: string, request: ChatCompletionRequest): string {
     serverExtensions: request.serverExtensions,
     temperature: request.sampling.temperature,
   };
-  const messages = request.messages.map((message) => `--- ${message.role}\n${message.content}\n`);
+  const messages = request.messages.map((message) => `--- ${message.role}\n${textOf(message)}\n`);
 
   return [`=== ${title}\n${JSON.stringify(settings)}\n`, ...messages].join('');
 }
 
 function promptText(request: ChatCompletionRequest): string {
-  return request.messages.map((message) => message.content).join('\n');
+  return request.messages.map(textOf).join('\n');
 }
 
 function structureOf(prompt: string): object {

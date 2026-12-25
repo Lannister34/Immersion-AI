@@ -53,8 +53,8 @@ describe('completeDraftText', () => {
     expect(client.requests[0]).toMatchObject({
       maxTokens: 321,
       messages: [
-        { role: 'system', content: 'Ты повар.' },
-        { role: 'user', content: 'Приготовь для Оля: уха.' },
+        { role: 'system', parts: [{ type: 'text', text: 'Ты повар.' }] },
+        { role: 'user', parts: [{ type: 'text', text: 'Приготовь для Оля: уха.' }] },
       ],
       sampling: { temperature: 1.5, topP: 0.9 },
     });

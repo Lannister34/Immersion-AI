@@ -1,19 +1,27 @@
-import type { ChatCompletionRequest } from '../../../application/chat-completion-client.js';
+import type {
+  ChatCompletionMessage,
+  ChatCompletionMessagePart,
+  ChatCompletionRequest,
+} from '../../../application/chat-completion-client.js';
 import type { ProviderRequestBody } from '../chat-dialect.js';
+import { joinNeighbouringTexts } from '../join-neighbouring-texts.js';
 import { isOpenAiReasoningModel } from './reasoning-model.js';
 
-function buildMessagePayload(message: ChatCompletionRequest['messages'][number]) {
-  if (!message.images || message.images.length === 0) {
-    return { content: message.content, role: message.role };
+function buildContentPart(part: ChatCompletionMessagePart) {
+  return part.type === 'image'
+    ? { image_url: { url: part.url }, type: 'image_url' as const }
+    : { text: part.text, type: 'text' as const };
+}
+
+function buildMessagePayload({ parts, role }: ChatCompletionMessage) {
+  const joined = joinNeighbouringTexts(parts);
+  const [first] = joined;
+
+  if (first?.type === 'text' && joined.length === 1) {
+    return { content: first.text, role };
   }
 
-  return {
-    content: [
-      ...(message.content.trim().length > 0 ? [{ text: message.content, type: 'text' as const }] : []),
-      ...message.images.map((url) => ({ image_url: { url }, type: 'image_url' as const })),
-    ],
-    role: message.role,
-  };
+  return { content: joined.map(buildContentPart), role };
 }
 
 function buildCommonFields(request: ChatCompletionRequest) {

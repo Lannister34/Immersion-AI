@@ -19,6 +19,7 @@ import type {
   PromptPlanPort,
   ProviderEndpointResolver,
 } from './generation-ports.js';
+import { toChatCompletionMessages } from './to-chat-completion-messages.js';
 
 export interface GenerateFirstMessageDependencies {
   readonly chatCompletionClient: ChatCompletionClient;
@@ -106,7 +107,7 @@ export async function generateFirstMessage(
   const completion = await dependencies.chatCompletionClient.completeChat({
     endpoint,
     maxTokens: generationPlan.providerRequest.maxTokens,
-    messages: generationPlan.providerRequest.messages,
+    messages: toChatCompletionMessages(generationPlan.providerRequest.messages),
     sampling: generationPlan.providerRequest.sampling,
     signal: options.signal,
   });
