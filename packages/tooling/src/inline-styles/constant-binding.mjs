@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { mayChangeContents } from './changing-contents.mjs';
 
 function bindingNames(name) {
   if (ts.isIdentifier(name)) return [name.text];
@@ -14,7 +15,9 @@ function bindingOfDeclarationList(list, wanted) {
   if (declaration === undefined) return undefined;
   const isConstant = (list.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const;
   const isWhole = ts.isIdentifier(declaration.name) && declaration.initializer !== undefined;
-  return isConstant && isWhole ? { kind: 'local', initializer: declaration.initializer } : null;
+  return isConstant && isWhole && !mayChangeContents(declaration)
+    ? { kind: 'local', initializer: declaration.initializer }
+    : null;
 }
 
 function importsName({ importClause }, wanted) {

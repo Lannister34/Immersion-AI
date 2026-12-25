@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { unwrapExpression } from '../ast/unwrap-expression.mjs';
 import { constantBindingOf } from './constant-binding.mjs';
+import { resultOperandsOf } from './result-operands.mjs';
 
 function memberNameOf(access) {
   if (ts.isPropertyAccessExpression(access)) return access.name.text;
@@ -25,7 +26,7 @@ function reach(expression, resolving) {
   if (ts.isConditionalExpression(value)) {
     return [...reach(value.whenTrue, resolving), ...reach(value.whenFalse, resolving)];
   }
-  if (ts.isBinaryExpression(value)) return [...reach(value.left, resolving), ...reach(value.right, resolving)];
+  if (ts.isBinaryExpression(value)) return resultOperandsOf(value).flatMap((operand) => reach(operand, resolving));
   if (ts.isPropertyAccessExpression(value) || ts.isElementAccessExpression(value)) return reachMember(value, resolving);
   if (!ts.isIdentifier(value)) return [];
   const binding = constantBindingOf(value);

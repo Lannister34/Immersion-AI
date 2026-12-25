@@ -104,6 +104,74 @@ describe('findFixedInlineStyles', () => {
     assert.deepEqual(fixedPropertiesOfStyle('{ width: WIDTHS[size] }', 'const WIDTHS = [measure(), 4];'), []);
   });
 
+  it('accepts a computed style behind a condition that names a constant, and refuses a fixed one there', () => {
+    const imports = "import { CARD, IS_COMPACT, LIMIT } from './limits';";
+
+    for (const style of [
+      '{ ...(size > LIMIT && { width: size }) }',
+      '{ ...(IS_COMPACT && { width: size }) }',
+      '{ ...(size === LIMIT || { width: size }) }',
+      'IS_COMPACT ? { width: size } : undefined',
+    ]) {
+      assert.deepEqual(fixedPropertiesOfStyle(style, imports), [], style);
+    }
+    assert.deepEqual(fixedPropertiesOfStyle('{ ...(size > LIMIT && { width: 4 }) }', imports), ['width:3']);
+    assert.deepEqual(fixedPropertiesOfStyle('{ ...(IS_COMPACT && CARD), width }', imports), ['CARD:3']);
+    assert.deepEqual(fixedPropertiesOfStyle('theme.card ?? CARD', imports), ['CARD:3']);
+  });
+
+  it('accepts a value looked up in a table that starts empty', () => {
+    const measured = 'const tops = [];\nfor (const item of items) tops.push(item.height);';
+
+    assert.deepEqual(fixedPropertiesOfStyle('{ top: tops[size] }', measured), []);
+    assert.deepEqual(fixedPropertiesOfStyle('{ height: heights[size] }', 'const heights = {};'), []);
+  });
+
+  for (const change of [
+    'box.width = measure();',
+    "box['width'] += measure();",
+    'box.width++;',
+    '--box.width;',
+    'delete box.width;',
+    '({ size: box.width } = measure());',
+    '[box.width = 4, ...box.rest] = measure();',
+    'for (box.width of measure()) draw();',
+    '(box as Size).width = measure();',
+    'Object.assign(box, measure());',
+    'new Observer(box);',
+    'const alias = box;\nalias.width = measure();',
+  ]) {
+    it(`accepts a constant object the file may change: ${change.replace('\n', ' ')}`, () => {
+      const box = `const box = { width: 0 };\n${change}`;
+
+      assert.deepEqual(fixedPropertiesOfStyle('{ width: box.width }', box), []);
+      assert.deepEqual(fixedPropertiesOfStyle('box', box), []);
+      assert.deepEqual(fixedPropertiesOfStyle('{ ...box, height: size }', box), []);
+    });
+  }
+
+  it('accepts a table the component fills, whatever it started with', () => {
+    const local = [
+      'function List({ items }) {',
+      '  const tops = [0];',
+      '  items.forEach((item, index) => tops.push(tops[index] + item.height));',
+      '  return items.map((item, index) => <i key={item.id} style={{ top: tops[index] }} />);',
+      '}',
+    ].join('\n');
+
+    assert.deepEqual(fixedPropertiesIn(local), []);
+  });
+
+  it('refuses a constant table that is only read, and an `as const` one wherever it is passed', () => {
+    const read =
+      'const SIZES = [4, 8];\nconst last = SIZES.at(-1);\nconst all = SIZES.map(String);\nother.width = SIZES[0];';
+    const listed = 'const SIZES = { small: 4 } as const;\nconst names = Object.keys(SIZES);';
+
+    assert.deepEqual(fixedPropertiesOfStyle('{ width: SIZES[size] }', read), ['width:6']);
+    assert.deepEqual(fixedPropertiesOfStyle('{ width: SIZES[size] }', listed), ['width:4']);
+    assert.deepEqual(fixedPropertiesOfStyle('{ width: WIDTH }', 'const WIDTH = 4;\ndraw(WIDTH);'), ['width:4']);
+  });
+
   it('follows a constant inside the component, and takes the nearest declaration of a name', () => {
     const local = [
       "const width = 'auto';",

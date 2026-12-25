@@ -1,66 +1,28 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { describe, it } from 'node:test';
 import { runRawWriteGate } from '../src/raw-writes/raw-write-gate.mjs';
 import { RawWriteGateError } from '../src/raw-writes/raw-write-gate-error.mjs';
-import { isolatedGitEnvironment, mustGitIn } from './isolated-git.mjs';
+import { createGateRepository } from './gate-repository.mjs';
 
-const TOOLING_SOURCES = fileURLToPath(new URL('../src', import.meta.url));
-const TOOLING_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
 const ALLOW_LIST = 'packages/tooling/raw-write-allow-list.json';
 const LOG_FILE = 'apps/api/src/modules/runtime/infrastructure/журнал.ts';
 const RAW_WRITE = "import fs from 'node:fs/promises';\nawait fs.writeFile('a.json', '{}');\n";
 const LOG_STREAM = "import { createWriteStream } from 'node:fs';\nexport const log = createWriteStream('log.txt');\n";
-const temporaryRoots = [];
-const temporaryLinks = [];
 
 function allowListOf(permanent = []) {
   return `${JSON.stringify({ transitional: [], permanent }, null, 2)}\n`;
 }
 
 function createRepository() {
-  const root = mkdtempSync(path.join(tmpdir(), 'immersion-raw-writes-'));
-  temporaryRoots.push(root);
-  const work = path.join(root, 'work');
-  mkdirSync(work);
-  const env = isolatedGitEnvironment(root);
-  mustGitIn(work, env, 'init', '-q', '-b', 'main');
-
-  const write = (file, content) => {
-    mkdirSync(path.dirname(path.join(work, file)), { recursive: true });
-    writeFileSync(path.join(work, file), content);
-  };
-  const track = (file, content) => {
-    write(file, content);
-    mustGitIn(work, env, 'add', '--', file);
-  };
-  const run = () => runRawWriteGate({ root: work, allowListPath: path.join(work, ALLOW_LIST) });
-  const installCli = () => {
-    const sources = path.join(work, 'packages/tooling/src');
-    const modules = path.join(work, 'packages/tooling/node_modules');
-    cpSync(TOOLING_SOURCES, sources, { recursive: true });
-    symlinkSync(TOOLING_MODULES, modules, 'junction');
-    temporaryLinks.push(modules);
-    const cli = path.join(sources, 'raw-writes/check-raw-writes.mjs');
-    return () => spawnSync(process.execPath, [cli], { cwd: root, encoding: 'utf8', env });
-  };
-
+  const repository = createGateRepository({ prefix: 'immersion-raw-writes-', cli: 'raw-writes/check-raw-writes.mjs' });
+  const { work, write } = repository;
   write(ALLOW_LIST, allowListOf());
-  return { installCli, run, track, write };
+  return {
+    ...repository,
+    run: () => runRawWriteGate({ root: work, allowListPath: path.join(work, ALLOW_LIST) }),
+  };
 }
-
-afterEach(() => {
-  for (const link of temporaryLinks.splice(0)) {
-    unlinkSync(link);
-  }
-  for (const root of temporaryRoots.splice(0)) {
-    rmSync(root, { force: true, recursive: true });
-  }
-});
 
 describe('the raw-write gate', () => {
   it('fails a raw write in an API source and names its line', () => {
@@ -109,7 +71,7 @@ describe('the raw-write gate', () => {
 
   it('refuses to run without its allow-list or with a malformed one', () => {
     const repository = createRepository();
-    rmSync(path.join(temporaryRoots.at(-1), 'work', ALLOW_LIST));
+    repository.remove(ALLOW_LIST);
 
     assert.throws(() => repository.run(), RawWriteGateError);
 
@@ -132,7 +94,7 @@ describe('the raw-write gate', () => {
     assert.equal(failed.status, 1);
     assert.match(failed.stderr, /store\.ts:2: raw-write: writeFile/);
 
-    rmSync(path.join(temporaryRoots.at(-1), 'work', ALLOW_LIST));
+    repository.remove(ALLOW_LIST);
     const broken = check();
     assert.equal(broken.status, 2);
     assert.match(broken.stderr, /raw-write-allow-list\.json is missing/);

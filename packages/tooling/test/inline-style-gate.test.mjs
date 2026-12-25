@@ -1,59 +1,21 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { describe, it } from 'node:test';
 import { runInlineStyleGate } from '../src/inline-styles/inline-style-gate.mjs';
 import { InlineStyleGateError } from '../src/inline-styles/inline-style-gate-error.mjs';
-import { isolatedGitEnvironment, mustGitIn } from './isolated-git.mjs';
+import { createGateRepository } from './gate-repository.mjs';
 
-const TOOLING_SOURCES = fileURLToPath(new URL('../src', import.meta.url));
-const TOOLING_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
 const COMPONENT = 'apps/web/src/modules/chats/components/счётчик.tsx';
 const FIXED = "export const Mark = () => (\n  <i style={{ color: 'red' }} />\n);\n";
 const COMPUTED = 'export const Mark = ({ width }: MarkProps) => <i style={{ width }} />;\n';
-const temporaryRoots = [];
-const temporaryLinks = [];
 
 function createRepository() {
-  const root = mkdtempSync(path.join(tmpdir(), 'immersion-inline-styles-'));
-  temporaryRoots.push(root);
-  const work = path.join(root, 'work');
-  mkdirSync(work);
-  const env = isolatedGitEnvironment(root);
-  mustGitIn(work, env, 'init', '-q', '-b', 'main');
-
-  const write = (file, content) => {
-    mkdirSync(path.dirname(path.join(work, file)), { recursive: true });
-    writeFileSync(path.join(work, file), content);
-  };
-  const track = (file, content) => {
-    write(file, content);
-    mustGitIn(work, env, 'add', '--', file);
-  };
-  const installCli = () => {
-    const sources = path.join(work, 'packages/tooling/src');
-    const modules = path.join(work, 'packages/tooling/node_modules');
-    cpSync(TOOLING_SOURCES, sources, { recursive: true });
-    symlinkSync(TOOLING_MODULES, modules, 'junction');
-    temporaryLinks.push(modules);
-    const cli = path.join(sources, 'inline-styles/check-inline-styles.mjs');
-    return () => spawnSync(process.execPath, [cli], { cwd: root, encoding: 'utf8', env });
-  };
-
-  return { installCli, root, run: () => runInlineStyleGate({ root: work }), track, work, write };
+  const repository = createGateRepository({
+    prefix: 'immersion-inline-styles-',
+    cli: 'inline-styles/check-inline-styles.mjs',
+  });
+  return { ...repository, run: () => runInlineStyleGate({ root: repository.work }) };
 }
-
-afterEach(() => {
-  for (const link of temporaryLinks.splice(0)) {
-    unlinkSync(link);
-  }
-  for (const root of temporaryRoots.splice(0)) {
-    rmSync(root, { force: true, recursive: true });
-  }
-});
 
 describe('the inline-style gate', () => {
   it('fails a fixed inline style, names its line and property, and says where the value belongs', () => {
@@ -72,7 +34,7 @@ describe('the inline-style gate', () => {
     repository.track(COMPONENT, COMPUTED);
     repository.track('docs/example.tsx', FIXED);
     repository.track('apps/web/src/gone.tsx', FIXED);
-    rmSync(path.join(repository.work, 'apps/web/src/gone.tsx'));
+    repository.remove('apps/web/src/gone.tsx');
     repository.write('apps/web/src/scratch.tsx', FIXED);
 
     assert.deepEqual(repository.run(), { exitCode: 0, lines: [] });
