@@ -1,7 +1,6 @@
 import { LorebookDetailResponseSchema, SaveLorebookCommandSchema } from '@immersion/contracts/lorebooks';
 import type { FastifyPluginAsync } from 'fastify';
 
-import type { Clock } from '../../../../platform/clock/clock.js';
 import { parseRequest } from '../../../../platform/http/parse-request.js';
 import { deleteLorebook } from '../../application/delete-lorebook.js';
 import { getLorebook } from '../../application/get-lorebook.js';
@@ -11,7 +10,6 @@ import { createLorebook, updateLorebook } from '../../application/save-lorebook.
 import { LorebookRouteParamsSchema } from './request-schemas.js';
 
 export interface LorebooksRoutesDependencies {
-  readonly clock: Clock;
   readonly lorebookStore: LorebookStore;
 }
 

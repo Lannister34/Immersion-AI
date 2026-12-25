@@ -1,29 +1,32 @@
 import type { LorebookDetailDto } from '@immersion/contracts/lorebooks';
 
-import type { Clock } from '../../../platform/clock/clock.js';
-import { LorebookNotFoundError } from './get-lorebook.js';
+import { toLorebookDetailDto } from './lorebook-dto.js';
+import { LorebookNotFoundError } from './lorebook-errors.js';
 import type { LorebookFields, LorebookStore } from './lorebook-store.js';
 
-export interface SaveLorebookDependencies {
-  readonly clock: Clock;
-  readonly lorebookStore: Pick<LorebookStore, 'createLorebook' | 'readLorebookDetail' | 'writeLorebook'>;
+export interface UpdateLorebookDependencies {
+  readonly lorebookStore: Pick<LorebookStore, 'replace'>;
+}
+
+export interface CreateLorebookDependencies {
+  readonly lorebookStore: Pick<LorebookStore, 'create'>;
 }
 
 export async function updateLorebook(
   id: string,
   fields: LorebookFields,
-  { clock, lorebookStore }: SaveLorebookDependencies,
+  { lorebookStore }: UpdateLorebookDependencies,
 ): Promise<LorebookDetailDto> {
-  const existing = await lorebookStore.readLorebookDetail(id);
-  if (!existing) {
+  const record = await lorebookStore.replace(id, fields);
+  if (!record) {
     throw new LorebookNotFoundError(id);
   }
-  return lorebookStore.writeLorebook(id, fields, clock.now().toISOString());
+  return toLorebookDetailDto(record);
 }
 
 export async function createLorebook(
   fields: LorebookFields,
-  { clock, lorebookStore }: SaveLorebookDependencies,
+  { lorebookStore }: CreateLorebookDependencies,
 ): Promise<LorebookDetailDto> {
-  return lorebookStore.createLorebook(fields, clock.now().toISOString());
+  return toLorebookDetailDto(await lorebookStore.create(fields));
 }
