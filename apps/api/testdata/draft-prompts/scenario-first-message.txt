@@ -1,0 +1,116 @@
+=== ru: unknown player
+{"maxTokens":512,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты — помощник для ролевых игр. Сгенерируй вступительное сообщение от лица {{char}} для начала ролевой сцены.
+ОБЯЗАТЕЛЬНО: Используй буквальные плейсхолдеры {{user}} и {{char}} — НИКОГДА не подставляй настоящие имена.
+Возвращай ТОЛЬКО текст сообщения, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Концепция сценария: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Напиши вступительное ролевое сообщение от лица {{char}} для этой сцены. Включи действия {{char}} (в *звёздочках*) и при желании речь. Задай сцену и пригласи к взаимодействию.
+Роли {{user}} и {{char}} бери строго из концепции и текста сцены — не меняй их местами. Если по концепции {{char}} приходит к {{user}}, то и первым говорит пришедший {{char}}, а не наоборот.
+
+По умолчанию используй мужской грамматический род для {{user}}. Используй соответствующие русские грамматические окончания. Пиши на русском.
+Используй {{user}} и {{char}} как буквальные плейсхолдеры — они будут заменены при выполнении.
+
+=== ru: named player with a persona, titled scene
+{"maxTokens":512,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты — помощник для ролевых игр. Сгенерируй вступительное сообщение от лица {{char}} для начала ролевой сцены.
+ОБЯЗАТЕЛЬНО: Используй буквальные плейсхолдеры {{user}} и {{char}} — НИКОГДА не подставляй настоящие имена.
+Возвращай ТОЛЬКО текст сообщения, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Концепция сценария: Гончар лепит амфоры для {{user}} за "$&" монет
+Название сценария: Обжиг
+
+Текст сцены:
+Печь остывает.
+
+Информация об игроке (для определения грамматического рода {{user}} — но пиши {{user}} в тексте, не имя):
+- Имя: Алексей
+- Персона: Моряк.
+Любит тишину.
+
+Напиши вступительное ролевое сообщение от лица {{char}} для этой сцены. Включи действия {{char}} (в *звёздочках*) и при желании речь. Задай сцену и пригласи к взаимодействию.
+Роли {{user}} и {{char}} бери строго из концепции и текста сцены — не меняй их местами. Если по концепции {{char}} приходит к {{user}}, то и первым говорит пришедший {{char}}, а не наоборот.
+
+Определи грамматический род {{user}} по имени игрока "Алексей". Используй соответствующие русские грамматические окончания. Пиши на русском.
+Используй {{user}} и {{char}} как буквальные плейсхолдеры — они будут заменены при выполнении.
+
+=== en: unknown player
+{"maxTokens":512,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are a creative writing assistant for roleplay. Generate an opening message from {{char}}'s perspective to start a roleplay scene.
+MANDATORY: Use the literal placeholders {{user}} and {{char}} — NEVER substitute real names.
+Return ONLY the message text, no JSON, no field names, no extra formatting.
+--- user
+Scenario concept: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Write an opening roleplay message from {{char}}'s perspective for this scene. Include {{char}}'s actions (in *asterisks*) and optionally speech. Set the scene and invite interaction.
+Take the {{user}} and {{char}} roles strictly from the concept and scene text — do not swap them. If the concept has {{char}} coming to {{user}}, the opening is spoken by the arriving {{char}}, not the reverse.
+
+Default to masculine grammatical gender for {{user}}. Use appropriate grammatical forms. Write in English.
+Use {{user}} and {{char}} as literal placeholders — they will be substituted at runtime.
+
+=== en: named player with a persona, titled scene
+{"maxTokens":512,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+You are a creative writing assistant for roleplay. Generate an opening message from {{char}}'s perspective to start a roleplay scene.
+MANDATORY: Use the literal placeholders {{user}} and {{char}} — NEVER substitute real names.
+Return ONLY the message text, no JSON, no field names, no extra formatting.
+--- user
+Scenario concept: Гончар лепит амфоры для {{user}} за "$&" монет
+Scenario title: Обжиг
+
+Scene text:
+Печь остывает.
+
+Player info (for determining {{user}}'s grammatical gender — but still write {{user}} in output, not the name):
+- Name: Алексей
+- Persona: Моряк.
+Любит тишину.
+
+Write an opening roleplay message from {{char}}'s perspective for this scene. Include {{char}}'s actions (in *asterisks*) and optionally speech. Set the scene and invite interaction.
+Take the {{user}} and {{char}} roles strictly from the concept and scene text — do not swap them. If the concept has {{char}} coming to {{user}}, the opening is spoken by the arriving {{char}}, not the reverse.
+
+Determine {{user}}'s grammatical gender from the player name "Алексей". Use appropriate grammatical forms. Write in English.
+Use {{user}} and {{char}} as literal placeholders — they will be substituted at runtime.
+
+=== none: unknown player
+{"maxTokens":512,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты — помощник для ролевых игр. Сгенерируй вступительное сообщение от лица {{char}} для начала ролевой сцены.
+ОБЯЗАТЕЛЬНО: Используй буквальные плейсхолдеры {{user}} и {{char}} — НИКОГДА не подставляй настоящие имена.
+Возвращай ТОЛЬКО текст сообщения, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Концепция сценария: Гончар лепит амфоры для {{user}} за "$&" монет
+
+Напиши вступительное ролевое сообщение от лица {{char}} для этой сцены. Включи действия {{char}} (в *звёздочках*) и при желании речь. Задай сцену и пригласи к взаимодействию.
+Роли {{user}} и {{char}} бери строго из концепции и текста сцены — не меняй их местами. Если по концепции {{char}} приходит к {{user}}, то и первым говорит пришедший {{char}}, а не наоборот.
+
+По умолчанию используй мужской грамматический род для {{user}}. Используй соответствующие русские грамматические окончания. Пиши на том же языке, что и исходная концепция.
+Используй {{user}} и {{char}} как буквальные плейсхолдеры — они будут заменены при выполнении.
+
+=== none: named player with a persona, titled scene
+{"maxTokens":512,"requireCompleteReply":false,"serverExtensions":{"chat_template_kwargs":{"enable_thinking":false}},"temperature":0.65}
+--- system
+Ты — помощник для ролевых игр. Сгенерируй вступительное сообщение от лица {{char}} для начала ролевой сцены.
+ОБЯЗАТЕЛЬНО: Используй буквальные плейсхолдеры {{user}} и {{char}} — НИКОГДА не подставляй настоящие имена.
+Возвращай ТОЛЬКО текст сообщения, без JSON, без названий полей, без лишнего форматирования.
+--- user
+Концепция сценария: Гончар лепит амфоры для {{user}} за "$&" монет
+Название сценария: Обжиг
+
+Текст сцены:
+Печь остывает.
+
+Информация об игроке (для определения грамматического рода {{user}} — но пиши {{user}} в тексте, не имя):
+- Имя: Алексей
+- Персона: Моряк.
+Любит тишину.
+
+Напиши вступительное ролевое сообщение от лица {{char}} для этой сцены. Включи действия {{char}} (в *звёздочках*) и при желании речь. Задай сцену и пригласи к взаимодействию.
+Роли {{user}} и {{char}} бери строго из концепции и текста сцены — не меняй их местами. Если по концепции {{char}} приходит к {{user}}, то и первым говорит пришедший {{char}}, а не наоборот.
+
+Определи грамматический род {{user}} по имени игрока "Алексей". Используй соответствующие русские грамматические окончания. Пиши на том же языке, что и исходная концепция.
+Используй {{user}} и {{char}} как буквальные плейсхолдеры — они будут заменены при выполнении.

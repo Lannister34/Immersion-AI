@@ -24,6 +24,7 @@ import type {
   ChatListIndexPort,
   ChatScenarioReader,
   ProfileUserNameSource,
+  ProfileUserPersonaSource,
   SamplerPresetReader,
 } from '../../application/chats-ports.js';
 import { createChat } from '../../application/create-chat.js';
@@ -59,7 +60,7 @@ export interface ChatsRoutesDependencies {
   readonly chatRepository: ChatRepository;
   readonly clock: Clock;
   readonly libraryPrompts: ChatLibraryPromptReader;
-  readonly profile: ProfileUserNameSource;
+  readonly profile: ProfileUserNameSource & ProfileUserPersonaSource;
   readonly samplerPresets: SamplerPresetReader;
   readonly scenarios: ChatScenarioReader;
 }

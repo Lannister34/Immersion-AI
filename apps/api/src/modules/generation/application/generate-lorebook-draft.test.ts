@@ -1,69 +1,14 @@
-import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 import { describe, expect, it } from 'vitest';
 
-import { FakeChatCompletionClient } from '../../../test-support/fake-chat-completion-client.js';
-import type { ChatCompletionEndpoint } from './chat-completion-client.js';
+import { createDraftGenerationPorts, type DraftGenerationPorts } from '../../../test-support/draft-generation-ports.js';
 import { generateLorebookDraft } from './generate-lorebook-draft.js';
 import { ProviderGenerationError } from './generation-errors.js';
-import type { DraftGenerationDependencies } from './generation-ports.js';
 
-const CONFIGURED_ENDPOINT: ChatCompletionEndpoint = {
-  apiKey: null,
-  apiKind: 'openai-compatible',
-  baseUrl: 'http://127.0.0.1:6007',
-  contextSize: null,
-  model: 'настроенная-модель',
-};
-
-const SETTINGS: SettingsOverviewResponse = {
-  profile: {
-    messageFormatting: { actionsItalic: true, quotesHighlighted: false },
-    responseLanguage: 'ru',
-    streamingEnabled: true,
-    systemPromptTemplate: '',
-    thinkingEnabled: true,
-    userName: 'Алексей',
-    userPersona: '',
-  },
-  sampler: {
-    activePresetId: 'active',
-    modelBindingCount: 0,
-    modelBindings: [],
-    presets: [
-      {
-        contextTrimStrategy: 'trim_middle',
-        id: 'active',
-        maxContextLength: 8192,
-        maxTokens: 600,
-        minP: 0.02,
-        name: 'Active',
-        presencePenalty: 0,
-        repeatPenalty: 1.05,
-        repeatPenaltyRange: 2048,
-        temperature: 0.65,
-        topK: 0,
-        topP: 1,
-      },
-    ],
-  },
-};
-
-interface InMemoryPorts {
-  readonly client: FakeChatCompletionClient;
-  readonly dependencies: DraftGenerationDependencies;
-}
-
-function createInMemoryPorts(): InMemoryPorts {
-  const client = new FakeChatCompletionClient();
-
-  return {
-    client,
-    dependencies: {
-      chatCompletionClient: client,
-      providers: { resolveGenerationProviderEndpoint: () => Promise.resolve(CONFIGURED_ENDPOINT) },
-      settings: { getSettingsOverview: () => SETTINGS },
-    },
-  };
+function createPorts(): DraftGenerationPorts {
+  return createDraftGenerationPorts({
+    preset: { temperature: 0.65 },
+    profile: { responseLanguage: 'ru', userName: 'Алексей' },
+  });
 }
 
 function fenced(json: object): string {
@@ -76,7 +21,7 @@ function entry(index: number): object {
 
 describe('generateLorebookDraft', () => {
   it('parses entries from fenced model JSON', async () => {
-    const { client, dependencies } = createInMemoryPorts();
+    const { client, dependencies, endpoint } = createPorts();
     const controller = new AbortController();
     client.reply({
       content: fenced({
@@ -102,7 +47,7 @@ describe('generateLorebookDraft', () => {
     });
     expect(client.requests).toHaveLength(1);
     expect(client.requests[0]).toMatchObject({
-      endpoint: CONFIGURED_ENDPOINT,
+      endpoint,
       requireCompleteReply: true,
       sampling: { temperature: 0.65 },
     });
@@ -110,7 +55,7 @@ describe('generateLorebookDraft', () => {
   });
 
   it('caps the entry count at 20', async () => {
-    const { client, dependencies } = createInMemoryPorts();
+    const { client, dependencies } = createPorts();
     client.reply({
       content: fenced({ entries: Array.from({ length: 25 }, (_, index) => entry(index + 1)), name: 'Большой мир' }),
     });
@@ -122,7 +67,7 @@ describe('generateLorebookDraft', () => {
   });
 
   it('reports unusable model output as ProviderGenerationError', async () => {
-    const { client, dependencies } = createInMemoryPorts();
+    const { client, dependencies } = createPorts();
     client
       .reply({ content: 'Извините, я не могу составить лорбук.' })
       .reply({ content: fenced({ entries: [{ content: '', keys: ['пусто'] }], name: 'Пустой мир' }) });
