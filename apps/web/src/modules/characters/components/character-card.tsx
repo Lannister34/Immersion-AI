@@ -1,9 +1,8 @@
 import type { CharacterSummaryDto } from '@immersion/contracts/characters';
 import { Link } from '@tanstack/react-router';
 
-import { apiClient } from '../../../shared/api/app-api-client';
-import { avatarColor, avatarInitial } from '../../../shared/lib/avatar';
 import { formatRelative } from '../../../shared/lib/format-relative';
+import { Avatar } from '../../../shared/ui/avatar';
 import { ChatIcon } from '../../../shared/ui/icons';
 import { StartChatError, useStartChat } from '../../chat-start';
 import { characterChatsLabel } from '../view-models/character-chats-label';
@@ -14,63 +13,27 @@ interface CharacterCardProps {
 }
 
 export function CharacterCard({ character }: CharacterCardProps) {
-  const color = avatarColor(character.name);
-  const initial = avatarInitial(character.name);
   const startChat = useStartChat();
 
   return (
-    <div
-      className="card card-hover"
-      style={{
-        padding: 0,
-        overflow: 'hidden',
-        display: 'grid',
-        gridTemplateRows: 'auto 1fr auto',
-        position: 'relative',
-      }}
-    >
+    <div className="card card-hover char-card">
       <Link
         aria-label={`Открыть карточку: ${character.name}`}
+        className="char-card__link"
         params={{ characterId: character.id }}
-        style={{ position: 'absolute', inset: 0, zIndex: 1, cursor: 'pointer' }}
         to="/characters/$characterId"
       />
-      <div
-        style={{
-          aspectRatio: '3 / 4',
-          background: character.avatarUrl
-            ? `center / cover no-repeat url("${apiClient.url(character.avatarUrl)}"), ${color}`
-            : color,
-          position: 'relative',
-          display: 'grid',
-          placeItems: 'center',
-        }}
-      >
+      <div className="char-card__picture">
+        <Avatar name={character.name} size="card" url={character.avatarUrl} />
         <div className="char-card__actions">
           <CharacterDeleteControl characterId={character.id} variant="overlay" />
         </div>
-        {!character.avatarUrl ? (
-          <span
-            style={{
-              color: 'oklch(1 0 0 / 0.82)',
-              fontSize: 38,
-              fontWeight: 600,
-              letterSpacing: 1,
-              userSelect: 'none',
-            }}
-          >
-            {initial}
-          </span>
-        ) : null}
       </div>
-      <div style={{ padding: '10px 12px', display: 'grid', gap: 4 }}>
-        <strong
-          style={{ fontSize: 'var(--fz-md)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-          title={character.id}
-        >
+      <div className="char-card__info">
+        <strong className="truncate char-card__name" title={character.id}>
           {character.name}
         </strong>
-        <div style={{ fontSize: 'var(--fz-xs)' }}>
+        <div className="char-card__summary">
           {character.chatCount > 0 ? (
             <Link
               className="muted char-card__chats"
@@ -86,16 +49,13 @@ export function CharacterCard({ character }: CharacterCardProps) {
           )}
         </div>
       </div>
-      <div style={{ padding: '8px 12px', borderTop: '1px solid var(--hairline)', background: 'var(--bg-2)' }}>
+      <div className="char-card__foot">
         <div className="between">
-          <span className="muted mono" style={{ fontSize: 'var(--fz-xs)' }}>
-            {formatRelative(character.updatedAt)}
-          </span>
+          <span className="muted mono char-card__date">{formatRelative(character.updatedAt)}</span>
           <button
-            className="btn btn--xs btn--primary"
+            className="btn btn--xs btn--primary char-card__start"
             disabled={startChat.isPending}
             onClick={() => startChat.start({ characterId: character.id })}
-            style={{ position: 'relative', zIndex: 2 }}
             title="Начать новый чат с этим персонажем"
             type="button"
           >

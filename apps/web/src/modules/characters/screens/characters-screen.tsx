@@ -1,14 +1,16 @@
 import type { CharacterSummaryDto } from '@immersion/contracts/characters';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { type ChangeEvent, type DragEvent, type ReactNode, useMemo, useRef, useState } from 'react';
+import { type DragEvent, type ReactNode, useMemo, useState } from 'react';
 
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { dragLeavesZone } from '../../../shared/lib/drag-leaves-zone';
 import { readPreference, writePreference } from '../../../shared/lib/persisted-preference';
 import { pluralRu } from '../../../shared/lib/plural';
 import { readFileAsBase64 } from '../../../shared/lib/read-file-as-base64';
-import { GridIcon, ListIcon, PlusIcon, SearchIcon, SortIcon, UploadIcon } from '../../../shared/ui/icons';
+import { FileImportButton } from '../../../shared/ui/file-import-button';
+import { GridIcon, ListIcon, PlusIcon, SearchIcon, SortIcon } from '../../../shared/ui/icons';
+import { ListState } from '../../../shared/ui/list-state';
 import { Topbar } from '../../../shared/ui/topbar';
 import { importCharacterCard } from '../api/import-character-card';
 import { CharacterCard } from '../components/character-card';
@@ -20,6 +22,8 @@ import {
   type CharacterSortMode,
   searchCharacters,
 } from '../view-models/character-catalog';
+
+const CHARACTER_CARD_ACCEPT = '.png,image/png';
 
 function characterCardsLabel(count: number): string {
   return `${pluralRu(count, ['карта', 'карты', 'карт'])} в библиотеке`;
@@ -49,7 +53,7 @@ interface CharactersListTableProps {
 
 function CharactersListTable({ characters }: CharactersListTableProps) {
   return (
-    <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
+    <section className="card card--clipped">
       <table className="tbl">
         <thead>
           <tr>
@@ -82,7 +86,6 @@ export function CharactersScreen() {
     writePreference('immersion.characters.view-mode', mode);
   };
   const [isDragActive, setDragActive] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const items = query.data?.items ?? [];
   const filtered = useMemo(() => {
     return [...searchCharacters(items, search)].sort(CHARACTER_ORDER[sortMode]);
@@ -98,17 +101,6 @@ export function CharactersScreen() {
       await navigate({ to: '/characters/$characterId', params: { characterId: response.character.id } });
     },
   });
-
-  const handleImportClick = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = '';
-    if (!file) return;
-    importMutation.mutate(file);
-  };
 
   const handleDragOver = (event: DragEvent<HTMLElement>) => {
     if (!event.dataTransfer.types.includes('Files')) return;
@@ -150,33 +142,37 @@ export function CharactersScreen() {
     body = <CharactersGridSkeleton />;
   } else if (query.isError) {
     body = (
-      <div className="empty">
-        <h2>Не удалось загрузить карточки</h2>
-        <p>Проверьте rewrite API и повторите попытку.</p>
-      </div>
+      <ListState
+        isRetrying={query.isFetching}
+        onRetry={() => void query.refetch()}
+        status="error"
+        title="Не удалось загрузить карточки"
+      />
     );
   } else if (items.length === 0) {
     body = (
-      <div className="empty">
-        <h2>Папка персонажей пуста</h2>
-        <p>Перетащите PNG-карточку SillyTavern в окно, нажмите «Импорт» или создайте нового персонажа.</p>
-        <div className="row gap-8" style={{ marginTop: 12, justifyContent: 'center' }}>
-          <button className="btn" disabled={importMutation.isPending} onClick={handleImportClick} type="button">
-            <UploadIcon size={13} /> Импорт PNG
-          </button>
-          <Link className="btn btn--primary" to="/characters/new">
-            <PlusIcon size={13} /> Новый персонаж
-          </Link>
-        </div>
-      </div>
+      <ListState
+        actions={
+          <>
+            <FileImportButton
+              accept={CHARACTER_CARD_ACCEPT}
+              isPending={importMutation.isPending}
+              onFile={importMutation.mutate}
+            >
+              Импорт PNG
+            </FileImportButton>
+            <Link className="btn btn--primary" to="/characters/new">
+              <PlusIcon size={13} /> Новый персонаж
+            </Link>
+          </>
+        }
+        description="Перетащите PNG-карточку SillyTavern в окно, нажмите «Импорт» или создайте нового персонажа."
+        status="empty"
+        title="Папка персонажей пуста"
+      />
     );
   } else if (filtered.length === 0) {
-    body = (
-      <div className="empty">
-        <h2>Ничего не найдено</h2>
-        <p>Поиск не дал совпадений по имени или файлу.</p>
-      </div>
-    );
+    body = <ListState description="Поиск не дал совпадений по имени или файлу." status="no-match" />;
   } else if (viewMode === 'grid') {
     body = (
       <div className="char-grid">
@@ -192,25 +188,20 @@ export function CharactersScreen() {
   return (
     <main
       className="main"
+      data-dragging={isDragActive ? 'true' : 'false'}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      style={isDragActive ? { outline: '2px dashed var(--accent)', outlineOffset: -8 } : undefined}
     >
       <Topbar
         actions={
           <>
-            <input accept=".png,image/png" hidden onChange={handleFileChange} ref={fileInputRef} type="file" />
-            <button
-              className="btn"
-              disabled={importMutation.isPending}
-              onClick={handleImportClick}
+            <FileImportButton
+              accept={CHARACTER_CARD_ACCEPT}
+              isPending={importMutation.isPending}
+              onFile={importMutation.mutate}
               title="Импорт карточки PNG SillyTavern"
-              type="button"
-            >
-              <UploadIcon size={13} />{' '}
-              <span className="btn__label">{importMutation.isPending ? 'Импорт…' : 'Импорт'}</span>
-            </button>
+            />
             <Link className="btn btn--primary" to="/characters/new">
               <PlusIcon size={13} /> Новый персонаж
             </Link>
@@ -224,11 +215,7 @@ export function CharactersScreen() {
             <div>
               <h1 className="page__title">Персонажи</h1>
               <div className="page__sub">{subtitle}</div>
-              {importErrorMessage ? (
-                <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)', marginTop: 4 }}>
-                  {importErrorMessage}
-                </div>
-              ) : null}
+              {importErrorMessage ? <div className="page__error">{importErrorMessage}</div> : null}
             </div>
             <div className="row gap-8 page__actions">
               <div className="search">
@@ -240,12 +227,11 @@ export function CharactersScreen() {
                   value={search}
                 />
               </div>
-              <div className="row gap-2 card" style={{ padding: 2 }}>
+              <div className="row gap-2 card btn-group">
                 <button
                   aria-pressed={viewMode === 'grid'}
                   className="btn btn--xs"
                   onClick={() => switchViewMode('grid')}
-                  style={{ background: viewMode === 'grid' ? 'var(--surface-2)' : 'transparent' }}
                   title="Вид: сетка"
                   type="button"
                 >
@@ -255,14 +241,13 @@ export function CharactersScreen() {
                   aria-pressed={viewMode === 'list'}
                   className="btn btn--xs"
                   onClick={() => switchViewMode('list')}
-                  style={{ background: viewMode === 'list' ? 'var(--surface-2)' : 'transparent' }}
                   title="Вид: список"
                   type="button"
                 >
                   <ListIcon size={12} />
                 </button>
               </div>
-              <div className="row gap-2 card" style={{ padding: 2 }}>
+              <div className="row gap-2 card btn-group">
                 <button
                   className="btn btn--xs"
                   onClick={() => setSortMode((mode) => (mode === 'updated' ? 'name' : 'updated'))}

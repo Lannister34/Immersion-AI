@@ -3,35 +3,34 @@ import { useState } from 'react';
 import { apiClient } from '../api/app-api-client';
 import { avatarColor, avatarInitial } from '../lib/avatar';
 
+export type AvatarSize = number | 'card' | 'row';
+
 export interface AvatarProps {
-  size: number;
   name: string;
+  size: AvatarSize;
   url: string | null;
 }
 
 export function Avatar({ name, size, url }: AvatarProps) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const isBroken = url !== null && url === failedUrl;
+  const shownUrl = url === failedUrl ? null : url;
+  const isCircle = typeof size === 'number';
+  const circleStyle = isCircle ? { fontSize: Math.max(10, Math.round(size * 0.36)), height: size, width: size } : null;
+  const isColored = !isCircle || !shownUrl;
 
   return (
     <span
-      className="avatar"
-      style={{
-        background: isBroken || !url ? avatarColor(name) : 'var(--surface-2)',
-        border: 0,
-        color: 'white',
-        fontSize: Math.max(10, Math.round(size * 0.36)),
-        height: size,
-        width: size,
-      }}
-      title={name}
+      className={isCircle ? 'avatar avatar--picture' : `avatar avatar--picture avatar--${size}`}
+      style={{ ...circleStyle, background: isColored ? avatarColor(name) : undefined }}
+      title={isCircle ? name : undefined}
     >
-      {url && !isBroken ? (
+      {shownUrl ? (
         <img
           alt=""
-          onError={() => setFailedUrl(url)}
-          src={apiClient.url(url)}
-          style={{ height: '100%', objectFit: 'cover', width: '100%' }}
+          className="avatar__image"
+          draggable={isCircle}
+          onError={() => setFailedUrl(shownUrl)}
+          src={apiClient.url(shownUrl)}
         />
       ) : (
         avatarInitial(name)

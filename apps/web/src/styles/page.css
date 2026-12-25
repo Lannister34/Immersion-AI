@@ -38,6 +38,21 @@
   overflow-wrap: anywhere;
 }
 
+.page__note,
+.page__error,
+.page__notice {
+  margin-top: 4px;
+  font-size: var(--fz-xs);
+}
+
+.page__error {
+  color: var(--danger);
+}
+
+.page__notice {
+  flex-wrap: wrap;
+}
+
 .page__toolbar {
   display: flex;
   align-items: center;

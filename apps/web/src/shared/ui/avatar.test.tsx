@@ -38,4 +38,22 @@ describe('Avatar', () => {
       apiClient.url('/api/characters/maria/avatar?v=2'),
     );
   });
+
+  it.each(['card', 'row'] as const)('the %s picture falls back to the initial after an image error', (size) => {
+    const { container } = render(<Avatar name="Мария" size={size} url="/api/characters/maria/avatar" />);
+
+    fireEvent.error(screen.getByRole('presentation'));
+
+    expect(screen.queryByRole('presentation')).toBeNull();
+    expect(container.textContent).toBe('М');
+  });
+
+  it.each([
+    'card',
+    'row',
+  ] as const)('the %s picture leaves a drag to the link around it instead of offering its image file', (size) => {
+    render(<Avatar name="Мария" size={size} url="/api/characters/maria/avatar" />);
+
+    expect(screen.getByRole('presentation').getAttribute('draggable')).toBe('false');
+  });
 });

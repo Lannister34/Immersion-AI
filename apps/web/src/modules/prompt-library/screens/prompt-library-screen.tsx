@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { pluralRu } from '../../../shared/lib/plural';
-import { PlusIcon, SearchIcon, UploadIcon } from '../../../shared/ui/icons';
+import { FileImportButton } from '../../../shared/ui/file-import-button';
+import { PlusIcon, SearchIcon } from '../../../shared/ui/icons';
+import { ListState } from '../../../shared/ui/list-state';
 import { Topbar } from '../../../shared/ui/topbar';
 import { createLibraryPrompt } from '../api/library-prompt-requests';
 import { LibraryPromptRow } from '../components/library-prompt-row';
@@ -37,7 +39,6 @@ export function PromptLibraryScreen({ chatStarter }: PromptLibraryScreenProps) {
   const queryClient = useQueryClient();
   const query = useQuery(libraryPromptListQueryOptions());
   const [search, setSearch] = useState('');
-  const importInputRef = useRef<HTMLInputElement | null>(null);
   const importMutation = useMutation({
     mutationFn: async (file: File) => {
       assertImportableLibraryPromptFile(file);
@@ -49,12 +50,6 @@ export function PromptLibraryScreen({ chatStarter }: PromptLibraryScreenProps) {
       await navigate({ params: { promptId: response.prompt.id }, to: '/prompts/$promptId' });
     },
   });
-
-  const handleImportFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = '';
-    if (file) importMutation.mutate(file);
-  };
 
   const items = query.data?.items ?? [];
   const filtered = useMemo(() => searchLibraryPrompts(items, search), [items, search]);
@@ -74,21 +69,18 @@ export function PromptLibraryScreen({ chatStarter }: PromptLibraryScreenProps) {
     );
   } else if (query.isError) {
     body = (
-      <div className="empty">
-        <h2>Не удалось загрузить промпты</h2>
-        <p>Проверьте API и повторите попытку.</p>
-      </div>
+      <ListState
+        isRetrying={query.isFetching}
+        onRetry={() => void query.refetch()}
+        status="error"
+        title="Не удалось загрузить промпты"
+      />
     );
   } else if (filtered.length === 0) {
-    body = (
-      <div className="empty">
-        <h2>Ничего не найдено</h2>
-        <p>Поиск не дал совпадений по имени или началу текста.</p>
-      </div>
-    );
+    body = <ListState description="Поиск не дал совпадений по имени или началу текста." status="no-match" />;
   } else {
     body = (
-      <div style={{ display: 'grid', gap: 10 }}>
+      <div className="card-stack">
         {filtered.map((prompt) => (
           <LibraryPromptRow chatStarter={chatStarter} key={prompt.id} prompt={prompt} />
         ))}
@@ -101,23 +93,12 @@ export function PromptLibraryScreen({ chatStarter }: PromptLibraryScreenProps) {
       <Topbar
         actions={
           <>
-            <input
+            <FileImportButton
               accept=".json,.txt,.md,application/json,text/plain,text/markdown"
-              hidden
-              onChange={handleImportFileChange}
-              ref={importInputRef}
-              type="file"
-            />
-            <button
-              className="btn"
-              disabled={importMutation.isPending}
-              onClick={() => importInputRef.current?.click()}
+              isPending={importMutation.isPending}
+              onFile={importMutation.mutate}
               title="Импорт промпта из .json, .txt или .md"
-              type="button"
-            >
-              <UploadIcon size={13} />{' '}
-              <span className="btn__label">{importMutation.isPending ? 'Импорт…' : 'Импорт'}</span>
-            </button>
+            />
             <Link className="btn btn--primary" to="/prompts/new">
               <PlusIcon size={13} /> <span className="btn__label">Новый промпт</span>
             </Link>
@@ -131,11 +112,11 @@ export function PromptLibraryScreen({ chatStarter }: PromptLibraryScreenProps) {
             <div>
               <h1 className="page__title">Промпты</h1>
               <div className="page__sub">{subtitle}</div>
-              <div className="muted" style={{ fontSize: 'var(--fz-xs)', marginTop: 4 }}>
+              <div className="muted page__note">
                 Готовые системные промпты: чат берёт себе копию и отправляет её как есть, без персонажа и сценария.
               </div>
               {importMutation.isError ? (
-                <div role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)', marginTop: 4 }}>
+                <div className="page__error" role="alert">
                   {importErrorMessage(importMutation.error)}
                 </div>
               ) : null}

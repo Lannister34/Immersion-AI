@@ -33,4 +33,16 @@ describe('CharacterCard', () => {
     expect(start.disabled).toBe(false);
     expect(commands).toEqual([{ characterId: CHARACTER.id }]);
   });
+
+  it('shows the initial in place of a picture that fails to load', async () => {
+    await renderWithProviders(
+      <CharacterCard character={{ ...CHARACTER, avatarUrl: '/api/characters/шкипер.json/avatar' }} />,
+    );
+    expect(screen.queryByText('Ш')).toBeNull();
+
+    fireEvent.error(screen.getByRole('presentation'));
+
+    expect(screen.getByText('Ш')).toBeDefined();
+    expect(screen.queryByRole('presentation')).toBeNull();
+  });
 });

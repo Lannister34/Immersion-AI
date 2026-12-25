@@ -2,7 +2,7 @@ import type { ChatSummaryDto } from '@immersion/contracts/chats';
 import { CHAT_IMPORT_MAX_BYTES, CHAT_IMPORT_MAX_MEGABYTES } from '@immersion/contracts/fields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { type ChangeEvent, type ReactNode, useDeferredValue, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useDeferredValue, useMemo, useState } from 'react';
 
 import { isApiProblem } from '../../../shared/api/api-error';
 import { unconfirmedWriteMessage } from '../../../shared/api/unconfirmed-write-message';
@@ -10,7 +10,10 @@ import { compareLatestFirst, compareNames } from '../../../shared/lib/catalog-or
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { pluralRu } from '../../../shared/lib/plural';
 import { readFileAsBase64 } from '../../../shared/lib/read-file-as-base64';
-import { PlusIcon, SearchIcon, SortIcon, UploadIcon } from '../../../shared/ui/icons';
+import { FileImportButton } from '../../../shared/ui/file-import-button';
+import { FilterChips } from '../../../shared/ui/filter-chips';
+import { PlusIcon, SearchIcon, SortIcon } from '../../../shared/ui/icons';
+import { ListState } from '../../../shared/ui/list-state';
 import { Topbar } from '../../../shared/ui/topbar';
 import { useStartChat } from '../../chat-start';
 import { importChat } from '../api/import-chat';
@@ -18,7 +21,7 @@ import { ChatListRow } from '../components/chat-list-row';
 import { NewChatPromptSelect } from '../components/new-chat-prompt-select';
 import { chatListQueryKey, chatListQueryOptions } from '../queries/chat-list-query';
 
-const CREATE_CHAT_FAILED_MESSAGE = 'Не удалось создать чат. Проверьте rewrite API и попробуйте ещё раз.';
+const CREATE_CHAT_FAILED_MESSAGE = 'Не удалось создать чат. Проверьте, что API запущен, и попробуйте ещё раз.';
 
 type ChatSortMode = 'updated' | 'name';
 
@@ -100,7 +103,6 @@ interface ChatListScreenProps {
 export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const importInputRef = useRef<HTMLInputElement | null>(null);
   const [search, setSearch] = useState('');
   const [sortMode, setSortMode] = useState<ChatSortMode>('updated');
 
@@ -133,14 +135,7 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
     },
   });
 
-  const handleImportClick = () => {
-    importInputRef.current?.click();
-  };
-
-  const handleImportFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = '';
-    if (!file) return;
+  const handleImportFile = (file: File) => {
     setImportNotice(null);
     importMutation.mutate(file);
   };
@@ -170,22 +165,18 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
     body = <ChatListSkeleton />;
   } else if (chatListQuery.isError) {
     body = (
-      <div className="empty">
-        <h2>Не удалось загрузить чаты</h2>
-        <p>Проверьте rewrite API и повторите попытку.</p>
-      </div>
+      <ListState
+        isRetrying={chatListQuery.isFetching}
+        onRetry={() => void chatListQuery.refetch()}
+        status="error"
+        title="Не удалось загрузить чаты"
+      />
     );
-  } else if (filtered.length === 0) {
+  } else if (allItems.length === 0) {
     body = (
-      <div className="empty">
-        <h2>{allItems.length === 0 ? 'Пока нет ни одного чата' : 'Ничего не найдено'}</h2>
-        <p>
-          {allItems.length === 0
-            ? 'Запустите свободный чат или начните разговор с готовым персонажем или сценарием.'
-            : 'Попробуйте изменить запрос или сбросить фильтры.'}
-        </p>
-        {allItems.length === 0 ? (
-          <div className="row gap-8 empty__actions">
+      <ListState
+        actions={
+          <>
             <button
               className="btn btn--primary"
               disabled={startChat.isPending}
@@ -200,22 +191,18 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
             <Link className="btn" to="/scenarios">
               Выбрать сценарий
             </Link>
-          </div>
-        ) : null}
-      </div>
+          </>
+        }
+        description="Запустите свободный чат или начните разговор с готовым персонажем или сценарием."
+        status="empty"
+        title="Пока нет ни одного чата"
+      />
     );
+  } else if (filtered.length === 0) {
+    body = <ListState description="Попробуйте изменить запрос или сбросить фильтры." status="no-match" />;
   } else {
     body = (
-      <div
-        style={{
-          display: 'grid',
-          gap: 1,
-          background: 'var(--hairline)',
-          border: '1px solid var(--hairline)',
-          borderRadius: 'var(--r-md)',
-          overflow: 'hidden',
-        }}
-      >
+      <div className="chat-list">
         {filtered.map((chat) => (
           <ChatListRow chat={chat} key={chat.id} />
         ))}
@@ -229,23 +216,12 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
         crumbs={[{ label: 'Чаты', strong: true }]}
         actions={
           <>
-            <input
+            <FileImportButton
               accept=".jsonl,.json,application/x-ndjson,application/json"
-              hidden
-              onChange={handleImportFileChange}
-              ref={importInputRef}
-              type="file"
-            />
-            <button
-              className="btn"
-              disabled={importMutation.isPending}
-              onClick={handleImportClick}
+              isPending={importMutation.isPending}
+              onFile={handleImportFile}
               title="Импорт чата из файла .jsonl"
-              type="button"
-            >
-              <UploadIcon size={13} />{' '}
-              <span className="btn__label">{importMutation.isPending ? 'Импорт…' : 'Импорт'}</span>
-            </button>
+            />
             <NewChatPromptSelect
               disabled={startChat.isPending}
               onStart={(promptId) => startChat.start({ systemPromptId: promptId })}
@@ -275,15 +251,10 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
                     (lastUpdated ? ` · последняя активность ${formatRelative(lastUpdated)}` : '')}
               </div>
               {importMutation.isError ? (
-                <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)', marginTop: 4 }}>
-                  {getImportErrorMessage(importMutation.error)}
-                </div>
+                <div className="page__error">{getImportErrorMessage(importMutation.error)}</div>
               ) : null}
               {importNotice ? (
-                <div
-                  className="row gap-8"
-                  style={{ alignItems: 'center', flexWrap: 'wrap', fontSize: 'var(--fz-xs)', marginTop: 4 }}
-                >
+                <div className="row gap-8 page__notice">
                   <span>
                     Импортировано {importNotice.importedMessages} сообщений, {importNotice.skippedLines} строк пропущено
                     (не распознаны).
@@ -319,36 +290,17 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
               </button>
             </div>
           </div>
-          {characterCounts.length > 0 ? (
-            <div className="filters">
-              <button
-                aria-pressed={characterFilter === null}
-                className="filter-chip"
-                data-active={characterFilter === null ? 'true' : 'false'}
-                onClick={() => applyCharacterFilter(null)}
-                type="button"
-              >
-                Все
-              </button>
-              {characterCounts.map(([name, count]) => (
-                <button
-                  aria-pressed={characterFilter === name}
-                  className="filter-chip"
-                  data-active={characterFilter === name ? 'true' : 'false'}
-                  key={name}
-                  onClick={() => applyCharacterFilter(characterFilter === name ? null : name)}
-                  type="button"
-                >
-                  {name} <span className="dim">{count}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
+          <FilterChips
+            active={characterFilter === null ? [] : [characterFilter]}
+            onClear={() => applyCharacterFilter(null)}
+            onToggle={(name) => applyCharacterFilter(characterFilter === name ? null : name)}
+            options={characterCounts}
+          />
         </div>
         <div className="page__body">
           {body}
           {startChat.error ? (
-            <div className="empty" style={{ marginTop: 16 }}>
+            <div className="empty mt-16">
               <p>{unconfirmedWriteMessage(startChat.error) ?? CREATE_CHAT_FAILED_MESSAGE}</p>
             </div>
           ) : null}

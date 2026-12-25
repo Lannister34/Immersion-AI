@@ -1,5 +1,5 @@
 import type { CharacterSummaryDto } from '@immersion/contracts/characters';
-import { createEvent, fireEvent, screen } from '@testing-library/react';
+import { createEvent, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { blockBrowserStorage } from '../../../test-support/block-browser-storage';
@@ -134,9 +134,43 @@ describe('CharactersScreen file drag', () => {
 
     fireEvent.dragOver(main, files);
     dragLeave(main, screen.getByRole('heading', { name: 'Персонажи' }));
-    expect(main.style.outline).not.toBe('');
+    expect(main.getAttribute('data-dragging')).toBe('true');
 
     dragLeave(main, target());
-    expect(main.style.outline).toBe('');
+    expect(main.getAttribute('data-dragging')).toBe('false');
+  });
+});
+
+describe('CharactersScreen load failure', () => {
+  it('loads the list again when the retry is pressed', async () => {
+    let failuresLeft = 1;
+    stubFetch().mockImplementation(async (input) => {
+      if (!String(input).startsWith('/api/characters')) return Response.json({ items: [] });
+      if (failuresLeft === 0)
+        return Response.json({ items: [character('mayak.json', 'Смотритель', '2026-10-01T09:00:00.000Z')] });
+      failuresLeft -= 1;
+      return Response.json({ code: 'internal_error', message: 'Unexpected error.' }, { status: 500 });
+    });
+    await renderWithProviders(<CharactersScreen />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+
+    expect(await screen.findByText('Смотритель')).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Не удалось загрузить карточки' })).toBeNull();
+  });
+
+  it('offers the retry again when the list fails once more', async () => {
+    let requests = 0;
+    stubFetch().mockImplementation(async () => {
+      requests += 1;
+      return Response.json({ code: 'internal_error', message: 'Unexpected error.' }, { status: 500 });
+    });
+    await renderWithProviders(<CharactersScreen />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+    await waitFor(() => expect(requests).toBe(2));
+
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Повторить' })).disabled).toBe(false);
+    expect(screen.getByRole('heading', { name: 'Не удалось загрузить карточки' })).toBeDefined();
   });
 });
