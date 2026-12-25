@@ -1,29 +1,27 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { UseMutationResult } from '@tanstack/react-query';
 
 import { useEditorDraftStore } from '../../../shared/drafts/use-editor-draft-store';
+import { useDeleteEntity } from '../../../shared/hooks/use-delete-entity';
 import { chatListQueryKey } from '../../chats/data';
 import { deleteScenario } from '../api/delete-scenario';
 import { scenarioDetailQueryKey } from '../queries/scenario-detail-query';
 import { scenarioListQueryKey } from '../queries/scenario-list-query';
 
-interface UseDeleteScenarioOptions {
+export interface UseDeleteScenarioOptions {
   onSuccess?: () => void | Promise<void>;
 }
 
-export function useDeleteScenario(scenarioId: string, options: UseDeleteScenarioOptions = {}) {
-  const queryClient = useQueryClient();
+export function useDeleteScenario(
+  scenarioId: string,
+  options: UseDeleteScenarioOptions = {},
+): UseMutationResult<void, Error, void> {
   const editorDraftStore = useEditorDraftStore();
 
-  return useMutation({
-    mutationFn: () => deleteScenario(scenarioId),
-    onSuccess: async () => {
-      editorDraftStore.discard('scenario', scenarioId);
-      queryClient.removeQueries({ queryKey: scenarioDetailQueryKey(scenarioId) });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: scenarioListQueryKey }),
-        queryClient.invalidateQueries({ queryKey: chatListQueryKey }),
-      ]);
-      await options.onSuccess?.();
-    },
+  return useDeleteEntity({
+    deleteEntity: () => deleteScenario(scenarioId),
+    detailQueryKey: scenarioDetailQueryKey(scenarioId),
+    dropDraft: () => editorDraftStore.discard('scenario', scenarioId),
+    listQueryKeys: [scenarioListQueryKey, chatListQueryKey],
+    onDeleted: options.onSuccess,
   });
 }

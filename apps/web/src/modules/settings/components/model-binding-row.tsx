@@ -1,11 +1,13 @@
 import type { ModelPresetBindingDto, SamplerPresetSummary } from '@immersion/contracts/settings';
-import { useId, useState } from 'react';
+import { useId } from 'react';
 
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { ConfirmDeleteControl } from '../../../shared/ui/confirm-delete-control';
 import { FieldError } from '../../../shared/ui/field-error';
 import { fieldErrorId } from '../../../shared/ui/field-error-id';
-import { TrashIcon, XIcon } from '../../../shared/ui/icons';
 import { useDeleteModelBinding, useUpsertModelBinding } from '../mutations/use-model-binding-mutations';
+
+const UPDATE_FAILED_MESSAGE = 'Не удалось обновить привязку.';
 
 export interface ModelBindingRowProps {
   binding: ModelPresetBindingDto;
@@ -15,12 +17,10 @@ export interface ModelBindingRowProps {
 export function ModelBindingRow({ binding, presets }: ModelBindingRowProps) {
   const { modelName } = binding;
   const presetFieldId = useId();
-  const [isConfirming, setIsConfirming] = useState(false);
   const upsertMutation = useUpsertModelBinding();
   const deleteMutation = useDeleteModelBinding();
 
   const isBusy = upsertMutation.isPending || deleteMutation.isPending;
-  const error = upsertMutation.error ?? deleteMutation.error;
   const shownPresetId = upsertMutation.isPending ? upsertMutation.variables.presetId : binding.presetId;
 
   const changePreset = (presetId: string) => {
@@ -40,7 +40,7 @@ export function ModelBindingRow({ binding, presets }: ModelBindingRowProps) {
           {modelName}
         </span>
         <select
-          aria-describedby={error ? fieldErrorId(presetFieldId) : undefined}
+          aria-describedby={upsertMutation.error ? fieldErrorId(presetFieldId) : undefined}
           aria-label={`Preset модели ${modelName}`}
           autoComplete="off"
           className="input binding-row__preset"
@@ -55,36 +55,22 @@ export function ModelBindingRow({ binding, presets }: ModelBindingRowProps) {
             </option>
           ))}
         </select>
-        {isConfirming ? (
-          <>
-            <button className="btn btn--danger btn--xs" disabled={isBusy} onClick={remove} type="button">
-              {deleteMutation.isPending ? '…' : 'Удалить'}
-            </button>
-            <button
-              aria-label="Не удалять"
-              className="btn btn--icon btn--xs"
-              disabled={isBusy}
-              onClick={() => setIsConfirming(false)}
-              type="button"
-            >
-              <XIcon size={11} />
-            </button>
-          </>
-        ) : (
-          <button
-            aria-label="Удалить привязку"
-            className="btn btn--icon btn--xs"
-            disabled={isBusy}
-            onClick={() => setIsConfirming(true)}
-            title="Удалить привязку"
-            type="button"
-          >
-            <TrashIcon size={11} />
-          </button>
-        )}
+        <ConfirmDeleteControl
+          confirmLabel="Удалить"
+          disabled={isBusy}
+          error={deleteMutation.error}
+          errorFallback={UPDATE_FAILED_MESSAGE}
+          isPending={deleteMutation.isPending}
+          onCancel={deleteMutation.reset}
+          onConfirm={remove}
+          triggerLabel="Удалить привязку"
+          variant="row"
+        />
       </div>
-      {error ? (
-        <FieldError fieldId={presetFieldId}>{getApiErrorMessage(error, 'Не удалось обновить привязку.')}</FieldError>
+      {upsertMutation.error ? (
+        <FieldError fieldId={presetFieldId}>
+          {getApiErrorMessage(upsertMutation.error, UPDATE_FAILED_MESSAGE)}
+        </FieldError>
       ) : null}
     </div>
   );

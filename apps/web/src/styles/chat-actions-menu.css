@@ -19,39 +19,6 @@
   box-shadow: var(--shadow-2);
 }
 
-.chat-menu__item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 10px;
-  border-radius: var(--r-sm);
-  color: var(--text);
-  font-size: var(--fz-md);
-  text-align: left;
-}
-
-.chat-menu__item:hover,
-.chat-menu__item:focus-visible {
-  background: var(--surface-2);
-}
-
-.chat-menu__item[data-tone="danger"] {
-  color: var(--danger);
-}
-
-.chat-menu__confirm {
-  display: grid;
-  gap: 8px;
-  padding: 8px 10px;
-}
-
-.chat-menu__confirm .btn {
-  justify-content: center;
-  min-height: 40px;
-}
-
 .chat-menu .context-meter {
   margin-bottom: 4px;
 }

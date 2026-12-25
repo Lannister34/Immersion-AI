@@ -1,16 +1,17 @@
 import type { LorebookDetailDto, LorebookEntryDto, SaveLorebookCommand } from '@immersion/contracts/lorebooks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 
 import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
 import { useEditorDraft } from '../../shared/drafts/use-editor-draft';
 import { formatRelative } from '../../shared/lib/format-relative';
 import { pluralRu } from '../../shared/lib/plural';
+import { ConfirmDeleteControl } from '../../shared/ui/confirm-delete-control';
 import { DraftRestoredNotice } from '../../shared/ui/draft-restored-notice';
 import { ErrorBanner } from '../../shared/ui/error-banner';
 import { Field } from '../../shared/ui/field';
-import { PlusIcon, SparkleIcon, TrashIcon } from '../../shared/ui/icons';
+import { PlusIcon, SparkleIcon } from '../../shared/ui/icons';
 import { Topbar } from '../../shared/ui/topbar';
 import { generateLorebookDraft, useGenerationAvailability } from '../generation';
 import { createLorebook, updateLorebook } from './api/save-lorebook';
@@ -121,7 +122,6 @@ export function LorebookEditorScreen({ lorebookId }: LorebookEditorScreenProps) 
     savedVersion: detail?.updatedAt ?? null,
   });
   const [form, setForm] = useState<LorebookFormState>(() => editorDraft.restored?.fields ?? initialState);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [draftConcept, setDraftConcept] = useState(() => editorDraft.restored?.concept ?? '');
   const appliedInitialStateRef = useRef(initialState);
 
@@ -228,52 +228,25 @@ export function LorebookEditorScreen({ lorebookId }: LorebookEditorScreenProps) 
   const errorMessage = saveMutation.error
     ? getApiErrorMessage(saveMutation.error, 'Не удалось сохранить лорбук.')
     : null;
-  const deleteError = deleteMutation.error
-    ? getApiErrorMessage(deleteMutation.error, 'Не удалось удалить лорбук.')
-    : null;
   const generateEntriesError = generateEntriesMutation.error
     ? getApiErrorMessage(generateEntriesMutation.error, 'Не удалось сгенерировать записи. Попробуйте ещё раз.')
     : null;
 
-  let entityActions: ReactNode = null;
-  if (!isNew && confirmDelete) {
-    entityActions = (
-      <>
-        <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-          удалить лорбук?
-        </span>
-        <button
-          className="btn btn--danger"
-          disabled={deleteMutation.isPending}
-          onClick={() => deleteMutation.mutate()}
-          type="button"
-        >
-          Да, удалить
-        </button>
-        <button
-          className="btn btn--icon"
-          disabled={deleteMutation.isPending}
-          onClick={() => setConfirmDelete(false)}
-          title="Не удалять"
-          type="button"
-        >
-          ✕
-        </button>
-      </>
-    );
-  } else if (!isNew) {
-    entityActions = (
-      <button
-        className="btn"
-        disabled={saveMutation.isPending || deleteMutation.isPending}
-        onClick={() => setConfirmDelete(true)}
-        title="Удалить файл лорбука"
-        type="button"
-      >
-        <TrashIcon size={14} /> <span className="btn__label">Удалить</span>
-      </button>
-    );
-  }
+  const entityActions = isNew ? null : (
+    <ConfirmDeleteControl
+      confirmLabel="Да, удалить"
+      disabled={saveMutation.isPending}
+      error={deleteMutation.error}
+      errorFallback="Не удалось удалить лорбук."
+      isPending={deleteMutation.isPending}
+      onCancel={deleteMutation.reset}
+      onConfirm={() => deleteMutation.mutate()}
+      question="удалить лорбук?"
+      triggerLabel="Удалить"
+      triggerTitle="Удалить файл лорбука"
+      variant="toolbar"
+    />
+  );
 
   let submitLabel = isNew ? 'Создать' : 'Сохранить';
   if (saveMutation.isPending) {
@@ -453,7 +426,6 @@ export function LorebookEditorScreen({ lorebookId }: LorebookEditorScreenProps) 
               )}
 
               {errorMessage ? <ErrorBanner>{errorMessage}</ErrorBanner> : null}
-              {deleteError ? <ErrorBanner>{deleteError}</ErrorBanner> : null}
             </form>
           )}
         </div>

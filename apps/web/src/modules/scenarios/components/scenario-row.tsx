@@ -1,98 +1,18 @@
 import type { ScenarioSummaryDto } from '@immersion/contracts/scenarios';
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
 
 import { formatRelative } from '../../../shared/lib/format-relative';
-import { TrashIcon, XIcon } from '../../../shared/ui/icons';
+import { ConfirmDeleteControl } from '../../../shared/ui/confirm-delete-control';
 import { StartChatError, useStartChat } from '../../chat-start';
 import { useDeleteScenario } from '../mutations/use-delete-scenario';
-
-interface ScenarioRowActionsProps {
-  confirmDelete: boolean;
-  isDeleting: boolean;
-  isStartingChat: boolean;
-  onAskDelete: () => void;
-  onCancelDelete: () => void;
-  onConfirmDelete: () => void;
-  onStartChat: () => void;
-}
-
-function ScenarioRowActions({
-  confirmDelete,
-  isDeleting,
-  isStartingChat,
-  onAskDelete,
-  onCancelDelete,
-  onConfirmDelete,
-  onStartChat,
-}: ScenarioRowActionsProps) {
-  return confirmDelete ? (
-    <>
-      <button
-        className="btn btn--xs btn--danger"
-        disabled={isDeleting}
-        onClick={onConfirmDelete}
-        title="Удалить сценарий"
-        type="button"
-      >
-        {isDeleting ? '…' : 'Удалить'}
-      </button>
-      <button
-        className="btn btn--icon btn--xs"
-        disabled={isDeleting}
-        onClick={onCancelDelete}
-        title="Не удалять"
-        type="button"
-      >
-        <XIcon size={11} />
-      </button>
-    </>
-  ) : (
-    <>
-      <button className="btn btn--icon btn--xs" onClick={onAskDelete} title="Удалить сценарий" type="button">
-        <TrashIcon size={11} />
-      </button>
-      <button
-        className="btn btn--xs btn--primary"
-        disabled={isStartingChat}
-        onClick={onStartChat}
-        title="Начать новый чат по сценарию"
-        type="button"
-      >
-        {isStartingChat ? '…' : 'Начать чат'}
-      </button>
-    </>
-  );
-}
 
 interface ScenarioRowProps {
   scenario: ScenarioSummaryDto;
 }
 
 export function ScenarioRow({ scenario }: ScenarioRowProps) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const startChat = useStartChat();
-  const deleteMutation = useDeleteScenario(scenario.id, {
-    onSuccess: () => {
-      setConfirmDelete(false);
-    },
-  });
-
-  const handleStartChat = () => {
-    startChat.start({ scenarioId: scenario.id });
-  };
-
-  const handleAskDelete = () => {
-    setConfirmDelete(true);
-  };
-
-  const handleConfirmDelete = () => {
-    deleteMutation.mutate();
-  };
-
-  const handleCancelDelete = () => {
-    setConfirmDelete(false);
-  };
+  const deleteMutation = useDeleteScenario(scenario.id);
 
   return (
     <div className="card card-hover scenario-row">
@@ -138,15 +58,28 @@ export function ScenarioRow({ scenario }: ScenarioRowProps) {
         <span className="muted mono" style={{ fontSize: 'var(--fz-xs)' }}>
           {formatRelative(scenario.updatedAt)}
         </span>
-        <div className="row gap-4" style={{ position: 'relative', zIndex: 2 }}>
-          <ScenarioRowActions
-            confirmDelete={confirmDelete}
-            isDeleting={deleteMutation.isPending}
-            isStartingChat={startChat.isPending}
-            onAskDelete={handleAskDelete}
-            onCancelDelete={handleCancelDelete}
-            onConfirmDelete={handleConfirmDelete}
-            onStartChat={handleStartChat}
+        <div className="row gap-4 scenario-row__actions">
+          <ConfirmDeleteControl
+            actionsAfter={
+              <button
+                className="btn btn--xs btn--primary"
+                disabled={startChat.isPending}
+                onClick={() => startChat.start({ scenarioId: scenario.id })}
+                title="Начать новый чат по сценарию"
+                type="button"
+              >
+                {startChat.isPending ? '…' : 'Начать чат'}
+              </button>
+            }
+            confirmLabel="Удалить"
+            confirmTitle="Удалить сценарий"
+            error={deleteMutation.error}
+            errorFallback="Не удалось удалить сценарий."
+            isPending={deleteMutation.isPending}
+            onCancel={deleteMutation.reset}
+            onConfirm={() => deleteMutation.mutate()}
+            triggerLabel="Удалить сценарий"
+            variant="row"
           />
         </div>
       </div>

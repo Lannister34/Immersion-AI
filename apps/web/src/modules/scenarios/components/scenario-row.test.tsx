@@ -33,15 +33,27 @@ describe('ScenarioRow', () => {
     expect(document.activeElement).toBe(askDelete);
   });
 
-  it('keeps focus on the same button when cancelling the delete', async () => {
+  it('returns focus to the delete button when cancelling the delete, not to a button that starts a chat', async () => {
     await renderWithProviders(<ScenarioRow scenario={scenario} />);
     pressFocused(screen.getByTitle('Удалить сценарий'));
-    const cancel = screen.getByTitle('Не удалять');
 
-    pressFocused(cancel);
+    pressFocused(screen.getByTitle('Не удалять'));
 
-    expect(screen.getByText('Начать чат')).toBe(cancel);
-    expect(document.activeElement).toBe(cancel);
+    expect(screen.getByText('Начать чат')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByTitle('Удалить сценарий'));
+  });
+
+  it('shows why a delete failed and keeps asking', async () => {
+    stubFetch().mockResolvedValue(
+      Response.json({ code: 'scenario_not_found', message: 'Сценарий не найден.' }, { status: 404 }),
+    );
+    await renderWithProviders(<ScenarioRow scenario={scenario} />);
+
+    fireEvent.click(screen.getByTitle('Удалить сценарий'));
+    fireEvent.click(screen.getByText('Удалить'));
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Сценарий не найден.');
+    expect(screen.getByTitle('Не удалять')).toBeTruthy();
   });
 
   it('forgets the unsaved editor draft of a scenario deleted from the list', async () => {

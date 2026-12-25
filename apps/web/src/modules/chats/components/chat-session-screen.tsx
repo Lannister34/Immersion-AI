@@ -10,8 +10,9 @@ import { useDebouncedValue } from '../../../shared/hooks/use-debounced-value';
 import { useMediaQuery } from '../../../shared/hooks/use-media-query';
 import { useStickToBottom } from '../../../shared/hooks/use-stick-to-bottom';
 import { NARROW_VIEWPORT_QUERY, TOUCH_ONLY_QUERY } from '../../../shared/lib/media-queries';
+import { ConfirmDeleteControl } from '../../../shared/ui/confirm-delete-control';
 import { ErrorBanner } from '../../../shared/ui/error-banner';
-import { DownloadIcon, SparkleIcon, TrashIcon } from '../../../shared/ui/icons';
+import { DownloadIcon, SparkleIcon } from '../../../shared/ui/icons';
 import { Topbar } from '../../../shared/ui/topbar';
 import {
   chatReplyPromptPreviewQueryOptions,
@@ -121,7 +122,6 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
       await navigate({ to: '/chat' });
     },
   });
-  const [confirmDeleteChat, setConfirmDeleteChat] = useState(false);
   const [isEditingPhoneTitle, setIsEditingPhoneTitle] = useState(false);
   const renameChatMutation = useUpdateChatTitle(chatId);
   const chatReplyGeneration = useChatReplyGeneration(chatId);
@@ -175,9 +175,6 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const generationErrorMessage = chatReplyGeneration.error
     ? getApiErrorMessage(chatReplyGeneration.error, SEND_FAILED_MESSAGE)
     : (draft.sendError ?? jobErrorMessage);
-  const deleteChatErrorMessage = deleteChatMutation.error
-    ? getApiErrorMessage(deleteChatMutation.error, 'Не удалось удалить чат.')
-    : null;
   const renameChatErrorMessage = renameChatMutation.error
     ? getApiErrorMessage(renameChatMutation.error, 'Не удалось переименовать чат.')
     : null;
@@ -337,7 +334,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
                     />
                   ) : null
                 }
-                errorMessage={renameChatErrorMessage ?? generateTitleErrorMessage ?? deleteChatErrorMessage}
+                errorMessage={renameChatErrorMessage ?? generateTitleErrorMessage}
                 messageCount={messageCount}
                 stats={tokenStats}
                 title={session.chat.title}
@@ -347,8 +344,10 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
           actions={
             isNarrowViewport ? (
               <ChatActionsMenu
+                deleteError={deleteChatMutation.error}
                 exportUrl={exportUrl}
                 isDeleting={deleteChatMutation.isPending}
+                onCancelDelete={deleteChatMutation.reset}
                 onDelete={() => deleteChatMutation.mutate()}
                 onOpenContext={() => openPanelTab('context')}
                 onOpenSettings={() => openPanelTab('model')}
@@ -357,37 +356,22 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
               />
             ) : (
               <>
-                {deleteChatErrorMessage ? (
-                  <span style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)' }}>{deleteChatErrorMessage}</span>
-                ) : null}
                 <a className="btn" download href={exportUrl} title="Скачать JSONL-снимок чата">
                   <DownloadIcon size={14} /> <span className="btn__label">Экспорт</span>
                 </a>
-                {confirmDeleteChat ? (
-                  <>
-                    <span className="muted topbar__note">удалить весь чат?</span>
-                    <button
-                      className="btn btn--danger"
-                      disabled={deleteChatMutation.isPending}
-                      onClick={() => deleteChatMutation.mutate()}
-                      type="button"
-                    >
-                      Да, удалить
-                    </button>
-                    <button
-                      className="btn"
-                      disabled={deleteChatMutation.isPending}
-                      onClick={() => setConfirmDeleteChat(false)}
-                      type="button"
-                    >
-                      Отменить
-                    </button>
-                  </>
-                ) : (
-                  <button className="btn" onClick={() => setConfirmDeleteChat(true)} title="Удалить чат" type="button">
-                    <TrashIcon size={14} /> <span className="btn__label">Удалить</span>
-                  </button>
-                )}
+                <ConfirmDeleteControl
+                  cancelText="Отменить"
+                  confirmLabel="Да, удалить"
+                  error={deleteChatMutation.error}
+                  errorFallback="Не удалось удалить чат."
+                  isPending={deleteChatMutation.isPending}
+                  onCancel={deleteChatMutation.reset}
+                  onConfirm={() => deleteChatMutation.mutate()}
+                  question="удалить весь чат?"
+                  triggerLabel="Удалить"
+                  triggerTitle="Удалить чат"
+                  variant="toolbar"
+                />
               </>
             )
           }

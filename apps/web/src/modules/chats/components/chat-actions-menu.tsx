@@ -1,12 +1,15 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
-import { BookIcon, DownloadIcon, EditIcon, MoreIcon, SlidersIcon, TrashIcon } from '../../../shared/ui/icons';
+import { ConfirmDeleteControl } from '../../../shared/ui/confirm-delete-control';
+import { BookIcon, DownloadIcon, EditIcon, MoreIcon, SlidersIcon } from '../../../shared/ui/icons';
 import type { ContextStats } from '../view-models/context-stats';
 import { ContextMeter } from './context-meter';
 
 export interface ChatActionsMenuProps {
+  deleteError: Error | null;
   exportUrl: string;
   isDeleting: boolean;
+  onCancelDelete: () => void;
   onDelete: () => void;
   onOpenContext: () => void;
   onOpenSettings: () => void;
@@ -18,12 +21,11 @@ interface MenuItemProps {
   children: ReactNode;
   icon: ReactNode;
   onSelect: () => void;
-  tone?: 'danger';
 }
 
-function MenuItem({ children, icon, onSelect, tone }: MenuItemProps) {
+function MenuItem({ children, icon, onSelect }: MenuItemProps) {
   return (
-    <button className="chat-menu__item" data-tone={tone} onClick={onSelect} type="button">
+    <button className="menu-item" onClick={onSelect} type="button">
       {icon}
       {children}
     </button>
@@ -31,22 +33,29 @@ function MenuItem({ children, icon, onSelect, tone }: MenuItemProps) {
 }
 
 export function ChatActionsMenu({
+  deleteError,
   exportUrl,
   isDeleting,
+  onCancelDelete,
   onDelete,
   onOpenContext,
   onOpenSettings,
   onRename,
   stats,
 }: ChatActionsMenuProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [isOpen, setIsOpen] = useState(deleteError !== null);
+  const [seenDeleteError, setSeenDeleteError] = useState(deleteError);
   const rootRef = useRef<HTMLDivElement | null>(null);
+
+  if (seenDeleteError !== deleteError) {
+    setSeenDeleteError(deleteError);
+    if (deleteError !== null) setIsOpen(true);
+  }
 
   const close = useCallback(() => {
     setIsOpen(false);
-    setIsConfirmingDelete(false);
-  }, []);
+    if (!isDeleting) onCancelDelete();
+  }, [isDeleting, onCancelDelete]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -99,32 +108,22 @@ export function ChatActionsMenu({
           <MenuItem icon={<EditIcon size={16} />} onSelect={pick(onRename)}>
             Переименовать
           </MenuItem>
-          <a className="chat-menu__item" download href={exportUrl} onClick={close}>
+          <a className="menu-item" download href={exportUrl} onClick={close}>
             <DownloadIcon size={16} />
             Экспорт
           </a>
-          {isConfirmingDelete ? (
-            <div className="chat-menu__confirm" role="group" aria-label="Удаление чата">
-              <span>Удалить весь чат?</span>
-              <div className="row gap-8">
-                <button className="btn btn--danger" disabled={isDeleting} onClick={onDelete} type="button">
-                  Да, удалить
-                </button>
-                <button
-                  className="btn"
-                  disabled={isDeleting}
-                  onClick={() => setIsConfirmingDelete(false)}
-                  type="button"
-                >
-                  Отменить
-                </button>
-              </div>
-            </div>
-          ) : (
-            <MenuItem icon={<TrashIcon size={16} />} onSelect={() => setIsConfirmingDelete(true)} tone="danger">
-              Удалить чат
-            </MenuItem>
-          )}
+          <ConfirmDeleteControl
+            cancelText="Отменить"
+            confirmLabel="Да, удалить"
+            error={deleteError}
+            errorFallback="Не удалось удалить чат."
+            isPending={isDeleting}
+            onCancel={onCancelDelete}
+            onConfirm={onDelete}
+            question="Удалить весь чат?"
+            triggerLabel="Удалить чат"
+            variant="menu"
+          />
         </div>
       ) : null}
     </div>

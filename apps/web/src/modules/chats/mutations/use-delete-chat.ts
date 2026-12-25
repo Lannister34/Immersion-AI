@@ -1,24 +1,26 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { UseMutationResult } from '@tanstack/react-query';
+
+import { useDeleteEntity } from '../../../shared/hooks/use-delete-entity';
 import { deleteChat } from '../api/delete-chat';
 import { useChatDraftStore } from '../drafts/use-chat-draft-store';
 import { chatListQueryKey } from '../queries/chat-list-query';
 import { chatSessionQueryKey } from '../queries/chat-session-query';
 
-interface UseDeleteChatOptions {
+export interface UseDeleteChatOptions {
   onSuccess?: () => void | Promise<void>;
 }
 
-export function useDeleteChat(chatId: string, options: UseDeleteChatOptions = {}) {
-  const queryClient = useQueryClient();
+export function useDeleteChat(
+  chatId: string,
+  options: UseDeleteChatOptions = {},
+): UseMutationResult<void, Error, void> {
   const chatDraftStore = useChatDraftStore();
 
-  return useMutation({
-    mutationFn: () => deleteChat(chatId),
-    onSuccess: async () => {
-      chatDraftStore.discard(chatId);
-      queryClient.removeQueries({ queryKey: chatSessionQueryKey(chatId) });
-      await queryClient.invalidateQueries({ queryKey: chatListQueryKey });
-      await options.onSuccess?.();
-    },
+  return useDeleteEntity({
+    deleteEntity: () => deleteChat(chatId),
+    detailQueryKey: chatSessionQueryKey(chatId),
+    dropDraft: () => chatDraftStore.discard(chatId),
+    listQueryKeys: [chatListQueryKey],
+    onDeleted: options.onSuccess,
   });
 }

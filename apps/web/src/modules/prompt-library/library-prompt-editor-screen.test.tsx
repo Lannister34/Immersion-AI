@@ -267,6 +267,21 @@ describe('LibraryPromptEditorScreen', () => {
     expect(textField().value).toBe('Моя правка.');
   });
 
+  it('says why a delete failed and keeps asking', async () => {
+    serve(
+      [detail('Первая версия.', '1111111111111111')],
+      [Response.json({ code: 'library_prompt_not_found', message: 'gone' }, { status: 404 })],
+    );
+    await renderWithProviders(<LibraryPromptEditorScreen chatStarter={idleStarter()} promptId={PROMPT_ID} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Удалить' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Да, удалить' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Такого промпта в библиотеке больше нет.');
+    expect(screen.getByRole('button', { name: 'Да, удалить' })).toBeTruthy();
+    expect(textField().value).toBe('Первая версия.');
+  });
+
   it('says why a copy failed', async () => {
     let reads = 0;
     stubFetch().mockImplementation((input) => {

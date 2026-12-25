@@ -1,9 +1,9 @@
 import type { LibraryPromptSummaryDto } from '@immersion/contracts/prompt-library';
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
 
 import { formatRelative } from '../../../shared/lib/format-relative';
-import { CopyIcon, TrashIcon, XIcon } from '../../../shared/ui/icons';
+import { ConfirmDeleteControl } from '../../../shared/ui/confirm-delete-control';
+import { CopyIcon } from '../../../shared/ui/icons';
 import { libraryPromptErrorMessage } from '../lib/library-prompt-errors';
 import type { LibraryPromptChatStarter } from '../library-prompt-chat-starter';
 import { useDeleteLibraryPrompt } from '../mutations/use-delete-library-prompt';
@@ -14,22 +14,42 @@ export interface LibraryPromptRowProps {
   prompt: LibraryPromptSummaryDto;
 }
 
-function rowErrorMessage(deleteError: Error | null, duplicateError: Error | null, startError: unknown): string | null {
-  if (deleteError) return libraryPromptErrorMessage(deleteError, 'Не удалось удалить промпт.');
+function rowErrorMessage(duplicateError: Error | null, startError: unknown): string | null {
   if (duplicateError) return libraryPromptErrorMessage(duplicateError, 'Не удалось сделать копию.');
   if (startError) return libraryPromptErrorMessage(startError, 'Не удалось начать чат.');
   return null;
 }
 
 export function LibraryPromptRow({ chatStarter, prompt }: LibraryPromptRowProps) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const duplicate = useDuplicateLibraryPrompt(prompt.id);
-  const remove = useDeleteLibraryPrompt(prompt.id, { onSuccess: () => setConfirmDelete(false) });
+  const remove = useDeleteLibraryPrompt(prompt.id);
   const isStarting = chatStarter.pendingPromptId === prompt.id;
   const errorText = rowErrorMessage(
-    remove.error,
     duplicate.error,
     chatStarter.failedPromptId === prompt.id ? chatStarter.error : null,
+  );
+
+  const libraryActions = (
+    <>
+      <button
+        className="btn btn--icon btn--xs"
+        disabled={duplicate.isPending}
+        onClick={() => duplicate.mutate()}
+        title="Сделать копию"
+        type="button"
+      >
+        <CopyIcon size={11} />
+      </button>
+      <button
+        className="btn btn--xs btn--primary"
+        disabled={chatStarter.pendingPromptId !== null}
+        onClick={() => chatStarter.start(prompt.id)}
+        title="Начать новый чат с этим промптом"
+        type="button"
+      >
+        {isStarting ? '…' : 'Начать чат'}
+      </button>
+    </>
   );
 
   return (
@@ -69,59 +89,23 @@ export function LibraryPromptRow({ chatStarter, prompt }: LibraryPromptRowProps)
         <span className="muted mono" style={{ fontSize: 'var(--fz-xs)' }}>
           {prompt.updatedAt ? formatRelative(prompt.updatedAt) : 'в приложении'}
         </span>
-        <div className="row gap-4" style={{ position: 'relative', zIndex: 2 }}>
-          {confirmDelete ? (
-            <>
-              <button
-                className="btn btn--xs btn--danger"
-                disabled={remove.isPending}
-                onClick={() => remove.mutate()}
-                title="Удалить промпт"
-                type="button"
-              >
-                {remove.isPending ? '…' : 'Удалить'}
-              </button>
-              <button
-                className="btn btn--icon btn--xs"
-                disabled={remove.isPending}
-                onClick={() => setConfirmDelete(false)}
-                title="Не удалять"
-                type="button"
-              >
-                <XIcon size={11} />
-              </button>
-            </>
+        <div className="row gap-4 scenario-row__actions">
+          {prompt.builtIn ? (
+            libraryActions
           ) : (
-            <>
-              {prompt.builtIn ? null : (
-                <button
-                  className="btn btn--icon btn--xs"
-                  onClick={() => setConfirmDelete(true)}
-                  title="Удалить промпт"
-                  type="button"
-                >
-                  <TrashIcon size={11} />
-                </button>
-              )}
-              <button
-                className="btn btn--icon btn--xs"
-                disabled={duplicate.isPending}
-                onClick={() => duplicate.mutate()}
-                title="Сделать копию"
-                type="button"
-              >
-                <CopyIcon size={11} />
-              </button>
-              <button
-                className="btn btn--xs btn--primary"
-                disabled={chatStarter.pendingPromptId !== null}
-                onClick={() => chatStarter.start(prompt.id)}
-                title="Начать новый чат с этим промптом"
-                type="button"
-              >
-                {isStarting ? '…' : 'Начать чат'}
-              </button>
-            </>
+            <ConfirmDeleteControl
+              actionsAfter={libraryActions}
+              confirmLabel="Удалить"
+              confirmTitle="Удалить промпт"
+              describeError={libraryPromptErrorMessage}
+              error={remove.error}
+              errorFallback="Не удалось удалить промпт."
+              isPending={remove.isPending}
+              onCancel={remove.reset}
+              onConfirm={() => remove.mutate()}
+              triggerLabel="Удалить промпт"
+              variant="row"
+            />
           )}
         </div>
       </div>

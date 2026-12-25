@@ -33,6 +33,7 @@ const READY_FOR_GENERATION = {
 };
 
 interface ScenarioServer {
+  deleteRefusal: string | null;
   deleted: boolean;
   pendingFirstMessage: ((value: string) => void) | null;
   pendingSave: (() => void) | null;
@@ -46,7 +47,14 @@ interface ScenarioServerOptions {
 }
 
 function serveScenario({ holdSaves = false, saved = SAVED_SCENARIO }: ScenarioServerOptions = {}): ScenarioServer {
-  const server: ScenarioServer = { deleted: false, pendingFirstMessage: null, pendingSave: null, saved, saves: [] };
+  const server: ScenarioServer = {
+    deleted: false,
+    deleteRefusal: null,
+    pendingFirstMessage: null,
+    pendingSave: null,
+    saved,
+    saves: [],
+  };
   stubFetch().mockImplementation((input, init) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
@@ -74,6 +82,10 @@ function serveScenario({ holdSaves = false, saved = SAVED_SCENARIO }: ScenarioSe
       });
     }
     if (url.endsWith(SCENARIO_URL) && method === 'DELETE') {
+      if (server.deleteRefusal !== null) {
+        const refusal = { code: 'storage_file_busy', message: server.deleteRefusal };
+        return Promise.resolve(Response.json(refusal, { status: 503 }));
+      }
       server.deleted = true;
       return Promise.resolve(new Response(null, { status: 204 }));
     }
@@ -229,6 +241,22 @@ describe('ScenarioEditorScreen drafts', () => {
 
     await waitFor(() => expect(server.deleted).toBe(true));
     await waitFor(() => expect(store.read('scenario', SCENARIO_ID)).toBeNull());
+  });
+
+  it('keeps the draft and says why once when the delete is refused', async () => {
+    const server = serveScenario();
+    server.deleteRefusal = 'Сценарий занят другой программой.';
+    const store = createEditorDraftStore();
+    await openEditor(SCENARIO_ID, store);
+    type('Сцена', 'Рассвет, гавань оживает.');
+
+    fireEvent.click(screen.getByRole('button', { name: /Удалить/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Да, удалить' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Сценарий занят другой программой.');
+    expect(screen.getByRole('button', { name: 'Да, удалить' })).toBeTruthy();
+    expect(field('Сцена').value).toBe('Рассвет, гавань оживает.');
+    expect(store.read('scenario', SCENARIO_ID)).not.toBeNull();
   });
 
   it('warns that saving the draft overwrites a saved version that changed meanwhile', async () => {
