@@ -1,12 +1,13 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 import { type QueryClient, QueryObserver } from '@tanstack/react-query';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { buildChatSession } from '../../../test-support/chat-session-fixture';
 import { createDeferred } from '../../../test-support/create-deferred';
 import { createTestQueryClient } from '../../../test-support/create-test-query-client';
 import { hangUntilAborted } from '../../../test-support/hang-until-aborted';
 import { stubFetch } from '../../../test-support/stub-fetch';
+import { waitUntilPasses } from '../../../test-support/wait-until-passes';
 import { chatListQueryKey } from './chat-list-query';
 import {
   applyChatSessionSnapshot,
@@ -82,7 +83,7 @@ describe('applyChatSessionSnapshot', () => {
     applyChatSessionSnapshot(queryClient, AFTER, sentFrom);
 
     expect(contentsOf(queryClient)).toEqual(['Привет', 'Здравствуй', 'Ответ модели']);
-    await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    await waitUntilPasses(() => expect(queryClient.isFetching()).toBe(0));
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(contentsOf(queryClient)).toEqual(['Привет', 'Здравствуй', 'Ответ модели']);
   });
@@ -96,7 +97,7 @@ describe('applyChatSessionSnapshot', () => {
     applyChatSessionSnapshot(queryClient, AFTER, readCachedChatSession(queryClient, CHAT_ID));
 
     expect(contentsOf(queryClient)).toEqual(['Привет', 'Здравствуй']);
-    await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    await waitUntilPasses(() => expect(queryClient.isFetching()).toBe(0));
     expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
@@ -190,7 +191,7 @@ describe('rereadChatSession', () => {
     const fetch = stubFetch().mockReturnValue(answer.promise);
     const queryClient = arrangeCache();
     const reread = rereadChatSession(queryClient, CHAT_ID);
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitUntilPasses(() => expect(fetch).toHaveBeenCalledTimes(1));
 
     queryClient.setQueryData(chatSessionQueryKey(CHAT_ID), WITH_REPLY);
     answer.resolve(Response.json(BEFORE));

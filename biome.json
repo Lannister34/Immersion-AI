@@ -18,7 +18,10 @@
       "*.cjs"
     ]
   },
-  "plugins": ["./packages/tooling/src/lint-plugins/form-field-autocomplete-off.grit"],
+  "plugins": [
+    "./packages/tooling/src/lint-plugins/form-field-autocomplete-off.grit",
+    "./packages/tooling/src/lint-plugins/settled-wait-only.grit"
+  ],
   "formatter": {
     "enabled": true,
     "indentStyle": "space",

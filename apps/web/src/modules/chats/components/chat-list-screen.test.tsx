@@ -7,6 +7,7 @@ import { DEFAULT_REQUEST_TIMEOUT_MS } from '../../../shared/api/request-timeouts
 import { hangUntilAborted } from '../../../test-support/hang-until-aborted';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
+import { waitUntilPasses } from '../../../test-support/wait-until-passes';
 import { ChatListScreen } from './chat-list-screen';
 
 const LIBRARY_PROMPT: LibraryPromptSummaryDto = {
@@ -99,7 +100,7 @@ describe('ChatListScreen', () => {
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     fireEvent.change(fileInput, { target: { files: [file] } });
-    await vi.waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true));
+    await waitUntilPasses(() => expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true));
     await vi.advanceTimersByTimeAsync(DEFAULT_REQUEST_TIMEOUT_MS * 3);
     vi.useRealTimers();
 
