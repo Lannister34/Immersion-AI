@@ -1,8 +1,8 @@
 import type { ProviderConnectionResponse, ProviderType } from '@immersion/contracts/providers';
 
 import { getProviderApiKind, isProviderApiKeyRequired } from '../domain/provider-catalog.js';
+import { normalizeProviderBaseUrl, resolveProviderApiUrl } from '../domain/provider-url.js';
 import { fetchProviderModels, type ProviderModelsFetchDependencies } from './fetch-provider-models.js';
-import { resolveVersionedUrl } from './generation-provider.js';
 import { type ConnectionSubject, createErrorResponse } from './provider-connection-response.js';
 
 export interface ProviderModelsRequest {
@@ -16,11 +16,9 @@ export async function requestProviderModels(
   dependencies: ProviderModelsFetchDependencies,
 ): Promise<ProviderConnectionResponse> {
   const subject: ConnectionSubject = { activeProvider: provider, mode: 'external' };
-  let endpoint: string;
+  const baseUrl = normalizeProviderBaseUrl(url);
 
-  try {
-    endpoint = resolveVersionedUrl(url, 'models');
-  } catch {
+  if (baseUrl === null) {
     return createErrorResponse(
       subject,
       'provider_url_invalid',
@@ -28,6 +26,8 @@ export async function requestProviderModels(
       null,
     );
   }
+
+  const endpoint = resolveProviderApiUrl(baseUrl, 'models');
 
   if (!apiKey && isProviderApiKeyRequired(provider)) {
     return createErrorResponse(

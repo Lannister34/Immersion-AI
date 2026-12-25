@@ -137,7 +137,7 @@ test('shows a failed model start with its error and logs and lets it be retried'
 
   serverStatus = { ...serverStatus, error: startFailure, pid: null, status: 'error' };
 
-  await expect(page.getByRole('link', { name: /Ошибка запуска/ })).toContainText(startFailure);
+  await expect(page.getByRole('link', { name: /Runtime: ошибка/ })).toContainText(startFailure);
   await expect(page.getByRole('main').getByText(startFailure)).toBeVisible();
   await expect(page.getByText(failedLoadLogLine)).toBeVisible();
   await expect(failedModelRow.getByRole('button', { name: 'Запустить' })).toBeVisible();

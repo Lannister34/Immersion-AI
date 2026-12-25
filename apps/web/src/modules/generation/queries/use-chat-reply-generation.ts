@@ -2,9 +2,7 @@ import type { ChatMessageAttachmentDto, ChatSessionDto } from '@immersion/contra
 import type { ListGenerationJobsResponse, StartChatReplyGenerationJobResponse } from '@immersion/contracts/generation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { chatListQueryKey } from '../../chats/queries/chat-list-query';
-import { chatSessionQueryKey } from '../../chats/queries/chat-session-query';
-import { appendOptimisticUserMessage } from '../../chats/view-models/optimistic-chat-session';
+import { appendOptimisticUserMessage, chatSessionQueryKey, invalidateChatTranscript } from '../../chats/data';
 import { cancelGenerationJob } from '../api/cancel-generation-job';
 import type { CancelGenerationJobCommand } from '../api/cancel-generation-job-command';
 import { regenerateChatReply } from '../api/regenerate-chat-reply';
@@ -14,7 +12,6 @@ import {
   isActiveGenerationJob,
   upsertGenerationJob,
 } from '../view-models/generation-job-state';
-import { chatReplyPromptPreviewQueryBaseKey } from './chat-reply-prompt-preview-query';
 import { chatGenerationJobsQueryKey, chatGenerationJobsQueryOptions } from './generation-jobs-query';
 import { generationReadinessQueryKey } from './generation-readiness-query';
 import { createStreamedReplyStore } from './streamed-reply-store';
@@ -50,20 +47,11 @@ export function useChatReplyGeneration(chatId: string) {
     queryClient.setQueryData<ListGenerationJobsResponse>(chatGenerationJobsQueryKey(chatId), (current) => ({
       items: upsertGenerationJob(current?.items ?? [], response.job),
     }));
-    await Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: chatSessionQueryKey(chatId),
-      }),
-      queryClient.invalidateQueries({
-        queryKey: chatListQueryKey,
-      }),
-      queryClient.invalidateQueries({
-        queryKey: chatReplyPromptPreviewQueryBaseKey(chatId),
-      }),
-    ]);
+    await invalidateChatTranscript(queryClient, chatId);
   };
   const invalidateAfterJobStartError = async () => {
     await queryClient.invalidateQueries({
+      exact: true,
       queryKey: chatSessionQueryKey(chatId),
     });
     await queryClient.invalidateQueries({
@@ -81,6 +69,7 @@ export function useChatReplyGeneration(chatId: string) {
       }),
     onMutate: async ({ attachments, message }): Promise<StartChatReplyGenerationContext> => {
       await queryClient.cancelQueries({
+        exact: true,
         queryKey: chatSessionQueryKey(chatId),
       });
 
@@ -123,9 +112,6 @@ export function useChatReplyGeneration(chatId: string) {
       }));
       await queryClient.invalidateQueries({
         queryKey: chatSessionQueryKey(chatId),
-      });
-      await queryClient.invalidateQueries({
-        queryKey: chatReplyPromptPreviewQueryBaseKey(chatId),
       });
     },
   });

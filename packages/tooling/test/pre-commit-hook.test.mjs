@@ -9,6 +9,7 @@ import { gitIn, isolatedGitEnvironment, mustGitIn } from './isolated-git.mjs';
 const HOOK = fileURLToPath(new URL('../../../.husky/pre-commit', import.meta.url));
 const BIOME_RUN = ['npx', '--no', 'biome', 'check', '--staged', '--no-errors-on-unmatched', '--error-on-warnings'];
 const LAUNCHER_GATE = 'packages/tooling/src/launchers/check-launchers.mjs';
+const CMD_COMMAND_LINE_LIMIT = 8191;
 const temporaryRoots = [];
 
 function createFixture({ failingTool = '' } = {}) {
@@ -90,6 +91,21 @@ describe('the pre-commit hook', () => {
       ['npx', '--no', 'devkit-comments', '--', 'dir with space/b.ts', 'src/a.ts'],
       ['node', LAUNCHER_GATE, '--', 'dir with space/b.ts', 'src/a.ts'],
     ]);
+  });
+
+  it('hands a large commit to the comment gate in batches, since npx goes through cmd.exe and its 8191-character limit', () => {
+    const fixture = createFixture();
+    const names = Array.from({ length: 200 }, (_, index) => `${'long-folder-name/'.repeat(3)}file-${index}.ts`).sort();
+    for (const name of names) fixture.write(name, '');
+    fixture.mustGit('add', '.');
+
+    const commit = fixture.commit();
+
+    assert.equal(commit.status, 0, commit.stderr);
+    const batches = fixture.runs().filter((run) => run.includes('devkit-comments'));
+    assert.ok(batches.length > 1);
+    assert.ok(batches.every((run) => run.join(' ').length < CMD_COMMAND_LINE_LIMIT));
+    assert.deepEqual(batches.flatMap((run) => run.slice(run.indexOf('--') + 1)).sort(), names);
   });
 
   it('refuses the commit when the comment gate fails', () => {

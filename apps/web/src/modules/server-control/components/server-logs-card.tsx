@@ -2,12 +2,12 @@ import type { RuntimeServerStatus } from '@immersion/contracts/runtime';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { pollingInterval } from '../../shared/api/poll-backoff';
-import { useCopyFeedback } from '../../shared/hooks/use-copy-feedback';
-import { useStickToBottom } from '../../shared/hooks/use-stick-to-bottom';
-import { pluralRu } from '../../shared/lib/plural';
-import { ChevronDownIcon, ChevronRightIcon, CopyIcon } from '../../shared/ui/icons';
-import { runtimeLogsQueryOptions } from './queries/runtime-logs-query';
+import { pollingInterval } from '../../../shared/api/poll-backoff';
+import { useCopyFeedback } from '../../../shared/hooks/use-copy-feedback';
+import { useStickToBottom } from '../../../shared/hooks/use-stick-to-bottom';
+import { pluralRu } from '../../../shared/lib/plural';
+import { ChevronDownIcon, ChevronRightIcon, CopyIcon } from '../../../shared/ui/icons';
+import { runtimeLogsQueryOptions } from '../queries/runtime-logs-query';
 
 const pollRuntimeLogs = pollingInterval(2_000);
 

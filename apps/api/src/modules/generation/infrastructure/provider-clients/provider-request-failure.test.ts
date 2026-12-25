@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { RedirectRefusedError } from '../../../../platform/outbound-http/fetch-refusing-redirects.js';
 import { startLoopbackServer } from '../../../../test-support/loopback-server.js';
 import { useShortFetchTimeouts } from '../../../../test-support/short-fetch-timeouts.js';
-import { GenerationProviderUnavailableError } from '../../../providers/index.js';
 import { ProviderGenerationError } from '../../application/generation-errors.js';
 import { providerRequestFailure, transportTimeoutMessage } from './provider-request-failure.js';
 
@@ -87,12 +86,10 @@ describe('providerRequestFailure', () => {
     expect(failure.cause).toBeUndefined();
   });
 
-  it('keeps the explanations the app wrote itself', () => {
+  it('keeps the explanation the app wrote itself for a refused redirect', () => {
     const redirect = new RedirectRefusedError(307, 'https://elsewhere.test/v1');
-    const unusableAddress = new GenerationProviderUnavailableError('Provider URL is empty.');
 
     expect(messageFor(redirect)).toBe(redirect.message);
-    expect(messageFor(unusableAddress, '')).toBe('Provider URL is empty.');
   });
 
   it('ignores a cause code that names an object prototype key', () => {

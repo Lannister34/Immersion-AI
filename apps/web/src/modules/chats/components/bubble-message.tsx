@@ -13,6 +13,7 @@ export interface BubbleMessageProps {
   canRegenerate: boolean;
   characterAvatarUrl: string | null;
   formatting: MessageFormatting;
+  hasSubmittedEdit: boolean;
   isEditing: boolean;
   message: ChatMessageDto;
   onBranch: (title?: string) => Promise<void>;
@@ -54,6 +55,7 @@ export function BubbleMessage({
   canRegenerate,
   characterAvatarUrl,
   formatting,
+  hasSubmittedEdit,
   isEditing,
   message,
   onBranch,
@@ -104,6 +106,7 @@ export function BubbleMessage({
           <MessageEditor
             bubbleClassName={look.bubbleClassName}
             draft={draft}
+            hasSubmitted={hasSubmittedEdit}
             onDraftChange={setDraft}
             onEndEdit={onEndEdit}
             onError={setActionError}

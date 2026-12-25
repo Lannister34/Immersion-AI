@@ -1,0 +1,12 @@
+language js
+
+or {
+  `vi.waitFor($args)`,
+  `vi.waitFor<$type>($args)`,
+  `vi.waitUntil($args)`,
+  `vi.waitUntil<$type>($args)`
+} as $wait where {
+  $filename <: r".*apps[\\/]web[\\/].*",
+  not $filename <: r".*test-support[\\/]wait-until-passes\.ts",
+  register_diagnostic(span=$wait, message="Wait with waitUntilPasses from test-support, or waitFor from Testing Library in a DOM test: a wait of vi gives up after one second, which fails on a busy machine.", severity="error")
+}

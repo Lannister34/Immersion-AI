@@ -1,4 +1,4 @@
-import { resolveAnthropicMessagesUrl } from '../../../../providers/index.js';
+import { resolveProviderApiUrl } from '../../../../providers/index.js';
 import type { ChatDialect } from '../chat-dialect.js';
 import type { ProviderClientDependencies } from '../provider-client-dependencies.js';
 import { AnthropicModelOutputLimits } from './model-output-limit.js';
@@ -17,6 +17,6 @@ export function createAnthropicDialect(dependencies: ProviderClientDependencies)
     buildHeaders: buildAnthropicHeaders,
     readJson: readAnthropicJsonReply,
     readStreamEvent: readAnthropicStreamEvent,
-    resolveUrl: resolveAnthropicMessagesUrl,
+    resolveUrl: ({ baseUrl }) => resolveProviderApiUrl(baseUrl, 'messages'),
   };
 }

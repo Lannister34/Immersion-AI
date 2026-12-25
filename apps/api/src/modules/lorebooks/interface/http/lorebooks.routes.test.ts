@@ -6,8 +6,10 @@ import {
   LorebookDetailResponseSchema,
   LorebookListResponseSchema,
 } from '@immersion/contracts/lorebooks';
+import { ApiProblemSchema } from '@immersion/contracts/problems';
 import { describe, expect, it } from 'vitest';
 
+import type { LogLine } from '../../../../test-support/capturing-logger.js';
 import { useTestApi } from '../../../../test-support/use-test-api.js';
 
 const EMOJI = '\u{1F409}';
@@ -132,21 +134,6 @@ describe('lorebook routes: file names as ids', () => {
     expect((await listedIds()).sort()).toEqual([first.id, second.id].sort());
   });
 
-  it('saving over a file that holds a bare JSON string stamps the save time as its creation time', async () => {
-    await fs.mkdir(lorebooksDirectory(), { recursive: true });
-    await fs.writeFile(path.join(lorebooksDirectory(), 'Строка.json'), '""', 'utf8');
-
-    const saved = await api().app.inject({
-      method: 'PUT',
-      url: lorebookUrl('Строка.json'),
-      payload: { entries: [], name: 'Строка', tags: [] },
-    });
-
-    expect(saved.statusCode).toBe(200);
-    const lorebook = LorebookDetailResponseSchema.parse(saved.json()).lorebook;
-    expect(lorebook.createdAt).toBe(lorebook.updatedAt);
-  });
-
   it('the first create into a data root without the directory succeeds', async () => {
     await expect(fs.access(lorebooksDirectory())).rejects.toMatchObject({ code: 'ENOENT' });
 
@@ -154,5 +141,92 @@ describe('lorebook routes: file names as ids', () => {
 
     expect(created.id).toBe('Эля.json');
     expect(await fs.readdir(lorebooksDirectory())).toEqual(['Эля.json']);
+  });
+});
+
+describe('lorebook routes: stored files', () => {
+  const api = useTestApi();
+
+  const lorebookUrl = (id: string): string => `/api/lorebooks/${encodeURIComponent(id)}`;
+  const lorebookPath = (fileName: string): string => path.join(api().dataRoot, 'worlds', fileName);
+
+  async function seedFile(fileName: string, text: string): Promise<void> {
+    await fs.mkdir(path.dirname(lorebookPath(fileName)), { recursive: true });
+    await fs.writeFile(lorebookPath(fileName), text, 'utf8');
+  }
+
+  async function listedIds(): Promise<string[]> {
+    const response = await api().app.inject({ method: 'GET', url: '/api/lorebooks' });
+    expect(response.statusCode).toBe(200);
+    return LorebookListResponseSchema.parse(response.json()).items.map((item) => item.id);
+  }
+
+  function linesAt(level: string): LogLine[] {
+    return api().logs.lines.filter((line) => line.level === level);
+  }
+
+  const save = (id: string) =>
+    api().app.inject({
+      method: 'PUT',
+      url: lorebookUrl(id),
+      payload: { entries: [{ content: 'Новый текст' }], name: 'Новое имя', tags: [] },
+    });
+
+  it('a file holding JSON null is skipped with one warning, and the other lorebooks are listed', async () => {
+    await seedFile('Пустой.json', 'null');
+    await seedFile('Целый.json', JSON.stringify({ entries: [], name: 'Целый' }));
+
+    expect(await listedIds()).toEqual(['Целый.json']);
+    expect(await listedIds()).toEqual(['Целый.json']);
+    expect(linesAt('warn')).toEqual([
+      expect.objectContaining({ directory: path.dirname(lorebookPath('Пустой.json')), fileName: 'Пустой.json' }),
+    ]);
+  });
+
+  it.each([
+    ['cut-off JSON', '{ "name": "Мир", "entries": ['],
+    ['JSON null', 'null'],
+    ['a bare JSON string', '""'],
+    ['a top-level list', '[{ "content": "Город у моря." }]'],
+  ])('%s answers a logged 500 to a read and a save, stays untouched and can be deleted', async (_case, text) => {
+    await seedFile('Мир.json', text);
+
+    const read = await api().app.inject({ method: 'GET', url: lorebookUrl('Мир.json') });
+    const saved = await save('Мир.json');
+
+    for (const response of [read, saved]) {
+      expect(response.statusCode).toBe(500);
+      expect(ApiProblemSchema.parse(response.json()).code).toBe('lorebook_unreadable');
+    }
+    expect(linesAt('error').map((line) => line.code)).toEqual(['lorebook_unreadable', 'lorebook_unreadable']);
+    expect(await fs.readFile(lorebookPath('Мир.json'), 'utf8')).toBe(text);
+
+    const deleted = await api().app.inject({ method: 'DELETE', url: lorebookUrl('Мир.json') });
+    expect(deleted.statusCode).toBe(204);
+  });
+
+  it('a read, a save and a delete of a file that is not .json answer 404 and leave the file', async () => {
+    await seedFile('заметки.txt', '{ "name": "Заметки" }');
+
+    const statuses = [
+      (await api().app.inject({ method: 'GET', url: lorebookUrl('заметки.txt') })).statusCode,
+      (await save('заметки.txt')).statusCode,
+      (await api().app.inject({ method: 'DELETE', url: lorebookUrl('заметки.txt') })).statusCode,
+    ];
+
+    expect(statuses).toEqual([404, 404, 404]);
+    expect(await fs.readFile(lorebookPath('заметки.txt'), 'utf8')).toBe('{ "name": "Заметки" }');
+  });
+
+  it('a save issued after a delete answers 404 and does not recreate the file', async () => {
+    await seedFile('Мир.json', JSON.stringify({ entries: [], name: 'Мир' }));
+
+    const [deleted, saved] = await Promise.all([
+      api().app.inject({ method: 'DELETE', url: lorebookUrl('Мир.json') }),
+      save('Мир.json'),
+    ]);
+
+    expect([deleted.statusCode, saved.statusCode]).toEqual([204, 404]);
+    expect(await listedIds()).toEqual([]);
   });
 });

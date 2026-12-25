@@ -93,7 +93,12 @@ describe('createApiDependencies', () => {
     const charactersDirectory = path.join(projectRoot, 'персонажи');
     const characterCards = createFileCharacterCardStore({ directory: charactersDirectory, logger });
     const characterAvatars = createFileCharacterAvatarStore({ directory: charactersDirectory, logger });
-    const lorebookStore = createFileLorebookStore({ directory: path.join(projectRoot, 'миры'), logger });
+    const lorebookStore = createFileLorebookStore({
+      clock,
+      directory: path.join(projectRoot, 'миры'),
+      logger,
+      writeQueue: createKeyedSerialQueue(),
+    });
     const scenarioStore = createFileScenarioStore({ directory: path.join(projectRoot, 'сценарии'), logger });
     const userSettings = createInMemoryUserSettings();
     const runtimeProcess = new FakeRuntimeProcess({ defaultModelsDir: path.join(projectRoot, 'models') });
@@ -334,7 +339,7 @@ describe('createApiDependencies', () => {
         model: 'm',
       },
       maxTokens: 8,
-      messages: [{ content: 'Скажи привет.', role: 'user' }],
+      messages: [{ parts: [{ text: 'Скажи привет.', type: 'text' }], role: 'user' }],
       sampling: {
         minP: 0,
         presencePenalty: 0,
@@ -400,7 +405,7 @@ describe('createApiDependencies', () => {
     const dependencies = createApiDependencies(config, { logger: createCapturingLogger().logger });
 
     expect((await dependencies.characterCards.list()).map((item) => item.id)).toEqual(['Ирис.json']);
-    expect((await dependencies.lorebookStore.listLorebooks()).map((item) => item.id)).toEqual(['Мир.json']);
+    expect((await dependencies.lorebookStore.list()).map((item) => item.id)).toEqual(['Мир.json']);
     expect((await dependencies.scenarioStore.listScenarios()).map((item) => item.id)).toEqual(['Порт.json']);
     expect((await dependencies.libraryPromptStore.listLibraryPrompts()).map((item) => item.id)).toEqual([
       'Ведущий.json',

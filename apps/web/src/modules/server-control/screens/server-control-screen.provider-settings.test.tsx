@@ -8,13 +8,10 @@ import type { RuntimeLogsResponse, RuntimeOverviewResponse } from '@immersion/co
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { installManualQueryIntervals } from '../../test-support/manual-query-intervals';
-import { renderWithProviders } from '../../test-support/render-with-providers';
-import { stubFetch } from '../../test-support/stub-fetch';
-import { ServerControlScreen } from '.';
-import { providerSettingsQueryKey } from './queries/provider-settings-query';
-
-installManualQueryIntervals();
+import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { stubFetch } from '../../../test-support/stub-fetch';
+import { ServerControlScreen } from '..';
+import { providerSettingsQueryKey } from '../queries/provider-settings-query';
 
 const SAVED_NOTE = 'Настройки внешнего API сохранены.';
 const LOAD_ERROR = 'Не удалось загрузить настройки провайдера.';
@@ -227,6 +224,22 @@ describe('ServerControlScreen provider settings', () => {
     expect(await screen.findByLabelText('Base URL')).toBeDefined();
     expect(api.patches).toEqual([{ mode: 'external' }]);
     expect(screen.queryByText(SAVED_NOTE)).toBeNull();
+  });
+
+  it('keeps the model search and the open parameters over a switch to the external API and back', async () => {
+    arrangeServerApi('builtin');
+    await renderWithProviders(<ServerControlScreen />);
+    await screen.findByRole('button', { name: /Запустить/ });
+    fireEvent.click(screen.getByRole('button', { name: /Параметры/ }));
+    fireEvent.change(screen.getByPlaceholderText('Имя модели'), { target: { value: 'нет такой' } });
+
+    fireEvent.click(modeButton('Внешний API'));
+    await screen.findByLabelText('Base URL');
+    await waitFor(() => expect(modeButton('Встроенный').disabled).toBe(false));
+    fireEvent.click(modeButton('Встроенный'));
+
+    expect((await screen.findByPlaceholderText<HTMLInputElement>('Имя модели')).value).toBe('нет такой');
+    expect(screen.getByLabelText('GPU-слои')).toBeDefined();
   });
 
   it('a successful switch refreshes generation readiness', async () => {

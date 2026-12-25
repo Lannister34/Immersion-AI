@@ -1,7 +1,7 @@
 import type { LogPort } from '../../../../../platform/logging/log-port.js';
 import { fetchRefusingRedirects } from '../../../../../platform/outbound-http/fetch-refusing-redirects.js';
 import type { HttpFetch } from '../../../../../platform/outbound-http/http-fetch.js';
-import { resolveAnthropicModelUrl } from '../../../../providers/index.js';
+import { resolveProviderModelUrl } from '../../../../providers/index.js';
 import type { ChatCompletionEndpoint } from '../../../application/chat-completion-client.js';
 import { providerRequestFailure } from '../provider-request-failure.js';
 import { buildAnthropicHeaders } from './request.js';
@@ -27,7 +27,7 @@ export class AnthropicModelOutputLimits {
   constructor(private readonly dependencies: AnthropicModelOutputLimitsDependencies) {}
 
   async resolve(endpoint: ChatCompletionEndpoint, signal: AbortSignal | undefined): Promise<number> {
-    const modelUrl = resolveAnthropicModelUrl(endpoint);
+    const modelUrl = resolveProviderModelUrl(endpoint.baseUrl, endpoint.model);
     const known = this.knownLimits.get(modelUrl);
 
     if (known !== undefined) {

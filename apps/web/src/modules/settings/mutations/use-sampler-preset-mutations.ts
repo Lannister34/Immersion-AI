@@ -6,7 +6,7 @@ import type {
 } from '@immersion/contracts/settings';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { chatReplyPromptPreviewQueryRootKey } from '../../generation';
+import { invalidateChatSessionDerivedQueries } from '../../chats/data';
 import {
   createSamplerPreset,
   deleteSamplerPreset,
@@ -25,7 +25,7 @@ async function applySamplerUpdate(
   }
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: settingsOverviewQueryKey }),
-    queryClient.invalidateQueries({ queryKey: chatReplyPromptPreviewQueryRootKey }),
+    invalidateChatSessionDerivedQueries(queryClient),
   ]);
 }
 
