@@ -12,6 +12,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createDeferred } from './test-support/deferred.js';
 import { waitForGenerationJob } from './test-support/generation-jobs.js';
 import { linkDirectory } from './test-support/link-directory.js';
+import { seedRunningLlamaServer } from './test-support/llama-server-seeding.js';
+import { useManualLlamaServerStarts } from './test-support/manual-llama-server-starts.js';
 import { openAiChatCompletion } from './test-support/provider-responses.js';
 import { storedSamplerPreset } from './test-support/stored-sampler-preset.js';
 import { useTestApi } from './test-support/use-test-api.js';
@@ -22,7 +24,8 @@ const MODEL_FILE = 'Артемида-12B.Q4_K_M.gguf';
 const LAUNCH: RuntimeLaunchConfig = { contextSize: 32_256, flashAttention: true, gpuLayers: 40, threads: 6 };
 
 describe('the preset context drives the built-in runtime', () => {
-  const api = useTestApi({ fixture: 'smoke' });
+  const starts = useManualLlamaServerStarts();
+  const api = useTestApi({ fixture: 'smoke', llamaServerBinary: true });
 
   function modelsDirectory() {
     return path.join(api().dataRoot, 'Модели');
@@ -48,11 +51,27 @@ describe('the preset context drives the built-in runtime', () => {
   });
 
   function runModel(launchConfig: RuntimeLaunchConfig | null = LAUNCH) {
-    api().fakeRuntime().runAs({ launchConfig, modelPath: modelPath(), port: PORT });
+    return seedRunningLlamaServer(api(), { launchConfig, modelPath: modelPath(), port: PORT });
+  }
+
+  function serverState() {
+    return api().dependencies.runtimeProcess.getState();
+  }
+
+  function launchedContextSizes() {
+    return api().llamaServer.launches.map(({ args }) => Number(args[args.indexOf('-c') + 1]));
   }
 
   async function applyContext(contextSize: number) {
     return api().app.inject({ method: 'POST', url: '/api/runtime/apply-context', payload: { contextSize } });
+  }
+
+  async function applyContextUntilItRuns(contextSize: number) {
+    const applying = applyContext(contextSize);
+    await expect.poll(() => serverState().status).toBe('starting');
+    await starts.finish(api());
+
+    return applying;
   }
 
   async function createChat() {
@@ -82,11 +101,7 @@ describe('the preset context drives the built-in runtime', () => {
       });
 
       expect(response.statusCode, response.body).toBe(200);
-      expect(
-        api()
-          .fakeRuntime()
-          .starts.map((start) => start.contextSize),
-      ).toEqual([48_000]);
+      expect(launchedContextSizes()).toEqual([48_000]);
     });
 
     it('finds the preset bound to a nested model started through the other link to its folder', async (context) => {
@@ -112,11 +127,7 @@ describe('the preset context drives the built-in runtime', () => {
       });
 
       expect(response.statusCode, response.body).toBe(200);
-      expect(
-        api()
-          .fakeRuntime()
-          .starts.map((start) => start.contextSize),
-      ).toEqual([48_000]);
+      expect(launchedContextSizes()).toEqual([48_000]);
     });
 
     it('keeps the preset bound to a nested model when a link to its folder is configured too', async (context) => {
@@ -138,11 +149,7 @@ describe('the preset context drives the built-in runtime', () => {
       });
 
       expect(response.statusCode, response.body).toBe(200);
-      expect(
-        api()
-          .fakeRuntime()
-          .starts.map((start) => start.contextSize),
-      ).toEqual([48_000]);
+      expect(launchedContextSizes()).toEqual([48_000]);
     });
 
     it('launches with the active preset context when no preset is bound to the model', async () => {
@@ -152,11 +159,7 @@ describe('the preset context drives the built-in runtime', () => {
         payload: { flashAttention: false, gpuLayers: 0, modelPath: modelPath(), port: PORT, threads: 0 },
       });
 
-      expect(
-        api()
-          .fakeRuntime()
-          .starts.map((start) => start.contextSize),
-      ).toEqual([16_384]);
+      expect(launchedContextSizes()).toEqual([16_384]);
     });
 
     it('launches with 8192 when the preset sets no context', async () => {
@@ -170,11 +173,7 @@ describe('the preset context drives the built-in runtime', () => {
         payload: { flashAttention: false, gpuLayers: 0, modelPath: modelPath(), port: PORT, threads: 0 },
       });
 
-      expect(
-        api()
-          .fakeRuntime()
-          .starts.map((start) => start.contextSize),
-      ).toEqual([8192]);
+      expect(launchedContextSizes()).toEqual([8192]);
     });
 
     it('still honours a contextSize the caller sends, as the ComfyUI llm_load node does', async () => {
@@ -191,11 +190,7 @@ describe('the preset context drives the built-in runtime', () => {
         },
       });
 
-      expect(
-        api()
-          .fakeRuntime()
-          .starts.map((start) => start.contextSize),
-      ).toEqual([32_768]);
+      expect(launchedContextSizes()).toEqual([32_768]);
     });
   });
 
@@ -209,6 +204,7 @@ describe('the preset context drives the built-in runtime', () => {
       url: '/api/runtime/start',
       payload: { flashAttention: false, gpuLayers: 0, modelPath: modelPath(), port: PORT, threads: 0 },
     });
+    await starts.finish(api());
     const reply = await api().app.inject({
       method: 'POST',
       url: '/api/generation/chat-reply-jobs',
@@ -233,7 +229,7 @@ describe('the preset context drives the built-in runtime', () => {
   describe('a context that waits to be applied', () => {
     it('budgets against the context the server runs and reports the preset context as pending', async () => {
       await api().settings.patch({ activePresetId: 'artemis' });
-      runModel();
+      await runModel();
       const chat = await createChat();
 
       const { diagnostics } = await preview(chat.id);
@@ -255,7 +251,7 @@ describe('the preset context drives the built-in runtime', () => {
 
     it('generates with the running window while the new context waits, without restarting the server', async () => {
       await api().settings.patch({ activePresetId: 'artemis' });
-      runModel();
+      await runModel();
       api().http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('Ответ.'));
       const chat = await createChat();
 
@@ -270,39 +266,45 @@ describe('the preset context drives the built-in runtime', () => {
         'completed',
       );
 
-      expect(api().fakeRuntime().starts).toEqual([]);
-      expect(api().fakeRuntime().getState().launchConfig?.contextSize).toBe(32_256);
+      expect(api().llamaServer.launches).toEqual([]);
+      expect(serverState().launchConfig?.contextSize).toBe(32_256);
     });
   });
 
   describe('applying the context', () => {
     it('restarts the running model with the new context and its other launch settings', async () => {
-      runModel();
+      await runModel();
 
-      const response = await applyContext(48_000);
+      const response = await applyContextUntilItRuns(48_000);
       const overview = RuntimeOverviewResponseSchema.parse(response.json());
 
       expect(response.statusCode, response.body).toBe(200);
-      expect(api().fakeRuntime().starts).toEqual([
-        { ...LAUNCH, contextSize: 48_000, modelName: MODEL_FILE, modelPath: modelPath(), port: PORT },
+      expect(api().llamaServer.launches.map(({ args }) => args)).toEqual([
+        [
+          ...['-m', modelPath(), '-ngl', '40', '-c', '48000', '--host', '127.0.0.1', '--port', String(PORT)],
+          ...['-fa', 'on', '--threads', '6'],
+        ],
       ]);
       expect(overview.serverStatus).toMatchObject({
         launchConfig: { ...LAUNCH, contextSize: 48_000 },
+        model: MODEL_FILE,
+        modelPath: modelPath(),
+        port: PORT,
         status: 'running',
       });
     });
 
     it('does nothing when the server already runs that context', async () => {
-      runModel();
+      await runModel();
 
       const response = await applyContext(32_256);
 
       expect(response.statusCode).toBe(200);
-      expect(api().fakeRuntime().starts).toEqual([]);
+      expect(api().llamaServer.launches).toEqual([]);
     });
 
     it('refuses with runtime_launch_unknown, not "not running", when the running server has no recorded launch parameters', async () => {
-      runModel(null);
+      await runModel(null);
 
       const response = await applyContext(48_000);
 
@@ -318,7 +320,7 @@ describe('the preset context drives the built-in runtime', () => {
     });
 
     it('refuses with generation_in_progress while a reply is being generated, and leaves the server alone', async () => {
-      runModel();
+      await runModel();
       const providerHeld = createDeferred<Response>();
       api().http.on('POST', COMPLETIONS_URL, () => providerHeld.promise);
       const chat = await createChat();
@@ -333,38 +335,37 @@ describe('the preset context drives the built-in runtime', () => {
 
       expect(response.statusCode).toBe(409);
       expect(response.json()).toMatchObject({ code: 'generation_in_progress' });
-      expect(api().fakeRuntime().starts).toEqual([]);
+      expect(api().llamaServer.launches).toEqual([]);
 
       providerHeld.resolve(openAiChatCompletion('Ответ.'));
       await waitForGenerationJob(api(), jobId, 'completed');
     });
 
     it('rolls back to the previous context when the model fails to start with the new one, and says so', async () => {
-      runModel();
-      api().fakeRuntime().scriptNextStart({ exitCode: 1 });
+      await runModel();
 
-      const response = await applyContext(96_000);
+      const applying = applyContext(96_000);
+      await expect.poll(launchedContextSizes).toEqual([96_000]);
+      api().llamaServer.exit(api().llamaServer.launchedPid(), 1);
+      await expect.poll(launchedContextSizes).toEqual([96_000, 32_256]);
+      await starts.finish(api());
+      const response = await applying;
 
       expect(response.statusCode).toBe(502);
       expect(response.json()).toMatchObject({ code: 'runtime_context_apply_failed' });
       expect(response.json<{ message: string }>().message).toContain('96000');
       expect(response.json<{ message: string }>().message).toContain('прежним контекстом 32256');
-      expect(
-        api()
-          .fakeRuntime()
-          .starts.map((start) => start.contextSize),
-      ).toEqual([96_000, 32_256]);
-      expect(api().fakeRuntime().getState()).toMatchObject({ launchConfig: LAUNCH, status: 'running' });
+      expect(launchedContextSizes()).toEqual([96_000, 32_256]);
+      expect(serverState()).toMatchObject({ launchConfig: LAUNCH, status: 'running' });
     });
 
     it('fails a generation that starts while the model restarts as an unavailable provider, then generates once it runs', async () => {
-      runModel();
-      api().fakeRuntime().scriptNextStart('starting');
+      await runModel();
       api().http.on('POST', COMPLETIONS_URL, () => openAiChatCompletion('Ответ.'));
       const chat = await createChat();
 
       const applying = applyContext(48_000);
-      await expect.poll(() => api().fakeRuntime().getState().status).toBe('starting');
+      await expect.poll(() => serverState().status).toBe('starting');
       const duringRestart = await api().app.inject({
         method: 'POST',
         url: '/api/generation/chat-reply-jobs',
@@ -375,34 +376,29 @@ describe('the preset context drives the built-in runtime', () => {
         StartChatReplyGenerationJobResponseSchema.parse(duringRestart.json()).job.id,
         'failed',
       );
-      api().fakeRuntime().finishStarting();
+      await starts.finish(api());
       const applied = await applying;
 
       expect(failed.error).toMatchObject({ code: 'generation_provider_unavailable' });
       expect(applied.statusCode, applied.body).toBe(200);
-      expect(api().fakeRuntime().getState().launchConfig?.contextSize).toBe(48_000);
+      expect(serverState().launchConfig?.contextSize).toBe(48_000);
     });
 
     it('leaves a restart that has not settled alone when the API closes, instead of rolling it back', async () => {
-      runModel();
-      api().fakeRuntime().scriptNextStart('starting');
+      await runModel();
 
       const applying = applyContext(48_000);
-      await expect.poll(() => api().fakeRuntime().getState().status).toBe('starting');
-      api().fakeRuntime().dispose();
+      await expect.poll(() => serverState().status).toBe('starting');
+      api().modules.runtime.close();
       const response = await applying;
 
       expect(response.statusCode, response.body).toBe(200);
-      expect(
-        api()
-          .fakeRuntime()
-          .starts.map((start) => start.contextSize),
-      ).toEqual([48_000]);
-      expect(api().fakeRuntime().getState().status).toBe('starting');
+      expect(launchedContextSizes()).toEqual([48_000]);
+      expect(serverState().status).toBe('starting');
     });
 
     it('refuses with generation_in_progress while any completion is in flight, such as a /v1 request from ComfyUI', async () => {
-      runModel();
+      await runModel();
       const providerHeld = createDeferred<Response>();
       api().http.on('POST', COMPLETIONS_URL, () => providerHeld.promise);
 
@@ -416,7 +412,7 @@ describe('the preset context drives the built-in runtime', () => {
 
       expect(response.statusCode).toBe(409);
       expect(response.json()).toMatchObject({ code: 'generation_in_progress' });
-      expect(api().fakeRuntime().starts).toEqual([]);
+      expect(api().llamaServer.launches).toEqual([]);
 
       providerHeld.resolve(openAiChatCompletion('Ответ.'));
       expect((await completion).statusCode).toBe(200);
@@ -427,7 +423,7 @@ describe('the preset context drives the built-in runtime', () => {
         activePresetId: 'tight',
         samplerPresets: [storedSamplerPreset('tight', 'Тесный', { max_context_length: 48_000, max_length: 32_256 })],
       });
-      runModel();
+      await runModel();
       const chat = await createChat();
 
       const response = await api().app.inject({
@@ -444,67 +440,52 @@ describe('the preset context drives the built-in runtime', () => {
     });
 
     it('applies two concurrent requests one after the other, so only one restart happens and no second server is spawned', async () => {
-      runModel();
-      api().fakeRuntime().scriptNextStart('starting');
+      await runModel();
 
       const first = applyContext(48_000);
       const second = applyContext(48_000);
-      await expect.poll(() => api().fakeRuntime().getState().status).toBe('starting');
-      api().fakeRuntime().finishStarting();
+      await expect.poll(() => serverState().status).toBe('starting');
+      await starts.finish(api());
       const responses = await Promise.all([first, second]);
 
       expect(responses.map((response) => response.statusCode)).toEqual([200, 200]);
-      expect(
-        api()
-          .fakeRuntime()
-          .starts.map((start) => start.contextSize),
-      ).toEqual([48_000]);
+      expect(launchedContextSizes()).toEqual([48_000]);
     });
 
     it('lets a stop sent during the restart wait its turn, and never rolls the stopped model back', async () => {
-      runModel();
-      api().fakeRuntime().scriptNextStart('starting');
+      await runModel();
 
       const applying = applyContext(48_000);
-      await expect.poll(() => api().fakeRuntime().getState().status).toBe('starting');
+      await expect.poll(() => serverState().status).toBe('starting');
       const stopping = api().app.inject({ method: 'POST', url: '/api/runtime/stop', payload: {} });
-      api().fakeRuntime().finishStarting();
+      await starts.finish(api());
       const [applied, stopped] = await Promise.all([applying, stopping]);
 
       expect(applied.statusCode, applied.body).toBe(200);
       expect(stopped.statusCode).toBe(200);
-      expect(
-        api()
-          .fakeRuntime()
-          .starts.map((start) => start.contextSize),
-      ).toEqual([48_000]);
-      expect(api().fakeRuntime().getState().status).toBe('idle');
+      expect(launchedContextSizes()).toEqual([48_000]);
+      expect(serverState().status).toBe('idle');
     });
 
     it('rolls nothing back when the server ends in another state than its own failed launch', async () => {
-      runModel();
-      api().fakeRuntime().scriptNextStart('starting');
+      await runModel();
 
       const applying = applyContext(48_000);
-      await expect.poll(() => api().fakeRuntime().getState().status).toBe('starting');
-      await api().fakeRuntime().stop();
+      await expect.poll(() => serverState().status).toBe('starting');
+      await api().dependencies.runtimeProcess.stop();
       const response = await applying;
 
       expect(response.statusCode, response.body).toBe(200);
-      expect(
-        api()
-          .fakeRuntime()
-          .starts.map((start) => start.contextSize),
-      ).toEqual([48_000]);
+      expect(launchedContextSizes()).toEqual([48_000]);
     });
 
     it('accepts any context the preview can report as pending, since both sides read it with one schema', async () => {
-      runModel();
+      await runModel();
 
-      const response = await applyContext(20_000_000);
+      const response = await applyContextUntilItRuns(20_000_000);
 
       expect(response.statusCode, response.body).toBe(200);
-      expect(api().fakeRuntime().getState().launchConfig?.contextSize).toBe(20_000_000);
+      expect(serverState().launchConfig?.contextSize).toBe(20_000_000);
     });
 
     it('does not point a refusal at «Применить» when the pending context is smaller and would only make it worse', async () => {
@@ -512,7 +493,7 @@ describe('the preset context drives the built-in runtime', () => {
         activePresetId: 'tight',
         samplerPresets: [storedSamplerPreset('tight', 'Тесный', { max_context_length: 4096, max_length: 32_256 })],
       });
-      runModel();
+      await runModel();
       const chat = await createChat();
 
       const response = await api().app.inject({
@@ -526,7 +507,7 @@ describe('the preset context drives the built-in runtime', () => {
     });
 
     it('refuses a context outside the contract with 400', async () => {
-      runModel();
+      await runModel();
 
       const response = await applyContext(0);
 

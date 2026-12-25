@@ -99,6 +99,16 @@ export class FakeLlamaServerHost implements LlamaServerHost {
     },
   };
 
+  launchedPid(launch = 0): number {
+    const pid = this.launches[launch]?.pid;
+
+    if (typeof pid !== 'number') {
+      throw new Error(`No launch number ${launch} of this fake host has a PID.`);
+    }
+
+    return pid;
+  }
+
   leaveRunning(pid: number, executablePath: string, startTime = FAKE_PROCESS_START_TIME): void {
     this.alive.add(pid);
     this.identities.set(pid, { executablePath, startTime });

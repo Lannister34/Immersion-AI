@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 
 import { onTestFinished } from 'vitest';
@@ -13,7 +14,6 @@ import { type ApiEnvironment, parseApiConfig } from '../config/api-config.js';
 import { type CapturingLogger, createCapturingLogger } from './capturing-logger.js';
 import { claimTemporaryProject } from './claim-temporary-project.js';
 import { FakeLlamaServerHost } from './fake-llama-server-host.js';
-import { FakeRuntimeProcess } from './fake-runtime-process.js';
 import { createHttpStub, type HttpStub } from './http-stub.js';
 import { createManualClock, type ManualClock, type ManualClockOptions } from './manual-clock.js';
 import { refusingDirectoryPicker } from './refusing-directory-picker.js';
@@ -28,7 +28,7 @@ export interface TestApiOptions {
     ApiDependencyOverrides,
     'clock' | 'httpFetch' | 'llamaServerHost' | 'logger' | 'runtimeProcess'
   >;
-  readonly runtime?: 'fake' | 'real';
+  readonly llamaServerBinary?: boolean;
 }
 
 export interface TestApi {
@@ -42,8 +42,13 @@ export interface TestApi {
   readonly logs: CapturingLogger;
   readonly settings: UserSettingsFixtureFile;
   readonly llamaServer: FakeLlamaServerHost;
-  fakeRuntime(): FakeRuntimeProcess;
   listen(): Promise<string>;
+}
+
+function placeEmptyLlamaServerBinary(projectRoot: string): void {
+  const binDirectory = path.join(projectRoot, 'bin');
+  fs.mkdirSync(binDirectory);
+  fs.writeFileSync(path.join(binDirectory, 'llama-server'), '');
 }
 
 export async function createTestApi(options: TestApiOptions = {}): Promise<TestApi> {
@@ -53,6 +58,10 @@ export async function createTestApi(options: TestApiOptions = {}): Promise<TestA
 
   const project = await claimTemporaryProject(options.fixture ?? 'empty');
 
+  if (options.llamaServerBinary) {
+    placeEmptyLlamaServerBinary(project.projectRoot);
+  }
+
   const config = parseApiConfig(
     { IMMERSION_LOG_LEVEL: 'silent', ...options.environment, IMMERSION_DATA_ROOT: project.dataRoot },
     project.projectRoot,
@@ -61,17 +70,12 @@ export async function createTestApi(options: TestApiOptions = {}): Promise<TestA
   const clock = createManualClock(options.clock);
   const logs = createCapturingLogger();
   const llamaServer = new FakeLlamaServerHost();
-  const fakeRuntime =
-    options.runtime === 'real'
-      ? null
-      : new FakeRuntimeProcess({ defaultModelsDir: path.join(project.projectRoot, 'models') });
   const dependencies = createApiDependencies(config, {
     clock,
     directoryPicker: refusingDirectoryPicker,
     httpFetch: http.fetch,
     llamaServerHost: llamaServer,
     logger: logs.logger,
-    ...(fakeRuntime === null ? {} : { runtimeProcess: fakeRuntime }),
     ...options.overrides,
   });
   const modules = createApiModules(dependencies);
@@ -90,13 +94,6 @@ export async function createTestApi(options: TestApiOptions = {}): Promise<TestA
     logs,
     settings: createUserSettingsFixtureFile(project.dataRoot),
     llamaServer,
-    fakeRuntime() {
-      if (fakeRuntime === null) {
-        throw new Error('This test api runs the real llama-server manager; create it without runtime: "real".');
-      }
-
-      return fakeRuntime;
-    },
     listen() {
       listening ??= app.listen({ host: '127.0.0.1', port: 0 });
 

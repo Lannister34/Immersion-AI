@@ -34,9 +34,9 @@ import { createCapturingLogger } from '../test-support/capturing-logger.js';
 import { createDeferred } from '../test-support/deferred.js';
 import { FakeChatCompletionClient } from '../test-support/fake-chat-completion-client.js';
 import { FakeLlamaServerHost } from '../test-support/fake-llama-server-host.js';
-import { FakeRuntimeProcess } from '../test-support/fake-runtime-process.js';
 import { createHttpStub } from '../test-support/http-stub.js';
 import { createInMemoryUserSettings } from '../test-support/in-memory-user-settings.js';
+import { seedRunningLlamaServer } from '../test-support/llama-server-seeding.js';
 import { createManualClock } from '../test-support/manual-clock.js';
 import { openAiChatCompletion } from '../test-support/provider-responses.js';
 import { readStoredChatFile } from '../test-support/stored-chat-file.js';
@@ -107,8 +107,8 @@ describe('createApiDependencies', () => {
     });
     const scenarioStore = createFileScenarioStore({ directory: path.join(projectRoot, 'сценарии'), logger });
     const userSettings = createInMemoryUserSettings();
-    const runtimeProcess = new FakeRuntimeProcess({ defaultModelsDir: path.join(projectRoot, 'models') });
     const llamaServerHost = new FakeLlamaServerHost();
+    const { runtimeProcess } = createApiDependencies(parseApiConfig({}, projectRoot), { llamaServerHost, logger });
     const runtimeConfig: RuntimeConfigStore = {
       merge: () => Promise.resolve(),
       read: () => ({
@@ -310,28 +310,23 @@ describe('createApiDependencies', () => {
   });
 
   it('counts tokens on the running server without reading the stored runtime config, which the runtime routes read', async () => {
-    const { logger, lines } = createCapturingLogger();
-    const runtimeProcess = new FakeRuntimeProcess({ defaultModelsDir: path.join(projectRoot, 'models') });
-    runtimeProcess.runAs({ modelPath: path.join(projectRoot, 'models', 'Квен.gguf'), port: 6012 });
-    const http = createHttpStub();
+    const userSettings = createInMemoryUserSettings({ backendMode: 'builtin' });
+    const api = await createTestApi({ llamaServerBinary: true, overrides: { userSettings } });
+    const { dependencies, http, logs, modules } = api;
+    await seedRunningLlamaServer(api, { modelPath: path.join(api.projectRoot, 'models', 'Квен.gguf'), port: 6012 });
+    await userSettings.update((current) => ({ ...current, llmServerConfig: { threads: -1 } }));
     http.on('POST', 'http://127.0.0.1:6012/tokenize', () => Response.json({ tokens: [1, 2] }));
-    const dependencies = createApiDependencies(parseApiConfig({}, projectRoot), {
-      httpFetch: http.fetch,
-      logger,
-      runtimeProcess,
-      userSettings: createInMemoryUserSettings({ backendMode: 'builtin', llmServerConfig: { threads: -1 } }),
-    });
-    const modules = createApiModules(dependencies);
+    const seededLines = logs.lines.length;
 
     const target = await modules.providers.resolveTokenizeTarget();
     const counted = await dependencies.tokenCounter.countTokens(['Привет.'], target);
 
     expect(counted).toEqual({ counts: [2], method: 'exact' });
-    expect(lines).toEqual([]);
+    expect(logs.lines.slice(seededLines)).toEqual([]);
 
     await modules.runtime.getRuntimeOverview();
 
-    expect(lines.map((line) => line.fields)).toEqual([['llmServerConfig.threads']]);
+    expect(logs.lines.slice(seededLines).map((line) => line.fields)).toEqual([['llmServerConfig.threads']]);
   });
 
   it('resolves the generation provider from the overridden settings document', async () => {

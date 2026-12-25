@@ -7,6 +7,7 @@ import { HealthResponseSchema } from '@immersion/contracts/system';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { findProjectRoot } from '../config/find-project-root.js';
+import { LlmProcessManager } from '../modules/runtime/index.js';
 import { FakeLlamaServerHost } from './fake-llama-server-host.js';
 import { requestOverSocket } from './socket-request.js';
 import { createTestApi } from './test-api.js';
@@ -86,13 +87,22 @@ describe('createTestApi', () => {
     );
   });
 
-  it('hands the app a llama-server host that starts no process, with the fake runtime and with the real manager', async () => {
-    for (const runtime of ['fake', 'real'] as const) {
-      const api = await createTestApi({ runtime });
+  it('runs the real llama-server manager on a host that starts no process', async () => {
+    const api = await createTestApi();
 
-      expect(api.llamaServer).toBeInstanceOf(FakeLlamaServerHost);
-      expect(api.dependencies.llamaServerHost).toBe(api.llamaServer);
-    }
+    expect(api.dependencies.runtimeProcess).toBeInstanceOf(LlmProcessManager);
+    expect(api.llamaServer).toBeInstanceOf(FakeLlamaServerHost);
+    expect(api.dependencies.llamaServerHost).toBe(api.llamaServer);
+  });
+
+  it('puts an empty llama-server into the temporary project only when asked to', async () => {
+    const without = await createTestApi();
+    const withBinary = await createTestApi({ llamaServerBinary: true });
+    const executablePath = path.join(withBinary.projectRoot, 'bin', 'llama-server');
+
+    expect(without.dependencies.runtimeProcess.getEngineInfo()).toMatchObject({ executablePath: null, found: false });
+    expect(withBinary.dependencies.runtimeProcess.getEngineInfo()).toMatchObject({ executablePath, found: true });
+    expect(fs.statSync(executablePath).size).toBe(0);
   });
 
   it('starts the clock the app reads where the options say', async () => {

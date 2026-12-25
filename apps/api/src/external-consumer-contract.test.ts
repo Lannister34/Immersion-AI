@@ -2,13 +2,15 @@ import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ZodType } from 'zod';
 
 import {
   ComfyUiGenerationReadinessFixtureSchema,
   ComfyUiRuntimeOverviewFixtureSchema,
 } from './test-support/comfyui-node-response-fixture-schemas.js';
+import { seedRunningLlamaServer } from './test-support/llama-server-seeding.js';
+import { useManualLlamaServerStarts } from './test-support/manual-llama-server-starts.js';
 import {
   OpenAiChatCompletionFixtureSchema,
   OpenAiModelListFixtureSchema,
@@ -38,6 +40,7 @@ const VISION_MODEL = 'Qwen3-VL-8B-Instruct-Q4_K_M.gguf';
 const VISION_PROJECTOR = 'mmproj-Qwen3-VL-8B-Instruct-F16.gguf';
 const TEXT_MODEL = 'Llama-3-8B-Instruct-Q4_K_M.gguf';
 const THINKING_OFF = { enable_thinking: false };
+const KILL_CONFIRMATION_MS = 3_000;
 
 type HttpMethod = 'GET' | 'POST';
 
@@ -127,6 +130,19 @@ function readAsTheNode<T>(response: SocketResponse, schema: ZodType<T>): T {
 function expectAnErrorStatus(response: SocketResponse): void {
   expect(response.status, response.body).toBeGreaterThanOrEqual(400);
   expect(response.status, response.body).toBeLessThan(600);
+}
+
+function statusValuesIn(body: string): unknown[] {
+  const values: unknown[] = [];
+  JSON.parse(body, (key, value: unknown) => {
+    if (key === 'status') {
+      values.push(value);
+    }
+
+    return value;
+  });
+
+  return values;
 }
 
 function contentPartsOf(
@@ -454,7 +470,8 @@ describe('ComfyUI node pack replay in external mode: success shapes change only 
 });
 
 describe('ComfyUI node pack replay in builtin mode: llm_load starts the model, the prompters use it, llm_unload stops it', () => {
-  const api = useTestApi();
+  const starts = useManualLlamaServerStarts();
+  const api = useTestApi({ llamaServerBinary: true });
   const BUILTIN_URL = 'http://127.0.0.1:5001';
 
   function modelsDirectory(): string {
@@ -467,6 +484,11 @@ describe('ComfyUI node pack replay in builtin mode: llm_load starts the model, t
     return requestOverSocket(`${origin}${route}`, { headers: PYTHON_URLLIB_HEADERS, json, method });
   }
 
+  async function readServerStatus() {
+    return readAsTheNode(await callAsTheNode('GET', '/api/runtime/overview'), ComfyUiRuntimeOverviewFixtureSchema)
+      .serverStatus;
+  }
+
   beforeEach(async () => {
     const { settings } = api();
     await fs.mkdir(modelsDirectory(), { recursive: true });
@@ -476,10 +498,11 @@ describe('ComfyUI node pack replay in builtin mode: llm_load starts the model, t
     await settings.patch({ backendMode: 'builtin', llmServerConfig: { modelsDirs: [modelsDirectory()] } });
   });
 
-  it('starts the vision model with its projector, serves it as running and vision-ready, completes /v1 through it, and stops on {}', async () => {
+  it('starts the vision model with its projector, serves it as starting, then as running and vision-ready, lists it on /v1/models, completes /v1 through it, and stops on {}', async () => {
     const modelPath = path.join(modelsDirectory(), VISION_MODEL);
     const mmprojPath = path.join(modelsDirectory(), VISION_PROJECTOR);
     api().http.on('POST', `${BUILTIN_URL}/v1/chat/completions`, () => openAiChatCompletion('ok'));
+    api().http.on('GET', `${BUILTIN_URL}/v1/models`, () => Response.json({ data: [{ id: VISION_MODEL }] }));
 
     const started = await callAsTheNode('POST', '/api/runtime/start', {
       contextSize: 32_768,
@@ -490,29 +513,30 @@ describe('ComfyUI node pack replay in builtin mode: llm_load starts the model, t
       port: 5001,
       threads: 0,
     });
-    const overview = readAsTheNode(
-      await callAsTheNode('GET', '/api/runtime/overview'),
-      ComfyUiRuntimeOverviewFixtureSchema,
-    );
+    const loading = await readServerStatus();
+    await starts.finish(api());
+    const loaded = await readServerStatus();
     const readiness = readAsTheNode(
       await callAsTheNode('GET', '/api/generation/readiness'),
       ComfyUiGenerationReadinessFixtureSchema,
     );
+    const listed = readAsTheNode(await callAsTheNode('GET', '/v1/models'), OpenAiModelListFixtureSchema);
     const pixel = pngDataUrl(1, 1);
     const completion = readAsTheNode(
       await callAsTheNode('POST', '/v1/chat/completions', visionProbeBody(pixel)),
       OpenAiChatCompletionFixtureSchema,
     );
-    const sent = readProviderChatRequest(api().http);
-    const stopped = await callAsTheNode('POST', '/api/runtime/stop', {});
-    const afterStop = readAsTheNode(
-      await callAsTheNode('GET', '/api/runtime/overview'),
-      ComfyUiRuntimeOverviewFixtureSchema,
+    const sent = readProviderChatRequest(
+      api().http,
+      api().http.requestLines().indexOf(`POST ${BUILTIN_URL}/v1/chat/completions`),
     );
+    const stopped = await callAsTheNode('POST', '/api/runtime/stop', {});
 
     expect(started.status, started.body).toBe(200);
-    expect(overview.serverStatus).toMatchObject({ error: null, modelPath, status: 'running' });
+    expect(loading).toMatchObject({ error: null, modelPath, status: 'starting' });
+    expect(loaded).toMatchObject({ error: null, model: VISION_MODEL, modelPath, status: 'running' });
     expect(readiness).toMatchObject({ mode: 'builtin', visionSupport: 'supported' });
+    expect(listed.data.map((model) => model.id)).toEqual([VISION_MODEL]);
     expect(completion.choices[0].message.content).toBe('ok');
     expect(imageUrlsOf(userPartsOf(sent))).toEqual([pixel]);
     expect(
@@ -522,27 +546,16 @@ describe('ComfyUI node pack replay in builtin mode: llm_load starts the model, t
     ).toEqual([`POST ${BUILTIN_URL}/v1/chat/completions`]);
     expect(stopped.status, stopped.body).toBe(200);
     expect(() => JSON.parse(stopped.body)).not.toThrow();
-    expect(afterStop.serverStatus).toMatchObject({ modelPath: null, status: 'idle' });
-    expect(api().fakeRuntime().starts).toEqual([
-      {
-        contextSize: 32_768,
-        flashAttention: true,
-        gpuLayers: 999,
-        mmprojPath,
-        modelName: VISION_MODEL,
-        modelPath,
-        port: 5001,
-        threads: 0,
-      },
+    expect(await readServerStatus()).toMatchObject({ modelPath: null, status: 'idle' });
+    expect(api().llamaServer.launches.map(({ args }) => args)).toEqual([
+      [
+        ...['-m', modelPath, '-ngl', '999', '-c', '32768', '--host', '127.0.0.1', '--port', '5001'],
+        ...['--mmproj', mmprojPath, '-fa', 'on'],
+      ],
     ]);
   });
 
   it('serves the error llm_load raises when the model dies while loading, until the {} stop of llm_unload clears it to idle', async () => {
-    api().fakeRuntime().scriptNextStart({ exitCode: 1 });
-    const readServerStatus = async () =>
-      readAsTheNode(await callAsTheNode('GET', '/api/runtime/overview'), ComfyUiRuntimeOverviewFixtureSchema)
-        .serverStatus;
-
     const started = await callAsTheNode('POST', '/api/runtime/start', {
       contextSize: 32_768,
       flashAttention: true,
@@ -551,6 +564,8 @@ describe('ComfyUI node pack replay in builtin mode: llm_load starts the model, t
       port: 5001,
       threads: 0,
     });
+    const loading = await readServerStatus();
+    api().llamaServer.exit(api().llamaServer.launchedPid(), 1);
     const failed = await readServerStatus();
     const readiness = readAsTheNode(
       await callAsTheNode('GET', '/api/generation/readiness'),
@@ -559,9 +574,55 @@ describe('ComfyUI node pack replay in builtin mode: llm_load starts the model, t
     const stopped = await callAsTheNode('POST', '/api/runtime/stop', {});
 
     expect(started.status, started.body).toBe(200);
+    expect(loading).toMatchObject({ error: null, status: 'starting' });
     expect(failed).toMatchObject({ error: 'llama-server завершился с кодом 1', status: 'error' });
     expect(readiness).toMatchObject({ issue: { code: 'builtin_runtime_error' }, mode: 'builtin' });
     expect(stopped.status, stopped.body).toBe(200);
     expect(await readServerStatus()).toMatchObject({ error: null, modelPath: null, status: 'idle' });
+  });
+
+  it('never tells llm_unload that a model is gone while its kill fails, and kills it on the second {} stop', async () => {
+    const { llamaServer } = api();
+    const modelPath = path.join(modelsDirectory(), VISION_MODEL);
+    const pid = await seedRunningLlamaServer(api(), { modelPath });
+    llamaServer.surviveKills(pid);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+
+    const stopping = callAsTheNode('POST', '/api/runtime/stop', {});
+    await expect.poll(() => llamaServer.kills).toEqual([pid]);
+    await vi.advanceTimersByTimeAsync(KILL_CONFIRMATION_MS);
+    const failedStop = await stopping;
+    const stillLoaded = await callAsTheNode('GET', '/api/runtime/overview');
+    llamaServer.allowKills(pid);
+    const secondStop = await callAsTheNode('POST', '/api/runtime/stop', {});
+
+    expect(failedStop.status, failedStop.body).toBe(200);
+    expect(statusValuesIn(failedStop.body)).toEqual(['error']);
+    expect(statusValuesIn(stillLoaded.body)).toEqual(['error']);
+    expect(readAsTheNode(stillLoaded, ComfyUiRuntimeOverviewFixtureSchema).serverStatus).toMatchObject({
+      error: `Не удалось остановить llama-server (процесс ${pid})`,
+      modelPath,
+      pid,
+    });
+    expect(secondStop.status, secondStop.body).toBe(200);
+    expect(llamaServer.kills).toEqual([pid, pid]);
+    expect(await readServerStatus()).toMatchObject({ error: null, modelPath: null, status: 'idle' });
+  });
+
+  it('carries exactly one status key in the overview, since llm_unload takes an idle status at any depth for its own', async () => {
+    const missingDirectory = path.join(api().dataRoot, 'нет такой папки');
+    await api().settings.patch({ llmServerConfig: { modelsDirs: [modelsDirectory(), missingDirectory] } });
+
+    const idle = await callAsTheNode('GET', '/api/runtime/overview');
+    await seedRunningLlamaServer(api(), {
+      launchConfig: { contextSize: 32_768, flashAttention: true, gpuLayers: 999, threads: 0 },
+      mmprojPath: path.join(modelsDirectory(), VISION_PROJECTOR),
+      modelPath: path.join(modelsDirectory(), VISION_MODEL),
+    });
+    const running = await callAsTheNode('GET', '/api/runtime/overview');
+
+    expect(readAsTheNode(running, ComfyUiRuntimeOverviewFixtureSchema).models).toHaveLength(1);
+    expect(statusValuesIn(idle.body)).toEqual(['idle']);
+    expect(statusValuesIn(running.body)).toEqual(['running']);
   });
 });

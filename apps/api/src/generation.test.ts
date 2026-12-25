@@ -28,6 +28,7 @@ import type { VisionProbe } from './modules/providers/index.js';
 import { CLIENT_DISCONNECT_LOG_MESSAGE, clientDisconnectOutcome } from './test-support/client-disconnect-outcome.js';
 import { createDeferred } from './test-support/deferred.js';
 import { waitForGenerationJob } from './test-support/generation-jobs.js';
+import { seedRunningLlamaServer } from './test-support/llama-server-seeding.js';
 import { openSocketRequest } from './test-support/open-socket-request.js';
 import { readProviderChatRequest } from './test-support/provider-chat-request.js';
 import { openAiChatCompletion, openAiChatStream, providerFailure } from './test-support/provider-responses.js';
@@ -54,7 +55,11 @@ const NO_SAMPLING_OVERRIDES: ChatSamplingOverridesDto = {
 
 describe('generation routes', () => {
   const visionSupportProbe = vi.fn<VisionProbe['getVisionSupport']>();
-  const api = useTestApi({ fixture: 'smoke', overrides: { visionProbe: { getVisionSupport: visionSupportProbe } } });
+  const api = useTestApi({
+    fixture: 'smoke',
+    llamaServerBinary: true,
+    overrides: { visionProbe: { getVisionSupport: visionSupportProbe } },
+  });
 
   beforeEach(async () => {
     await api().settings.useExternalProvider({ url: PROVIDER_URL });
@@ -149,7 +154,7 @@ describe('generation routes', () => {
     testApi: TestApi = api(),
     launchConfig: RuntimeLaunchConfig | null = null,
   ) {
-    testApi.fakeRuntime().runAs({ launchConfig, mmprojPath, modelPath, port });
+    return seedRunningLlamaServer(testApi, { launchConfig, mmprojPath, modelPath, port });
   }
 
   async function updateChatGenerationSettings(chatId: string, payload: UpdateChatGenerationSettingsCommand) {
@@ -162,8 +167,8 @@ describe('generation routes', () => {
     expect(response.statusCode).toBe(200);
   }
 
-  async function readReadiness() {
-    const response = await api().app.inject({
+  async function readReadiness(testApi: TestApi = api()) {
+    const response = await testApi.app.inject({
       method: 'GET',
       url: '/api/generation/readiness',
     });
@@ -297,21 +302,20 @@ describe('generation routes', () => {
   });
 
   it('reports built-in vision by the --mmproj launch recorded for the running server, not by the model file', async () => {
-    await api().settings.patch({ backendMode: 'builtin' });
-    const modelPath = path.join(api().dataRoot, 'qwen-vl.gguf');
-    await fs.writeFile(modelPath, 'gguf', 'utf8');
+    const projectorApi = await createTestApi({ fixture: 'smoke', llamaServerBinary: true });
 
-    runBuiltinServer(modelPath, 5001, null);
-    const withoutProjector = await readReadiness();
+    for (const [testApi, mmprojPath, visionSupport] of [
+      [api(), null, 'unsupported'],
+      [projectorApi, path.join(projectorApi.dataRoot, 'mmproj-qwen-vl.gguf'), 'supported'],
+    ] as const) {
+      const modelPath = path.join(testApi.dataRoot, 'qwen-vl.gguf');
+      await testApi.settings.patch({ backendMode: 'builtin' });
+      await fs.writeFile(modelPath, 'gguf', 'utf8');
+      await runBuiltinServer(modelPath, 6006, mmprojPath, testApi);
 
-    expect(withoutProjector.status).toBe('ready');
-    expect(withoutProjector.visionSupport).toBe('unsupported');
-
-    runBuiltinServer(modelPath, 5001, path.join(api().dataRoot, 'mmproj-qwen-vl.gguf'));
-    const withProjector = await readReadiness();
-
-    expect(withProjector.visionSupport).toBe('supported');
-    expect(api().http.requestLines()).toEqual([]);
+      expect(await readReadiness(testApi)).toMatchObject({ status: 'ready', visionSupport });
+      expect(testApi.http.requestLines()).toEqual([]);
+    }
   });
 
   it('keeps prompt preview available when builtin generation is blocked', async () => {
@@ -371,7 +375,7 @@ describe('generation routes', () => {
       llmServerConfig: { modelsDirs: [path.join(api().dataRoot, 'models')] },
       modelPresetMap: { [model]: 'smoke-model-preset' },
     });
-    runBuiltinServer(modelPath, 6006, null, api(), {
+    await runBuiltinServer(modelPath, 6006, null, api(), {
       contextSize: 12_288,
       flashAttention: false,
       gpuLayers: 0,
@@ -416,8 +420,7 @@ describe('generation routes', () => {
       'a built-in server that is still loading the bound model',
       async () => {
         await api().settings.patch({ backendMode: 'builtin' });
-        api().fakeRuntime().scriptNextStart('starting');
-        await api().fakeRuntime().start({
+        await api().dependencies.runtimeProcess.start({
           contextSize: 12_288,
           flashAttention: false,
           gpuLayers: 0,
@@ -466,7 +469,7 @@ describe('generation routes', () => {
     await testApi.settings.patch({
       backendMode: 'builtin',
     });
-    runBuiltinServer(path.join(testApi.dataRoot, 'models', 'sandbox.gguf'), TOKENIZER_PORT, null, testApi);
+    await runBuiltinServer(path.join(testApi.dataRoot, 'models', 'sandbox.gguf'), TOKENIZER_PORT, null, testApi);
     testApi.http.on('POST', `${TOKENIZER_URL}/tokenize`, (request) => {
       const { content } = request.json(LlamaTokenizeRequestSchema);
 
@@ -500,7 +503,10 @@ describe('generation routes', () => {
   it('token counts are cached per app', async () => {
     const draft = 'Считай токены в каждом приложении заново.';
     const firstAppTexts = await previewTokenizedTexts(api(), draft);
-    const secondAppTexts = await previewTokenizedTexts(await createTestApi({ fixture: 'smoke' }), draft);
+    const secondAppTexts = await previewTokenizedTexts(
+      await createTestApi({ fixture: 'smoke', llamaServerBinary: true }),
+      draft,
+    );
 
     expect(firstAppTexts[0]).toBe('');
     expect(secondAppTexts).toEqual(firstAppTexts);
@@ -510,7 +516,7 @@ describe('generation routes', () => {
     await api().settings.patch({
       backendMode: 'builtin',
     });
-    runBuiltinServer(path.join(api().dataRoot, 'models', 'sandbox.gguf'), TOKENIZER_PORT);
+    await runBuiltinServer(path.join(api().dataRoot, 'models', 'sandbox.gguf'), TOKENIZER_PORT);
     api().http.on('POST', `${TOKENIZER_URL}/api/extra/tokencount`, (request) => {
       const { prompt } = request.json(z.object({ prompt: z.string() }));
 
@@ -1988,7 +1994,7 @@ describe('generation routes', () => {
   it("budgets the built-in reply against the running llama-server's context, not a larger preset window it would cut silently", async () => {
     answerWith('Ответ в окне сервера.');
     await api().settings.patch({ backendMode: 'builtin' });
-    runBuiltinServer(path.join(api().dataRoot, 'models', 'sandbox.gguf'), 6006, null, api(), {
+    await runBuiltinServer(path.join(api().dataRoot, 'models', 'sandbox.gguf'), 6006, null, api(), {
       contextSize: 74,
       flashAttention: false,
       gpuLayers: 0,
@@ -2566,8 +2572,7 @@ describe('generation routes', () => {
         'nested/secondary.gguf': 'smoke-model-preset',
       },
     });
-    runBuiltinServer(nestedModelPath);
-    await api().modules.runtime.reconnect();
+    await runBuiltinServer(nestedModelPath);
     answerWith('Assistant reply from builtin runtime.');
     const chat = await createChat();
     const response = await api().app.inject({
@@ -2601,13 +2606,14 @@ describe('generation routes', () => {
     };
     const testApi = await createTestApi({
       fixture: 'smoke',
+      llamaServerBinary: true,
       overrides: {
         modelScanner: { invalidate: () => undefined, scan: () => Promise.reject(new Error('EIO: i/o error, scandir')) },
         runtimeConfig: { merge: unreadable, read: unreadable },
       },
     });
     await testApi.settings.patch({ backendMode: 'builtin' });
-    testApi.fakeRuntime().runAs({
+    await seedRunningLlamaServer(testApi, {
       modelName: 'Автор/Квен-14B.gguf',
       modelPath: path.join(testApi.dataRoot, 'Модели', 'Автор', 'Квен-14B.gguf'),
       port: 6006,
@@ -2766,8 +2772,8 @@ describe('generation routes', () => {
   });
 });
 
-describe('generation readiness on the real llama-server manager, in a project without bin/', () => {
-  const api = useTestApi({ runtime: 'real' });
+describe('generation readiness in a project without bin/', () => {
+  const api = useTestApi();
 
   it('blocks a built-in backend without llama-server and says where to put it, not an install page that does not exist', async () => {
     await api().settings.patch({ backendMode: 'builtin' });

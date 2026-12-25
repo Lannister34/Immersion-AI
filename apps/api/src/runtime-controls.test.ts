@@ -14,6 +14,8 @@ import type { CommandRunner } from './platform/process/command-runner.js';
 import { CLIENT_DISCONNECT_LOG_MESSAGE, clientDisconnectOutcome } from './test-support/client-disconnect-outcome.js';
 import { createDeferred } from './test-support/deferred.js';
 import { linkDirectory } from './test-support/link-directory.js';
+import { seedRunningLlamaServer } from './test-support/llama-server-seeding.js';
+import { useManualLlamaServerStarts } from './test-support/manual-llama-server-starts.js';
 import { openSocketRequest } from './test-support/open-socket-request.js';
 import { createTestApi } from './test-support/test-api.js';
 import { useTestApi } from './test-support/use-test-api.js';
@@ -25,10 +27,17 @@ function spelledWithForwardSlashes(filePath: string): string {
 }
 
 describe('runtime control routes', () => {
-  const api = useTestApi();
+  const starts = useManualLlamaServerStarts();
+  const api = useTestApi({ llamaServerBinary: true });
 
   function runBuiltinServer(modelPath: string) {
-    api().fakeRuntime().runAs({ modelPath, port: 5001 });
+    return seedRunningLlamaServer(api(), { modelPath });
+  }
+
+  async function readServerStatus() {
+    const response = await api().app.inject({ method: 'GET', url: '/api/runtime/overview' });
+
+    return RuntimeOverviewResponseSchema.parse(response.json()).serverStatus;
   }
 
   async function scanModelsIn(...modelsDirs: string[]) {
@@ -225,9 +234,7 @@ describe('runtime control routes', () => {
   });
 
   it('shows the default port while none is stored, whatever port the running server took', async () => {
-    api()
-      .fakeRuntime()
-      .runAs({ modelPath: path.join(api().dataRoot, 'Квен-14B.Q4_K_M.gguf'), port: 6011 });
+    await seedRunningLlamaServer(api(), { modelPath: path.join(api().dataRoot, 'Квен-14B.Q4_K_M.gguf'), port: 6011 });
 
     const response = await api().app.inject({ method: 'GET', url: '/api/runtime/overview' });
     const overview = RuntimeOverviewResponseSchema.parse(response.json());
@@ -313,7 +320,7 @@ describe('runtime control routes', () => {
     const idle = await scanModelsIn(modelsDir);
     expect(idle.models.map((model) => model.isActive)).toEqual([false, false]);
 
-    runBuiltinServer(`${spelledWithForwardSlashes(modelsDir)}/mistral/../qwen/Квен-14B.Q4_K_M.gguf`);
+    await runBuiltinServer(`${spelledWithForwardSlashes(modelsDir)}/mistral/../qwen/Квен-14B.Q4_K_M.gguf`);
 
     expect(await readActiveModels()).toEqual({
       'qwen/Квен-14B.Q4_K_M.gguf': true,
@@ -327,7 +334,7 @@ describe('runtime control routes', () => {
     await linkDirectory(context, modelsDir, link);
     await api().settings.patch({ llmServerConfig: { ...RUNTIME_CONFIG, modelsDirs: [modelsDir, link] } });
 
-    runBuiltinServer(path.join(link, 'qwen', 'Квен-14B.Q4_K_M.gguf'));
+    await runBuiltinServer(path.join(link, 'qwen', 'Квен-14B.Q4_K_M.gguf'));
 
     expect(await readActiveModels()).toEqual({
       'qwen/Квен-14B.Q4_K_M.gguf': true,
@@ -344,7 +351,7 @@ describe('runtime control routes', () => {
     await linkDirectory(context, folder, link);
     await scanModelsIn(modelsDir, link);
 
-    runBuiltinServer(path.join(folder, 'Гемма-12B.gguf'));
+    await runBuiltinServer(path.join(folder, 'Гемма-12B.gguf'));
 
     expect(await readActiveModels()).toEqual({
       'Автор/Гемма/Гемма-12B.gguf': true,
@@ -356,7 +363,7 @@ describe('runtime control routes', () => {
     const modelsDir = await writeTwoModelsSharingAFileName();
     await scanModelsIn(modelsDir);
 
-    runBuiltinServer(path.join(api().dataRoot, 'elsewhere', 'Квен-14B.Q4_K_M.gguf'));
+    await runBuiltinServer(path.join(api().dataRoot, 'elsewhere', 'Квен-14B.Q4_K_M.gguf'));
 
     expect(await readActiveModels()).toEqual({
       'qwen/Квен-14B.Q4_K_M.gguf': false,
@@ -569,7 +576,7 @@ describe('runtime control routes', () => {
   });
 
   it('starts the model and reports running', async () => {
-    const { app, dataRoot } = api();
+    const { app, dataRoot, llamaServer, projectRoot } = api();
     const modelPath = path.join(dataRoot, 'Модели', 'Квен-VL.gguf');
     const mmprojPath = path.join(dataRoot, 'Модели', 'mmproj-Квен-VL.gguf');
     await fs.mkdir(path.dirname(modelPath), { recursive: true });
@@ -581,13 +588,24 @@ describe('runtime control routes', () => {
       url: '/api/runtime/start',
       payload: { ...RUNTIME_CONFIG, mmprojPath, modelPath },
     });
-    const overview = RuntimeOverviewResponseSchema.parse(response.json());
+    const { serverStatus: answered } = RuntimeOverviewResponseSchema.parse(response.json());
+    await starts.finish(api());
+    const settled = await readServerStatus();
+    const pid = llamaServer.launchedPid();
 
     expect(response.statusCode).toBe(200);
-    expect(overview.serverStatus).toMatchObject({ status: 'running', model: 'Квен-VL.gguf', modelPath, port: 5001 });
-    expect(overview.serverStatus.pid).not.toBe(process.pid);
-    expect(api().fakeRuntime().starts).toEqual([
-      { ...RUNTIME_CONFIG, mmprojPath, modelName: 'Квен-VL.gguf', modelPath },
+    expect(answered).toMatchObject({ status: 'starting', model: 'Квен-VL.gguf', modelPath, pid, port: 5001 });
+    expect(settled).toEqual({ ...answered, status: 'running' });
+    expect(pid).not.toBe(process.pid);
+    expect(llamaServer.launches).toEqual([
+      {
+        args: [
+          ...['-m', modelPath, '-ngl', '0', '-c', '8192', '--host', '127.0.0.1', '--port', '5001'],
+          ...['--mmproj', mmprojPath],
+        ],
+        executablePath: path.join(projectRoot, 'bin', 'llama-server'),
+        pid,
+      },
     ]);
   });
 
@@ -616,7 +634,7 @@ describe('runtime control routes', () => {
     const modelsDir = await writeTwoModelsSharingAFileName();
     const nestedDir = path.join(modelsDir, 'qwen');
     await scanModelsIn(modelsDir);
-    runBuiltinServer(path.join(nestedDir, 'Квен-14B.Q4_K_M.gguf'));
+    await runBuiltinServer(path.join(nestedDir, 'Квен-14B.Q4_K_M.gguf'));
 
     const fromRoot = await scanModelsIn(modelsDir);
     const fromNested = await scanModelsIn(nestedDir);
@@ -631,7 +649,7 @@ describe('runtime control routes', () => {
     const modelsDir = await writeTwoModelsSharingAFileName();
     const nestedDir = path.join(modelsDir, 'qwen');
     await scanModelsIn(nestedDir);
-    runBuiltinServer(path.join(nestedDir, 'Квен-14B.Q4_K_M.gguf'));
+    await runBuiltinServer(path.join(nestedDir, 'Квен-14B.Q4_K_M.gguf'));
     const slowWalkStarted = createDeferred();
     const slowWalkReleased = createDeferred();
     vi.spyOn(fs, 'opendir').mockImplementationOnce(async (...folder) => {
@@ -651,22 +669,13 @@ describe('runtime control routes', () => {
   });
 
   it('adopts a llama-server recorded under its bare file name and serves it under its listed name', async () => {
-    const pid = 2_147_483_606;
-    const port = 59_998;
-    const { app, dataRoot, llamaServer, modules, projectRoot, settings } = await createTestApi({ runtime: 'real' });
-    const executablePath = path.join(projectRoot, 'bin', 'llama-server');
+    const { app, dataRoot, llamaServer, modules, settings } = api();
     const modelPath = path.join(dataRoot, 'Модели', 'Автор', 'Квен-14B.gguf');
     await fs.mkdir(path.dirname(modelPath), { recursive: true });
     await fs.writeFile(modelPath, 'gguf');
-    await fs.writeFile(
-      path.join(dataRoot, '.llm-server.json'),
-      JSON.stringify({ pid, port, executablePath, model: 'Квен-14B.gguf', modelPath }),
-    );
     await settings.patch({ llmServerConfig: { modelsDirs: [path.join(dataRoot, 'Модели')] } });
-    llamaServer.leaveRunning(pid, executablePath);
-    llamaServer.setHealthy(port, true);
 
-    await modules.runtime.reconnect();
+    const pid = await seedRunningLlamaServer(api(), { modelName: 'Квен-14B.gguf', modelPath });
     const endpoint = await modules.runtime.getRunningRuntimeEndpoint();
     const response = await app.inject({ method: 'GET', url: '/api/runtime/overview' });
     const overview = RuntimeOverviewResponseSchema.parse(response.json());
@@ -679,15 +688,39 @@ describe('runtime control routes', () => {
   });
 
   it('stops a running model', async () => {
-    const { app, dataRoot } = api();
-    runBuiltinServer(path.join(dataRoot, 'Модели', 'Квен-VL.gguf'));
+    const { app, dataRoot, llamaServer } = api();
+    const pid = await runBuiltinServer(path.join(dataRoot, 'Модели', 'Квен-VL.gguf'));
 
     const response = await app.inject({ method: 'POST', url: '/api/runtime/stop', payload: {} });
     const overview = RuntimeOverviewResponseSchema.parse(response.json());
 
     expect(response.statusCode).toBe(200);
     expect(overview.serverStatus).toMatchObject({ status: 'idle', model: null, pid: null });
-    expect(api().fakeRuntime().stops).toBe(1);
+    expect(llamaServer.kills).toEqual([pid]);
+  });
+
+  it('says in the overview and the readiness that a server is stopping, until it is gone', async () => {
+    const { app, dataRoot, llamaServer, settings } = api();
+    const modelPath = path.join(dataRoot, 'Квен-14B.gguf');
+    await settings.patch({ backendMode: 'builtin' });
+    const pid = await runBuiltinServer(modelPath);
+    const killed = createDeferred<void>();
+    const kill = vi.spyOn(llamaServer.processControl, 'kill').mockReturnValue(killed.promise);
+
+    const stopping = app.inject({ method: 'POST', url: '/api/runtime/stop', payload: {} });
+    await expect.poll(() => kill.mock.calls).toEqual([[pid]]);
+    const stoppingStatus = await readServerStatus();
+    const readiness = GenerationReadinessResponseSchema.parse(
+      (await app.inject({ method: 'GET', url: '/api/generation/readiness' })).json(),
+    );
+    llamaServer.alive.delete(pid);
+    killed.resolve();
+    const stopped = await stopping;
+
+    expect(stoppingStatus).toMatchObject({ error: null, modelPath, pid, status: 'stopping' });
+    expect(readiness).toMatchObject({ issue: { code: 'builtin_runtime_stopping' }, status: 'blocked' });
+    expect(stopped.statusCode).toBe(200);
+    await expect.poll(readServerStatus).toMatchObject({ modelPath: null, status: 'idle' });
   });
 
   it('returns runtime overview after stop on an idle server', async () => {
@@ -715,8 +748,8 @@ describe('runtime control routes', () => {
   });
 });
 
-describe('runtime control routes on the real llama-server manager, in a project without bin/', () => {
-  const api = useTestApi({ runtime: 'real' });
+describe('runtime control routes in a project without bin/', () => {
+  const api = useTestApi();
 
   it('reads llama-server logs from the data root it was given once its in-memory buffer is empty, as after an API restart', async () => {
     const { app, dataRoot } = api();
@@ -735,44 +768,6 @@ describe('runtime control routes on the real llama-server manager, in a project 
 
     expect(response.statusCode).toBe(200);
     expect(logs.lines).toEqual(['llama_model_loader: loaded meta data', '[stderr] warming up the model']);
-  });
-
-  it('says in the overview and the readiness that a server is stopping, until it is gone', async () => {
-    const pid = 2_147_483_607;
-    const port = 59_997;
-    const { app, dataRoot, llamaServer, modules, projectRoot, settings } = api();
-    const executablePath = path.join(projectRoot, 'bin', 'llama-server');
-    const modelPath = path.join(dataRoot, 'Квен-14B.gguf');
-    const readServerStatus = async () => {
-      const response = await app.inject({ method: 'GET', url: '/api/runtime/overview' });
-
-      return RuntimeOverviewResponseSchema.parse(response.json()).serverStatus;
-    };
-    await settings.patch({ backendMode: 'builtin' });
-    await fs.writeFile(
-      path.join(dataRoot, '.llm-server.json'),
-      JSON.stringify({ pid, port, executablePath, model: 'Квен-14B.gguf', modelPath }),
-    );
-    llamaServer.leaveRunning(pid, executablePath);
-    llamaServer.setHealthy(port, true);
-    const killed = createDeferred<void>();
-    const kill = vi.spyOn(llamaServer.processControl, 'kill').mockReturnValue(killed.promise);
-    await modules.runtime.reconnect();
-
-    const stopping = app.inject({ method: 'POST', url: '/api/runtime/stop', payload: {} });
-    await expect.poll(() => kill.mock.calls).toEqual([[pid]]);
-    const stoppingStatus = await readServerStatus();
-    const readiness = GenerationReadinessResponseSchema.parse(
-      (await app.inject({ method: 'GET', url: '/api/generation/readiness' })).json(),
-    );
-    llamaServer.alive.delete(pid);
-    killed.resolve();
-    const stopped = await stopping;
-
-    expect(stoppingStatus).toMatchObject({ error: null, modelPath, pid, status: 'stopping' });
-    expect(readiness).toMatchObject({ issue: { code: 'builtin_runtime_stopping' }, status: 'blocked' });
-    expect(stopped.statusCode).toBe(200);
-    await expect.poll(readServerStatus).toMatchObject({ modelPath: null, status: 'idle' });
   });
 
   it('reports a missing llama-server binary as 409 runtime_unavailable', async () => {
