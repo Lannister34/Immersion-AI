@@ -8,13 +8,10 @@ import type { RuntimeLogsResponse, RuntimeOverviewResponse } from '@immersion/co
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { installManualQueryIntervals } from '../../../test-support/manual-query-intervals';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { ServerControlScreen } from '..';
 import { providerSettingsQueryKey } from '../queries/provider-settings-query';
-
-installManualQueryIntervals();
 
 const SAVED_NOTE = 'Настройки внешнего API сохранены.';
 const LOAD_ERROR = 'Не удалось загрузить настройки провайдера.';

@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { buildChatSession } from '../../../test-support/chat-session-fixture';
 import { createDeferred, type Deferred } from '../../../test-support/create-deferred';
 import { createTestQueryClient } from '../../../test-support/create-test-query-client';
-import { installManualQueryIntervals } from '../../../test-support/manual-query-intervals';
+import { manualQueryIntervals } from '../../../test-support/manual-query-intervals';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { useWorldNotesEditor } from '../mutations/use-world-notes-editor';
@@ -24,7 +24,6 @@ const CHAT_ID = 'gavan';
 const NOTES_PATH = `/api/chats/${CHAT_ID}/world-notes`;
 const UPDATE_PATH = `/api/generation/world-notes/${CHAT_ID}`;
 const DRAGON = '\u{1F409}';
-const queryIntervals = installManualQueryIntervals();
 
 interface RecordedRequest {
   body: unknown;
@@ -387,7 +386,7 @@ describe('WorldNotesSection', () => {
     chat.notes = notesOf({ revision: 4, text: 'Модель: маяк снова горит.' });
     chat.update = updateOf({ finishedAt: '2026-12-03T10:00:00.000Z' });
     fireEvent.click(screen.getByRole('button', { name: 'Показать заметки' }));
-    expect(queryIntervals.fire()).toBe(1);
+    expect(manualQueryIntervals.fire()).toBe(1);
 
     await waitFor(() => expect(notesText().value).toBe('Модель: маяк снова горит.'));
     expect(screen.getByRole('status').textContent).toMatch(/^Обновлены моделью/);
