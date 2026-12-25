@@ -2,6 +2,7 @@ import type { ChatMessageAttachmentDto } from '@immersion/contracts/chats';
 import { type ChangeEvent, type ClipboardEvent, type FormEvent, type KeyboardEvent, useRef, useState } from 'react';
 
 import { apiClient } from '../../../shared/api/app-api-client';
+import { IMAGE_UPLOAD_ACCEPT } from '../../../shared/lib/image-upload-accept';
 import {
   BookIcon,
   PaperclipIcon,
@@ -185,7 +186,7 @@ export function Composer({
             <PaperclipIcon size={14} />
           </button>
           <input
-            accept="image/png,image/jpeg,image/webp"
+            accept={IMAGE_UPLOAD_ACCEPT}
             hidden
             multiple
             onChange={(event) => {

@@ -1,4 +1,5 @@
 import type { CharacterDetailDto } from '@immersion/contracts/characters';
+import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/fields';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -73,10 +74,11 @@ function type(label: string, value: string) {
   fireEvent.change(field(label), { target: { value } });
 }
 
-function pickAvatar(container: HTMLElement) {
+const PNG_FILE = new File([new Uint8Array([137, 80, 78, 71])], 'shkiper.png', { type: 'image/png' });
+
+function pickAvatar(container: HTMLElement, file = PNG_FILE) {
   const input = container.querySelector('input[type="file"]');
   if (!input) throw new Error('The avatar file input is missing.');
-  const file = new File([new Uint8Array([137, 80, 78, 71])], 'shkiper.png', { type: 'image/png' });
   fireEvent.change(input, { target: { files: [file] } });
 }
 
@@ -97,6 +99,22 @@ describe('CharacterEditorScreen drafts', () => {
     expect(field('Имя *').value).toBe('Шкипер');
     expect(screen.getByText(PENDING_AVATAR_HINT)).toBeDefined();
     expect(screen.getByRole('status').textContent).toContain(RESTORED_NOTICE);
+  });
+
+  it('refuses an avatar of another format or over the size limit where it is picked, until a good one is', async () => {
+    serveCharacters();
+    const { container } = await openNewCharacter(createEditorDraftStore());
+
+    pickAvatar(container, new File(['GIF89a'], 'shkiper.gif', { type: 'image/gif' }));
+    expect(screen.getByText('Поддерживаются только PNG, JPEG и WebP.')).toBeDefined();
+
+    pickAvatar(container, new File([new Uint8Array(IMAGE_UPLOAD_MAX_BYTES + 1)], 'big.png', { type: 'image/png' }));
+    expect(screen.getByText(`Файл больше ${IMAGE_UPLOAD_MAX_MEGABYTES} МБ.`)).toBeDefined();
+    expect(screen.queryByText(PENDING_AVATAR_HINT)).toBeNull();
+
+    pickAvatar(container);
+    expect(screen.queryByText(`Файл больше ${IMAGE_UPLOAD_MAX_MEGABYTES} МБ.`)).toBeNull();
+    expect(screen.getByText(PENDING_AVATAR_HINT)).toBeDefined();
   });
 
   it('keeps a draft that holds only the generation concept', async () => {

@@ -1,22 +1,34 @@
 import { buildAnthropicAuthHeaders } from '../../../../providers/index.js';
-import type { ChatCompletionRequest } from '../../../application/chat-completion-client.js';
+import { carriesContent } from '../../../application/carries-content.js';
+import type {
+  ChatCompletionMessage,
+  ChatCompletionMessagePart,
+  ChatCompletionRequest,
+} from '../../../application/chat-completion-client.js';
+import { joinNeighbouringTexts } from '../join-neighbouring-texts.js';
+import { joinTextParts } from '../join-text-parts.js';
 import { parseAnthropicImageSource } from './parse-image-source.js';
-import type { AnthropicImageSource, AnthropicMessage, AnthropicPayload } from './request-wire.js';
+import type { AnthropicMessage, AnthropicPayload } from './request-wire.js';
 import { buildAnthropicSamplingPayload, resolveAnthropicSamplingSupport } from './sampling-policy.js';
 
-function buildMessageContent(message: ChatCompletionRequest['messages'][number]): AnthropicMessage['content'] {
-  const images = (message.images ?? [])
-    .map(parseAnthropicImageSource)
-    .filter((source): source is AnthropicImageSource => source !== null)
-    .map((source) => ({ source, type: 'image' as const }));
+function buildContentBlock(part: ChatCompletionMessagePart): AnthropicMessage['content'] {
+  if (part.type === 'image') {
+    const source = parseAnthropicImageSource(part.url);
 
-  return [...images, ...(message.content.trim().length > 0 ? [{ text: message.content, type: 'text' as const }] : [])];
+    return source === null ? [] : [{ source, type: 'image' }];
+  }
+
+  return carriesContent(part) ? [{ text: part.text, type: 'text' }] : [];
+}
+
+function buildMessageContent({ parts }: ChatCompletionMessage): AnthropicMessage['content'] {
+  return joinNeighbouringTexts(parts).flatMap(buildContentBlock);
 }
 
 export function buildAnthropicPayload(messages: ChatCompletionRequest['messages']): AnthropicPayload {
   const system = messages
     .filter((message) => message.role === 'system')
-    .map((message) => message.content)
+    .map((message) => joinTextParts(message.parts))
     .filter((content) => content.trim().length > 0)
     .join('\n\n');
 

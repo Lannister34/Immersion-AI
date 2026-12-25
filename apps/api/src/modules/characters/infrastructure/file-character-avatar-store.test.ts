@@ -27,6 +27,15 @@ describe('createFileCharacterAvatarStore', () => {
     expect(logs.lines).toEqual([]);
   });
 
+  it('takes the first of png, jpg, jpeg and webp when several images sit beside one card', async () => {
+    const store = createFileCharacterAvatarStore({ directory: directory(), logger: createCapturingLogger().logger });
+
+    for (const extension of ['.webp', '.jpeg', '.jpg', '.png']) {
+      await fs.writeFile(path.join(directory(), `Ирис${extension}`), extension);
+      expect((await store.read('Ирис.json'))?.bytes.toString()).toBe(extension);
+    }
+  });
+
   it('skips an avatar it cannot read and logs why to the logger it was given', async () => {
     await fs.writeFile(path.join(directory(), 'Ирис.png'), 'image');
     failFileStatOf('Ирис.png', 'EPERM');

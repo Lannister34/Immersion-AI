@@ -13,6 +13,7 @@ export interface NewChatPlanInput {
   readonly scenario: ChatScenarioRecord | null;
   readonly titleOverride: string | null;
   readonly userName: string;
+  readonly userPersona: string;
 }
 
 export interface NewChatPlan {
@@ -37,18 +38,21 @@ function planTitle({ character, libraryPrompt, scenario, titleOverride }: NewCha
   return libraryPrompt ? libraryPrompt.name : 'Новый чат';
 }
 
-function planGreeting({ character, scenario, userName }: NewChatPlanInput): string | null {
+function planGreeting({ character, scenario, userName, userPersona }: NewChatPlanInput): string | null {
   const template = (scenario ?? character)?.firstMessage ?? '';
 
   if (template.trim().length === 0) {
     return null;
   }
   return renderChatGreeting(template, {
-    characterDescription: character?.description ?? null,
-    characterName: character?.name ?? null,
-    characterPersonality: character?.personality ?? null,
-    scenarioContent: scenario?.content ?? character?.scenario ?? null,
-    userName,
+    character: character && {
+      description: character.description,
+      mesExample: character.exampleDialogue,
+      name: character.name,
+      personality: character.personality,
+    },
+    scenario: { content: scenario?.content ?? character?.scenario ?? null },
+    user: { name: userName, persona: userPersona },
   });
 }
 

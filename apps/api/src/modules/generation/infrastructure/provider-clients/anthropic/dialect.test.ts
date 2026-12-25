@@ -12,7 +12,7 @@ import {
 } from '../../../../../test-support/provider-responses.js';
 import type { ChatCompletionRequest } from '../../../application/chat-completion-client.js';
 import { ProviderStreamIncompleteError, ProviderStreamMalformedError } from '../../../application/generation-errors.js';
-import { AnthropicClient } from './client.js';
+import { ProviderChatCompletionClient } from '../provider-chat-completion-client.js';
 import {
   ANTHROPIC_FALLBACK_MAX_OUTPUT_TOKENS,
   ANTHROPIC_OUTPUT_CAP_FALLBACK_LOG_MESSAGE,
@@ -32,8 +32,8 @@ const BASE_REQUEST: Omit<ChatCompletionRequest, 'onDelta'> = {
   },
   maxTokens: 256,
   messages: [
-    { content: 'Ты — рассказчик.', role: 'system' },
-    { content: 'Привет.', role: 'user' },
+    { parts: [{ text: 'Ты — рассказчик.', type: 'text' }], role: 'system' },
+    { parts: [{ text: 'Привет.', type: 'text' }], role: 'user' },
   ],
   sampling: {
     minP: 0,
@@ -49,9 +49,9 @@ const BASE_REQUEST: Omit<ChatCompletionRequest, 'onDelta'> = {
 describe('buildAnthropicPayload', () => {
   it('lifts system messages out of the conversation and joins them', () => {
     const { conversation, system } = buildAnthropicPayload([
-      { content: 'Правила.', role: 'system' },
-      { content: 'Мир.', role: 'system' },
-      { content: 'Привет.', role: 'user' },
+      { parts: [{ text: 'Правила.', type: 'text' }], role: 'system' },
+      { parts: [{ text: 'Мир.', type: 'text' }], role: 'system' },
+      { parts: [{ text: 'Привет.', type: 'text' }], role: 'user' },
     ]);
 
     expect(system).toBe('Правила.\n\nМир.');
@@ -60,9 +60,9 @@ describe('buildAnthropicPayload', () => {
 
   it('merges neighbouring messages of the same role, since Anthropic requires alternating roles', () => {
     const { conversation } = buildAnthropicPayload([
-      { content: 'Раз.', role: 'user' },
-      { content: 'Два.', role: 'user' },
-      { content: 'Ответ.', role: 'assistant' },
+      { parts: [{ text: 'Раз.', type: 'text' }], role: 'user' },
+      { parts: [{ text: 'Два.', type: 'text' }], role: 'user' },
+      { parts: [{ text: 'Ответ.', type: 'text' }], role: 'assistant' },
     ]);
 
     expect(conversation).toHaveLength(2);
@@ -73,7 +73,9 @@ describe('buildAnthropicPayload', () => {
   });
 
   it('opens a transcript that starts with the character reply with a user turn, since Anthropic wants the user first', () => {
-    const { conversation } = buildAnthropicPayload([{ content: 'Здравствуй, путник.', role: 'assistant' }]);
+    const { conversation } = buildAnthropicPayload([
+      { parts: [{ text: 'Здравствуй, путник.', type: 'text' }], role: 'assistant' },
+    ]);
 
     expect(conversation[0]?.role).toBe('user');
     expect(conversation[1]?.role).toBe('assistant');
@@ -81,7 +83,14 @@ describe('buildAnthropicPayload', () => {
 
   it('sends data-URL images as base64 blocks and drops images linked in any other form', () => {
     const { conversation } = buildAnthropicPayload([
-      { content: 'Что тут?', images: ['data:image/png;base64,AAAB', 'https://example.test/a.png'], role: 'user' },
+      {
+        parts: [
+          { type: 'image', url: 'data:image/png;base64,AAAB' },
+          { type: 'image', url: 'https://example.test/a.png' },
+          { text: 'Что тут?', type: 'text' },
+        ],
+        role: 'user',
+      },
     ]);
 
     expect(conversation[0]?.content).toEqual([
@@ -92,8 +101,14 @@ describe('buildAnthropicPayload', () => {
 
   it('sends a user turn that has only images without a text block, since Anthropic refuses an empty text block', () => {
     const { conversation } = buildAnthropicPayload([
-      { content: 'Привет.', role: 'assistant' },
-      { content: ' \n ', images: ['data:image/png;base64,AAAB'], role: 'user' },
+      { parts: [{ text: 'Привет.', type: 'text' }], role: 'assistant' },
+      {
+        parts: [
+          { type: 'image', url: 'data:image/png;base64,AAAB' },
+          { text: ' \n ', type: 'text' },
+        ],
+        role: 'user',
+      },
     ]);
 
     expect(conversation.at(-1)).toEqual({
@@ -101,14 +116,99 @@ describe('buildAnthropicPayload', () => {
       role: 'user',
     });
   });
+
+  it('interleaved text and images keep their order, also across merged neighbouring messages', () => {
+    const { conversation } = buildAnthropicPayload([
+      {
+        parts: [
+          { text: 'Картинка A:', type: 'text' },
+          { type: 'image', url: 'data:image/png;base64,AAAA' },
+          { text: 'Картинка B:', type: 'text' },
+          { type: 'image', url: 'data:image/png;base64,BBBB' },
+        ],
+        role: 'user',
+      },
+      { parts: [{ text: 'Сравни.', type: 'text' }], role: 'user' },
+    ]);
+
+    expect(conversation).toEqual([
+      {
+        content: [
+          { text: 'Картинка A:', type: 'text' },
+          { source: { data: 'AAAA', media_type: 'image/png', type: 'base64' }, type: 'image' },
+          { text: 'Картинка B:', type: 'text' },
+          { source: { data: 'BBBB', media_type: 'image/png', type: 'base64' }, type: 'image' },
+          { text: 'Сравни.', type: 'text' },
+        ],
+        role: 'user',
+      },
+    ]);
+  });
+
+  it('joins neighbouring texts with a line break beside images, and never across an image', () => {
+    const { conversation } = buildAnthropicPayload([
+      {
+        parts: [
+          { type: 'image', url: 'data:image/png;base64,AAAA' },
+          { type: 'image', url: 'data:image/png;base64,BBBB' },
+          { text: 'Легенда.', type: 'text' },
+          { text: 'Запрос.', type: 'text' },
+        ],
+        role: 'user',
+      },
+      { parts: [{ text: 'Готово.', type: 'text' }], role: 'assistant' },
+      {
+        parts: [
+          { text: 'Картинка A:', type: 'text' },
+          { type: 'image', url: 'data:image/png;base64,AAAA' },
+          { text: 'Картинка B:', type: 'text' },
+          { text: 'вид сбоку', type: 'text' },
+          { type: 'image', url: 'data:image/png;base64,BBBB' },
+        ],
+        role: 'user',
+      },
+    ]);
+
+    expect(conversation.map((message) => message.content)).toEqual([
+      [
+        { source: { data: 'AAAA', media_type: 'image/png', type: 'base64' }, type: 'image' },
+        { source: { data: 'BBBB', media_type: 'image/png', type: 'base64' }, type: 'image' },
+        { text: 'Легенда.\nЗапрос.', type: 'text' },
+      ],
+      [{ text: 'Готово.', type: 'text' }],
+      [
+        { text: 'Картинка A:', type: 'text' },
+        { source: { data: 'AAAA', media_type: 'image/png', type: 'base64' }, type: 'image' },
+        { text: 'Картинка B:\nвид сбоку', type: 'text' },
+        { source: { data: 'BBBB', media_type: 'image/png', type: 'base64' }, type: 'image' },
+      ],
+    ]);
+  });
+
+  it('joins several text parts of a message without images into one block, and of a system message into its text', () => {
+    const parts = [
+      { text: 'Раз.', type: 'text' as const },
+      { text: 'Два.', type: 'text' as const },
+    ];
+
+    expect(
+      buildAnthropicPayload([
+        { parts, role: 'system' },
+        { parts, role: 'user' },
+      ]),
+    ).toEqual({
+      conversation: [{ content: [{ text: 'Раз.\nДва.', type: 'text' }], role: 'user' }],
+      system: 'Раз.\nДва.',
+    });
+  });
 });
 
-describe('AnthropicClient', () => {
+describe('Anthropic dialect', () => {
   it('posts to /v1/messages with the key in x-api-key and the API version in a header, not in the URL', async () => {
     const http = createHttpStub();
     http.on('POST', MESSAGES_URL, () => anthropicMessage('Здравствуй.'));
 
-    const response = await new AnthropicClient({
+    const response = await new ProviderChatCompletionClient({
       httpFetch: http.fetch,
       logger: createCapturingLogger().logger,
     }).completeChat(BASE_REQUEST);
@@ -124,9 +224,10 @@ describe('AnthropicClient', () => {
     const http = createHttpStub();
     http.on('POST', MESSAGES_URL, () => anthropicMessage('Ага.'));
 
-    await new AnthropicClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }).completeChat(
-      BASE_REQUEST,
-    );
+    await new ProviderChatCompletionClient({
+      httpFetch: http.fetch,
+      logger: createCapturingLogger().logger,
+    }).completeChat(BASE_REQUEST);
     const body = readProviderChatRequest(http);
 
     expect(body.temperature).toBe(1);
@@ -140,7 +241,10 @@ describe('AnthropicClient', () => {
     const http = createHttpStub();
     http.on('POST', MESSAGES_URL, () => anthropicMessage('Ага.'));
 
-    await new AnthropicClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }).completeChat({
+    await new ProviderChatCompletionClient({
+      httpFetch: http.fetch,
+      logger: createCapturingLogger().logger,
+    }).completeChat({
       ...BASE_REQUEST,
       sampling: { ...BASE_REQUEST.sampling, temperature: 0.7, topP: 0.9 },
     });
@@ -154,7 +258,10 @@ describe('AnthropicClient', () => {
     const http = createHttpStub();
     http.on('POST', MESSAGES_URL, () => anthropicMessage('Ага.'));
 
-    await new AnthropicClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }).completeChat({
+    await new ProviderChatCompletionClient({
+      httpFetch: http.fetch,
+      logger: createCapturingLogger().logger,
+    }).completeChat({
       ...BASE_REQUEST,
       endpoint: { ...BASE_REQUEST.endpoint, model: 'claude-opus-5' },
     });
@@ -177,7 +284,7 @@ describe('AnthropicClient', () => {
       }),
     );
 
-    const response = await new AnthropicClient({
+    const response = await new ProviderChatCompletionClient({
       httpFetch: http.fetch,
       logger: createCapturingLogger().logger,
     }).completeChat(BASE_REQUEST);
@@ -198,7 +305,7 @@ describe('AnthropicClient', () => {
       }),
     );
 
-    const response = await new AnthropicClient({
+    const response = await new ProviderChatCompletionClient({
       httpFetch: http.fetch,
       logger: createCapturingLogger().logger,
     }).completeChat(BASE_REQUEST);
@@ -210,7 +317,10 @@ describe('AnthropicClient', () => {
     const http = createHttpStub();
     http.on('POST', MESSAGES_URL, () => anthropicMessage('Ага.'));
 
-    await new AnthropicClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }).completeChat({
+    await new ProviderChatCompletionClient({
+      httpFetch: http.fetch,
+      logger: createCapturingLogger().logger,
+    }).completeChat({
       ...BASE_REQUEST,
       serverExtensions: { enable_thinking: false },
     });
@@ -231,7 +341,7 @@ describe('AnthropicClient', () => {
     );
     const deltas: Array<[string, string]> = [];
 
-    const response = await new AnthropicClient({
+    const response = await new ProviderChatCompletionClient({
       httpFetch: http.fetch,
       logger: createCapturingLogger().logger,
     }).completeChat({
@@ -259,7 +369,7 @@ describe('AnthropicClient', () => {
     );
     const deltas: Array<[string, string]> = [];
 
-    const response = await new AnthropicClient({
+    const response = await new ProviderChatCompletionClient({
       httpFetch: http.fetch,
       logger: createCapturingLogger().logger,
     }).completeChat({
@@ -281,7 +391,7 @@ describe('AnthropicClient', () => {
     );
 
     await expect(
-      new AnthropicClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }).completeChat({
+      new ProviderChatCompletionClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }).completeChat({
         ...BASE_REQUEST,
         onDelta: () => undefined,
       }),
@@ -299,7 +409,7 @@ describe('AnthropicClient', () => {
     );
 
     await expect(
-      new AnthropicClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }).completeChat({
+      new ProviderChatCompletionClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }).completeChat({
         ...BASE_REQUEST,
         onDelta: () => undefined,
       }),
@@ -315,7 +425,7 @@ describe('AnthropicClient', () => {
     );
 
     await expect(
-      new AnthropicClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }).completeChat({
+      new ProviderChatCompletionClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }).completeChat({
         ...BASE_REQUEST,
         onDelta: () => undefined,
       }),
@@ -333,7 +443,7 @@ describe('AnthropicClient', () => {
       ]),
     );
 
-    const response = await new AnthropicClient({
+    const response = await new ProviderChatCompletionClient({
       httpFetch: http.fetch,
       logger: createCapturingLogger().logger,
     }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined });
@@ -346,7 +456,7 @@ describe('AnthropicClient', () => {
     const held = http.hold('POST', MESSAGES_URL);
     const controller = new AbortController();
 
-    const completion = new AnthropicClient({
+    const completion = new ProviderChatCompletionClient({
       httpFetch: http.fetch,
       logger: createCapturingLogger().logger,
     }).completeChat({
@@ -374,7 +484,7 @@ describe('AnthropicClient', () => {
       return bodyHeldUntilAborted(request.signal, contentType, firstChunk);
     });
 
-    const completion = new AnthropicClient({
+    const completion = new ProviderChatCompletionClient({
       httpFetch: http.fetch,
       logger: createCapturingLogger().logger,
     }).completeChat({
@@ -389,7 +499,7 @@ describe('AnthropicClient', () => {
   });
 });
 
-describe('AnthropicClient reply limit', () => {
+describe('Anthropic dialect: reply limit', () => {
   it('Anthropic requires max_tokens, so an unlimited reply asks for the output cap the Models API reports as max_tokens', async () => {
     const http = createHttpStub();
     http.on('GET', MODEL_URL, () =>
@@ -403,7 +513,7 @@ describe('AnthropicClient reply limit', () => {
       }),
     );
     http.on('POST', MESSAGES_URL, () => anthropicMessage('Ответ.'));
-    const client = new AnthropicClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger });
+    const client = new ProviderChatCompletionClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger });
 
     await client.completeChat({ ...BASE_REQUEST, maxTokens: null });
     await client.completeChat({ ...BASE_REQUEST, maxTokens: null });
@@ -421,7 +531,7 @@ describe('AnthropicClient reply limit', () => {
     http.on('POST', MESSAGES_URL, () => anthropicMessage('Ответ.'));
     const capture = createCapturingLogger();
 
-    await new AnthropicClient({ httpFetch: http.fetch, logger: capture.logger }).completeChat({
+    await new ProviderChatCompletionClient({ httpFetch: http.fetch, logger: capture.logger }).completeChat({
       ...BASE_REQUEST,
       maxTokens: null,
     });
@@ -449,7 +559,7 @@ describe('AnthropicClient reply limit', () => {
     http.on('POST', MESSAGES_URL, () => anthropicMessage('Ответ.'));
     const capture = createCapturingLogger();
 
-    await new AnthropicClient({ httpFetch: http.fetch, logger: capture.logger }).completeChat({
+    await new ProviderChatCompletionClient({ httpFetch: http.fetch, logger: capture.logger }).completeChat({
       ...BASE_REQUEST,
       maxTokens: null,
     });
@@ -468,7 +578,7 @@ describe('AnthropicClient reply limit', () => {
     const http = createHttpStub();
     http.on('GET', MODEL_URL, () => Response.json({ id: 'claude-sonnet-4-5', type: 'model' }));
     http.on('POST', MESSAGES_URL, () => anthropicMessage('Ответ.'));
-    const client = new AnthropicClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger });
+    const client = new ProviderChatCompletionClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger });
 
     await client.completeChat({ ...BASE_REQUEST, maxTokens: null });
     await client.completeChat({ ...BASE_REQUEST, maxTokens: null });
@@ -481,9 +591,10 @@ describe('AnthropicClient reply limit', () => {
     const http = createHttpStub();
     http.on('POST', MESSAGES_URL, () => anthropicMessage('Ответ.'));
 
-    await new AnthropicClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger }).completeChat(
-      BASE_REQUEST,
-    );
+    await new ProviderChatCompletionClient({
+      httpFetch: http.fetch,
+      logger: createCapturingLogger().logger,
+    }).completeChat(BASE_REQUEST);
 
     expect(http.requestLines()).toEqual([`POST ${MESSAGES_URL}`]);
     expect(readProviderChatRequest(http).max_tokens).toBe(256);
@@ -498,7 +609,7 @@ describe('AnthropicClient reply limit', () => {
       Response.json({ content: [{ text: 'Оборван', type: 'text' }], stop_reason: stopReason }),
     );
 
-    const response = await new AnthropicClient({
+    const response = await new ProviderChatCompletionClient({
       httpFetch: http.fetch,
       logger: createCapturingLogger().logger,
     }).completeChat(BASE_REQUEST);
@@ -520,7 +631,7 @@ describe('AnthropicClient reply limit', () => {
       ]),
     );
 
-    const response = await new AnthropicClient({
+    const response = await new ProviderChatCompletionClient({
       httpFetch: http.fetch,
       logger: createCapturingLogger().logger,
     }).completeChat({
@@ -543,7 +654,7 @@ describe('AnthropicClient reply limit', () => {
       Response.json({ content: [{ text: 'Готово.', type: 'text' }], stop_reason: stopReason }),
     );
 
-    const response = await new AnthropicClient({
+    const response = await new ProviderChatCompletionClient({
       httpFetch: http.fetch,
       logger: createCapturingLogger().logger,
     }).completeChat(BASE_REQUEST);
@@ -563,7 +674,7 @@ describe('AnthropicClient reply limit', () => {
       ]),
     );
 
-    const response = await new AnthropicClient({
+    const response = await new ProviderChatCompletionClient({
       httpFetch: http.fetch,
       logger: createCapturingLogger().logger,
     }).completeChat({ ...BASE_REQUEST, onDelta: () => undefined });
@@ -590,7 +701,7 @@ describe('AnthropicClient reply limit', () => {
       }),
     );
 
-    const response = await new AnthropicClient({
+    const response = await new ProviderChatCompletionClient({
       httpFetch: http.fetch,
       logger: createCapturingLogger().logger,
     }).completeChat(BASE_REQUEST);
@@ -601,7 +712,7 @@ describe('AnthropicClient reply limit', () => {
   it('keeps the reply and its stop reason when the usage is malformed', async () => {
     const http = createHttpStub();
     const expected = { content: 'Оборв', finishReason: 'length', reasoning: '', usage: null };
-    const client = new AnthropicClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger });
+    const client = new ProviderChatCompletionClient({ httpFetch: http.fetch, logger: createCapturingLogger().logger });
 
     http.once('POST', MESSAGES_URL, () =>
       Response.json({

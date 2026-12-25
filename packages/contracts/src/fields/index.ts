@@ -1,3 +1,4 @@
+export { type ImageMimeType, ImageMimeTypeSchema } from './image-mime-type.js';
 export {
   CHARACTER_FIELD_MAX_LENGTH,
   LOREBOOK_ENTRY_CONTENT_MAX_LENGTH,

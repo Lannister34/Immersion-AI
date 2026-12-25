@@ -1,8 +1,4 @@
-import {
-  CharacterAvatarMimeTypeSchema,
-  type CharacterDetailDto,
-  type SaveCharacterCommand,
-} from '@immersion/contracts/characters';
+import type { CharacterDetailDto, SaveCharacterCommand } from '@immersion/contracts/characters';
 import type { CharacterDraftFieldName, CharacterDraftFields } from '@immersion/contracts/generation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
@@ -11,7 +7,7 @@ import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } 
 import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
 import { useEditorDraft } from '../../shared/drafts/use-editor-draft';
 import { formatRelative } from '../../shared/lib/format-relative';
-import { readFileAsBase64 } from '../../shared/lib/read-file-as-base64';
+import { readImageUpload } from '../../shared/lib/read-image-upload';
 import { DraftRestoredNotice } from '../../shared/ui/draft-restored-notice';
 import { ErrorBanner } from '../../shared/ui/error-banner';
 import { Field } from '../../shared/ui/field';
@@ -191,9 +187,7 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
         return saved;
       }
 
-      const mimeType = CharacterAvatarMimeTypeSchema.parse(pendingAvatar.type);
-      const contentBase64 = await readFileAsBase64(pendingAvatar);
-      const withAvatar = await uploadCharacterAvatar(saved.character.id, { contentBase64, mimeType });
+      const withAvatar = await uploadCharacterAvatar(saved.character.id, await readImageUpload(pendingAvatar));
       setPendingAvatar(null);
       return withAvatar;
     },

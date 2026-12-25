@@ -10,9 +10,9 @@ import {
 import { type ChatAttachmentStore, type ChatRepository, FileChatRepository } from '../modules/chats/index.js';
 import {
   type ChatCompletionClient,
-  createChatCompletionClient,
   type GenerationJobRegistry,
   InMemoryGenerationJobRegistry,
+  ProviderChatCompletionClient,
   ProviderTokenCounter,
   systemUpdaterTimers,
   type UpdaterTimers,
@@ -121,13 +121,19 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
     runtimeProcess,
     runtimeConfig,
     modelScanner,
-    chatCompletionClient: overrides.chatCompletionClient ?? createChatCompletionClient({ httpFetch, logger }),
+    chatCompletionClient: overrides.chatCompletionClient ?? new ProviderChatCompletionClient({ httpFetch, logger }),
     characterCards:
       overrides.characterCards ?? createFileCharacterCardStore({ directory: charactersDirectory, logger }),
     characterAvatars:
       overrides.characterAvatars ?? createFileCharacterAvatarStore({ directory: charactersDirectory, logger }),
     lorebookStore:
-      overrides.lorebookStore ?? createFileLorebookStore({ directory: path.join(config.dataRoot, 'worlds'), logger }),
+      overrides.lorebookStore ??
+      createFileLorebookStore({
+        clock,
+        directory: path.join(config.dataRoot, 'worlds'),
+        logger,
+        writeQueue: createKeyedSerialQueue(),
+      }),
     scenarioStore:
       overrides.scenarioStore ??
       createFileScenarioStore({ directory: path.join(config.dataRoot, 'scenarios'), logger }),

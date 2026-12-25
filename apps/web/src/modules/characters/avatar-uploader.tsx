@@ -1,11 +1,13 @@
-import { CharacterAvatarMimeTypeSchema, type CharacterDetailDto } from '@immersion/contracts/characters';
-import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/fields';
+import type { CharacterDetailDto } from '@immersion/contracts/characters';
+import { IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/fields';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from 'react';
 
 import { apiClient } from '../../shared/api/app-api-client';
 import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
-import { readFileAsBase64 } from '../../shared/lib/read-file-as-base64';
+import { IMAGE_UPLOAD_ACCEPT } from '../../shared/lib/image-upload-accept';
+import { findImageUploadRefusal } from '../../shared/lib/image-upload-refusal';
+import { readImageUpload } from '../../shared/lib/read-image-upload';
 import { TrashIcon } from '../../shared/ui/icons';
 import { deleteCharacterAvatar, uploadCharacterAvatar } from './api/character-avatar';
 import { characterDetailQueryKey } from './queries/character-detail-query';
@@ -53,9 +55,7 @@ export function CharacterAvatarUploader({
       if (!characterId) {
         throw new Error('Character is not saved yet.');
       }
-      const mimeType = CharacterAvatarMimeTypeSchema.parse(file.type);
-      const contentBase64 = await readFileAsBase64(file);
-      return uploadCharacterAvatar(characterId, { contentBase64, mimeType });
+      return uploadCharacterAvatar(characterId, await readImageUpload(file));
     },
     onSuccess: invalidateCharacter,
   });
@@ -74,13 +74,9 @@ export function CharacterAvatarUploader({
   const busy = uploadMutation.isPending || deleteMutation.isPending;
 
   const submitFile = (file: File) => {
-    setPickError(null);
-    if (!CharacterAvatarMimeTypeSchema.safeParse(file.type).success) {
-      setPickError('Поддерживаются только PNG, JPEG и WebP.');
-      return;
-    }
-    if (file.size > IMAGE_UPLOAD_MAX_BYTES) {
-      setPickError(`Файл больше ${IMAGE_UPLOAD_MAX_MEGABYTES} МБ.`);
+    const refusal = findImageUploadRefusal(file, { tooLargeMessage: `Файл больше ${IMAGE_UPLOAD_MAX_MEGABYTES} МБ.` });
+    setPickError(refusal);
+    if (refusal) {
       return;
     }
     if (isUnsaved) {
@@ -171,13 +167,7 @@ export function CharacterAvatarUploader({
         {uploadMutation.isPending ? <span className="muted">Загружаем…</span> : null}
         {!uploadMutation.isPending && !avatarSrc ? <span className="muted">Выбрать файл</span> : null}
       </button>
-      <input
-        accept="image/png,image/jpeg,image/webp"
-        hidden
-        onChange={handleFileChange}
-        ref={fileInputRef}
-        type="file"
-      />
+      <input accept={IMAGE_UPLOAD_ACCEPT} hidden onChange={handleFileChange} ref={fileInputRef} type="file" />
       <div className="muted" style={{ fontSize: 'var(--fz-2xs)', marginTop: 8 }}>
         {isUnsaved && pendingFile
           ? 'Аватар загрузится вместе с карточкой.'

@@ -1,9 +1,9 @@
 import type { ReplyChannel } from '@immersion/domain/generation';
 
 import type { ChatCompletionClient, ChatCompletionUsage } from '../../generation/index.js';
-import type { ChatReplyPromptMessage, TokenCounter } from '../../prompting/index.js';
+import type { TokenCounter } from '../../prompting/index.js';
 import { assertSupportedRequest } from '../domain/assert-supported-request.js';
-import { normalizeOpenAiMessages } from '../domain/normalize-openai-messages.js';
+import { type NormalizedOpenAiMessage, normalizeOpenAiMessages } from '../domain/normalize-openai-messages.js';
 import type { OpenAiChatCompletionRequest } from '../domain/openai-chat-completion-request-schema.js';
 import type { OpenAiFinishReason } from '../domain/openai-chat-completion-response-schema.js';
 import type { OpenAiCompatProvidersPort, OpenAiCompatSettingsPort } from './openai-compat-ports.js';
@@ -57,21 +57,17 @@ export interface OpenAiChatCompletionResult {
   usage: ChatCompletionUsage;
 }
 
-function toPromptMessages(request: OpenAiChatCompletionRequest): ChatReplyPromptMessage[] {
-  return normalizeOpenAiMessages(request.messages).map((message) => ({
-    content: message.content,
-    ...(message.images.length > 0 ? { images: message.images } : {}),
-    role: message.role,
-  }));
+function textsOf(messages: readonly NormalizedOpenAiMessage[]): string[] {
+  return messages.flatMap(({ parts }) => parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])));
 }
 
 async function countUsage(
   counter: TokenCounter,
-  promptMessages: ChatReplyPromptMessage[],
+  promptMessages: readonly NormalizedOpenAiMessage[],
   reply: string,
 ): Promise<ChatCompletionUsage> {
   const [promptCounts, replyCounts] = await Promise.all([
-    counter.countTokens(promptMessages.map((message) => message.content)),
+    counter.countTokens(textsOf(promptMessages)),
     counter.countTokens([reply]),
   ]);
 
@@ -88,7 +84,7 @@ export async function createOpenAiChatCompletion(
 ): Promise<OpenAiChatCompletionResult> {
   assertSupportedRequest(request);
 
-  const messages = toPromptMessages(request);
+  const messages = normalizeOpenAiMessages(request.messages);
   const providerEndpoint = await dependencies.providers.resolveGenerationProviderEndpoint();
   const requestedModel = request.model?.trim() ?? '';
   const model = PLACEHOLDER_MODEL_NAMES.has(requestedModel.toLowerCase()) ? providerEndpoint.model : requestedModel;
