@@ -2,18 +2,18 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { createSerialQueue } from '../../../platform/concurrency/serial-queue.js';
 import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
 import { FakeLlamaServerHost } from '../../../test-support/fake-llama-server-host.js';
 import { InMemoryProcessRecord } from '../../../test-support/in-memory-process-record.js';
 import { useTemporaryDataRoot } from '../../../test-support/use-temporary-data-root.js';
-import { createRuntimeLogFile } from '../infrastructure/runtime-log-file.js';
 import { type ApplyRuntimeContextDependencies, applyRuntimeContext } from './apply-runtime-context.js';
 import { LlmProcessManager } from './llm-process-manager.js';
 
 const PORT = 59_999;
 const LAUNCH = { contextSize: 32_256, flashAttention: true, gpuLayers: 40, threads: 6 };
 
-describe('applyRuntimeContext tells a failed stop from a failed launch', () => {
+describe('applyRuntimeContext when the new context does not take', () => {
   const dataRoot = useTemporaryDataRoot();
   let host: FakeLlamaServerHost;
   let runtimeProcess: LlmProcessManager;
@@ -27,8 +27,8 @@ describe('applyRuntimeContext tells a failed stop from a failed launch', () => {
     runtimeProcess = new LlmProcessManager({
       binaryLocator: { locate: () => ({ executablePath: 'llama-server', runtimeRoot: dataRoot() }) },
       host,
-      logFile: createRuntimeLogFile({ filePath: path.join(dataRoot(), 'logs', 'llm-server.log'), logger }),
       logger,
+      logTail: { readTail: async () => [] },
       platform: 'linux',
       processRecord: new InMemoryProcessRecord(),
       projectRoot: dataRoot(),
@@ -108,5 +108,51 @@ describe('applyRuntimeContext tells a failed stop from a failed launch', () => {
     await applying;
 
     expect(host.launches).toHaveLength(2);
+  });
+
+  describe('while a stop waits behind it', () => {
+    function applyInItsTurn() {
+      const turns = createSerialQueue();
+      const applying = turns.run(() => applyRuntimeContext({ contextSize: 48_000 }, dependencies));
+
+      return { applying, turns };
+    }
+
+    it('leaves the previous context unloaded once the new launch fails, and the stop unloads the rest', async () => {
+      host.allowKills(900_001);
+      const { applying, turns } = applyInItsTurn();
+      const refused = expect(applying).rejects.toMatchObject({
+        failure: { reason: 'llama-server завершился с кодом 1', rollback: 'left-to-awaited-stop', stage: 'launch' },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(host.launchedPid(1)).toBe(900_002);
+      const stopping = runtimeProcess.stop(turns);
+
+      host.exit(900_002, 1);
+      await vi.advanceTimersByTimeAsync(0);
+      await refused;
+      await stopping;
+
+      expect(host.launches).toHaveLength(2);
+      expect(runtimeProcess.getState()).toMatchObject({ error: null, pid: null, status: 'idle' });
+    });
+
+    it('leaves a server that would not end to that stop, instead of loading its context again', async () => {
+      const { applying, turns } = applyInItsTurn();
+      const refused = expect(applying).rejects.toMatchObject({
+        failure: { rollback: 'left-to-awaited-stop', stage: 'stop' },
+      });
+      await vi.advanceTimersByTimeAsync(1_000);
+      const stopping = runtimeProcess.stop(turns);
+
+      await vi.advanceTimersByTimeAsync(7_000);
+      await refused;
+      host.allowKills(900_001);
+      await vi.advanceTimersByTimeAsync(5_000);
+      await stopping;
+
+      expect(host.launches).toHaveLength(1);
+      expect(runtimeProcess.getState()).toMatchObject({ error: null, pid: null, status: 'idle' });
+    });
   });
 });

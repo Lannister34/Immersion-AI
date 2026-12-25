@@ -71,7 +71,7 @@ describe('runtime control routes', () => {
     return modelsDir;
   }
 
-  it('returns empty runtime logs while no server output was captured', async () => {
+  it('returns empty runtime logs while no llama-server has written any', async () => {
     const { app } = api();
     const response = await app.inject({
       method: 'GET',
@@ -751,12 +751,12 @@ describe('runtime control routes', () => {
 describe('runtime control routes in a project without bin/', () => {
   const api = useTestApi();
 
-  it('reads llama-server logs from the data root it was given once its in-memory buffer is empty, as after an API restart', async () => {
+  it('serves the lines llama-server wrote to its log file in the data root', async () => {
     const { app, dataRoot } = api();
     await fs.mkdir(path.join(dataRoot, 'logs'), { recursive: true });
     await fs.writeFile(
       path.join(dataRoot, 'logs', 'llm-server.log'),
-      'llama_model_loader: loaded meta data\n[stderr] warming up the model\n',
+      'llama_model_loader: loaded meta data\nwarming up the model\n',
       'utf8',
     );
 
@@ -767,7 +767,21 @@ describe('runtime control routes in a project without bin/', () => {
     const logs = RuntimeLogsResponseSchema.parse(response.json());
 
     expect(response.statusCode).toBe(200);
-    expect(logs.lines).toEqual(['llama_model_loader: loaded meta data', '[stderr] warming up the model']);
+    expect(logs.lines).toEqual(['llama_model_loader: loaded meta data', 'warming up the model']);
+  });
+
+  it('answers a log that cannot be read with 500 and a message for the logs card, not with an empty log', async () => {
+    const { app, dataRoot } = api();
+    const logPath = path.join(dataRoot, 'logs', 'llm-server.log');
+    await fs.mkdir(logPath, { recursive: true });
+
+    const response = await app.inject({ method: 'GET', url: '/api/runtime/logs' });
+
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toEqual({
+      code: 'runtime_log_unreadable',
+      message: `Не удалось прочитать файл логов llama-server: ${logPath}.`,
+    });
   });
 
   it('reports a missing llama-server binary as 409 runtime_unavailable', async () => {

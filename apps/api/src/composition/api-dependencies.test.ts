@@ -278,7 +278,7 @@ describe('createApiDependencies', () => {
     await expect.poll(() => fs.readdir(config.dataRoot)).not.toContain('.llm-server.json');
   });
 
-  it('runs llama-server through the overridden host and keeps its PID file and log in the configured data root', async () => {
+  it('runs llama-server through the overridden host, and keeps its PID file and reads its log in the configured data root', async () => {
     const config = await claimConfig();
     const executablePath = path.join(config.projectRoot, 'bin', 'llama-server');
     const modelPath = path.join(config.projectRoot, 'models', 'Квен.gguf');
@@ -304,10 +304,23 @@ describe('createApiDependencies', () => {
     expect(llamaServerHost.launches).toEqual([expect.objectContaining({ executablePath, pid: 900_001 })]);
     const pidFile: unknown = JSON.parse(await fs.readFile(path.join(config.dataRoot, '.llm-server.json'), 'utf8'));
     expect(pidFile).toMatchObject({ modelPath, pid: 900_001, port: 59_997 });
-    await expect
-      .poll(() => fs.stat(path.join(config.dataRoot, 'logs', 'llm-server.log')).catch(() => null))
-      .not.toBeNull();
+    await fs.mkdir(path.join(config.dataRoot, 'logs'), { recursive: true });
+    await fs.writeFile(path.join(config.dataRoot, 'logs', 'llm-server.log'), 'модель загружена\n', 'utf8');
+    await expect(runtimeProcess.getLogs()).resolves.toEqual(['модель загружена']);
     await runtimeProcess.stop(createSerialQueue());
+  });
+
+  it('reads the log of llama-server from the very file its own host has it write', async () => {
+    const config = await claimConfig();
+    const { llamaServerHost, runtimeProcess } = createApiDependencies(config, {
+      logger: createCapturingLogger().logger,
+    });
+    onTestFinished(() => runtimeProcess.dispose());
+
+    const launched = llamaServerHost.launcher.launch(process.execPath, ['-e', "console.log('модель загружена')"]);
+    await new Promise<void>((resolve) => launched.onExit(() => resolve()));
+
+    await expect(runtimeProcess.getLogs()).resolves.toEqual(['модель загружена']);
   });
 
   it('counts tokens on the running server without reading the stored runtime config, which the runtime routes read', async () => {

@@ -8,12 +8,11 @@ const PORT = 59_999;
 
 describe('FakeLlamaServerHost', () => {
   let host: FakeLlamaServerHost;
-  const onOutput = vi.fn<(stream: string, line: string) => void>();
   const onExit = vi.fn<(code: number | null) => void>();
   const onError = vi.fn<(error: Error) => void>();
 
   function launch(): LaunchedLlamaServer {
-    const server = host.launcher.launch(EXECUTABLE, ['--port', String(PORT)], onOutput);
+    const server = host.launcher.launch(EXECUTABLE, ['--port', String(PORT)]);
     server.onExit(onExit);
     server.onError(onError);
 
@@ -22,7 +21,6 @@ describe('FakeLlamaServerHost', () => {
 
   beforeEach(() => {
     host = new FakeLlamaServerHost();
-    onOutput.mockReset();
     onExit.mockReset();
     onError.mockReset();
   });
@@ -38,16 +36,11 @@ describe('FakeLlamaServerHost', () => {
     expect(() => host.launchedPid(2)).toThrow('No launch number 2 of this fake host has a PID.');
   });
 
-  it('hands output to the launch it belongs to', () => {
-    launch();
+  it('launches only the next server without a log', () => {
+    const lockedLog = new Error('EBUSY: resource busy or locked');
+    host.launchNextWithoutLog(lockedLog);
 
-    host.emitOutput(900_001, 'loading model');
-    host.emitOutput(900_001, 'не хватает памяти', 'stderr');
-
-    expect(onOutput.mock.calls).toEqual([
-      ['stdout', 'loading model'],
-      ['stderr', 'не хватает памяти'],
-    ]);
+    expect([launch().logError, launch().logError]).toEqual([lockedLog, null]);
   });
 
   it('reports an exit once, with the PID already gone', () => {

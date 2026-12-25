@@ -8,6 +8,7 @@ import { type GetRuntimeOverviewDependencies, getRuntimeOverview } from './get-r
 import {
   GenerationInProgressError,
   RuntimeContextApplyFailedError,
+  type RuntimeContextApplyFailure,
   RuntimeLaunchUnknownError,
   RuntimeNotRunningError,
   type RuntimeRestartFailure,
@@ -19,7 +20,13 @@ export interface ApplyRuntimeContextDependencies extends GetRuntimeOverviewDepen
   readonly generationActivity: GenerationActivity;
   readonly runtimeProcess: Pick<
     RuntimeProcess,
-    'getEngineInfo' | 'getState' | 'getVisionProjectorPath' | 'renameModel' | 'start' | 'waitUntilSettled'
+    | 'getEngineInfo'
+    | 'getState'
+    | 'getVisionProjectorPath'
+    | 'isStopAwaited'
+    | 'renameModel'
+    | 'start'
+    | 'waitUntilSettled'
   >;
 }
 
@@ -90,6 +97,15 @@ function toRollbackFailure(outcome: LaunchOutcome): RuntimeRestartFailure | null
   return outcome.kind === 'other' ? { reason: `сервер перешёл в состояние ${outcome.status}`, stage: 'launch' } : null;
 }
 
+async function rollBackTo(
+  previous: RuntimeStartConfig,
+  runtimeProcess: ApplyRuntimeContextDependencies['runtimeProcess'],
+): Promise<RuntimeContextApplyFailure['rollback']> {
+  return runtimeProcess.isStopAwaited()
+    ? 'left-to-awaited-stop'
+    : toRollbackFailure(await startAndSettle(previous, runtimeProcess));
+}
+
 export async function applyRuntimeContext(
   command: ApplyRuntimeContextCommand,
   dependencies: ApplyRuntimeContextDependencies,
@@ -108,13 +124,11 @@ export async function applyRuntimeContext(
   const outcome = await startAndSettle({ ...running, contextSize: command.contextSize }, runtimeProcess);
 
   if (outcome.kind === 'failed') {
-    const rollback = await startAndSettle(running, runtimeProcess);
-
     throw new RuntimeContextApplyFailedError({
       previousContextSize: running.contextSize,
       ...outcome.failure,
       requestedContextSize: command.contextSize,
-      rollback: toRollbackFailure(rollback),
+      rollback: await rollBackTo(running, runtimeProcess),
     });
   }
 

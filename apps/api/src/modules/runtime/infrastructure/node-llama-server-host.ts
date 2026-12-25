@@ -9,18 +9,20 @@ import { createProcessIdentityProbe } from './process-identity-probe.js';
 export interface NodeLlamaServerHostOptions {
   readonly commandRunner: CommandRunner;
   readonly httpFetch: HttpFetch;
+  readonly logFilePath: string;
   readonly platform: NodeJS.Platform;
 }
 
 export function createNodeLlamaServerHost({
   commandRunner,
   httpFetch,
+  logFilePath,
   platform,
 }: NodeLlamaServerHostOptions): LlamaServerHost {
   return {
     healthProbe: createLlamaHealthProbe({ httpFetch }),
     identityProbe: createProcessIdentityProbe({ commandRunner, platform }),
-    launcher: createNodeLlamaServerLauncher(),
+    launcher: createNodeLlamaServerLauncher({ logFilePath }),
     processControl: createNodeProcessControl({ commandRunner, platform }),
   };
 }

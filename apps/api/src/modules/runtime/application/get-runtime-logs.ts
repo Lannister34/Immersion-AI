@@ -6,9 +6,9 @@ export interface GetRuntimeLogsDependencies {
   readonly runtimeProcess: Pick<RuntimeProcess, 'getLogs' | 'getState'>;
 }
 
-export function getRuntimeLogs({ runtimeProcess }: GetRuntimeLogsDependencies): RuntimeLogsResponse {
+export async function getRuntimeLogs({ runtimeProcess }: GetRuntimeLogsDependencies): Promise<RuntimeLogsResponse> {
   return RuntimeLogsResponseSchema.parse({
-    lines: runtimeProcess.getLogs(),
+    lines: await runtimeProcess.getLogs(),
     status: runtimeProcess.getState().status,
   });
 }

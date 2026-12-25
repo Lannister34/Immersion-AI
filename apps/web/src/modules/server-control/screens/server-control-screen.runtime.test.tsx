@@ -20,7 +20,7 @@ import { runtimeOverviewQueryKey } from '../queries/runtime-overview-query';
 
 const MODELS_DIR = 'D:\\Модели';
 const START_FAILURE = 'Process exited with code 1';
-const FAILED_LOAD_LOG_LINE = '[stderr] llama_model_load: не удалось выделить буфер CUDA';
+const FAILED_LOAD_LOG_LINE = 'llama_model_load: не удалось выделить буфер CUDA';
 
 type ListedModel = Omit<RuntimeModelSummary, 'isActive'>;
 

@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -8,10 +9,10 @@ import { createDeferred } from '../../../test-support/deferred.js';
 import { FAKE_PROCESS_START_TIME, FakeLlamaServerHost } from '../../../test-support/fake-llama-server-host.js';
 import { InMemoryProcessRecord } from '../../../test-support/in-memory-process-record.js';
 import { useTemporaryDataRoot } from '../../../test-support/use-temporary-data-root.js';
-import { createRuntimeLogFile } from '../infrastructure/runtime-log-file.js';
-import type { RuntimeLogFile, RuntimeProcessRecord } from './llama-server-ports.js';
+import { createRuntimeLogTail } from '../infrastructure/runtime-log-tail.js';
+import type { RuntimeProcessRecord } from './llama-server-ports.js';
 import { LlmProcessManager } from './llm-process-manager.js';
-import { RuntimeBinaryMissingError } from './runtime-errors.js';
+import { RuntimeBinaryMissingError, RuntimeLogNotWrittenError } from './runtime-errors.js';
 import type { RuntimeStartConfig } from './runtime-process.js';
 
 const DETACHED_PID = 2_147_483_647;
@@ -31,24 +32,24 @@ describe('LlmProcessManager', () => {
     return path.join(path.dirname(dataRoot()), 'bin', 'llama-server');
   }
 
-  function createManager({
-    binaryFound = true,
-    logFile = createRuntimeLogFile({
-      filePath: path.join(dataRoot(), 'logs', 'llm-server.log'),
-      logger: logs.logger,
-    }),
-  }: {
-    readonly binaryFound?: boolean;
-    readonly logFile?: RuntimeLogFile;
-  } = {}): LlmProcessManager {
+  function logPath(): string {
+    return path.join(dataRoot(), 'logs', 'llm-server.log');
+  }
+
+  async function leaveLog(text: string): Promise<void> {
+    await fs.mkdir(path.dirname(logPath()), { recursive: true });
+    await fs.writeFile(logPath(), text, 'utf8');
+  }
+
+  function createManager({ binaryFound = true }: { readonly binaryFound?: boolean } = {}): LlmProcessManager {
     const projectRoot = path.dirname(dataRoot());
     const manager = new LlmProcessManager({
       binaryLocator: {
         locate: () => (binaryFound ? { executablePath: executablePath(), runtimeRoot: projectRoot } : null),
       },
       host,
-      logFile,
       logger: logs.logger,
+      logTail: createRuntimeLogTail({ filePath: logPath() }),
       platform: 'linux',
       processRecord,
       projectRoot,
@@ -483,20 +484,57 @@ describe('LlmProcessManager', () => {
     expect(manager.getState()).toMatchObject({ error: null, pid: host.launchedPid(1), status: 'starting' });
   });
 
-  it('keeps the last hundred lines the server printed, marking those of stderr', async () => {
+  it('gives the last hundred lines of the log llama-server writes', async () => {
     const manager = createManager();
     await manager.start(config);
+    await leaveLog(Array.from({ length: 101 }, (_, line) => `строка ${line}\n`).join(''));
 
-    host.emitOutput(host.launchedPid(), 'вытеснена');
-    host.emitOutput(host.launchedPid(), 'warming up the model', 'stderr');
-    for (let line = 2; line <= 100; line += 1) {
-      host.emitOutput(host.launchedPid(), `строка ${line}`);
-    }
+    const lines = await manager.getLogs();
 
-    const lines = manager.getLogs();
     expect(lines).toHaveLength(100);
-    expect(lines[0]).toBe('[stderr] warming up the model');
-    expect(lines[99]).toBe('строка 100');
+    expect([lines[0], lines[99]]).toEqual(['строка 1', 'строка 100']);
+  });
+
+  it('goes on giving the log of a server it adopted from the previous API process', async () => {
+    leaveDetachedServer();
+    await leaveLog('загружена до перезапуска API\n');
+    const manager = createManager();
+    await manager.reconnect();
+    await fs.appendFile(logPath(), 'ответила после него\n', 'utf8');
+
+    await expect(manager.getLogs()).resolves.toEqual(['загружена до перезапуска API', 'ответила после него']);
+  });
+
+  it('runs a model whose log cannot be opened, and says so instead of giving the log of the run before it', async () => {
+    const lockedLog = new RuntimeLogNotWrittenError(logPath(), { cause: new Error('EBUSY: resource busy or locked') });
+    await leaveLog('строка прошлого запуска\n');
+    host.setHealthy(PORT, true);
+    host.launchNextWithoutLog(lockedLog);
+    const manager = createManager();
+
+    await manager.start(config);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(manager.getState()).toMatchObject({ error: null, status: 'running' });
+    await expect(manager.getLogs()).rejects.toBe(lockedLog);
+    expect(logs.lines).toContainEqual(
+      expect.objectContaining({
+        err: expect.objectContaining({ message: expect.stringContaining('EBUSY: resource busy or locked') }),
+        level: 'warn',
+        msg: 'llm-process: llama-server runs without a log file',
+      }),
+    );
+  });
+
+  it('gives the log again once a later launch writes one', async () => {
+    host.launchNextWithoutLog(new RuntimeLogNotWrittenError(logPath()));
+    const manager = createManager();
+    await manager.start(config);
+    await manager.start({ ...config, contextSize: 4096 });
+    await leaveLog('снова пишется\n');
+
+    expect(host.launches).toHaveLength(2);
+    await expect(manager.getLogs()).resolves.toEqual(['снова пишется']);
   });
 
   it('re-attaches to a llama-server left by a previous API process only when asked, never on construction', async () => {
@@ -1492,16 +1530,15 @@ describe('LlmProcessManager', () => {
     expect(host.kills).toEqual([]);
   });
 
-  it('closes the log of a crashed server once the user stops it, not leaving it open until the next launch', async () => {
-    const close = vi.fn();
-    const manager = createManager({ logFile: { close, open: vi.fn(), readTail: () => [], write: vi.fn() } });
+  it('goes on giving the log of a server that crashed, which tells why', async () => {
+    const manager = createManager();
     await manager.start(config);
+    await leaveLog('не удалось выделить буфер CUDA\n');
+
     host.exit(host.launchedPid(), 1);
-    expect(close).not.toHaveBeenCalled();
 
-    await manager.stop(turns);
-
-    expect(close).toHaveBeenCalled();
+    expect(manager.getState().status).toBe('error');
+    await expect(manager.getLogs()).resolves.toEqual(['не удалось выделить буфер CUDA']);
   });
 
   it('returns to idle without the previous crash after stop', async () => {

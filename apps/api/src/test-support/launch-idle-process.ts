@@ -15,17 +15,17 @@ export function launchIdleProcess(
   launcher: LlamaServerHost['launcher'],
   { extraArgs = [] }: IdleProcessOptions = {},
 ): IdleProcess {
-  const launched = launcher.launch(
-    process.execPath,
-    ['-e', 'setTimeout(() => {}, 60_000);', '--', ...extraArgs],
-    () => undefined,
-  );
-  onTestFinished(() => launched.forceKill());
+  const launched = launcher.launch(process.execPath, ['-e', 'setTimeout(() => {}, 60_000);', '--', ...extraArgs]);
   const exited = new Promise<void>((resolve) => launched.onExit(() => resolve()));
 
   if (launched.pid === null) {
     throw new Error('The test process did not start.');
   }
+
+  onTestFinished(async () => {
+    launched.forceKill();
+    await exited;
+  });
 
   return { exited, pid: launched.pid };
 }

@@ -1,35 +1,53 @@
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import type { LlamaServerLauncher } from '../application/llama-server-ports.js';
+import { RuntimeLogNotWrittenError } from '../application/runtime-errors.js';
 
-function splitChunkIntoLines(data: Buffer): string[] {
-  return data.toString().split('\n').filter(Boolean);
+const { O_APPEND, O_CREAT, O_TRUNC, O_WRONLY } = fs.constants;
+const EMPTY_THEN_APPEND = O_WRONLY | O_CREAT | O_TRUNC | O_APPEND;
+
+export interface NodeLlamaServerLauncherOptions {
+  readonly logFilePath: string;
 }
 
-export function createNodeLlamaServerLauncher(): LlamaServerLauncher {
+interface OpenedLog {
+  readonly descriptor: number | null;
+  readonly error: RuntimeLogNotWrittenError | null;
+}
+
+function openLog(filePath: string): OpenedLog {
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+
+    return { descriptor: fs.openSync(filePath, EMPTY_THEN_APPEND), error: null };
+  } catch (error) {
+    return { descriptor: null, error: new RuntimeLogNotWrittenError(filePath, { cause: error }) };
+  }
+}
+
+function spawnWritingTo({ descriptor }: OpenedLog, executablePath: string, args: readonly string[]): ChildProcess {
+  const output = descriptor ?? 'ignore';
+
+  try {
+    return spawn(executablePath, args, { detached: true, stdio: ['ignore', output, output], windowsHide: true });
+  } finally {
+    if (descriptor !== null) {
+      fs.closeSync(descriptor);
+    }
+  }
+}
+
+export function createNodeLlamaServerLauncher({ logFilePath }: NodeLlamaServerLauncherOptions): LlamaServerLauncher {
   return {
-    launch(executablePath, args, onOutputLine) {
-      const spawned = spawn(executablePath, args, {
-        detached: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-      });
-
-      spawned.stdout?.on('data', (data: Buffer) => {
-        for (const line of splitChunkIntoLines(data)) {
-          onOutputLine('stdout', line);
-        }
-      });
-
-      spawned.stderr?.on('data', (data: Buffer) => {
-        for (const line of splitChunkIntoLines(data)) {
-          onOutputLine('stderr', line);
-        }
-      });
-
+    launch(executablePath, args) {
+      const log = openLog(logFilePath);
+      const spawned = spawnWritingTo(log, executablePath, args);
       spawned.unref();
 
       return {
+        logError: log.error,
         pid: spawned.pid ?? null,
         onError(listener) {
           spawned.on('error', listener);

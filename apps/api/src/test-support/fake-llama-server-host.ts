@@ -1,4 +1,4 @@
-import type { LaunchedLlamaServer, LlamaServerHost, LlamaServerOutputStream } from '../modules/runtime/index.js';
+import type { LaunchedLlamaServer, LlamaServerHost } from '../modules/runtime/index.js';
 
 export interface RecordedLaunch {
   readonly executablePath: string;
@@ -19,8 +19,8 @@ interface FakeProcessIdentity {
 interface FakeChild {
   readonly errorListeners: Array<(error: Error) => void>;
   readonly exitListeners: Array<(code: number | null) => void>;
-  emitOutput(stream: LlamaServerOutputStream, line: string): void;
   exited: boolean;
+  readonly logError: Error | null;
 }
 
 const FIRST_SYNTHETIC_PID = 900_001;
@@ -40,12 +40,14 @@ export class FakeLlamaServerHost implements LlamaServerHost {
   private readonly healthyPorts = new Set<number>();
   private readonly deafToTermination = new Set<number>();
   private readonly unkillable = new Set<number>();
+  private nextLogError: Error | null = null;
   private nextLaunchFailure: string | null = null;
   private nextPid = FIRST_SYNTHETIC_PID;
 
   readonly launcher: LlamaServerHost['launcher'] = {
-    launch: (executablePath, args, onOutputLine) => {
-      const child: FakeChild = { emitOutput: onOutputLine, errorListeners: [], exitListeners: [], exited: false };
+    launch: (executablePath, args) => {
+      const child: FakeChild = { errorListeners: [], exitListeners: [], exited: false, logError: this.nextLogError };
+      this.nextLogError = null;
       const failure = this.nextLaunchFailure;
       this.nextLaunchFailure = null;
       const pid = failure === null ? this.track(child, executablePath) : null;
@@ -114,6 +116,10 @@ export class FakeLlamaServerHost implements LlamaServerHost {
     this.identities.set(pid, { executablePath, startTime });
   }
 
+  launchNextWithoutLog(error: Error): void {
+    this.nextLogError = error;
+  }
+
   failNextLaunch(message: string): void {
     this.nextLaunchFailure = message;
   }
@@ -137,10 +143,6 @@ export class FakeLlamaServerHost implements LlamaServerHost {
 
   allowKills(pid: number): void {
     this.unkillable.delete(pid);
-  }
-
-  emitOutput(pid: number, line: string, stream: LlamaServerOutputStream = 'stdout'): void {
-    this.runningChild(pid).emitOutput(stream, line);
   }
 
   reportSignalError(pid: number, message: string): void {
@@ -180,6 +182,7 @@ export class FakeLlamaServerHost implements LlamaServerHost {
 
   private handleOf(child: FakeChild, pid: number | null): LaunchedLlamaServer {
     return {
+      logError: child.logError,
       pid,
       onError: (listener) => {
         child.errorListeners.push(listener);

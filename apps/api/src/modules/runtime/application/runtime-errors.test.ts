@@ -61,6 +61,23 @@ describe('RuntimeContextApplyFailedError', () => {
   });
 
   it.each([
+    'launch',
+    'stop',
+  ] as const)('says after a failed %s that the model is being stopped and the previous context is not back, when a stop waits', (stage) => {
+    const error = new RuntimeContextApplyFailedError({
+      previousContextSize: 32_256,
+      reason: 'llama-server завершился с кодом 1',
+      requestedContextSize: 96_000,
+      rollback: 'left-to-awaited-stop',
+      stage,
+    });
+
+    expect(error.message).toBe(
+      'Контекст 96000 не применён: llama-server завершился с кодом 1. Модель останавливается: её попросили остановить, поэтому прежний контекст 32256 не возвращён.',
+    );
+  });
+
+  it.each([
     ['launch', 'Модель не запустилась с контекстом 96000: Не хватает памяти. Запустить её с прежним контекстом 32256'],
     ['stop', 'Контекст 96000 не применён: Не хватает памяти. Запустить модель с прежним контекстом 32256'],
   ] as const)('ends a reason that is a whole sentence with one full stop after a failed %s', (stage, beginning) => {
