@@ -1,3 +1,10 @@
+.binding-row {
+  padding: 8px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: var(--bg-2);
+}
+
 .binding-row__model {
   flex: 1;
   font-size: var(--fz-sm);
@@ -9,7 +16,7 @@
 }
 
 @media (max-width: 767px) {
-  .binding-row {
+  .binding-row__controls {
     flex-wrap: wrap;
   }
 
