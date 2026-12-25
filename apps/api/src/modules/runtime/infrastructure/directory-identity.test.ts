@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { linkDirectory } from '../../../test-support/link-directory.js';
-import { modelFileIdentity } from '../domain/same-model-file.js';
+import { filePathIdentity } from '../domain/file-path-identity.js';
 import { directoryIdentity } from './directory-identity.js';
 
 describe('directoryIdentity', () => {
@@ -66,7 +66,7 @@ describe('directoryIdentity', () => {
     const { errors, identity } = await identify(folder);
 
     expect(errors).toEqual([refusal]);
-    expect(identity).toBe(modelFileIdentity(folder, process.platform));
+    expect(identity).toBe(filePathIdentity(folder, process.platform));
     expect(identity).not.toBe((await identify(path.join(root, 'Другая'))).identity);
   });
 });

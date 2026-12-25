@@ -1,4 +1,5 @@
 import type { CommandResult } from '../../../platform/process/command-runner.js';
+import { parseLastJsonLine } from './parse-last-json-line.js';
 import { WindowsPickerResultSchema } from './windows-picker-result-schema.js';
 
 export type PickerTool = 'osascript' | 'powershell' | 'zenity';
@@ -25,16 +26,8 @@ function printedPath(stdout: string): PickerOutcome {
   return path ? { kind: 'picked', path } : { detail: 'exited without printing a path', kind: 'failed' };
 }
 
-function parseLastLine(stdout: string): unknown {
-  try {
-    return JSON.parse(stdout.trimEnd().split('\n').at(-1) ?? '');
-  } catch {
-    return undefined;
-  }
-}
-
 function printedResultLine(stdout: string): PickerOutcome {
-  const result = WindowsPickerResultSchema.safeParse(parseLastLine(stdout));
+  const result = WindowsPickerResultSchema.safeParse(parseLastJsonLine(stdout));
 
   if (!result.success) {
     return { detail: 'exited without printing its result line', kind: 'failed' };

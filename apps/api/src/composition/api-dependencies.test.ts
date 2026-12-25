@@ -274,7 +274,7 @@ describe('createApiDependencies', () => {
     });
     await runtimeProcess.reconnect();
     expect(runtimeProcess.getState()).toMatchObject({ status: 'idle', pid: null });
-    await expect(fs.stat(path.join(config.dataRoot, '.llm-server.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect.poll(() => fs.readdir(config.dataRoot)).not.toContain('.llm-server.json');
   });
 
   it('runs llama-server through the overridden host and keeps its PID file and log in the configured data root', async () => {
