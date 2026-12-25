@@ -1,3 +1,4 @@
+import type { SerialQueue } from '../../../platform/concurrency/serial-queue.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import type { ModelScanner } from './model-scanner.js';
 import { nameRunningModel } from './name-running-model.js';
@@ -5,6 +6,7 @@ import type { RuntimeConfigStore } from './runtime-config-store.js';
 import type { RuntimeProcess } from './runtime-process.js';
 
 export interface ReconnectDetachedRuntimeDependencies {
+  readonly lifecycle: SerialQueue;
   readonly logger: LogPort;
   readonly modelScanner: Pick<ModelScanner, 'scan'>;
   readonly runtimeConfig: Pick<RuntimeConfigStore, 'read'>;
@@ -31,10 +33,17 @@ async function nameAdoptedModel({
 }
 
 export async function reconnectDetachedRuntime(dependencies: ReconnectDetachedRuntimeDependencies): Promise<void> {
-  const { logger, runtimeProcess } = dependencies;
+  const { lifecycle, logger, runtimeProcess } = dependencies;
 
   try {
-    await Promise.all([runtimeProcess.reconnect(), nameAdoptedModel(dependencies)]);
+    const { naming } = await lifecycle.run(async () => {
+      const reconnecting = runtimeProcess.reconnect();
+      const naming = nameAdoptedModel(dependencies);
+      await reconnecting;
+
+      return { naming };
+    });
+    await naming;
 
     const { status, model, port, pid } = runtimeProcess.getState();
 

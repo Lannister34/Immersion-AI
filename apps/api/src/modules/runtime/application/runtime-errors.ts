@@ -53,8 +53,12 @@ export interface RuntimeContextApplyFailure extends RuntimeRestartFailure {
   readonly rollback: RuntimeRestartFailure | null;
 }
 
+function toSentence(text: string): string {
+  return /[.!?…]$/u.test(text) ? text : `${text}.`;
+}
+
 function describeFailedStop(failure: RuntimeContextApplyFailure): string {
-  const head = `Контекст ${failure.requestedContextSize} не применён: ${failure.reason}.`;
+  const head = `Контекст ${failure.requestedContextSize} не применён: ${toSentence(failure.reason)}`;
 
   if (failure.rollback === null) {
     return `${head} Модель снова запущена с прежним контекстом ${failure.previousContextSize}.`;
@@ -62,7 +66,7 @@ function describeFailedStop(failure: RuntimeContextApplyFailure): string {
 
   return failure.rollback.stage === 'stop'
     ? `${head} Попробуйте остановить модель на странице API.`
-    : `${head} Запустить модель с прежним контекстом ${failure.previousContextSize} тоже не удалось: ${failure.rollback.reason}.`;
+    : `${head} Запустить модель с прежним контекстом ${failure.previousContextSize} тоже не удалось: ${toSentence(failure.rollback.reason)}`;
 }
 
 function describeContextApplyFailure(failure: RuntimeContextApplyFailure): string {
@@ -70,10 +74,10 @@ function describeContextApplyFailure(failure: RuntimeContextApplyFailure): strin
     return describeFailedStop(failure);
   }
 
-  const head = `Модель не запустилась с контекстом ${failure.requestedContextSize}: ${failure.reason}.`;
+  const head = `Модель не запустилась с контекстом ${failure.requestedContextSize}: ${toSentence(failure.reason)}`;
 
   if (failure.rollback !== null) {
-    return `${head} Запустить её с прежним контекстом ${failure.previousContextSize} тоже не удалось: ${failure.rollback.reason}.`;
+    return `${head} Запустить её с прежним контекстом ${failure.previousContextSize} тоже не удалось: ${toSentence(failure.rollback.reason)}`;
   }
 
   return `${head} Она снова работает с прежним контекстом ${failure.previousContextSize}.`;

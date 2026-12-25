@@ -9,6 +9,7 @@ import {
 import { type RuntimeLaunchConfig, RuntimeOverviewResponseSchema } from '@immersion/contracts/runtime';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { createSerialQueue } from './platform/concurrency/serial-queue.js';
 import { createDeferred } from './test-support/deferred.js';
 import { waitForGenerationJob } from './test-support/generation-jobs.js';
 import { linkDirectory } from './test-support/link-directory.js';
@@ -472,7 +473,7 @@ describe('the preset context drives the built-in runtime', () => {
 
       const applying = applyContext(48_000);
       await expect.poll(() => serverState().status).toBe('starting');
-      await api().dependencies.runtimeProcess.stop();
+      await api().dependencies.runtimeProcess.stop(createSerialQueue());
       const response = await applying;
 
       expect(response.statusCode, response.body).toBe(200);

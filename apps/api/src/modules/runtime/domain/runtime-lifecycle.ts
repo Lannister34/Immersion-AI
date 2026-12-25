@@ -1,6 +1,10 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import type { RuntimeLaunchConfig, RuntimeStatusSnapshot } from '@immersion/contracts/runtime';
 
 import { DEFAULT_LLAMA_SERVER_PORT } from './llama-server-address.js';
+
+const MEMORY_HINT = 'Возможно, не хватает оперативной или видеопамяти.';
 
 export interface RuntimeLaunch {
   readonly launchConfig: RuntimeLaunchConfig | null;
@@ -25,6 +29,7 @@ export type RuntimeLifecycle =
       readonly launch: RuntimeLaunch;
       readonly message: string;
       readonly pid: number | null;
+      readonly timeoutMinutes?: number;
     };
 
 export type RuntimeLifecycleEvent =
@@ -41,6 +46,7 @@ export type RuntimeLifecycleEvent =
   | { readonly type: 'stop-requested' }
   | { readonly type: 'stop-failed'; readonly pid: number }
   | { readonly type: 'exited'; readonly code: number | null; readonly pid: number }
+  | { readonly type: 'lost'; readonly pid: number }
   | { readonly type: 'model-renamed'; readonly modelName: string; readonly modelPath: string };
 
 export function initialRuntimeLifecycle(): RuntimeLifecycle {
@@ -53,6 +59,15 @@ export function trackedPid(state: RuntimeLifecycle): number | null {
 
 export function isSettled({ status }: RuntimeLifecycle): boolean {
   return status === 'idle' || status === 'running' || status === 'error';
+}
+
+export function servesLaunch(state: RuntimeLifecycle, launch: RuntimeLaunch): boolean {
+  return (
+    (state.status === 'starting' || state.status === 'running') &&
+    state.pid !== null &&
+    state.launch.launchConfig !== null &&
+    isDeepStrictEqual({ ...state.launch, modelName: launch.modelName }, launch)
+  );
 }
 
 export function mayAdoptProcess(state: RuntimeLifecycle): boolean {
@@ -97,6 +112,19 @@ function loseProcess(state: RuntimeLifecycle, exitCode: number | null): RuntimeL
         status: 'error',
       };
   }
+}
+
+function noticeLoss(state: RuntimeLifecycle, pid: number): RuntimeLifecycle {
+  if (state.status !== 'error' || state.timeoutMinutes === undefined) {
+    return loseProcess(state, null);
+  }
+
+  return {
+    launch: state.launch,
+    message: `Модель не загрузилась за ${state.timeoutMinutes} мин: её процесс (${pid}) уже завершился сам. ${MEMORY_HINT}`,
+    pid: null,
+    status: 'error',
+  };
 }
 
 export function transitionRuntimeLifecycle(state: RuntimeLifecycle, event: RuntimeLifecycleEvent): RuntimeLifecycle {
@@ -146,7 +174,7 @@ export function transitionRuntimeLifecycle(state: RuntimeLifecycle, event: Runti
       return isVerifying(state, event.pid)
         ? {
             launch: state.launch,
-            message: `Не удалось проверить, что процесс ${event.pid} — это llama-server, запущенный раньше. Его модель может занимать память; запуск и остановка повторят проверку`,
+            message: `Не удалось проверить, что процесс ${event.pid} — это llama-server, запущенный раньше. Его модель может занимать память; запуск и остановка повторят проверку. Если она снова не удастся, найдите процесс ${event.pid} в диспетчере задач и, если это llama-server, завершите его вручную.`,
             pid: null,
             status: 'error',
           }
@@ -161,9 +189,10 @@ export function transitionRuntimeLifecycle(state: RuntimeLifecycle, event: Runti
       return state.status === 'starting' && state.pid === event.pid
         ? {
             launch: state.launch,
-            message: `Модель не загрузилась за ${event.timeoutMinutes} мин и была остановлена. Возможно, не хватает оперативной или видеопамяти.`,
+            message: `Модель не загрузилась за ${event.timeoutMinutes} мин и была остановлена. ${MEMORY_HINT}`,
             pid: event.pid,
             status: 'error',
+            timeoutMinutes: event.timeoutMinutes,
           }
         : state;
 
@@ -183,6 +212,9 @@ export function transitionRuntimeLifecycle(state: RuntimeLifecycle, event: Runti
     case 'exited':
       return trackedPid(state) === event.pid ? loseProcess(state, event.code) : state;
 
+    case 'lost':
+      return trackedPid(state) === event.pid ? noticeLoss(state, event.pid) : state;
+
     case 'model-renamed':
       return state.status !== 'idle' && state.launch.modelPath === event.modelPath
         ? { ...state, launch: { ...state.launch, modelName: event.modelName } }
@@ -196,6 +228,10 @@ function reportedStatus(state: RuntimeLifecycle): RuntimeStatusSnapshot['status'
   }
 
   return state.stopRequested ? 'stopping' : 'starting';
+}
+
+export function toStatusBeforeAwaitedStop(snapshot: RuntimeStatusSnapshot): RuntimeStatusSnapshot {
+  return snapshot.status === 'error' ? snapshot : { ...snapshot, status: 'stopping' };
 }
 
 export function toRuntimeStatusSnapshot(state: RuntimeLifecycle): RuntimeStatusSnapshot {

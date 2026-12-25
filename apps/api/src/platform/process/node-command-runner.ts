@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 
 import { hasErrnoCode } from '../errno.js';
 import { CommandNotFoundError, type CommandRunner } from './command-runner.js';
+import { decodeDiagnosticOutput } from './decode-diagnostic-output.js';
 
 function leaveOutcomeToExitCode(): void {}
 
@@ -10,8 +11,11 @@ export const nodeCommandRunner: CommandRunner = (command, args, { input, signal,
     const child = execFile(
       command,
       args,
-      { signal, timeout: timeoutMs, windowsHide: true },
-      (error, stdout, stderr) => {
+      { encoding: 'buffer', signal, timeout: timeoutMs, windowsHide: true },
+      (error, stdoutBytes, stderrBytes) => {
+        const stdout = stdoutBytes.toString('utf8');
+        const stderr = decodeDiagnosticOutput(stderrBytes);
+
         if (error === null) {
           resolve({ exitCode: 0, stderr, stdout });
         } else if (signal.aborted) {

@@ -186,22 +186,24 @@ GET   /api/providers/settings   # mode, active provider, configs (apiKeyConfigur
 PATCH /api/providers/settings   # change only the fields you send
 POST  /api/providers/models     # list a provider's models without saving anything
 GET   /api/runtime/overview     # built-in llama-server: status, models, directories
-POST  /api/runtime/start        # start the built-in server with a model
+POST  /api/runtime/start        # start the built-in server with a model; an identical start changes nothing
 POST  /api/runtime/apply-context # restart the running model with another context size
-POST  /api/runtime/stop
+POST  /api/runtime/stop         # stop the built-in server; answers within 5 s
 ```
 
 `start` takes `modelPath`, `port`, `gpuLayers`, `flashAttention`, `threads`, an optional
 `contextSize` and an optional `mmprojPath` — the multimodal projector passed to llama-server as
 `--mmproj`, which is what turns a VL model into a model that actually sees images. Without
 `contextSize` the model runs with the context of the sampler preset bound to it, or of the active
-preset.
+preset. A start whose settings are those the loading or running model was launched with changes
+nothing.
 
 `serverStatus.status` in the overview is `idle`, `starting`, `running`, `stopping` or `error`. A
 model that fails to load or crashes leaves `error` with the reason in `serverStatus.error` until the
 next start or stop; so does a server that could not be stopped, and the next stop tries it again.
-`stop` answers within about 5 seconds; when the server has not ended by then the answer says
-`stopping`, so poll the overview until it says `idle`.
+`stop` answers within about 5 seconds; when the server has not ended by then, or the stop still waits
+for a start or an `apply-context` to finish, the answer says `stopping`, so poll the overview until it
+says `idle`.
 
 ```
 curl -X PATCH http://127.0.0.1:4787/api/providers/settings   -H 'Content-Type: application/json'   -d '{"mode":"external","activeProvider":"anthropic","config":{"apiKey":"sk-ant-…","model":"claude-sonnet-4-5"}}'
@@ -425,22 +427,24 @@ GET   /api/providers/settings   # режим, активный провайде�
 PATCH /api/providers/settings   # меняет только присланные поля
 POST  /api/providers/models     # список моделей провайдера, ничего не сохраняя
 GET   /api/runtime/overview     # встроенный llama-server: статус, модели, каталоги
-POST  /api/runtime/start        # запустить встроенный сервер с моделью
+POST  /api/runtime/start        # запустить встроенный сервер с моделью; такой же запуск ничего не меняет
 POST  /api/runtime/apply-context # перезапустить работающую модель с другим контекстом
-POST  /api/runtime/stop
+POST  /api/runtime/stop         # остановить встроенный сервер; отвечает за 5 с
 ```
 
 `start` принимает `modelPath`, `port`, `gpuLayers`, `flashAttention`, `threads`,
 необязательный `contextSize` и необязательный `mmprojPath` — мультимодальный проектор, который
 уходит llama-server как `--mmproj`; без него VL-модель запускается текстовой и картинок не видит.
 Без `contextSize` модель запускается с контекстом предустановки, привязанной к ней, или активной
-предустановки.
+предустановки. Запуск с теми же параметрами, с которыми модель уже загружается или работает, ничего
+не меняет.
 
 `serverStatus.status` в overview — `idle`, `starting`, `running`, `stopping` или `error`. Если модель
 не загрузилась или упала, остаётся `error` с причиной в `serverStatus.error` до следующего запуска
 или остановки; то же, если сервер не удалось остановить, и следующий `stop` пробует снова. `stop`
-отвечает примерно за 5 секунд; если сервер к этому времени не завершился, в ответе будет `stopping` —
-опрашивайте overview, пока там не появится `idle`.
+отвечает примерно за 5 секунд; если сервер к этому времени не завершился или остановка ещё ждёт
+окончания запуска или `apply-context`, в ответе будет `stopping` — опрашивайте overview, пока там не
+появится `idle`.
 
 ```
 curl -X PATCH http://127.0.0.1:4787/api/providers/settings   -H 'Content-Type: application/json'   -d '{"mode":"external","activeProvider":"anthropic","config":{"apiKey":"sk-ant-…","model":"claude-sonnet-4-5"}}'

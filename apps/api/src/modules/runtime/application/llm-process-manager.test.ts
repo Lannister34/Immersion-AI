@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { createSerialQueue, type SerialQueue } from '../../../platform/concurrency/serial-queue.js';
 import { type CapturingLogger, createCapturingLogger } from '../../../test-support/capturing-logger.js';
 import { createDeferred } from '../../../test-support/deferred.js';
 import { FAKE_PROCESS_START_TIME, FakeLlamaServerHost } from '../../../test-support/fake-llama-server-host.js';
@@ -24,6 +25,7 @@ describe('LlmProcessManager', () => {
   let host: FakeLlamaServerHost;
   let logs: CapturingLogger;
   let processRecord: InMemoryProcessRecord;
+  let turns: SerialQueue;
 
   function executablePath(): string {
     return path.join(path.dirname(dataRoot()), 'bin', 'llama-server');
@@ -82,6 +84,7 @@ describe('LlmProcessManager', () => {
     host = new FakeLlamaServerHost();
     logs = createCapturingLogger();
     processRecord = new InMemoryProcessRecord();
+    turns = createSerialQueue();
     config = {
       contextSize: 2048,
       flashAttention: false,
@@ -168,7 +171,7 @@ describe('LlmProcessManager', () => {
     const manager = createManager();
 
     await manager.start(config);
-    await manager.stop();
+    await manager.stop(turns);
 
     expect(host.terminations).toEqual([host.launchedPid()]);
     expect(host.forcedKills).toEqual([]);
@@ -182,7 +185,7 @@ describe('LlmProcessManager', () => {
     await manager.start(config);
     host.ignoreTermination(host.launchedPid());
 
-    const stopping = manager.stop();
+    const stopping = manager.stop(turns);
     await vi.advanceTimersByTimeAsync(4_999);
     expect(host.forcedKills).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
@@ -208,7 +211,7 @@ describe('LlmProcessManager', () => {
       await manager.start(config);
       host.surviveKills(host.launchedPid());
 
-      const answered = answerOf(manager.stop());
+      const answered = answerOf(manager.stop(turns));
       await vi.advanceTimersByTimeAsync(4_999);
       expect(answered()).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
@@ -230,7 +233,8 @@ describe('LlmProcessManager', () => {
       expect(manager.getState()).toMatchObject({ status: 'running' });
       host.ignoreTermination(host.launchedPid());
 
-      const stopping = manager.stop();
+      const stopping = manager.stop(turns);
+      await vi.advanceTimersByTimeAsync(0);
       const settled = answerOf(manager.waitUntilSettled());
       await vi.advanceTimersByTimeAsync(3_000);
 
@@ -251,7 +255,7 @@ describe('LlmProcessManager', () => {
       await manager.start(config);
       host.surviveKills(host.launchedPid());
 
-      const stopping = manager.stop();
+      const stopping = manager.stop(turns);
       await vi.advanceTimersByTimeAsync(5_000);
       await stopping;
       const settled = manager.waitUntilSettled();
@@ -270,7 +274,8 @@ describe('LlmProcessManager', () => {
       const manager = createManager();
       await manager.reconnect();
 
-      const stopping = manager.stop();
+      const stopping = manager.stop(turns);
+      await vi.advanceTimersByTimeAsync(0);
       const settled = manager.waitUntilSettled();
       const isSettled = answerOf(settled);
       await vi.advanceTimersByTimeAsync(1_000);
@@ -290,9 +295,9 @@ describe('LlmProcessManager', () => {
       await manager.start(config);
       host.ignoreTermination(host.launchedPid());
 
-      const first = manager.stop();
+      const first = manager.stop(turns);
       await vi.advanceTimersByTimeAsync(1_000);
-      const second = manager.stop();
+      const second = manager.stop(turns);
       host.exit(host.launchedPid(), 0);
       await Promise.all([first, second]);
 
@@ -304,7 +309,7 @@ describe('LlmProcessManager', () => {
       const manager = createManager();
       await manager.start(config);
       host.surviveKills(host.launchedPid());
-      const stopping = manager.stop();
+      const stopping = manager.stop(turns);
       await vi.advanceTimersByTimeAsync(5_000);
       await stopping;
 
@@ -323,7 +328,8 @@ describe('LlmProcessManager', () => {
       await manager.start(config);
       host.ignoreTermination(host.launchedPid());
 
-      const stopping = manager.stop();
+      const stopping = manager.stop(turns);
+      await vi.advanceTimersByTimeAsync(0);
       const settled = manager.waitUntilSettled();
       manager.dispose();
       await stopping;
@@ -343,7 +349,7 @@ describe('LlmProcessManager', () => {
     async function failToStopChild(manager: LlmProcessManager): Promise<void> {
       await manager.start(config);
       host.surviveKills(host.launchedPid());
-      const stopping = manager.stop();
+      const stopping = manager.stop(turns);
       await vi.advanceTimersByTimeAsync(8_000);
       await stopping;
     }
@@ -371,7 +377,7 @@ describe('LlmProcessManager', () => {
       await failToStopChild(manager);
       host.allowKills(host.launchedPid());
 
-      await manager.stop();
+      await manager.stop(turns);
 
       expect(host.terminations).toEqual([host.launchedPid(), host.launchedPid()]);
       expect(manager.getState()).toMatchObject({ error: null, pid: null, status: 'idle' });
@@ -401,14 +407,14 @@ describe('LlmProcessManager', () => {
       await manager.reconnect();
       const kill = vi.spyOn(host.processControl, 'kill').mockRejectedValueOnce(new Error('Отказано в доступе'));
 
-      const stopping = manager.stop();
+      const stopping = manager.stop(turns);
       await vi.advanceTimersByTimeAsync(3_000);
       await stopping;
 
       expect(manager.getState()).toMatchObject({ error: stopError(DETACHED_PID), pid: DETACHED_PID, status: 'error' });
       expect(processRecord.read()).toMatchObject({ pid: DETACHED_PID });
 
-      await manager.stop();
+      await manager.stop(turns);
 
       expect(kill.mock.calls).toEqual([[DETACHED_PID], [DETACHED_PID]]);
       expect(manager.getState()).toMatchObject({ pid: null, status: 'idle' });
@@ -524,16 +530,223 @@ describe('LlmProcessManager', () => {
     expect(manager.getState()).toMatchObject({ model: 'Автор/model.gguf', modelPath, status: 'running' });
   });
 
-  it('reports a model started again under the name of that start, not one it was renamed to before', async () => {
-    const manager = createManager();
+  describe('a start with the settings of the server it already has', () => {
+    it.each([
+      ['still loads', false],
+      ['runs', true],
+    ])('changes nothing while that server %s', async (_case, healthy) => {
+      const manager = createManager();
+      host.setHealthy(PORT, healthy);
+      await manager.start(config);
+      await vi.advanceTimersByTimeAsync(500);
+      const before = manager.getState();
 
-    await manager.start(config);
-    manager.renameModel(config.modelPath, 'Прежняя папка/Модель-gemma4.gguf');
-    expect(manager.getState().model).toBe('Прежняя папка/Модель-gemma4.gguf');
-    await manager.start(config);
+      await manager.start({ ...config, mmprojPath: undefined });
 
-    expect(host.launches).toHaveLength(2);
-    expect(manager.getState().model).toBe(config.modelName);
+      expect(before.status).toBe(healthy ? 'running' : 'starting');
+      expect(manager.getState()).toEqual(before);
+      expect(host.launches).toHaveLength(1);
+      expect(host.terminations).toEqual([]);
+    });
+
+    it('does not give a model that hangs while loading more than its five minutes', async () => {
+      const manager = createManager();
+      await manager.start(config);
+      await vi.advanceTimersByTimeAsync(4 * 60 * 1000);
+
+      await manager.start(config);
+      await vi.advanceTimersByTimeAsync(60 * 1000);
+
+      expect(manager.getState()).toMatchObject({ pid: null, status: 'error' });
+    });
+
+    it('takes the name of that start, since another name alone is not another launch', async () => {
+      const manager = createManager();
+      await manager.start(config);
+      manager.renameModel(config.modelPath, 'Прежняя папка/Модель-gemma4.gguf');
+      expect(manager.getState().model).toBe('Прежняя папка/Модель-gemma4.gguf');
+
+      await manager.start(config);
+
+      expect(host.launches).toHaveLength(1);
+      expect(manager.getState().model).toBe(config.modelName);
+    });
+
+    it.each<[string, Partial<RuntimeStartConfig>]>([
+      ['context', { contextSize: 4096 }],
+      ['GPU layers', { gpuLayers: 99 }],
+      ['flash attention', { flashAttention: true }],
+      ['threads', { threads: 6 }],
+      ['port', { port: PORT - 1 }],
+      ['projector', { mmprojPath: 'mmproj-F16.gguf' }],
+      ['model', { modelPath: 'Другая.gguf' }],
+    ])('relaunches for another %s', async (_field, change) => {
+      const manager = createManager();
+      await manager.start(config);
+
+      await manager.start({ ...config, ...change });
+
+      expect(host.terminations).toEqual([host.launchedPid()]);
+      expect(manager.getState()).toMatchObject({ pid: host.launchedPid(1), status: 'starting' });
+    });
+
+    it('relaunches once the server has crashed', async () => {
+      const manager = createManager();
+      await manager.start(config);
+      host.exit(host.launchedPid(), 1);
+
+      await manager.start(config);
+
+      expect(host.launches).toHaveLength(2);
+    });
+
+    it('signals a server that survived its stop again instead of taking it for a running one', async () => {
+      const manager = createManager();
+      await manager.start(config);
+      host.surviveKills(host.launchedPid());
+      const stopping = manager.stop(turns);
+      await vi.advanceTimersByTimeAsync(8_000);
+      await stopping;
+      host.allowKills(host.launchedPid());
+
+      await manager.start(config);
+
+      expect(host.terminations).toEqual([host.launchedPid(), host.launchedPid()]);
+      expect(manager.getState()).toMatchObject({ pid: host.launchedPid(1), status: 'starting' });
+    });
+
+    it('waits for the kill of a startup timeout and launches only once the old process is gone', async () => {
+      const manager = createManager();
+      await manager.start(config);
+      host.ignoreTermination(host.launchedPid());
+      await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+
+      const starting = manager.start(config);
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(host.launches).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await starting;
+
+      expect(host.alive.has(host.launchedPid())).toBe(false);
+      expect(host.terminations).toEqual([host.launchedPid()]);
+      expect(manager.getState()).toMatchObject({ error: null, pid: host.launchedPid(1), status: 'starting' });
+    });
+
+    describe('left by a previous API process', () => {
+      function recordedStart(): RuntimeProcessRecord {
+        return {
+          ...detachedRecord(),
+          launchConfig: { contextSize: 2048, flashAttention: false, gpuLayers: 0, threads: 0 },
+          model: config.modelName,
+          modelPath: config.modelPath,
+        };
+      }
+
+      it('adopts that server and follows its loading, when the start comes before any reconnect', async () => {
+        leaveDetachedServer(recordedStart());
+        const manager = createManager();
+
+        await manager.start(config);
+        expect(manager.getState()).toMatchObject({ pid: DETACHED_PID, status: 'starting' });
+        host.setHealthy(PORT, true);
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(manager.getState()).toMatchObject({ pid: DETACHED_PID, status: 'running' });
+        expect(host.identityChecks).toEqual([DETACHED_PID]);
+        expect(host.kills).toEqual([]);
+        expect(host.launches).toEqual([]);
+      });
+
+      it('launches when that server is gone, though its death has not been noticed yet', async () => {
+        leaveDetachedServer(recordedStart());
+        host.setHealthy(PORT, true);
+        const manager = createManager();
+        await manager.reconnect();
+        host.alive.delete(DETACHED_PID);
+        expect(manager.getState()).toMatchObject({ pid: DETACHED_PID, status: 'running' });
+
+        await manager.start(config);
+
+        expect(host.kills).toEqual([]);
+        expect(manager.getState()).toMatchObject({ pid: host.launchedPid(), status: 'starting' });
+      });
+
+      it('relaunches when its record predates the launch settings, which may differ', async () => {
+        leaveDetachedServer({ ...recordedStart(), launchConfig: undefined });
+        host.setHealthy(PORT, true);
+        const manager = createManager();
+        await manager.reconnect();
+
+        await manager.start(config);
+
+        expect(host.kills).toEqual([DETACHED_PID]);
+        expect(host.launches).toHaveLength(1);
+      });
+    });
+  });
+
+  describe('a stop that waits for its turn', () => {
+    function holdTurn(): () => void {
+      const held = createDeferred();
+      void turns.run(() => held.promise);
+
+      return () => held.resolve();
+    }
+
+    it('logs its failure when it fails after it has answered', async () => {
+      const manager = createManager();
+      const release = holdTurn();
+      vi.spyOn(processRecord, 'read').mockImplementation(() => {
+        throw new Error('EACCES: permission denied');
+      });
+
+      const stopping = manager.stop(turns);
+      await vi.advanceTimersByTimeAsync(5_000);
+      await expect(stopping).resolves.toBeUndefined();
+      expect(logs.lines).toEqual([]);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(logs.lines).toEqual([
+        expect.objectContaining({
+          err: expect.objectContaining({ message: 'EACCES: permission denied' }),
+          level: 'error',
+        }),
+      ]);
+    });
+
+    it('answers when the manager is disposed, and then stops nothing', async () => {
+      const manager = createManager();
+      await manager.start(config);
+      const release = holdTurn();
+
+      const stopping = manager.stop(turns);
+      manager.dispose();
+      await stopping;
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(host.terminations).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('settles a wait on the load that holds the turn as running, since that load has not been stopped', async () => {
+      const manager = createManager();
+      const release = holdTurn();
+      host.setHealthy(PORT, true);
+      await manager.start(config);
+      const settled = manager.waitUntilSettled();
+
+      const stopping = manager.stop(turns);
+      expect(manager.getState()).toMatchObject({ pid: host.launchedPid(), status: 'stopping' });
+      await vi.advanceTimersByTimeAsync(500);
+
+      await expect(settled).resolves.toMatchObject({ status: 'running' });
+      expect(manager.getState()).toMatchObject({ status: 'stopping' });
+      release();
+      await stopping;
+      expect(manager.getState()).toMatchObject({ status: 'idle' });
+    });
   });
 
   it('reconnects to nothing and asks nothing when no PID file was left behind', async () => {
@@ -556,6 +769,9 @@ describe('LlmProcessManager', () => {
     expect(host.healthChecks).toEqual([]);
     expect(processRecord.read()).toBeNull();
     expect(manager.getState()).toMatchObject({ status: 'idle', pid: null });
+    expect(logs.lines).toEqual([
+      expect.objectContaining({ level: 'warn', pid: DETACHED_PID, reason: 'no-such-process' }),
+    ]);
   });
 
   it('stops polling the health of a starting server once disposed, without stopping the server', async () => {
@@ -673,7 +889,7 @@ describe('LlmProcessManager', () => {
     await manager.start(config);
     manager.dispose();
 
-    await manager.stop();
+    await manager.stop(turns);
     await manager.start(config);
 
     expect(host.terminations).toEqual([]);
@@ -683,7 +899,7 @@ describe('LlmProcessManager', () => {
   it('stops a llama-server that only the PID file still tracks after an API restart, instead of no-oping', async () => {
     leaveDetachedServer();
 
-    await createManager().stop();
+    await createManager().stop(turns);
 
     expect(host.kills).toEqual([DETACHED_PID]);
     expect(host.alive.has(DETACHED_PID)).toBe(false);
@@ -770,7 +986,8 @@ describe('LlmProcessManager', () => {
         status: 'error',
       });
 
-      const stopping = manager.stop();
+      const stopping = manager.stop(turns);
+      await vi.advanceTimersByTimeAsync(0);
       expect(host.terminations).toEqual([host.launchedPid()]);
       const settled = manager.waitUntilSettled();
       host.exit(host.launchedPid(), 0);
@@ -784,7 +1001,7 @@ describe('LlmProcessManager', () => {
   describe('a recorded process', () => {
     const OTHER_PROGRAM = 'C:/Windows/explorer.exe';
     const LATER_START_TIME = '2026-12-25T10:30:00.000Z';
-    const unverifiableError = `Не удалось проверить, что процесс ${DETACHED_PID} — это llama-server, запущенный раньше. Его модель может занимать память; запуск и остановка повторят проверку`;
+    const unverifiableError = `Не удалось проверить, что процесс ${DETACHED_PID} — это llama-server, запущенный раньше. Его модель может занимать память; запуск и остановка повторят проверку. Если она снова не удастся, найдите процесс ${DETACHED_PID} в диспетчере задач и, если это llama-server, завершите его вручную.`;
 
     function holdIdentityChecks() {
       const { read } = host.identityProbe;
@@ -813,23 +1030,26 @@ describe('LlmProcessManager', () => {
       expect(manager.getState()).toMatchObject({ error: null, model: null, pid: null, status: 'idle' });
       expect(processRecord.read()).toBeNull();
       await vi.advanceTimersByTimeAsync(6 * 60 * 1000);
-      await manager.stop();
+      await manager.stop(turns);
       await manager.start(config);
 
       expect(host.kills).toEqual([]);
       expect(host.alive.has(DETACHED_PID)).toBe(true);
       expect(host.healthChecks.filter((check) => check.timeoutMs === RECONNECT_CHECK.timeoutMs)).toEqual([]);
-      expect(logs.lines).toEqual([expect.objectContaining({ level: 'warn', pid: DETACHED_PID })]);
+      expect(logs.lines).toEqual([
+        expect.objectContaining({ level: 'warn', pid: DETACHED_PID, reason: 'another-executable' }),
+      ]);
     });
 
     it('drops a record whose process started after the recorded start time', async () => {
       processRecord.leave(detachedRecord());
       host.leaveRunning(DETACHED_PID, executablePath(), LATER_START_TIME);
 
-      await createManager().stop();
+      await createManager().stop(turns);
 
       expect(host.kills).toEqual([]);
       expect(processRecord.read()).toBeNull();
+      expect(logs.lines).toEqual([expect.objectContaining({ level: 'warn', reason: 'another-start-time' })]);
     });
 
     it('adopts a legacy record whose pid runs our llama-server binary and rewrites it with its identity', async () => {
@@ -844,9 +1064,9 @@ describe('LlmProcessManager', () => {
     });
 
     it.each([
-      ['runs the llama-server of another checkout', 'D:/Другая копия/bin/llama-server', true],
-      ['cannot be compared, since this checkout has no llama-server', null, false],
-    ])('drops a legacy record whose process %s', async (_case, runningPath, binaryFound) => {
+      ['runs the llama-server of another checkout', 'D:/Другая копия/bin/llama-server', true, 'another-executable'],
+      ['cannot be compared, since this checkout has no llama-server', null, false, 'no-llama-server-to-compare'],
+    ])('drops a legacy record whose process %s, and logs why', async (_case, runningPath, binaryFound, reason) => {
       processRecord.leave(legacyRecord());
       host.leaveRunning(DETACHED_PID, runningPath ?? executablePath());
       const manager = createManager({ binaryFound });
@@ -856,6 +1076,18 @@ describe('LlmProcessManager', () => {
       expect(manager.getState()).toMatchObject({ pid: null, status: 'idle' });
       expect(processRecord.read()).toBeNull();
       expect(host.kills).toEqual([]);
+      expect(logs.lines).toEqual([expect.objectContaining({ level: 'warn', pid: DETACHED_PID, reason })]);
+    });
+
+    it('logs that no such process runs when it ends while it is checked', async () => {
+      leaveDetachedServer();
+      vi.spyOn(host.identityProbe, 'read').mockResolvedValue(null);
+      const manager = createManager();
+
+      await manager.reconnect();
+
+      expect(manager.getState()).toMatchObject({ status: 'idle' });
+      expect(logs.lines).toEqual([expect.objectContaining({ level: 'warn', reason: 'no-such-process' })]);
     });
 
     it('shows its model as starting while it is checked, with no pid, and settles only after the check', async () => {
@@ -888,7 +1120,7 @@ describe('LlmProcessManager', () => {
       const reconnecting = manager.reconnect();
       await check.asked;
 
-      const stopping = manager.stop();
+      const stopping = manager.stop(turns);
       await vi.advanceTimersByTimeAsync(5_000);
       await stopping;
       expect(manager.getState()).toMatchObject({
@@ -912,7 +1144,7 @@ describe('LlmProcessManager', () => {
       leaveDetachedServer();
       const manager = createManager();
 
-      await Promise.all([manager.reconnect(), manager.stop(), manager.start(config)]);
+      await Promise.all([manager.reconnect(), manager.stop(turns), manager.start(config)]);
 
       expect(host.identityChecks.filter((pid) => pid === DETACHED_PID)).toEqual([DETACHED_PID]);
       expect(host.kills).toEqual([DETACHED_PID]);
@@ -940,7 +1172,7 @@ describe('LlmProcessManager', () => {
         pid: DETACHED_PID,
       });
 
-      await manager.stop();
+      await manager.stop(turns);
 
       expect(host.kills).toEqual([DETACHED_PID]);
       expect(manager.getState()).toMatchObject({ error: null, pid: null, status: 'idle' });
@@ -972,7 +1204,7 @@ describe('LlmProcessManager', () => {
       await manager.reconnect();
       host.alive.delete(DETACHED_PID);
 
-      await manager.stop();
+      await manager.stop(turns);
 
       expect(manager.getState()).toMatchObject({ error: null, status: 'idle' });
       expect(processRecord.read()).toBeNull();
@@ -984,7 +1216,7 @@ describe('LlmProcessManager', () => {
         throw new Error('EACCES: permission denied');
       });
 
-      await expect(createManager().stop()).rejects.toThrow('EACCES: permission denied');
+      await expect(createManager().stop(turns)).rejects.toThrow('EACCES: permission denied');
     });
 
     it('ends its check and leaves its record when the manager is disposed meanwhile', async () => {
@@ -1013,6 +1245,8 @@ describe('LlmProcessManager', () => {
     });
 
     describe('once adopted', () => {
+      const endedByItselfError = `Модель не загрузилась за 5 мин: её процесс (${DETACHED_PID}) уже завершился сам. Возможно, не хватает оперативной или видеопамяти.`;
+
       async function adopt(): Promise<LlmProcessManager> {
         leaveDetachedServer();
         host.setHealthy(PORT, true);
@@ -1026,7 +1260,7 @@ describe('LlmProcessManager', () => {
       it('is checked again before the stop and killed once', async () => {
         const manager = await adopt();
 
-        await manager.stop();
+        await manager.stop(turns);
 
         expect(host.identityChecks).toEqual([DETACHED_PID, DETACHED_PID]);
         expect(host.kills).toEqual([DETACHED_PID]);
@@ -1037,7 +1271,7 @@ describe('LlmProcessManager', () => {
         const manager = await adopt();
         host.leaveRunning(DETACHED_PID, OTHER_PROGRAM, LATER_START_TIME);
 
-        await manager.stop();
+        await manager.stop(turns);
 
         expect(host.kills).toEqual([]);
         expect(host.alive.has(DETACHED_PID)).toBe(true);
@@ -1049,7 +1283,7 @@ describe('LlmProcessManager', () => {
         const manager = await adopt();
         failNextIdentityCheck();
 
-        await manager.stop();
+        await manager.stop(turns);
 
         expect(host.kills).toEqual([]);
         expect(manager.getState()).toMatchObject({
@@ -1059,7 +1293,7 @@ describe('LlmProcessManager', () => {
         });
         expect(processRecord.read()).toEqual(detachedRecord());
 
-        await manager.stop();
+        await manager.stop(turns);
 
         expect(host.kills).toEqual([DETACHED_PID]);
         expect(manager.getState()).toMatchObject({ error: null, status: 'idle' });
@@ -1074,8 +1308,45 @@ describe('LlmProcessManager', () => {
         await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
 
         expect(host.kills).toEqual([]);
-        expect(manager.getState()).toMatchObject({ pid: null, status: 'error' });
+        expect(manager.getState()).toMatchObject({ error: endedByItselfError, pid: null, status: 'error' });
         expect(processRecord.read()).toBeNull();
+      });
+
+      it('is not said to have been stopped by the startup timeout when it ends while it is checked for the kill', async () => {
+        leaveDetachedServer();
+        const manager = createManager();
+        await manager.reconnect();
+        await vi.advanceTimersByTimeAsync(5 * 60 * 1000 - 1);
+        const check = holdIdentityChecks();
+        await vi.advanceTimersByTimeAsync(1);
+        await check.asked;
+
+        host.alive.delete(DETACHED_PID);
+        await vi.advanceTimersByTimeAsync(2_000);
+        check.release();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(host.kills).toEqual([]);
+        expect(manager.getState()).toMatchObject({ error: endedByItselfError, pid: null, status: 'error' });
+      });
+
+      it('is said to have been stopped by the startup timeout when its kill ends it before the kill command returns', async () => {
+        leaveDetachedServer();
+        const manager = createManager();
+        await manager.reconnect();
+        vi.spyOn(host.processControl, 'kill').mockImplementation((pid) => {
+          host.alive.delete(pid);
+
+          return new Promise(() => undefined);
+        });
+
+        await vi.advanceTimersByTimeAsync(5 * 60 * 1000 + 2_000);
+
+        expect(manager.getState()).toMatchObject({
+          error: expect.stringContaining('и была остановлена'),
+          pid: null,
+          status: 'error',
+        });
       });
     });
   });
@@ -1212,7 +1483,7 @@ describe('LlmProcessManager', () => {
 
     await manager.start(config);
     const firstPid = host.launchedPid();
-    await manager.stop();
+    await manager.stop(turns);
     host.alive.add(firstPid);
     await manager.start(config);
 
@@ -1228,7 +1499,7 @@ describe('LlmProcessManager', () => {
     host.exit(host.launchedPid(), 1);
     expect(close).not.toHaveBeenCalled();
 
-    await manager.stop();
+    await manager.stop(turns);
 
     expect(close).toHaveBeenCalled();
   });
@@ -1238,7 +1509,7 @@ describe('LlmProcessManager', () => {
 
     await manager.start(config);
     host.exit(host.launchedPid(), 1);
-    await manager.stop();
+    await manager.stop(turns);
 
     expect(manager.getState()).toEqual({
       status: 'idle',

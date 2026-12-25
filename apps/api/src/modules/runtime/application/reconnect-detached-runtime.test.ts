@@ -2,7 +2,9 @@ import path from 'node:path';
 
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { createSerialQueue } from '../../../platform/concurrency/serial-queue.js';
 import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
+import { createDeferred } from '../../../test-support/deferred.js';
 import { FAKE_PROCESS_START_TIME, FakeLlamaServerHost } from '../../../test-support/fake-llama-server-host.js';
 import { InMemoryProcessRecord } from '../../../test-support/in-memory-process-record.js';
 import { PID_NO_SYSTEM_ASSIGNS } from '../../../test-support/pid-no-system-assigns.js';
@@ -68,7 +70,13 @@ function arrange(models: ScannedModelSummary[] = []) {
   }
 
   return {
-    dependencies: { logger, modelScanner: { scan }, runtimeConfig: { read }, runtimeProcess },
+    dependencies: {
+      lifecycle: createSerialQueue(),
+      logger,
+      modelScanner: { scan },
+      runtimeConfig: { read },
+      runtimeProcess,
+    },
     leaveDetachedServer,
     lines,
     reconnect,
@@ -113,6 +121,24 @@ describe('reconnectDetachedRuntime', () => {
 
     await reconnectDetachedRuntime(dependencies);
 
+    expect(dependencies.runtimeProcess.getState().model).toBe('Автор/Квен-14B.gguf');
+  });
+
+  it('lets the next lifecycle command run while the lookup of the name still scans a slow folder', async () => {
+    const { dependencies, leaveDetachedServer, lines } = arrange();
+    leaveDetachedServer('Квен-14B.gguf');
+    const scanning = createDeferred<RuntimeModelScanResult>();
+    dependencies.modelScanner.scan.mockReturnValueOnce(scanning.promise);
+
+    const reconnecting = reconnectDetachedRuntime(dependencies);
+    const statusOfNextCommand = await dependencies.lifecycle.run(
+      async () => dependencies.runtimeProcess.getState().status,
+    );
+
+    expect(statusOfNextCommand).toBe('running');
+    expect(lines).toEqual([]);
+    scanning.resolve({ directories: [], models: [listedModel('Автор/Квен-14B.gguf', MODEL_PATH)] });
+    await reconnecting;
     expect(dependencies.runtimeProcess.getState().model).toBe('Автор/Квен-14B.gguf');
   });
 

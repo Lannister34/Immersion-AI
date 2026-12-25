@@ -41,6 +41,8 @@ const VISION_PROJECTOR = 'mmproj-Qwen3-VL-8B-Instruct-F16.gguf';
 const TEXT_MODEL = 'Llama-3-8B-Instruct-Q4_K_M.gguf';
 const THINKING_OFF = { enable_thinking: false };
 const KILL_CONFIRMATION_MS = 3_000;
+const STOP_ANSWER_MS = 5_000;
+const HEALTH_POLL_MS = 500;
 
 type HttpMethod = 'GET' | 'POST';
 
@@ -553,6 +555,66 @@ describe('ComfyUI node pack replay in builtin mode: llm_load starts the model, t
         ...['--mmproj', mmprojPath, '-fa', 'on'],
       ],
     ]);
+  });
+
+  it('keeps the model loaded when llm_load posts the configuration that already loads or runs again', async () => {
+    const { llamaServer } = api();
+    const startBody = {
+      contextSize: 32_768,
+      flashAttention: true,
+      gpuLayers: 999,
+      mmprojPath: path.join(modelsDirectory(), VISION_PROJECTOR),
+      modelPath: path.join(modelsDirectory(), VISION_MODEL),
+      port: 5001,
+      threads: 0,
+    };
+
+    await callAsTheNode('POST', '/api/runtime/start', startBody);
+    const whileLoading = await callAsTheNode('POST', '/api/runtime/start', startBody);
+    await starts.finish(api());
+    const whileRunning = await callAsTheNode('POST', '/api/runtime/start', startBody);
+
+    expect(whileLoading.status, whileLoading.body).toBe(200);
+    expect(statusValuesIn(whileLoading.body)).toEqual(['starting']);
+    expect(whileRunning.status, whileRunning.body).toBe(200);
+    expect(statusValuesIn(whileRunning.body)).toEqual(['running']);
+    expect(llamaServer.launches).toHaveLength(1);
+    expect(llamaServer.terminations).toEqual([]);
+  });
+
+  it('answers the {} stop of llm_unload before its 10-second timeout while «Применить» loads the model, and says idle only once that model is unloaded', async () => {
+    const { app, llamaServer } = api();
+    await seedRunningLlamaServer(api(), {
+      launchConfig: { contextSize: 32_768, flashAttention: true, gpuLayers: 999, threads: 0 },
+      modelPath: path.join(modelsDirectory(), VISION_MODEL),
+      port: 5001,
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const applying = app.inject({
+      method: 'POST',
+      payload: { contextSize: 16_384 },
+      url: '/api/runtime/apply-context',
+    });
+    await expect.poll(() => llamaServer.launches.length).toBe(1);
+    llamaServer.setHealthy(5001, false);
+
+    const stopping = callAsTheNode('POST', '/api/runtime/stop', {});
+    await expect.poll(() => api().dependencies.runtimeProcess.getState().status).toBe('stopping');
+    await vi.advanceTimersByTimeAsync(STOP_ANSWER_MS);
+    const stopped = await stopping;
+    const polledWhileLoading = await callAsTheNode('GET', '/api/runtime/overview');
+    const aliveWhileLoading = llamaServer.alive.has(llamaServer.launchedPid());
+    llamaServer.setHealthy(5001, true);
+    await vi.advanceTimersByTimeAsync(HEALTH_POLL_MS);
+    await applying;
+
+    expect(stopped.status, stopped.body).toBe(200);
+    expect(statusValuesIn(stopped.body)).toEqual(['stopping']);
+    expect(statusValuesIn(polledWhileLoading.body)).toEqual(['stopping']);
+    expect(aliveWhileLoading).toBe(true);
+    await expect.poll(async () => (await readServerStatus()).status).toBe('idle');
+    expect(llamaServer.launches).toHaveLength(1);
+    expect(llamaServer.alive.size).toBe(0);
   });
 
   it('serves the error llm_load raises when the model dies while loading, until the {} stop of llm_unload clears it to idle', async () => {
