@@ -6,13 +6,14 @@ import {
 
 import { isScannedModelFile } from './is-scanned-model-file.js';
 import type { ModelScanner, ScannedModelSummary } from './model-scanner.js';
+import { nameRunningModel } from './name-running-model.js';
 import type { RuntimeConfigStore } from './runtime-config-store.js';
 import type { RuntimeProcess } from './runtime-process.js';
 
 export interface GetRuntimeOverviewDependencies {
   readonly modelScanner: Pick<ModelScanner, 'scan'>;
   readonly runtimeConfig: Pick<RuntimeConfigStore, 'read'>;
-  readonly runtimeProcess: Pick<RuntimeProcess, 'getEngineInfo' | 'getState'>;
+  readonly runtimeProcess: Pick<RuntimeProcess, 'getEngineInfo' | 'getState' | 'renameModel'>;
 }
 
 function markActiveModel(models: ScannedModelSummary[], activeModelPath: string | null): RuntimeModelSummary[] {
@@ -28,9 +29,10 @@ export async function getRuntimeOverview({
   runtimeProcess,
 }: GetRuntimeOverviewDependencies): Promise<RuntimeOverviewResponse> {
   const engine = runtimeProcess.getEngineInfo();
-  const serverStatus = runtimeProcess.getState();
   const serverConfig = runtimeConfig.read();
   const scan = await modelScanner.scan(serverConfig.modelsDirs);
+  nameRunningModel({ models: scan.models, modelsDirs: serverConfig.modelsDirs }, { runtimeConfig, runtimeProcess });
+  const serverStatus = runtimeProcess.getState();
 
   return RuntimeOverviewResponseSchema.parse({
     engine,

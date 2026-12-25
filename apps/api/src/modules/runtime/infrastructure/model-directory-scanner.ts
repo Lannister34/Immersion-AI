@@ -28,9 +28,9 @@ export interface ModelDirectoryScannerOptions {
 }
 
 interface ModelScanCacheEntry {
-  expiresAt: number;
-  key: string;
-  scan: RuntimeModelScanResult;
+  readonly key: string;
+  readonly scan: Promise<RuntimeModelScanResult>;
+  expiresAt: number | null;
 }
 
 interface ScannedModelFile extends Omit<ScannedModelSummary, 'visionProjectorPath'>, ScannedGgufFile {}
@@ -136,14 +136,36 @@ export class ModelDirectoryScanner implements ModelScanner {
     this.logger = logger;
   }
 
-  async scan(modelsDirs: readonly string[]): Promise<RuntimeModelScanResult> {
+  scan(modelsDirs: readonly string[]): Promise<RuntimeModelScanResult> {
     const key = modelsDirs.join('|');
-    const now = this.clock.now().getTime();
 
-    if (this.cache && this.cache.key === key && this.cache.expiresAt > now) {
+    if (this.cache?.key === key && this.isFresh(this.cache)) {
       return this.cache.scan;
     }
 
+    const entry: ModelScanCacheEntry = { key, scan: this.walkAndReport(modelsDirs), expiresAt: null };
+    this.cache = entry;
+    entry.scan.then(
+      () => {
+        entry.expiresAt = this.clock.now().getTime() + MODEL_SCAN_TTL_MS;
+      },
+      () => {
+        if (this.cache === entry) this.cache = null;
+      },
+    );
+
+    return entry.scan;
+  }
+
+  invalidate(): void {
+    this.cache = null;
+  }
+
+  private isFresh({ expiresAt }: ModelScanCacheEntry): boolean {
+    return expiresAt === null || expiresAt > this.clock.now().getTime();
+  }
+
+  private async walkAndReport(modelsDirs: readonly string[]): Promise<RuntimeModelScanResult> {
     const { result: scan, truncated, unresolved } = await scanModels(modelsDirs);
     this.warnOnChange(
       truncated,
@@ -156,17 +178,7 @@ export class ModelDirectoryScanner implements ModelScanner {
       'model-scan: could not resolve the real path of a models directory; its models may be listed twice',
     );
 
-    this.cache = {
-      expiresAt: now + MODEL_SCAN_TTL_MS,
-      key,
-      scan,
-    };
-
     return scan;
-  }
-
-  invalidate(): void {
-    this.cache = null;
   }
 
   private warnOnChange(problems: readonly unknown[], context: Record<string, unknown>, message: string): void {

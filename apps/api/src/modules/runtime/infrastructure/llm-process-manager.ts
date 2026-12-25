@@ -41,6 +41,11 @@ export interface LlmProcessManagerOptions {
 
 type RuntimeLifecycleStatus = RuntimeStatusSnapshot['status'];
 
+interface ListedModel {
+  readonly path: string;
+  readonly name: string;
+}
+
 function isSettledStatus(status: RuntimeLifecycleStatus): boolean {
   return status !== 'starting' && status !== 'stopping';
 }
@@ -67,6 +72,7 @@ export class LlmProcessManager implements RuntimeProcess {
   private disposed = false;
   private childProcess: ChildProcess | null = null;
   private visionProjectorPath: string | null = null;
+  private listedModel: ListedModel | null = null;
   private healthPollTimer: ReturnType<typeof setInterval> | null = null;
   private startTimeout: ReturnType<typeof setTimeout> | null = null;
   private abortedStartError: string | null = null;
@@ -105,41 +111,15 @@ export class LlmProcessManager implements RuntimeProcess {
   }
 
   getState(): RuntimeStatusSnapshot {
-    const detachedState = this.getDetachedRuntimeState();
+    const state = this.readState();
 
-    if (!detachedState) {
-      if (this.childProcess) {
-        return { ...this.state };
-      }
+    return this.listedModel !== null && this.listedModel.path === state.modelPath
+      ? { ...state, model: this.listedModel.name }
+      : state;
+  }
 
-      if (this.state.status === 'error') {
-        return { ...this.state, pid: null };
-      }
-
-      return {
-        status: 'idle',
-        model: null,
-        modelPath: null,
-        error: null,
-        port: this.state.port,
-        pid: null,
-        launchConfig: null,
-      };
-    }
-
-    if (this.state.status === 'starting' && this.state.pid === detachedState.pid) {
-      return { ...this.state };
-    }
-
-    return {
-      status: 'running',
-      model: detachedState.model,
-      modelPath: detachedState.modelPath,
-      error: null,
-      port: detachedState.port,
-      pid: detachedState.pid,
-      launchConfig: this.readPidFileLaunchConfig(detachedState),
-    };
+  renameModel(modelPath: string, modelName: string): void {
+    this.listedModel = { path: modelPath, name: modelName };
   }
 
   getVisionProjectorPath(): string | null {
@@ -172,8 +152,9 @@ export class LlmProcessManager implements RuntimeProcess {
 
     this.logBuffer.length = 0;
     this.visionProjectorPath = config.mmprojPath ?? null;
+    this.listedModel = null;
     this.setStateStatus('starting', {
-      model: path.basename(config.modelPath),
+      model: config.modelName,
       modelPath: config.modelPath,
       error: null,
       port: config.port,
@@ -194,7 +175,7 @@ export class LlmProcessManager implements RuntimeProcess {
       this.recordFile.write({
         pid: this.state.pid,
         port: config.port,
-        model: this.state.model ?? path.basename(config.modelPath),
+        model: config.modelName,
         modelPath: config.modelPath,
         mmprojPath: config.mmprojPath ?? null,
         launchConfig: toLaunchConfig(config),
@@ -293,6 +274,44 @@ export class LlmProcessManager implements RuntimeProcess {
     this.cleanupTimers();
     this.logFile.close();
     this.releaseSettleWaiters();
+  }
+
+  private readState(): RuntimeStatusSnapshot {
+    const detachedState = this.getDetachedRuntimeState();
+
+    if (!detachedState) {
+      if (this.childProcess) {
+        return { ...this.state };
+      }
+
+      if (this.state.status === 'error') {
+        return { ...this.state, pid: null };
+      }
+
+      return {
+        status: 'idle',
+        model: null,
+        modelPath: null,
+        error: null,
+        port: this.state.port,
+        pid: null,
+        launchConfig: null,
+      };
+    }
+
+    if (this.state.status === 'starting' && this.state.pid === detachedState.pid) {
+      return { ...this.state };
+    }
+
+    return {
+      status: 'running',
+      model: detachedState.model,
+      modelPath: detachedState.modelPath,
+      error: null,
+      port: detachedState.port,
+      pid: detachedState.pid,
+      launchConfig: this.readPidFileLaunchConfig(detachedState),
+    };
   }
 
   private readPidFileLaunchConfig(data: RuntimeProcessRecord): RuntimeLaunchConfig | null {

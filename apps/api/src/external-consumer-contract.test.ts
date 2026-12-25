@@ -524,7 +524,16 @@ describe('ComfyUI node pack replay in builtin mode: llm_load starts the model, t
     expect(() => JSON.parse(stopped.body)).not.toThrow();
     expect(afterStop.serverStatus).toMatchObject({ modelPath: null, status: 'idle' });
     expect(api().fakeRuntime().starts).toEqual([
-      { contextSize: 32_768, flashAttention: true, gpuLayers: 999, mmprojPath, modelPath, port: 5001, threads: 0 },
+      {
+        contextSize: 32_768,
+        flashAttention: true,
+        gpuLayers: 999,
+        mmprojPath,
+        modelName: VISION_MODEL,
+        modelPath,
+        port: 5001,
+        threads: 0,
+      },
     ]);
   });
 });

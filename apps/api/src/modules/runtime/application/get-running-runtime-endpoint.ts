@@ -1,5 +1,4 @@
 import { llamaServerUrl } from '../domain/llama-server-address.js';
-import { type GetRuntimeOverviewDependencies, getRuntimeOverview } from './get-runtime-overview.js';
 import type { RuntimeProcess } from './runtime-process.js';
 
 export interface RunningRuntimeEndpoint {
@@ -9,29 +8,14 @@ export interface RunningRuntimeEndpoint {
   visionProjectorPath: string | null;
 }
 
-export interface GetRunningRuntimeEndpointDependencies extends GetRuntimeOverviewDependencies {
-  readonly runtimeProcess: Pick<RuntimeProcess, 'getEngineInfo' | 'getState' | 'getVisionProjectorPath'>;
+export interface GetRunningRuntimeEndpointDependencies {
+  readonly runtimeProcess: Pick<RuntimeProcess, 'getState' | 'getVisionProjectorPath'>;
 }
 
-async function resolveCanonicalModelName(
-  modelPath: string | null,
-  fallbackModel: string | null,
-  dependencies: GetRuntimeOverviewDependencies,
-) {
-  if (!modelPath) {
-    return fallbackModel;
-  }
-
-  const overview = await getRuntimeOverview(dependencies);
-  const activeModel = overview.models.find((model) => model.isActive);
-
-  return activeModel?.name ?? fallbackModel;
-}
-
-export async function getRunningRuntimeEndpoint(
-  dependencies: GetRunningRuntimeEndpointDependencies,
-): Promise<RunningRuntimeEndpoint | null> {
-  const state = dependencies.runtimeProcess.getState();
+export async function getRunningRuntimeEndpoint({
+  runtimeProcess,
+}: GetRunningRuntimeEndpointDependencies): Promise<RunningRuntimeEndpoint | null> {
+  const state = runtimeProcess.getState();
 
   if (state.status !== 'running') {
     return null;
@@ -40,7 +24,7 @@ export async function getRunningRuntimeEndpoint(
   return {
     baseUrl: llamaServerUrl(state.port),
     contextSize: state.launchConfig?.contextSize ?? null,
-    model: await resolveCanonicalModelName(state.modelPath, state.model, dependencies),
-    visionProjectorPath: dependencies.runtimeProcess.getVisionProjectorPath(),
+    model: state.model,
+    visionProjectorPath: runtimeProcess.getVisionProjectorPath(),
   };
 }

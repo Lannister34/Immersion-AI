@@ -271,7 +271,7 @@ describe('createApiDependencies', () => {
     await expect(fs.stat(path.join(config.dataRoot, '.llm-server.json'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it('reads the stored runtime config of one app through one repository, for its routes and its token counter alike', async () => {
+  it('counts tokens on the running server without reading the stored runtime config, which the runtime routes read', async () => {
     const { logger, lines } = createCapturingLogger();
     const runtimeProcess = new FakeRuntimeProcess({ defaultModelsDir: path.join(projectRoot, 'models') });
     runtimeProcess.runAs({ modelPath: path.join(projectRoot, 'models', 'Квен.gguf'), port: 6012 });
@@ -285,10 +285,13 @@ describe('createApiDependencies', () => {
     });
     const modules = createApiModules(dependencies);
 
-    await modules.runtime.getRuntimeOverview();
     const counted = await dependencies.tokenCounter.countTokens(['Привет.']);
 
     expect(counted.counts).toEqual([2]);
+    expect(lines).toEqual([]);
+
+    await modules.runtime.getRuntimeOverview();
+
     expect(lines.map((line) => line.fields)).toEqual([['llmServerConfig.threads']]);
   });
 

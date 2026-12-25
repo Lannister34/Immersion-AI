@@ -2,6 +2,7 @@ import type { RuntimeConfigSnapshot, RuntimeEngineInfo, RuntimeStatusSnapshot } 
 
 export interface RuntimeStartConfig extends Omit<RuntimeConfigSnapshot, 'modelsDirs'> {
   mmprojPath?: string | undefined;
+  modelName: string;
   modelPath: string;
 }
 
@@ -12,6 +13,7 @@ export interface RuntimeProcess {
   getLogs(): string[];
   start(config: RuntimeStartConfig): Promise<void>;
   stop(): Promise<void>;
+  renameModel(modelPath: string, modelName: string): void;
   waitUntilSettled(): Promise<RuntimeStatusSnapshot>;
   reconnect(): Promise<void>;
   dispose(): void;

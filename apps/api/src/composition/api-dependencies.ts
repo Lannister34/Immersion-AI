@@ -162,7 +162,7 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
           log: logger,
           providers: { getProviderSettings: () => getProviderSettings({ providerSettings }) },
           runtime: {
-            getRunningRuntimeEndpoint: () => getRunningRuntimeEndpoint({ modelScanner, runtimeConfig, runtimeProcess }),
+            getRunningRuntimeEndpoint: () => getRunningRuntimeEndpoint({ runtimeProcess }),
           },
         }),
       }),
