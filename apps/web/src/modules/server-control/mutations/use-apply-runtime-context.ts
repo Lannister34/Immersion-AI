@@ -1,7 +1,8 @@
 import type { RuntimeOverviewResponse } from '@immersion/contracts/runtime';
 import { type UseMutationResult, useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { chatReplyPromptPreviewQueryRootKey, generationReadinessQueryKey } from '../../generation';
+import { invalidateChatSessionDerivedQueries } from '../../chats/data';
+import { generationReadinessQueryKey } from '../../generation';
 import { applyRuntimeContext } from '../api/apply-runtime-context';
 import { runtimeOverviewQueryKey } from '../queries/runtime-overview-query';
 
@@ -14,7 +15,7 @@ export function useApplyRuntimeContext(): UseMutationResult<RuntimeOverviewRespo
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: runtimeOverviewQueryKey }),
         queryClient.invalidateQueries({ queryKey: generationReadinessQueryKey }),
-        queryClient.invalidateQueries({ queryKey: chatReplyPromptPreviewQueryRootKey }),
+        invalidateChatSessionDerivedQueries(queryClient),
       ]);
     },
   });

@@ -3,7 +3,7 @@ import { type UseQueryResult, useQuery } from '@tanstack/react-query';
 import { Outlet } from '@tanstack/react-router';
 
 import { characterListQueryOptions } from '../../modules/characters/queries/character-list-query';
-import { chatListQueryOptions } from '../../modules/chats/queries/chat-list-query';
+import { chatListQueryOptions } from '../../modules/chats/data';
 import { lorebookListQueryOptions } from '../../modules/lorebooks/queries/lorebook-list-query';
 import { libraryPromptListQueryOptions } from '../../modules/prompt-library';
 import { scenarioListQueryOptions } from '../../modules/scenarios/queries/scenario-list-query';

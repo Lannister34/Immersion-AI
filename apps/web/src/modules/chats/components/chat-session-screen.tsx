@@ -37,7 +37,12 @@ import { toContextStats } from '../view-models/context-stats';
 import { DISABLED_WORLD_NOTES } from '../view-models/disabled-world-notes';
 import { deriveMessageActions } from '../view-models/message-actions';
 import { DEFAULT_MESSAGE_FORMATTING } from '../view-models/message-content';
-import type { MessageEditTarget } from '../view-models/message-edit-target';
+import {
+  hasSubmittedContent,
+  type MessageEditTarget,
+  recordSubmittedContent,
+  startMessageEdit,
+} from '../view-models/message-edit-target';
 import { toPendingRuntimeContext } from '../view-models/pending-runtime-context';
 import { BubbleMessage } from './bubble-message';
 import { ChatActionsMenu } from './chat-actions-menu';
@@ -292,6 +297,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
           canRegenerate={messageIndex === messageActions.regenerableMessageIndex}
           characterAvatarUrl={session.characterAvatarUrl}
           formatting={settingsOverviewQuery.data?.profile.messageFormatting ?? DEFAULT_MESSAGE_FORMATTING}
+          hasSubmittedEdit={hasSubmittedContent(editing)}
           isEditing={messageIndex === messageActions.editingMessageIndex}
           key={message.id}
           message={message}
@@ -307,12 +313,13 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
             await chatReplyGeneration.regenerate().catch(ignoreErrorShownByGenerationState);
           }}
           onSave={async (content) => {
+            setEditing((current) => current && recordSubmittedContent(current, content));
             await updateMessageMutation.mutateAsync({
               command: { content },
               messageIndex,
             });
           }}
-          onStartEdit={() => setEditing({ baseContent: message.content, messageIndex })}
+          onStartEdit={() => setEditing(startMessageEdit(messageIndex, message.content))}
           showReasoning={showReasoning}
           time={formatTime(message.createdAt)}
           who={message.role === 'user' ? session.userName : characterDisplay}

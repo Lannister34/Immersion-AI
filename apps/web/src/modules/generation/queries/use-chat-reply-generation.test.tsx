@@ -11,7 +11,7 @@ import { renderHookWithProviders } from '../../../test-support/render-with-provi
 import { type EventSourceStub, stubEventSource } from '../../../test-support/stub-event-source';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { disabledWorldNotes } from '../../../test-support/world-notes-fixture';
-import { chatSessionQueryKey, chatSessionQueryOptions } from '../../chats/queries/chat-session-query';
+import { chatSessionQueryKey, chatSessionQueryOptions } from '../../chats/data';
 import { chatReplyPromptPreviewQueryOptions } from './chat-reply-prompt-preview-query';
 import { chatGenerationJobsQueryKey } from './generation-jobs-query';
 import { useChatReplyGeneration } from './use-chat-reply-generation';
