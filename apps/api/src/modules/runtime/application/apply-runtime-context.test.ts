@@ -13,7 +13,7 @@ import { LlmProcessManager } from './llm-process-manager.js';
 const PORT = 59_999;
 const LAUNCH = { contextSize: 32_256, flashAttention: true, gpuLayers: 40, threads: 6 };
 
-describe('applyRuntimeContext over a server that will not stop', () => {
+describe('applyRuntimeContext tells a failed stop from a failed launch', () => {
   const dataRoot = useTemporaryDataRoot();
   let host: FakeLlamaServerHost;
   let runtimeProcess: LlmProcessManager;
@@ -55,7 +55,8 @@ describe('applyRuntimeContext over a server that will not stop', () => {
         previousContextSize: 32_256,
         reason: 'Не удалось остановить llama-server (процесс 900001)',
         requestedContextSize: 48_000,
-        rollbackFailure: 'Не удалось остановить llama-server (процесс 900001)',
+        rollback: { reason: 'Не удалось остановить llama-server (процесс 900001)', stage: 'stop' },
+        stage: 'stop',
       },
     });
     await vi.advanceTimersByTimeAsync(16_000);
@@ -67,7 +68,7 @@ describe('applyRuntimeContext over a server that will not stop', () => {
 
   it('brings the previous context back when the server gives in to the second stop', async () => {
     const applying = expect(applyRuntimeContext({ contextSize: 48_000 }, dependencies)).rejects.toMatchObject({
-      failure: { rollbackFailure: null },
+      failure: { rollback: null, stage: 'stop' },
     });
     await vi.advanceTimersByTimeAsync(7_000);
     host.allowKills(900_001);
@@ -76,5 +77,35 @@ describe('applyRuntimeContext over a server that will not stop', () => {
 
     expect(host.launches).toHaveLength(2);
     expect(runtimeProcess.getState()).toMatchObject({ launchConfig: LAUNCH, pid: 900_002, status: 'running' });
+  });
+
+  it('blames the launch when the new model crashes while loading, and says the old context is back', async () => {
+    host.allowKills(900_001);
+    const applying = expect(applyRuntimeContext({ contextSize: 48_000 }, dependencies)).rejects.toMatchObject({
+      failure: { reason: 'llama-server завершился с кодом 1', rollback: null, stage: 'launch' },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    host.exit(900_002, 1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await applying;
+
+    expect(runtimeProcess.getState()).toMatchObject({ launchConfig: LAUNCH, status: 'running' });
+  });
+
+  it('blames the launch when the new model never answers, though its process then survives the kill', async () => {
+    host.allowKills(900_001);
+    host.surviveKills(900_002);
+    host.setHealthy(PORT, false);
+    const applying = expect(applyRuntimeContext({ contextSize: 48_000 }, dependencies)).rejects.toMatchObject({
+      failure: {
+        reason: expect.stringContaining('Модель не загрузилась за 5 мин'),
+        rollback: { reason: 'Не удалось остановить llama-server (процесс 900002)', stage: 'stop' },
+        stage: 'launch',
+      },
+    });
+    await vi.advanceTimersByTimeAsync(330_000);
+    await applying;
+
+    expect(host.launches).toHaveLength(2);
   });
 });

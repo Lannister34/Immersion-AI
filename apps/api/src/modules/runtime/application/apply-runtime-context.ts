@@ -10,6 +10,7 @@ import {
   RuntimeContextApplyFailedError,
   RuntimeLaunchUnknownError,
   RuntimeNotRunningError,
+  type RuntimeRestartFailure,
 } from './runtime-errors.js';
 import type { GenerationActivity } from './runtime-ports.js';
 import type { RuntimeProcess, RuntimeStartConfig } from './runtime-process.js';
@@ -46,7 +47,7 @@ function describeError(error: unknown): string {
 
 type LaunchOutcome =
   | { kind: 'running' }
-  | { kind: 'failed'; reason: string }
+  | { kind: 'failed'; failure: RuntimeRestartFailure }
   | { kind: 'other'; status: RuntimeStatusSnapshot['status'] };
 
 function isOwnLaunch(state: RuntimeStatusSnapshot, launch: RuntimeStartConfig): boolean {
@@ -57,16 +58,23 @@ async function startAndSettle(
   launch: RuntimeStartConfig,
   runtimeProcess: ApplyRuntimeContextDependencies['runtimeProcess'],
 ): Promise<LaunchOutcome> {
+  const { pid: previousPid } = runtimeProcess.getState();
+
   try {
     await runtimeProcess.start(launch);
   } catch (error) {
-    return { kind: 'failed', reason: describeError(error) };
+    return { failure: { reason: describeError(error), stage: 'launch' }, kind: 'failed' };
   }
 
   const settled = await runtimeProcess.waitUntilSettled();
 
   if (settled.status === 'error') {
-    return { kind: 'failed', reason: settled.error ?? 'неизвестная ошибка' };
+    const isPreviousServerAlive = settled.pid !== null && settled.pid === previousPid;
+
+    return {
+      failure: { reason: settled.error ?? 'неизвестная ошибка', stage: isPreviousServerAlive ? 'stop' : 'launch' },
+      kind: 'failed',
+    };
   }
 
   return settled.status === 'running' && isOwnLaunch(settled, launch)
@@ -74,12 +82,12 @@ async function startAndSettle(
     : { kind: 'other', status: settled.status };
 }
 
-function describeRollback(outcome: LaunchOutcome): string | null {
+function toRollbackFailure(outcome: LaunchOutcome): RuntimeRestartFailure | null {
   if (outcome.kind === 'failed') {
-    return outcome.reason;
+    return outcome.failure;
   }
 
-  return outcome.kind === 'other' ? `сервер перешёл в состояние ${outcome.status}` : null;
+  return outcome.kind === 'other' ? { reason: `сервер перешёл в состояние ${outcome.status}`, stage: 'launch' } : null;
 }
 
 export async function applyRuntimeContext(
@@ -104,9 +112,9 @@ export async function applyRuntimeContext(
 
     throw new RuntimeContextApplyFailedError({
       previousContextSize: running.contextSize,
-      reason: outcome.reason,
+      ...outcome.failure,
       requestedContextSize: command.contextSize,
-      rollbackFailure: describeRollback(rollback),
+      rollback: toRollbackFailure(rollback),
     });
   }
 

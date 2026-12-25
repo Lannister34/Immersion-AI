@@ -215,6 +215,10 @@ export class LlmProcessManager implements RuntimeProcess {
       this.forgetEndedProcess(previous.status);
     }
 
+    if (current.status === 'idle') {
+      this.logFile.close();
+    }
+
     if (current.status === 'error' && (previous.status !== 'error' || previous.message !== current.message)) {
       this.logger.warn(
         { error: current.message, model: current.launch.modelName, pid: trackedPid(previous) },
@@ -233,7 +237,7 @@ export class LlmProcessManager implements RuntimeProcess {
     this.stopWatchingLiveness();
     this.processRecord.remove();
 
-    if (lastStatus === 'stopping' || lastStatus === 'error') {
+    if (lastStatus === 'error') {
       this.logFile.close();
     }
 

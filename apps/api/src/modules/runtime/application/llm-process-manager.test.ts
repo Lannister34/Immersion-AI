@@ -8,7 +8,7 @@ import { FakeLlamaServerHost } from '../../../test-support/fake-llama-server-hos
 import { useTemporaryDataRoot } from '../../../test-support/use-temporary-data-root.js';
 import { createRuntimeLogFile } from '../infrastructure/runtime-log-file.js';
 import { createRuntimeProcessRecordFile } from '../infrastructure/runtime-process-record-file.js';
-import type { RuntimeProcessRecordStore } from './llama-server-ports.js';
+import type { RuntimeLogFile, RuntimeProcessRecordStore } from './llama-server-ports.js';
 import { LlmProcessManager } from './llm-process-manager.js';
 import { RuntimeBinaryMissingError } from './runtime-errors.js';
 import type { RuntimeStartConfig } from './runtime-process.js';
@@ -33,17 +33,23 @@ describe('LlmProcessManager', () => {
     return path.join(path.dirname(dataRoot()), 'bin', 'llama-server');
   }
 
-  function createManager({ binaryFound = true }: { readonly binaryFound?: boolean } = {}): LlmProcessManager {
+  function createManager({
+    binaryFound = true,
+    logFile = createRuntimeLogFile({
+      filePath: path.join(dataRoot(), 'logs', 'llm-server.log'),
+      logger: logs.logger,
+    }),
+  }: {
+    readonly binaryFound?: boolean;
+    readonly logFile?: RuntimeLogFile;
+  } = {}): LlmProcessManager {
     const projectRoot = path.dirname(dataRoot());
     const manager = new LlmProcessManager({
       binaryLocator: {
         locate: () => (binaryFound ? { executablePath: executablePath(), runtimeRoot: projectRoot } : null),
       },
       host,
-      logFile: createRuntimeLogFile({
-        filePath: path.join(dataRoot(), 'logs', 'llm-server.log'),
-        logger: logs.logger,
-      }),
+      logFile,
       logger: logs.logger,
       processRecord,
       projectRoot,
@@ -813,6 +819,18 @@ describe('LlmProcessManager', () => {
     expect(host.terminations).toEqual([firstPid]);
     expect(host.forcedKills).toEqual([]);
     expect(host.kills).toEqual([]);
+  });
+
+  it('closes the log of a crashed server once the user stops it, not leaving it open until the next launch', async () => {
+    const close = vi.fn();
+    const manager = createManager({ logFile: { close, open: vi.fn(), readTail: () => [], write: vi.fn() } });
+    await manager.start(config);
+    host.exit(launchedPid(), 1);
+    expect(close).not.toHaveBeenCalled();
+
+    await manager.stop();
+
+    expect(close).toHaveBeenCalled();
   });
 
   it('returns to idle without the previous crash after stop', async () => {
