@@ -2,7 +2,7 @@ import type { SettingsProfile } from '@immersion/contracts/settings';
 
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { createIgnoredFieldLog, type IgnoredFieldLog } from '../../../platform/storage/ignored-field-log.js';
-import type { ProfileSettingsStore } from '../application/profile-settings-store.js';
+import type { ProfileSettingsStore, ProfileWriteGuard } from '../application/profile-settings-store.js';
 import type { UserSettingsDocument, UserSettingsRecord } from '../application/user-settings-document.js';
 import { decodeProfileSettings, encodeProfileSettings } from './stored-profile-settings.js';
 
@@ -27,8 +27,14 @@ export class ProfileSettingsRepository implements ProfileSettingsStore {
     return this.decode(this.document.read());
   }
 
-  async replace(profile: SettingsProfile): Promise<SettingsProfile> {
-    return this.decode(await this.document.update((stored) => encodeProfileSettings(profile, stored)));
+  async replace(profile: SettingsProfile, guard: ProfileWriteGuard): Promise<SettingsProfile> {
+    const written = await this.document.update((stored) => {
+      guard.assertWritable(decodeProfileSettings(stored).profile);
+
+      return encodeProfileSettings(profile, stored);
+    });
+
+    return this.decode(written);
   }
 
   decode(document: UserSettingsRecord): SettingsProfile {

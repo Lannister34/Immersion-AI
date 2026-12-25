@@ -6,11 +6,13 @@ import type {
 } from '@immersion/contracts/generation';
 import type { ResponseLanguage, SettingsOverviewResponse } from '@immersion/contracts/settings';
 import type { ReplyChannel } from '@immersion/domain/generation';
+import { InvalidPromptTemplateError } from '@immersion/domain/prompting';
 
 import type { Clock } from '../../../platform/clock/clock.js';
 import { ChatTranscriptChangedError, transcriptPreconditionOf } from '../../chats/index.js';
 import {
   type ChatReplyGenerationPlan,
+  describeInvalidPromptTemplate,
   InvalidChatGenerationSettingsResolutionError,
   type TokenCounter,
 } from '../../prompting/index.js';
@@ -91,6 +93,12 @@ function mapChatReplyGenerationError(error: unknown, session: ChatSessionDto): u
 
   if (error instanceof InvalidChatGenerationSettingsResolutionError) {
     return new ChatReplyGenerationFailedError(409, 'invalid_chat_generation_settings', error.message, session);
+  }
+
+  if (error instanceof InvalidPromptTemplateError) {
+    const message = describeInvalidPromptTemplate(error);
+
+    return new ChatReplyGenerationFailedError(422, 'invalid_prompt_template', message, session, error.message);
   }
 
   if (error instanceof PromptExceedsContextError) {

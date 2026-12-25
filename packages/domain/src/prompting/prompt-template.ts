@@ -1,3 +1,5 @@
+import { excerptAroundToken } from './excerpt-around-token.js';
+import { type PromptTemplateDefect, PromptTemplateParseError } from './prompt-template-parse-error.js';
 import { type PromptVariableKey, resolvePromptVariableKey } from './prompt-variable-registry.js';
 
 export interface PromptTextNode {
@@ -24,17 +26,16 @@ export interface ParsedPromptTemplate {
   nodes: PromptTemplateNode[];
 }
 
+interface PromptTemplateToken {
+  start: number;
+  text: string;
+}
+
 interface PromptConditionalFrame {
   children: PromptTemplateNode[];
   condition: string;
   nodes: PromptTemplateNode[];
-}
-
-export class PromptTemplateParseError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'PromptTemplateParseError';
-  }
+  opening: PromptTemplateToken | null;
 }
 
 export function normalizePromptWhitespace(value: string): string {
@@ -52,14 +53,18 @@ function pushText(nodes: PromptTemplateNode[], value: string) {
   });
 }
 
-function parseToken(token: string, stack: PromptConditionalFrame[]) {
+function parseErrorAt(template: string, defect: PromptTemplateDefect, token: PromptTemplateToken) {
+  return new PromptTemplateParseError(defect, excerptAroundToken(template, token.start, token.text.length));
+}
+
+function parseToken(template: string, token: PromptTemplateToken, stack: PromptConditionalFrame[]) {
   const currentFrame = stack[stack.length - 1]!;
   const currentNodes = currentFrame.nodes;
-  const content = token.slice(2, -2).trim();
+  const content = token.text.slice(2, -2).trim();
 
   if (content === '/if') {
     if (stack.length === 1) {
-      throw new PromptTemplateParseError('Unexpected {{/if}} without a matching {{#if ...}} block.');
+      throw parseErrorAt(template, 'stray-condition-end', token);
     }
 
     const frame = stack.pop()!;
@@ -77,18 +82,15 @@ function parseToken(token: string, stack: PromptConditionalFrame[]) {
   if (content.startsWith('#if ')) {
     const condition = content.slice(4).trim();
 
-    if (!condition) {
-      throw new PromptTemplateParseError('Conditional block is missing a variable name.');
-    }
-
     if (stack.length > 1) {
-      throw new PromptTemplateParseError('Nested {{#if ...}} blocks are not supported in the current template engine.');
+      throw parseErrorAt(template, 'nested-condition', token);
     }
 
     stack.push({
       condition,
       children: [],
       nodes: [],
+      opening: token,
     });
     stack[stack.length - 1]!.nodes = stack[stack.length - 1]!.children;
     return;
@@ -106,6 +108,7 @@ export function parsePromptTemplate(template: string): ParsedPromptTemplate {
     condition: '__root__',
     children: [],
     nodes: [],
+    opening: null,
   };
   rootFrame.nodes = rootFrame.children;
   const stack: PromptConditionalFrame[] = [rootFrame];
@@ -118,16 +121,16 @@ export function parsePromptTemplate(template: string): ParsedPromptTemplate {
     const currentNodes = stack[stack.length - 1]!.nodes;
 
     pushText(currentNodes, template.slice(cursor, index));
-    parseToken(token, stack);
+    parseToken(template, { start: index, text: token }, stack);
     cursor = index + token.length;
   }
 
   pushText(stack[stack.length - 1]!.nodes, template.slice(cursor));
 
-  if (stack.length > 1) {
-    const danglingCondition = stack[stack.length - 1]!.condition;
+  const unclosed = stack[stack.length - 1]!.opening;
 
-    throw new PromptTemplateParseError(`Unclosed {{#if ${danglingCondition}}} block.`);
+  if (unclosed) {
+    throw parseErrorAt(template, 'unclosed-condition', unclosed);
   }
 
   return {

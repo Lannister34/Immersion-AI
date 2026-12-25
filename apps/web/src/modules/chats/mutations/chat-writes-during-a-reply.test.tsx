@@ -11,7 +11,11 @@ import { type EventSourceStub, stubEventSource } from '../../../test-support/stu
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { useChatReplyGeneration } from '../../generation';
 import { chatSessionQueryOptions } from '../queries/chat-session-query';
-import { useUpdateChatGenerationSettings } from './use-update-chat-generation-settings';
+import { toGenerationSettingsDraft } from '../view-models/generation-settings-draft';
+import {
+  type ChatGenerationSettingsSave,
+  useUpdateChatGenerationSettings,
+} from './use-update-chat-generation-settings';
 import { useUpdateChatTitle } from './use-update-chat-title';
 
 const CHAT_ID = 'chat-1';
@@ -22,6 +26,13 @@ const WITH_REPLY = [...TRANSCRIPT, 'Там горит свет'];
 const SETTINGS: ChatGenerationSettingsDto = {
   ...buildChatSession(CHAT_ID, []).generationSettings,
   additionalInstructions: 'Пиши короче',
+};
+const SETTINGS_SAVE: ChatGenerationSettingsSave = {
+  command: SETTINGS,
+  edit: {
+    base: toGenerationSettingsDraft(buildChatSession(CHAT_ID, []).generationSettings),
+    draft: toGenerationSettingsDraft(SETTINGS),
+  },
 };
 
 interface ReplyServer {
@@ -84,7 +95,7 @@ describe('a chat write that settles around a streaming reply', () => {
     const server = serveReply();
     const { messages, result } = await renderStreamingChat(eventSources);
 
-    act(() => result.current.saveSettings.mutate(SETTINGS));
+    act(() => result.current.saveSettings.mutate(SETTINGS_SAVE));
     act(() => server.answerWrite(Response.json({ ...server.session, generationSettings: SETTINGS })));
     await waitFor(() => expect(result.current.saveSettings.isSuccess).toBe(true));
 
@@ -104,7 +115,7 @@ describe('a chat write that settles around a streaming reply', () => {
     const { messages, result } = await renderStreamingChat(eventSources);
     const beforeReply = { ...server.session, generationSettings: SETTINGS };
 
-    act(() => result.current.saveSettings.mutate(SETTINGS));
+    act(() => result.current.saveSettings.mutate(SETTINGS_SAVE));
     server.isSessionReadHeld = true;
     finishReply(server, eventSources);
     await waitFor(() => expect(messages()).toEqual(WITH_REPLY));

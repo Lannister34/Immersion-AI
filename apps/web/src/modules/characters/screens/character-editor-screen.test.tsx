@@ -166,6 +166,27 @@ describe('CharacterEditorScreen drafts', () => {
   });
 });
 
+describe('CharacterEditorScreen refused save', () => {
+  it('names the malformed field and keeps what was typed', async () => {
+    const message = 'Ошибка в поле «Первая фраза» карточки персонажа: блок {{#if …}} не закрыт — добавьте {{/if}}.';
+    stubFetch().mockImplementation((_input, init) =>
+      init?.method === 'POST'
+        ? Promise.resolve(Response.json({ code: 'invalid_prompt_template', message }, { status: 422 }))
+        : new Promise<Response>(() => {}),
+    );
+    const store = createEditorDraftStore();
+    await openNewCharacter(store);
+    type('Имя *', 'Шкипер');
+    type('Первая фраза', 'Эй, {{#if user}}на борту!');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
+
+    expect(await screen.findByText(message)).toBeDefined();
+    expect(field('Первая фраза').value).toBe('Эй, {{#if user}}на борту!');
+    expect(store.read('character', null)).not.toBeNull();
+  });
+});
+
 describe('CharacterEditorScreen chat start', () => {
   function refuseChatStart(readEntity: () => Response): unknown[] {
     const commands: unknown[] = [];

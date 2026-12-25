@@ -1,9 +1,8 @@
 import type { ChatGenerationSettingsDto } from '@immersion/contracts/chats';
 import { describe, expect, it } from 'vitest';
 
-import type { GenerationSettingsDraft } from '../mutations/use-auto-saved-generation-settings';
 import { isContextDraftSaved } from './context-draft-saved';
-import { toSamplingDraft } from './sampling-overrides';
+import { toGenerationSettingsDraft } from './generation-settings-draft';
 
 const SAVED: ChatGenerationSettingsDto = {
   additionalInstructions: null,
@@ -24,23 +23,13 @@ const SAVED: ChatGenerationSettingsDto = {
   systemPromptOrigin: null,
 };
 
-function draftOf(settings: ChatGenerationSettingsDto): GenerationSettingsDraft {
-  return {
-    additionalInstructions: settings.additionalInstructions ?? '',
-    samplerPresetId: settings.samplerPresetId ?? '',
-    sampling: toSamplingDraft(settings.sampling),
-    systemPrompt: settings.systemPrompt ?? '',
-    systemPromptOrigin: settings.systemPromptOrigin,
-  };
-}
-
 describe('isContextDraftSaved', () => {
   it('holds while the edited context and preset are the saved ones', () => {
-    expect(isContextDraftSaved(draftOf(SAVED), SAVED)).toBe(true);
+    expect(isContextDraftSaved(toGenerationSettingsDraft(SAVED), SAVED)).toBe(true);
   });
 
   it('fails while an edited context, a cleared override or another preset is not saved yet', () => {
-    const draft = draftOf(SAVED);
+    const draft = toGenerationSettingsDraft(SAVED);
 
     expect(isContextDraftSaved({ ...draft, sampling: { ...draft.sampling, maxContextLength: '64000' } }, SAVED)).toBe(
       false,

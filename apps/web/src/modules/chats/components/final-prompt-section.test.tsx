@@ -2,11 +2,8 @@ import type { ChatSystemPromptOriginDto } from '@immersion/contracts/chats';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  type AutoSavedGenerationSettings,
-  type GenerationSettingsDraft,
-  INHERIT_PRESET_VALUE,
-} from '../mutations/use-auto-saved-generation-settings';
+import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
+import { type GenerationSettingsDraft, INHERIT_PRESET_VALUE } from '../view-models/generation-settings-draft';
 import { createEmptySamplingDraft } from '../view-models/sampling-overrides';
 import { FinalPromptSection } from './final-prompt-section';
 

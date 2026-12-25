@@ -1,6 +1,5 @@
 import type { ChatMessageAttachmentDto } from '@immersion/contracts/chats';
 import { useMutation } from '@tanstack/react-query';
-import { useCallback, useSyncExternalStore } from 'react';
 
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { readImageUpload } from '../../../shared/lib/read-image-upload';
@@ -18,6 +17,7 @@ import {
   restoreFailedChatDraftSend,
   setChatDraftText,
 } from '../drafts/chat-draft';
+import { useChatDraftState } from '../drafts/use-chat-draft-state';
 import { useChatDraftStore } from '../drafts/use-chat-draft-store';
 import { findAttachmentRefusal } from '../view-models/attachment-refusal';
 
@@ -34,9 +34,7 @@ export interface ChatDraft extends ChatDraftState {
 
 export function useChatDraft(chatId: string): ChatDraft {
   const store = useChatDraftStore();
-  const subscribe = useCallback((listener: () => void) => store.subscribe(chatId, listener), [chatId, store]);
-  const read = useCallback(() => store.read(chatId), [chatId, store]);
-  const state = useSyncExternalStore(subscribe, read);
+  const state = useChatDraftState(chatId);
 
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {

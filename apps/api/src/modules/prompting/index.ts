@@ -1,4 +1,5 @@
 export type { ChatReplyPromptMessage } from './application/build-chat-reply-prompt.js';
+export { describeInvalidPromptTemplate } from './application/describe-invalid-prompt-template.js';
 export type { ChatPromptContext } from './application/load-chat-prompt-context.js';
 export type { GenerationSettingsSource } from './application/prompting-ports.js';
 export { toProviderSampling } from './application/provider-sampling.js';

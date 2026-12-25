@@ -41,6 +41,8 @@ class BookNotFoundError extends Error {}
 
 class CatalogUnavailableError extends Error {}
 
+class ReaderNoteRefusedError extends Error {}
+
 class BookReservedError extends Error {
   constructor(readonly reader: string) {
     super(`Book reserved by ${reader}`);
@@ -60,6 +62,10 @@ const shelfProblems = createProblemTable(
   platformProblems,
   problemFor(BookNotFoundError, () => problem(404, 'book_not_found', 'Книга не найдена.')),
   problemFor(CatalogUnavailableError, () => problem(502, 'catalog_unavailable', 'Каталог недоступен.')),
+  problemFor(ReaderNoteRefusedError, (error) => ({
+    ...problem(422, 'reader_note_refused', `Заметка не сохранена: ${error.message}`),
+    loggedMessage: 'Reader note refused.',
+  })),
   problemFor(BookReservedError, (error) =>
     contractProblem(409, BookReservedProblemSchema, {
       code: 'book_reserved',
@@ -92,6 +98,9 @@ function registerBookRoutes(books: FastifyInstance): void {
   });
   books.get('/catalog', async () => {
     throw new CatalogUnavailableError('catalog timed out');
+  });
+  books.get('/note', async () => {
+    throw new ReaderNoteRefusedError('личное');
   });
   books.get('/reserved', async () => {
     throw new BookReservedError('Мария');
@@ -238,6 +247,18 @@ describe('installProblemHandler', () => {
     expect(linesWithCode(logs, 'validation_error')).toEqual([
       expect.objectContaining({ level: 'info', message: 'Год должен быть целым.', statusCode: 400 }),
     ]);
+  });
+
+  it('logs the wording made for the log when the answer quotes the text of the reader', async () => {
+    const { app, logs } = buildShelfApp();
+
+    const response = await app.inject({ method: 'GET', url: '/books/note' });
+
+    expect(response.json()).toEqual({ code: 'reader_note_refused', message: 'Заметка не сохранена: личное' });
+    expect(linesWithCode(logs, 'reader_note_refused')).toEqual([
+      expect.objectContaining({ level: 'info', message: 'Reader note refused.', statusCode: 422 }),
+    ]);
+    expect(JSON.stringify(logs.lines)).not.toContain('личное');
   });
 
   it('logs an unmapped error at error with the error and the request id', async () => {

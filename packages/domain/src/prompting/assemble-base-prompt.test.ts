@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { assembleBasePrompt } from './assemble-base-prompt.js';
-import { buildPromptInputSnapshot } from './prompt-input-snapshot.js';
-import { PromptTemplateParseError } from './prompt-template.js';
+import { InvalidPromptTemplateError, type PromptTemplateField } from './invalid-prompt-template-error.js';
+import { type BuildPromptInputSnapshotInput, buildPromptInputSnapshot } from './prompt-input-snapshot.js';
+import { PromptTemplateParseError } from './prompt-template-parse-error.js';
+
+const MALFORMED = '{{#if user}}broken';
+
+const CHARACTER = { description: null, mesExample: null, name: 'Morgan', personality: null, systemPrompt: null };
 
 describe('assemble base prompt', () => {
   it('prefers chat overrides and returns the normalized assembled prompt', () => {
@@ -150,18 +155,25 @@ describe('assemble base prompt', () => {
     expect(result.diagnostics.unresolvedVariables).toEqual(['future.variable']);
   });
 
-  it('throws when the selected template is structurally invalid', () => {
+  it.each<[PromptTemplateField, Partial<BuildPromptInputSnapshotInput>]>([
+    ['chat-system-prompt', { chatSystemPrompt: MALFORMED }],
+    ['character-system-prompt', { character: { ...CHARACTER, systemPrompt: MALFORMED } }],
+    ['profile-system-prompt', { settings: { defaultSystemPromptTemplate: 'x', systemPromptTemplate: MALFORMED } }],
+  ])('names %s when the selected template is malformed', (field, source) => {
     const snapshot = buildPromptInputSnapshot({
-      chatSystemPrompt: '{{#if user}}broken',
-      settings: {
-        defaultSystemPromptTemplate: 'DEFAULT_PROMPT',
-      },
-      user: {
-        name: 'Alex',
-      },
+      settings: { defaultSystemPromptTemplate: 'DEFAULT_PROMPT' },
+      user: { name: 'Alex' },
+      ...source,
     });
 
-    expect(() => assembleBasePrompt(snapshot)).toThrowError(PromptTemplateParseError);
+    expect(() => assembleBasePrompt(snapshot)).toThrow(InvalidPromptTemplateError);
+    expect(() => assembleBasePrompt(snapshot)).toThrow(expect.objectContaining({ field }));
+  });
+
+  it('blames no field of the user when the built-in template is malformed', () => {
+    const snapshot = buildPromptInputSnapshot({ settings: { defaultSystemPromptTemplate: MALFORMED }, user: {} });
+
+    expect(() => assembleBasePrompt(snapshot)).toThrow(PromptTemplateParseError);
   });
 
   it('freezes the assembled result graph', () => {

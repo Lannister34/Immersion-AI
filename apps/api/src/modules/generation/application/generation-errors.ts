@@ -113,6 +113,7 @@ export class ChatReplyGenerationFailedError extends Error {
     readonly code: ApiProblem['code'],
     message: string,
     session: ChatSessionDto,
+    readonly loggedMessage?: string,
   ) {
     super(message);
     this.name = 'ChatReplyGenerationFailedError';
