@@ -79,6 +79,43 @@
   color: var(--text-1);
 }
 
+.rp__title {
+  font-size: var(--fz-md);
+}
+
+.rp__content {
+  padding: 14px;
+}
+
+.rp__section {
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+.rp__section-title {
+  font-size: var(--fz-sm);
+  font-weight: 600;
+}
+
+.rp__help {
+  margin: 0;
+  font-size: var(--fz-2xs);
+  line-height: 1.5;
+}
+
+.rp__note {
+  font-size: var(--fz-2xs);
+}
+
+.rp__actions {
+  flex-wrap: wrap;
+}
+
+.rp__confirm {
+  border-radius: 8px;
+  font-size: var(--fz-2xs);
+}
+
 @media (max-width: 767px) {
   .rp {
     position: fixed;

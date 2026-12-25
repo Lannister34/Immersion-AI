@@ -10,6 +10,33 @@
   min-height: 240px;
 }
 
+.context-tab__unused-note {
+  color: var(--warn);
+  font-size: var(--fz-2xs);
+}
+
+.context-tab__override {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: var(--fz-2xs);
+  line-height: 1.5;
+}
+
+.context-tab__override-text {
+  flex: 1;
+}
+
+.context-tab__override-reset {
+  flex: none;
+}
+
+.context-tab__field-title {
+  font-size: var(--fz-xs);
+  font-weight: 600;
+}
+
 @media (max-width: 767px) {
   .context-tab__instructions,
   .context-tab__final-prompt {

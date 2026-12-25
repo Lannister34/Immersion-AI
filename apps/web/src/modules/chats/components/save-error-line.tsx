@@ -7,5 +7,5 @@ export function SaveErrorLine({ saveError }: SaveErrorLineProps) {
     return null;
   }
 
-  return <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-2xs)' }}>{saveError}</div>;
+  return <div className="error-line error-line--small">{saveError}</div>;
 }

@@ -21,18 +21,14 @@ export function ChatListRow({ chat }: ChatListRowProps) {
     <div className="chat-row">
       <Link
         aria-label={`Открыть чат: ${displayName}`}
+        className="chat-row__link"
         params={{ chatId: chat.id }}
-        style={{ position: 'absolute', inset: 0, zIndex: 1, cursor: 'pointer' }}
         to="/chat/$chatId"
       />
       <Avatar name={displayName} size={36} url={chat.characterAvatarUrl} />
       <div className="chat-row__title">
-        <strong className="truncate" style={{ display: 'block', fontSize: 'var(--fz-md)' }}>
-          {displayName}
-        </strong>
-        <div className="muted truncate mt-4" style={{ fontSize: 'var(--fz-xs)' }}>
-          {subline}
-        </div>
+        <strong className="truncate chat-row__name">{displayName}</strong>
+        <div className="muted truncate mt-4 chat-row__subline">{subline}</div>
       </div>
       <div className="muted truncate chat-row__preview">{preview}</div>
       <div className="muted mono tnum chat-row__time">{formatRelative(chat.updatedAt)}</div>

@@ -406,23 +406,20 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
                   {!isStreaming ? (
                     <>
                       <button
-                        className="btn"
+                        className="btn mt-12"
                         disabled={generateFirstMessageMutation.isPending || generationAvailability.isBlocked}
                         onClick={() => {
                           if (!generateFirstMessageMutation.isPending) {
                             generateFirstMessageMutation.mutate();
                           }
                         }}
-                        style={{ marginTop: 12 }}
                         type="button"
                       >
                         <SparkleIcon size={14} />{' '}
                         {generateFirstMessageMutation.isPending ? 'Генерируем…' : 'Сгенерировать первое сообщение'}
                       </button>
                       {generateFirstMessageErrorMessage ? (
-                        <p style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)', marginTop: 8 }}>
-                          {generateFirstMessageErrorMessage}
-                        </p>
+                        <p className="empty__error">{generateFirstMessageErrorMessage}</p>
                       ) : null}
                     </>
                   ) : null}
@@ -450,21 +447,8 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
             <div className="chat-screen__dock-column">
               {generationErrorMessage ? <ErrorBanner tone="soft">{generationErrorMessage}</ErrorBanner> : null}
               {messageActions.isEditStale ? (
-                <div
-                  className="card"
-                  role="alert"
-                  style={{
-                    alignItems: 'center',
-                    display: 'flex',
-                    gap: 8,
-                    padding: '8px 12px',
-                    marginBottom: 8,
-                    fontSize: 'var(--fz-sm)',
-                  }}
-                >
-                  <span className="muted" style={{ marginRight: 'auto' }}>
-                    Сообщение изменилось, правка не сохранена
-                  </span>
+                <div className="card row gap-8 chat-screen__stale-edit" role="alert">
+                  <span className="muted chat-screen__stale-edit-text">Сообщение изменилось, правка не сохранена</span>
                   <button className="btn btn--xs btn--ghost-bordered" onClick={() => setEditing(null)} type="button">
                     Закрыть
                   </button>

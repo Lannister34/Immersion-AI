@@ -55,28 +55,15 @@ export function SaveAsPresetForm({ baselinePresetName, effectiveSampling, form }
   };
 
   if (savedName) {
-    return (
-      <div
-        style={{
-          background: 'var(--ok-soft)',
-          borderRadius: 8,
-          color: 'var(--ok)',
-          fontSize: 'var(--fz-xs)',
-          padding: '8px 10px',
-        }}
-      >
-        Предустановка сохранена — чат снова наследует значения
-      </div>
-    );
+    return <div className="model-tab__preset-saved">Предустановка сохранена — чат снова наследует значения</div>;
   }
 
   if (!isOpen) {
     return (
       <button
-        className="btn btn--xs btn--ghost-bordered"
+        className="btn btn--xs btn--ghost-bordered model-tab__save-preset"
         disabled={!effectiveSampling}
         onClick={open}
-        style={{ justifyContent: 'center' }}
         type="button"
       >
         <SaveIcon size={13} /> Сохранить изменения как предустановку
@@ -85,17 +72,9 @@ export function SaveAsPresetForm({ baselinePresetName, effectiveSampling, form }
   }
 
   return (
-    <div
-      className="col gap-8"
-      style={{
-        background: 'var(--surface)',
-        border: '1px solid var(--hairline-strong)',
-        borderRadius: 8,
-        padding: 10,
-      }}
-    >
+    <div className="col gap-8 model-tab__preset-form">
       <label className="col gap-4" htmlFor="chat-new-preset-name">
-        <span style={{ color: 'var(--muted)', fontSize: 'var(--fz-xs)' }}>Название новой предустановки</span>
+        <span className="muted model-tab__preset-form-label">Название новой предустановки</span>
         <input
           autoComplete="off"
           autoFocus
@@ -115,12 +94,12 @@ export function SaveAsPresetForm({ baselinePresetName, effectiveSampling, form }
           value={name}
         />
       </label>
-      <p className="muted" style={{ fontSize: 'var(--fz-2xs)', lineHeight: 1.5, margin: 0 }}>
+      <p className="muted rp__help">
         Сохранит текущие значения как отдельную предустановку в настройках. Изменения чата станут её частью — сам чат
         вернётся к «из предустановки».
       </p>
       {createPreset.error ? (
-        <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-2xs)' }}>
+        <div className="error-line error-line--small">
           {getApiErrorMessage(createPreset.error, 'Не удалось сохранить предустановку.')}
         </div>
       ) : null}

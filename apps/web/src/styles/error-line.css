@@ -1,0 +1,8 @@
+.error-line {
+  color: var(--danger);
+  font-size: var(--fz-xs);
+}
+
+.error-line--small {
+  font-size: var(--fz-2xs);
+}

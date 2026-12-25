@@ -5,7 +5,7 @@ const CUT_OFF_REPLY_HINT =
 
 export function CutOffReplyMark() {
   return (
-    <span className="pill pill--warn" role="note" style={{ alignSelf: 'flex-start' }} title={CUT_OFF_REPLY_HINT}>
+    <span className="pill pill--warn bubble-row__cut-off" role="note" title={CUT_OFF_REPLY_HINT}>
       {CUT_OFF_REPLY_TEXT}
     </span>
   );

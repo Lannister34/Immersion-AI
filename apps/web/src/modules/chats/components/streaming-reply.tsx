@@ -47,18 +47,18 @@ export function StreamingReply({
   }, [startedAt]);
 
   return (
-    <div className="bubble-row" style={{ alignItems: 'flex-start', display: 'flex', gap: 10 }}>
+    <div className="bubble-row bubble-row--streaming">
       <Avatar name={who} size={36} url={avatarUrl} />
-      <div style={{ minWidth: 0 }}>
-        <div className="muted row gap-6" style={{ alignItems: 'center', fontSize: 'var(--fz-xs)', marginBottom: 4 }}>
-          <span className="dot" style={{ background: 'var(--accent)', height: 6, width: 6 }} />
+      <div className="bubble-row__stream">
+        <div className="muted row gap-6 bubble-row__typing">
+          <span className="dot dot--typing" />
           <span>{who} печатает…</span>
           <span className="mono tnum">{formatElapsed(elapsedSeconds)}</span>
         </div>
         {showReasoning && reasoning.length > 0 ? <ReasoningBlock defaultOpen text={reasoning} /> : null}
         {text.length > 0 ? <div className="bubble">{renderMessageContent(text, formatting)}</div> : null}
         {isStreamLost ? (
-          <p className="muted" role="status" style={{ fontSize: 'var(--fz-xs)', margin: '4px 0 0' }}>
+          <p className="muted bubble-row__stream-lost" role="status">
             Связь с потоком ответа потеряна — ответ появится после завершения.
           </p>
         ) : null}

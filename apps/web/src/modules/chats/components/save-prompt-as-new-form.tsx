@@ -20,7 +20,7 @@ export function SavePromptAsNewForm({ defaultName, isPending, onCancel, onSave }
         if (trimmed.length > 0) onSave(trimmed);
       }}
     >
-      <label className="muted" htmlFor="chat-system-prompt-new-name" style={{ fontSize: 'var(--fz-2xs)' }}>
+      <label className="muted rp__note" htmlFor="chat-system-prompt-new-name">
         Имя нового промпта в библиотеке
       </label>
       <input
@@ -31,7 +31,7 @@ export function SavePromptAsNewForm({ defaultName, isPending, onCancel, onSave }
         onChange={(event) => setName(event.currentTarget.value)}
         value={name}
       />
-      <div className="row gap-6" style={{ flexWrap: 'wrap' }}>
+      <div className="row gap-6 rp__actions">
         <button className="btn btn--xs btn--primary" disabled={isPending || trimmed.length === 0} type="submit">
           {isPending ? 'Сохраняем…' : 'Сохранить'}
         </button>

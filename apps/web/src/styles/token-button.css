@@ -22,6 +22,10 @@
   transform: rotate(180deg);
 }
 
+.tokenbtn__label {
+  font-size: var(--fz-2xs);
+}
+
 .chat-stats {
   position: absolute;
   top: 58px;
@@ -33,6 +37,19 @@
   border-radius: var(--r-md);
   background: var(--surface);
   box-shadow: var(--shadow-2);
+}
+
+.chat-stats__row {
+  font-size: var(--fz-xs);
+}
+
+.chat-stats__divider {
+  margin: 2px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.chat-stats__long-value {
+  margin-left: 8px;
 }
 
 @media (max-width: 767px) {

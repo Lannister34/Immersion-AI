@@ -121,16 +121,16 @@ export function ContextMeter({ stats }: ContextMeterProps) {
         type="button"
       >
         <span>
-          <span className="between" style={{ fontSize: 'var(--fz-2xs)' }}>
+          <span className="between tokenbtn__label">
             <span className="muted">Контекст</span>
             <span className="mono tnum muted">
               {formatContextEstimate(stats)} · {percent}%
             </span>
           </span>
-          <span className="tokenbar__track" style={{ display: 'block', marginTop: 4 }}>
+          <span className="tokenbar__track mt-4">
             <span
               className={isWarning ? 'tokenbar__fill tokenbar__fill--warn' : 'tokenbar__fill'}
-              style={{ display: 'block', width: `${percent}%` }}
+              style={{ width: `${percent}%` }}
             />
           </span>
           {stats.onlyLastMessageFits ? <OnlyLastMessageBadge /> : null}
@@ -147,18 +147,16 @@ export function ContextMeter({ stats }: ContextMeterProps) {
       {isOpen ? (
         <div className="chat-stats col gap-6">
           {rows.map(([label, value]) => (
-            <div className="between" key={label} style={{ fontSize: 'var(--fz-xs)' }}>
+            <div className="between chat-stats__row" key={label}>
               <span className="muted">{label}</span>
               <span className="mono tnum">{value}</span>
             </div>
           ))}
-          <div style={{ borderTop: '1px solid var(--hairline)', margin: '2px 0' }} />
+          <div className="chat-stats__divider" />
           {tailRows.map(([label, value]) => (
-            <div className="between" key={label} style={{ fontSize: 'var(--fz-xs)' }}>
+            <div className="between chat-stats__row" key={label}>
               <span className="muted">{label}</span>
-              <span className="mono tnum truncate" style={{ marginLeft: 8 }}>
-                {value}
-              </span>
+              <span className="mono tnum truncate chat-stats__long-value">{value}</span>
             </div>
           ))}
         </div>

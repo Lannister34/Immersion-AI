@@ -29,22 +29,16 @@ export interface BubbleMessageProps {
 
 interface SpeakerLook {
   bubbleClassName: string;
-  errorAlign: 'left' | 'right';
-  headingJustify: 'flex-end' | 'flex-start';
   rowClassName: string;
 }
 
 const SPEAKER_LOOKS: Record<Exclude<ChatMessageRole, 'system'>, SpeakerLook> = {
   assistant: {
     bubbleClassName: 'bubble',
-    errorAlign: 'left',
-    headingJustify: 'flex-start',
     rowClassName: 'bubble-row',
   },
   user: {
     bubbleClassName: 'bubble bubble--user',
-    errorAlign: 'right',
-    headingJustify: 'flex-end',
     rowClassName: 'bubble-row bubble-row--user',
   },
 };
@@ -88,18 +82,13 @@ export function BubbleMessage({
   return (
     <div className={look.rowClassName} data-actions={isActionsPinned ? 'pinned' : 'auto'}>
       {message.role === 'user' ? (
-        <div className="avatar avatar--36" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-          {avatarInitial(who)}
-        </div>
+        <div className="avatar avatar--36 avatar--user">{avatarInitial(who)}</div>
       ) : (
         <Avatar name={who} size={36} url={characterAvatarUrl} />
       )}
       <div className={isEditing ? 'bubble-row__body bubble-row__body--editing' : 'bubble-row__body'}>
-        <div
-          className="row gap-8"
-          style={{ justifyContent: look.headingJustify, fontSize: 'var(--fz-xs)', color: 'var(--muted)' }}
-        >
-          <strong style={{ color: 'var(--text)' }}>{who}</strong>
+        <div className="muted row gap-8 bubble-row__heading">
+          <strong className="bubble-row__speaker">{who}</strong>
           <span className="mono">{time}</span>
         </div>
         {isEditing ? (
@@ -136,11 +125,7 @@ export function BubbleMessage({
             />
           </>
         )}
-        {actionError ? (
-          <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-2xs)', textAlign: look.errorAlign }}>
-            {actionError}
-          </div>
-        ) : null}
+        {actionError ? <div className="error-line error-line--small bubble-row__error">{actionError}</div> : null}
       </div>
     </div>
   );

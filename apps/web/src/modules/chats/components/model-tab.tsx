@@ -56,8 +56,8 @@ function ReplyLimitControls({ contextLength, inheritedLimit, onChange, row }: Re
   const restoredLimit = typeof inheritedLimit === 'number' ? '' : String(DEFAULT_REPLY_TOKEN_LIMIT);
 
   return (
-    <div className="col gap-4" style={{ padding: '0 0 8px' }}>
-      <label className="row gap-6" style={{ alignItems: 'center', fontSize: 'var(--fz-xs)' }}>
+    <div className="col gap-4 model-tab__reply-limit">
+      <label className="row gap-6 model-tab__unlimited">
         <input
           checked={row.isUnlimited}
           onChange={(event) => {
@@ -68,7 +68,7 @@ function ReplyLimitControls({ contextLength, inheritedLimit, onChange, row }: Re
         Без лимита
       </label>
       {hint ? (
-        <span className="rp-param__hint" style={hint.tone === 'warn' ? { color: 'var(--warn)' } : undefined}>
+        <span className={hint.tone === 'warn' ? 'rp-param__hint rp-param__hint--warn' : 'rp-param__hint'}>
           {hint.text}
         </span>
       ) : null}
@@ -110,17 +110,14 @@ export function ModelTab({
   const trimValue = isTrimOverridden ? trimRaw : (baseline?.contextTrimStrategy ?? 'trim_middle');
 
   return (
-    <div className="col gap-14" style={{ padding: 14 }}>
+    <div className="col gap-14 rp__content">
       <div className="col gap-6">
-        <div className="row gap-6" style={{ alignItems: 'center', minHeight: 20 }}>
-          <label
-            htmlFor="chat-sampler-preset"
-            style={{ color: 'var(--muted)', fontSize: 'var(--fz-xs)', fontWeight: 500 }}
-          >
+        <div className="row gap-6 model-tab__preset-head">
+          <label className="muted model-tab__preset-title" htmlFor="chat-sampler-preset">
             Предустановка
           </label>
           {hasOverrides ? <MarkDot title="Есть значения, изменённые в этом чате" /> : null}
-          <span style={{ flex: 1 }} />
+          <span className="model-tab__preset-spacer" />
           {hasOverrides ? (
             <button className="btn btn--xs btn--ghost-bordered" onClick={form.resetModelOverrides} type="button">
               Сбросить изменения
@@ -161,13 +158,9 @@ export function ModelTab({
           return (
             <Fragment key={field.key}>
               <div className="rp-param" data-overridden={isOverridden ? 'true' : 'false'}>
-                <label htmlFor={`chat-sampling-${field.key}`} style={{ minWidth: 0 }}>
-                  <span className="rp-param__name" style={{ display: 'block' }}>
-                    {field.label}
-                  </span>
-                  <span className="rp-param__hint" style={{ display: 'block' }}>
-                    {error ?? field.hint}
-                  </span>
+                <label className="rp-param__label" htmlFor={`chat-sampling-${field.key}`}>
+                  <span className="rp-param__name">{field.label}</span>
+                  <span className="rp-param__hint">{error ?? field.hint}</span>
                 </label>
                 <div className="rp-param__stepper">
                   <button
@@ -223,13 +216,9 @@ export function ModelTab({
           );
         })}
         <div className="rp-param rp-param--wide" data-overridden={isTrimOverridden ? 'true' : 'false'}>
-          <label htmlFor="chat-sampling-trim" style={{ minWidth: 0 }}>
-            <span className="rp-param__name" style={{ display: 'block' }}>
-              {CONTEXT_TRIM_FIELD.label}
-            </span>
-            <span className="rp-param__hint" style={{ display: 'block' }}>
-              {CONTEXT_TRIM_FIELD.hint}
-            </span>
+          <label className="rp-param__label" htmlFor="chat-sampling-trim">
+            <span className="rp-param__name">{CONTEXT_TRIM_FIELD.label}</span>
+            <span className="rp-param__hint">{CONTEXT_TRIM_FIELD.hint}</span>
           </label>
           <select
             autoComplete="off"

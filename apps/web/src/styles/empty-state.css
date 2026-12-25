@@ -29,6 +29,12 @@
   max-width: 420px;
 }
 
+.empty .empty__error {
+  margin-top: 8px;
+  color: var(--danger);
+  font-size: var(--fz-xs);
+}
+
 @media (max-width: 767px) {
   .empty--screen {
     padding: 40px 16px;

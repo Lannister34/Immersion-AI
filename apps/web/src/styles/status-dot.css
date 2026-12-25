@@ -33,3 +33,9 @@
   background: var(--warn);
   animation: pulse 1.4s ease-in-out infinite;
 }
+
+.dot--typing {
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+}

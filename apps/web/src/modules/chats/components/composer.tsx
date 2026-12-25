@@ -245,18 +245,12 @@ export function Composer({
         </div>
       </div>
       {sendRefusal ? (
-        <div role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--fz-2xs)' }}>
+        <div className="error-line error-line--small" role="alert">
           {sendRefusal}
         </div>
       ) : null}
-      {attachmentsNotice ? (
-        <div className="muted" style={{ fontSize: 'var(--fz-2xs)' }}>
-          {attachmentsNotice}
-        </div>
-      ) : null}
-      {attachmentsError ? (
-        <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-2xs)' }}>{attachmentsError}</div>
-      ) : null}
+      {attachmentsNotice ? <div className="muted composer__notice">{attachmentsNotice}</div> : null}
+      {attachmentsError ? <div className="error-line error-line--small">{attachmentsError}</div> : null}
     </form>
   );
 }

@@ -99,11 +99,11 @@ export function LibraryLinkPanel({ actions, form, origin, source, sourceName }: 
 
   if (isConflict) {
     return (
-      <div className="alert alert--warn col gap-8" role="alert" style={{ borderRadius: 8, fontSize: 'var(--fz-2xs)' }}>
+      <div className="alert alert--warn col gap-8 rp__confirm" role="alert">
         <span>
           «{sourceName}» в библиотеке изменился с тех пор, как чат взял копию. Перезаписать его текстом из чата?
         </span>
-        <div className="row gap-6" style={{ flexWrap: 'wrap' }}>
+        <div className="row gap-6 rp__actions">
           <button
             className={BUTTON}
             disabled={actions.isPending}
@@ -154,14 +154,10 @@ export function LibraryLinkPanel({ actions, form, origin, source, sourceName }: 
 
   return (
     <div className="col gap-6" data-link-status={status.kind}>
-      <span className="muted" role="status" style={{ fontSize: 'var(--fz-2xs)', lineHeight: 1.5 }}>
+      <span className="muted rp__help" role="status">
         {message}
       </span>
-      {buttons.some((button) => button !== null) ? (
-        <div className="row gap-6" style={{ flexWrap: 'wrap' }}>
-          {buttons}
-        </div>
-      ) : null}
+      {buttons.some((button) => button !== null) ? <div className="row gap-6 rp__actions">{buttons}</div> : null}
     </div>
   );
 }

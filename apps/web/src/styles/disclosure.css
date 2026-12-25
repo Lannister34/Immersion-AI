@@ -28,3 +28,17 @@
 .disclosure[data-open="true"] .chevron {
   transform: rotate(90deg);
 }
+
+.disclosure__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.disclosure__caption {
+  font-size: var(--fz-xs);
+}
+
+.disclosure__note {
+  display: block;
+  font-size: var(--fz-2xs);
+}
