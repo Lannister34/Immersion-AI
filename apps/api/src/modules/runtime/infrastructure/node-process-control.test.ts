@@ -7,8 +7,8 @@ import { PID_NO_SYSTEM_ASSIGNS } from '../../../test-support/pid-no-system-assig
 import { createNodeLlamaServerLauncher } from './node-llama-server-launcher.js';
 import { createNodeProcessControl } from './node-process-control.js';
 
-function taskkillAnswering(exitCode: number) {
-  return vi.fn<CommandRunner>().mockResolvedValue({ exitCode, stderr: '', stdout: '' });
+function taskkillAnswering(exitCode: number, stderr = '') {
+  return vi.fn<CommandRunner>().mockResolvedValue({ exitCode, stderr, stdout: '' });
 }
 
 describe('node process control', () => {
@@ -58,9 +58,10 @@ describe('node process control', () => {
     await expect(control.kill(process.pid)).resolves.toBeUndefined();
   });
 
-  it('reports a taskkill that was refused as a failed kill', async () => {
-    const control = createNodeProcessControl({ commandRunner: taskkillAnswering(1), platform: 'win32' });
+  it('reports a taskkill that was refused as a failed kill, with what taskkill said about it', async () => {
+    const commandRunner = taskkillAnswering(1, 'Ошибка: Отказано в доступе.\r\n');
+    const control = createNodeProcessControl({ commandRunner, platform: 'win32' });
 
-    await expect(control.kill(process.pid)).rejects.toThrow('taskkill exited with code 1');
+    await expect(control.kill(process.pid)).rejects.toThrow('taskkill exited with code 1: Ошибка: Отказано в доступе.');
   });
 });

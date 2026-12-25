@@ -59,4 +59,19 @@ describe('RuntimeContextApplyFailedError', () => {
 
     expect(error.message).toBe(message);
   });
+
+  it.each([
+    ['launch', 'Модель не запустилась с контекстом 96000: Не хватает памяти. Запустить её с прежним контекстом 32256'],
+    ['stop', 'Контекст 96000 не применён: Не хватает памяти. Запустить модель с прежним контекстом 32256'],
+  ] as const)('ends a reason that is a whole sentence with one full stop after a failed %s', (stage, beginning) => {
+    const error = new RuntimeContextApplyFailedError({
+      previousContextSize: 32_256,
+      reason: 'Не хватает памяти.',
+      requestedContextSize: 96_000,
+      rollback: { reason: 'Процесс завершился сам.', stage: 'launch' },
+      stage,
+    });
+
+    expect(error.message).toBe(`${beginning} тоже не удалось: Процесс завершился сам.`);
+  });
 });

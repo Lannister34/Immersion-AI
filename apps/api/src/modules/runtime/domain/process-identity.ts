@@ -16,6 +16,8 @@ export interface ExpectedProcess {
   readonly startTime: string | null;
 }
 
+export type ProcessMismatch = 'another-executable' | 'another-start-time';
+
 function runsExecutable(image: ProcessImage, executablePath: string, platform: NodeJS.Platform): boolean {
   if (image.kind === 'command-line') {
     return image.commandLine === executablePath || image.commandLine.startsWith(`${executablePath} `);
@@ -24,17 +26,17 @@ function runsExecutable(image: ProcessImage, executablePath: string, platform: N
   return filePathIdentity(image.path, platform) === filePathIdentity(executablePath, platform);
 }
 
-export function isExpectedProcess(
+export function findProcessMismatch(
   { image, startTime }: ProcessIdentity,
   expected: ExpectedProcess,
   platform: NodeJS.Platform,
-): boolean {
+): ProcessMismatch | null {
   if (!runsExecutable(image, expected.executablePath, platform)) {
-    return false;
+    return 'another-executable';
   }
 
-  return (
-    expected.startTime === null ||
+  return expected.startTime === null ||
     Math.abs(Date.parse(startTime) - Date.parse(expected.startTime)) <= START_TIME_TOLERANCE_MS
-  );
+    ? null
+    : 'another-start-time';
 }

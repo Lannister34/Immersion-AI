@@ -63,6 +63,6 @@ export function createRuntimeRoutes(dependencies: RuntimeRoutesDependencies): Fa
       return PickRuntimeDirectoryResponseSchema.parse({ path });
     });
 
-    app.post('/stop', async () => dependencies.lifecycle.run(() => stopRuntime(dependencies)));
+    app.post('/stop', async () => stopRuntime(dependencies));
   };
 }
