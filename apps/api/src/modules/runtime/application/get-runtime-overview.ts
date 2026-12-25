@@ -31,7 +31,7 @@ export async function getRuntimeOverview({
   const engine = runtimeProcess.getEngineInfo();
   const serverConfig = runtimeConfig.read();
   const scan = await modelScanner.scan(serverConfig.modelsDirs);
-  nameRunningModel(scan.models, runtimeProcess);
+  nameRunningModel({ models: scan.models, modelsDirs: serverConfig.modelsDirs }, { runtimeConfig, runtimeProcess });
   const serverStatus = runtimeProcess.getState();
 
   return RuntimeOverviewResponseSchema.parse({

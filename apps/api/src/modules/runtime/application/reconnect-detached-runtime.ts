@@ -22,8 +22,9 @@ async function nameAdoptedModel({
       return;
     }
 
-    const { models } = await modelScanner.scan(runtimeConfig.read().modelsDirs);
-    nameRunningModel(models, runtimeProcess);
+    const { modelsDirs } = runtimeConfig.read();
+    const { models } = await modelScanner.scan(modelsDirs);
+    nameRunningModel({ models, modelsDirs }, { runtimeConfig, runtimeProcess });
   } catch (error) {
     logger.warn({ err: error }, 'llm-process: could not look up the listed name of the adopted model');
   }

@@ -597,6 +597,29 @@ describe('runtime control routes', () => {
     expect(endpoint?.model).toBe('Квен-14B.Q4_K_M.gguf');
   });
 
+  it('keeps the current listed name when a slower scan of the folders saved before ends last', async () => {
+    const modelsDir = await writeTwoModelsSharingAFileName();
+    const nestedDir = path.join(modelsDir, 'qwen');
+    await scanModelsIn(nestedDir);
+    runBuiltinServer(path.join(nestedDir, 'Квен-14B.Q4_K_M.gguf'));
+    const slowWalkStarted = createDeferred();
+    const slowWalkReleased = createDeferred();
+    vi.spyOn(fs, 'opendir').mockImplementationOnce(async (...folder) => {
+      slowWalkStarted.resolve();
+      await slowWalkReleased.promise;
+      return fs.opendir(...folder);
+    });
+
+    const slowSave = scanModelsIn(modelsDir);
+    await slowWalkStarted.promise;
+    await scanModelsIn(nestedDir);
+    slowWalkReleased.resolve();
+    await slowSave;
+    const endpoint = await api().modules.runtime.getRunningRuntimeEndpoint();
+
+    expect(endpoint?.model).toBe('Квен-14B.Q4_K_M.gguf');
+  });
+
   it('adopts a llama-server recorded under its bare file name and serves it under its listed name', async () => {
     const pid = 2_147_483_606;
     const port = 59_998;
