@@ -41,7 +41,7 @@ describe('listCharacters', () => {
     const stats = new Map([['Лена.png', usage(3, '2026-11-03T10:00:00.000Z')]]);
 
     const response = await listCharacters({
-      characterAvatars: { versionOf: (id) => Promise.resolve(id === 'Ember.json' ? 1 : null) },
+      characterAvatars: { versionsOf: () => Promise.resolve(new Map([['Ember.json', 1]])) },
       characterCards: { list: () => Promise.resolve(stored) },
       chatStats: { getCharacterChatStats: () => Promise.resolve(stats) },
     });
