@@ -1,19 +1,39 @@
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
-import { useApplyRuntimeContext } from '../../server-control';
+import type { PendingContextApply } from '../mutations/use-pending-context-apply';
 
-export interface PendingContextNoticeProps {
+export interface PendingContextNoticeProps extends PendingContextApply {
   isDraftSaved: boolean;
   isGenerating: boolean;
   isPreviewFetching: boolean;
-  pendingContextSize: number;
-  runningContextSize: number;
 }
 
 function formatTokens(value: number): string {
   return value.toLocaleString('ru-RU');
 }
 
+function describeContext({ pendingContextSize, phase, runningContextSize }: PendingContextNoticeProps): string {
+  const pending = formatTokens(pendingContextSize);
+  const running = formatTokens(runningContextSize);
+
+  switch (phase) {
+    case 'restarting':
+      return `Модель перезапускается с контекстом ${pending} вместо ${running}.`;
+    case 'model-down':
+      return `Контекст ${pending} не применён.`;
+    case 'waiting':
+      return `Контекст ${pending} не применён: модель работает с контекстом ${running}, и промпт считается по нему. «Применить» перезапустит модель с новым контекстом.`;
+  }
+}
+
 function describeBlock(props: PendingContextNoticeProps): string | null {
+  if (props.phase === 'restarting') {
+    return null;
+  }
+
+  if (props.phase === 'model-down') {
+    return 'Модель сейчас не готова: применить контекст можно, когда она снова заработает.';
+  }
+
   if (props.isGenerating) {
     return 'Дождитесь окончания генерации: перезапуск модели оборвёт ответ.';
   }
@@ -26,24 +46,20 @@ function describeBlock(props: PendingContextNoticeProps): string | null {
 }
 
 export function PendingContextNotice(props: PendingContextNoticeProps) {
-  const apply = useApplyRuntimeContext();
+  const isRestarting = props.phase === 'restarting';
   const block = describeBlock(props);
 
   return (
     <div className="card col gap-6" role="status" style={{ borderColor: 'var(--warn)', marginBottom: 8, padding: 10 }}>
-      <span style={{ fontSize: 'var(--fz-xs)' }}>
-        Контекст {formatTokens(props.pendingContextSize)} не применён: модель работает с контекстом{' '}
-        {formatTokens(props.runningContextSize)}, и промпт считается по нему. «Применить» перезапустит модель с новым
-        контекстом.
-      </span>
+      <span style={{ fontSize: 'var(--fz-xs)' }}>{describeContext(props)}</span>
       <div className="row gap-8" style={{ alignItems: 'center' }}>
         <button
           className="btn btn--xs btn--ghost-bordered"
-          disabled={block !== null || apply.isPending}
-          onClick={() => apply.mutate(props.pendingContextSize)}
+          disabled={block !== null || isRestarting}
+          onClick={props.apply}
           type="button"
         >
-          {apply.isPending ? 'Перезапускаем модель…' : 'Применить'}
+          {isRestarting ? 'Перезапускаем модель…' : 'Применить'}
         </button>
         {block ? (
           <span className="muted" style={{ fontSize: 'var(--fz-2xs)' }}>
@@ -51,9 +67,9 @@ export function PendingContextNotice(props: PendingContextNoticeProps) {
           </span>
         ) : null}
       </div>
-      {apply.error ? (
+      {props.error ? (
         <span style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)' }}>
-          {getApiErrorMessage(apply.error, 'Не удалось применить контекст.')}
+          {getApiErrorMessage(props.error, 'Не удалось применить контекст.')}
         </span>
       ) : null}
     </div>

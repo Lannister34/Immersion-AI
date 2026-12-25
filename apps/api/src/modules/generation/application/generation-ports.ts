@@ -1,6 +1,6 @@
 import type { ChatSessionDto, ChatSummaryDto } from '@immersion/contracts/chats';
 import type { VisionSupport } from '@immersion/contracts/generation';
-import type { ProviderApiKind, ProviderSettingsSnapshot, ProviderType } from '@immersion/contracts/providers';
+import type { ProviderApiKind, ProviderType } from '@immersion/contracts/providers';
 import type { RuntimeOverviewResponse } from '@immersion/contracts/runtime';
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 
@@ -25,10 +25,6 @@ export interface ProviderEndpointResolver {
 
 export interface ProviderStatusSource {
   getActiveProviderStatus(): Promise<ActiveProviderStatus>;
-}
-
-export interface ProviderSettingsReader {
-  getProviderSettings(): Promise<ProviderSettingsSnapshot>;
 }
 
 export type { GenerationSettingsSource };

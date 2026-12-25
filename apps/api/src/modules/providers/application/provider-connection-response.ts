@@ -7,6 +7,8 @@ import {
   type ProviderType,
 } from '@immersion/contracts/providers';
 
+import { withoutUrlLogin } from '../../../platform/outbound-http/without-url-login.js';
+
 export interface ConnectionSubject {
   activeProvider: ProviderType;
   mode: ProviderMode;
@@ -20,7 +22,7 @@ export function createErrorResponse(
 ): ProviderConnectionResponse {
   return ProviderConnectionResponseSchema.parse({
     activeProvider: subject.activeProvider,
-    endpoint,
+    endpoint: endpoint === null ? null : withoutUrlLogin(endpoint),
     issue: {
       code,
       message,
@@ -38,7 +40,7 @@ export function createOkResponse(
 ): ProviderConnectionResponse {
   return ProviderConnectionResponseSchema.parse({
     activeProvider: subject.activeProvider,
-    endpoint,
+    endpoint: withoutUrlLogin(endpoint),
     issue: null,
     mode: subject.mode,
     models,

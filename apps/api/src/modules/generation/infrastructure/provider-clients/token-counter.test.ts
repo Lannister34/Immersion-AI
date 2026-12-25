@@ -6,6 +6,7 @@ import { createManualClock, type ManualClock } from '../../../../test-support/ma
 import { ProviderTokenCounter } from './token-counter.js';
 
 const BASE_URL = 'http://127.0.0.1:6021';
+const TARGET = { baseUrl: BASE_URL, model: 'Квен-7B.gguf' };
 const TOKENIZE_URL = `${BASE_URL}/tokenize`;
 const TOKEN_COUNT_URL = `${BASE_URL}/api/extra/tokencount`;
 const COUNT_CACHE_CAPACITY = 4096;
@@ -36,11 +37,7 @@ function tokenizedTexts(http: HttpStub): string[] {
 }
 
 function buildCounter(http: HttpStub, clock: ManualClock = createManualClock()): ProviderTokenCounter {
-  return new ProviderTokenCounter({
-    clock,
-    httpFetch: http.fetch,
-    resolveTokenizeTarget: () => Promise.resolve({ baseUrl: BASE_URL, model: null }),
-  });
+  return new ProviderTokenCounter({ clock, httpFetch: http.fetch });
 }
 
 describe('ProviderTokenCounter', () => {
@@ -49,12 +46,12 @@ describe('ProviderTokenCounter', () => {
     serveLlamaTokenize(http);
     const counter = buildCounter(http);
 
-    const first = await counter.countTokens(['abcd', 'ef']);
+    const first = await counter.countTokens(['abcd', 'ef'], TARGET);
 
     expect(first).toEqual({ counts: [4, 2], method: 'exact' });
     expect(tokenizedTexts(http)).toEqual(['', 'abcd', 'ef']);
 
-    const second = await counter.countTokens(['abcd', 'ghi']);
+    const second = await counter.countTokens(['abcd', 'ghi'], TARGET);
 
     expect(second).toEqual({ counts: [4, 3], method: 'exact' });
     expect(tokenizedTexts(http)).toEqual(['', 'abcd', 'ef', 'ghi']);
@@ -65,7 +62,7 @@ describe('ProviderTokenCounter', () => {
     serveKoboldTokenCount(http, 'missing');
     const counter = buildCounter(http);
 
-    const result = await counter.countTokens(['abcde']);
+    const result = await counter.countTokens(['abcde'], TARGET);
 
     expect(result).toEqual({ counts: [5], method: 'exact' });
     expect(http.requestLines()).toEqual([`POST ${TOKENIZE_URL}`, `POST ${TOKEN_COUNT_URL}`, `POST ${TOKEN_COUNT_URL}`]);
@@ -76,7 +73,7 @@ describe('ProviderTokenCounter', () => {
     serveKoboldTokenCount(http, 'refused');
     const counter = buildCounter(http);
 
-    const result = await counter.countTokens(['abcde']);
+    const result = await counter.countTokens(['abcde'], TARGET);
 
     expect(result).toEqual({ counts: [5], method: 'exact' });
     expect(http.requestLines()).toEqual([`POST ${TOKENIZE_URL}`, `POST ${TOKEN_COUNT_URL}`, `POST ${TOKEN_COUNT_URL}`]);
@@ -86,7 +83,7 @@ describe('ProviderTokenCounter', () => {
     const http = createHttpStub();
     serveLlamaTokenize(http);
 
-    await buildCounter(http).countTokens(['abcd']);
+    await buildCounter(http).countTokens(['abcd'], TARGET);
 
     expect(http.requests.map(({ headers }) => Object.fromEntries(headers))).toEqual([
       { 'content-type': 'application/json' },
@@ -105,22 +102,19 @@ describe('ProviderTokenCounter', () => {
     http.on('POST', TOKENIZE_URL, () => Response.json(payload));
     http.on('POST', TOKEN_COUNT_URL, () => Response.json(payload));
 
-    await expect(buildCounter(http).countTokens(['abcdefgh'])).resolves.toEqual({ counts: [2], method: 'approximate' });
+    await expect(buildCounter(http).countTokens(['abcdefgh'], TARGET)).resolves.toEqual({
+      counts: [2],
+      method: 'approximate',
+    });
   });
 
   it('counts a text again once a different model serves the same base URL', async () => {
     const http = createHttpStub();
     serveLlamaTokenize(http);
-    let model = 'first.gguf';
-    const counter = new ProviderTokenCounter({
-      clock: createManualClock(),
-      httpFetch: http.fetch,
-      resolveTokenizeTarget: () => Promise.resolve({ baseUrl: BASE_URL, model }),
-    });
+    const counter = buildCounter(http);
 
-    await counter.countTokens(['abcd']);
-    model = 'second.gguf';
-    await counter.countTokens(['abcd']);
+    await counter.countTokens(['abcd'], { ...TARGET, model: 'first.gguf' });
+    await counter.countTokens(['abcd'], { ...TARGET, model: 'second.gguf' });
 
     expect(tokenizedTexts(http)).toEqual(['', 'abcd', 'abcd']);
   });
@@ -130,11 +124,14 @@ describe('ProviderTokenCounter', () => {
     serveLlamaTokenize(http);
     const counter = buildCounter(http);
 
-    await counter.countTokens(Array.from({ length: COUNT_CACHE_CAPACITY }, (_, index) => `text ${index}`));
-    await counter.countTokens(['text 0']);
-    await counter.countTokens(['one text too many']);
+    await counter.countTokens(
+      Array.from({ length: COUNT_CACHE_CAPACITY }, (_, index) => `text ${index}`),
+      TARGET,
+    );
+    await counter.countTokens(['text 0'], TARGET);
+    await counter.countTokens(['one text too many'], TARGET);
     const requestsBeforeRecount = http.requests.length;
-    await counter.countTokens(['text 0', 'text 1']);
+    await counter.countTokens(['text 0', 'text 1'], TARGET);
 
     expect(tokenizedTexts(http).slice(requestsBeforeRecount)).toEqual(['text 1']);
   });
@@ -145,33 +142,28 @@ describe('ProviderTokenCounter', () => {
     const counter = buildCounter(http, clock);
     const detectionRound = [`POST ${TOKENIZE_URL}`, `POST ${TOKEN_COUNT_URL}`];
 
-    const first = await counter.countTokens(['abcdefgh']);
+    const first = await counter.countTokens(['abcdefgh'], TARGET);
 
     expect(first).toEqual({ counts: [2], method: 'approximate' });
     expect(http.requestLines()).toEqual(detectionRound);
 
-    const second = await counter.countTokens(['abcdefgh']);
+    const second = await counter.countTokens(['abcdefgh'], TARGET);
 
     expect(second.method).toBe('approximate');
     expect(http.requestLines()).toEqual(detectionRound);
 
     clock.advance(61_000);
 
-    const third = await counter.countTokens(['abcdefgh']);
+    const third = await counter.countTokens(['abcdefgh'], TARGET);
 
     expect(third.method).toBe('approximate');
     expect(http.requestLines()).toEqual([...detectionRound, ...detectionRound]);
   });
 
-  it('uses the heuristic without any provider traffic when no tokenize base URL resolves', async () => {
+  it('uses the heuristic without any provider traffic when there is no tokenize target', async () => {
     const http = createHttpStub();
-    const counter = new ProviderTokenCounter({
-      clock: createManualClock(),
-      httpFetch: http.fetch,
-      resolveTokenizeTarget: () => Promise.resolve(null),
-    });
 
-    const result = await counter.countTokens(['abcd', '']);
+    const result = await buildCounter(http).countTokens(['abcd', ''], null);
 
     expect(result).toEqual({ counts: [1, 1], method: 'approximate' });
     expect(http.requests).toEqual([]);

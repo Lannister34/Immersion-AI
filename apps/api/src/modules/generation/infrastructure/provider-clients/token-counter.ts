@@ -5,7 +5,8 @@ import type { ZodType } from 'zod';
 import type { Clock } from '../../../../platform/clock/clock.js';
 import { fetchJson } from '../../../../platform/outbound-http/fetch-json.js';
 import type { HttpFetch } from '../../../../platform/outbound-http/http-fetch.js';
-import { countTokensHeuristic, type TokenCounter, type TokenCountResult } from '../../../prompting/index.js';
+import { countTokensHeuristic, type TokenCountResult } from '../../../prompting/index.js';
+import type { TokenizeTarget } from '../../../providers/index.js';
 import { KoboldTokenCountPayloadSchema } from './kobold-token-count-payload-schema.js';
 import { LlamaTokenizePayloadSchema } from './llama-tokenize-payload-schema.js';
 
@@ -17,15 +18,9 @@ type TokenizeEndpointKind = 'kobold' | 'llama';
 
 type TokenizeCapability = { kind: TokenizeEndpointKind } | { kind: 'absent'; retryAtMs: number };
 
-export interface TokenizeTarget {
-  baseUrl: string;
-  model: string | null;
-}
-
 export interface ProviderTokenCounterDependencies {
   readonly httpFetch: HttpFetch;
   readonly clock: Clock;
-  readonly resolveTokenizeTarget: () => Promise<TokenizeTarget | null>;
 }
 
 function hashText(text: string): string {
@@ -73,22 +68,18 @@ async function requestTokenCount(
   return payload === null ? null : Math.floor(payload.value);
 }
 
-export class ProviderTokenCounter implements TokenCounter {
+export class ProviderTokenCounter {
   private readonly capabilities = new Map<string, TokenizeCapability>();
   private readonly countCache = new Map<string, number>();
   private readonly httpFetch: HttpFetch;
   private readonly clock: Clock;
-  private readonly resolveTokenizeTarget: () => Promise<TokenizeTarget | null>;
 
   constructor(dependencies: ProviderTokenCounterDependencies) {
     this.httpFetch = dependencies.httpFetch;
     this.clock = dependencies.clock;
-    this.resolveTokenizeTarget = dependencies.resolveTokenizeTarget;
   }
 
-  async countTokens(texts: string[]): Promise<TokenCountResult> {
-    const target = await this.resolveTokenizeTarget();
-
+  async countTokens(texts: string[], target: TokenizeTarget | null): Promise<TokenCountResult> {
     if (!target) {
       return countTokensHeuristic(texts);
     }
@@ -162,7 +153,7 @@ export class ProviderTokenCounter implements TokenCounter {
 
   private async countText(target: TokenizeTarget, kind: TokenizeEndpointKind, text: string): Promise<number> {
     const { baseUrl } = target;
-    const cacheKey = [baseUrl, target.model ?? '', kind, hashText(text)].join('\u0000');
+    const cacheKey = [baseUrl, target.model, kind, hashText(text)].join('\u0000');
     const cachedCount = this.countCache.get(cacheKey);
 
     if (cachedCount !== undefined) {

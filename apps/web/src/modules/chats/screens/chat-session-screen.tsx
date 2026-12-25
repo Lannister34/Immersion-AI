@@ -36,6 +36,7 @@ import { useBranchChat } from '../mutations/use-branch-chat';
 import { SEND_FAILED_MESSAGE, useChatDraft } from '../mutations/use-chat-draft';
 import { useDeleteChat } from '../mutations/use-delete-chat';
 import { useDeleteChatMessage } from '../mutations/use-delete-chat-message';
+import { usePendingContextApply } from '../mutations/use-pending-context-apply';
 import { useUpdateChatMessage } from '../mutations/use-update-chat-message';
 import { useUpdateChatTitle } from '../mutations/use-update-chat-title';
 import { useWorldNotesEditor } from '../mutations/use-world-notes-editor';
@@ -53,7 +54,6 @@ import {
   recordSubmittedContent,
   startMessageEdit,
 } from '../view-models/message-edit-target';
-import { toPendingRuntimeContext } from '../view-models/pending-runtime-context';
 
 export interface ChatSessionScreenProps {
   chatId: string;
@@ -102,6 +102,10 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const { availability: generationAvailability, vision } = useGenerationReadiness();
   const promptPreviewQuery = useQuery(chatReplyPromptPreviewQueryOptions(chatId));
   const draftPromptPreviewQuery = useQuery(chatReplyPromptPreviewQueryOptions(chatId, debouncedDraftMessage));
+  const pendingContextApply = usePendingContextApply(
+    promptPreviewQuery.data?.diagnostics.contextWindow,
+    chatSessionQuery.data?.generationSettings,
+  );
   const settingsOverviewQuery = useQuery(settingsOverviewQueryOptions());
   const worldNotesEditor = useWorldNotesEditor(
     chatId,
@@ -512,11 +516,13 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
           modelBindingPresetId={promptPreviewQuery.data?.effectiveSettings.modelBindingPresetId ?? null}
           onClose={closePanel}
           onTabChange={setPanelTab}
-          pendingRuntimeContext={toPendingRuntimeContext(
-            promptPreviewQuery.data?.diagnostics.contextWindow,
-            isStreaming,
-            promptPreviewQuery.isFetching,
-          )}
+          pendingContext={
+            pendingContextApply && {
+              ...pendingContextApply,
+              isGenerating: isStreaming,
+              isPreviewFetching: promptPreviewQuery.isFetching,
+            }
+          }
           scenarioName={session.scenarioName}
           settingsOverview={settingsOverviewQuery.data}
           tab={panelTab}

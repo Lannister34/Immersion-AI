@@ -203,7 +203,7 @@ describe('createApiDependencies', () => {
 
     expect(dependencies.userSettings.read()).toEqual({ backendMode: 'builtin', userName: 'Тестер' });
     expect(modules.settings.getProfileUserName()).toBe('Тестер');
-    await expect(modules.providers.getProviderSettings()).resolves.toMatchObject({ mode: 'builtin' });
+    await expect(modules.providers.getActiveProviderStatus()).resolves.toMatchObject({ mode: 'builtin' });
   });
 
   it('sends the settings, provider and runtime writes of one app through its one settings document', async () => {
@@ -323,9 +323,10 @@ describe('createApiDependencies', () => {
     });
     const modules = createApiModules(dependencies);
 
-    const counted = await dependencies.tokenCounter.countTokens(['Привет.']);
+    const target = await modules.providers.resolveTokenizeTarget();
+    const counted = await dependencies.tokenCounter.countTokens(['Привет.'], target);
 
-    expect(counted.counts).toEqual([2]);
+    expect(counted).toEqual({ counts: [2], method: 'exact' });
     expect(lines).toEqual([]);
 
     await modules.runtime.getRuntimeOverview();

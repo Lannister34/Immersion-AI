@@ -84,6 +84,23 @@ describe('ModelTab', () => {
     expect(offered).toEqual(CONTEXT_TRIM_FIELD.options.map((option) => option.label));
   });
 
+  it('shows the chosen preset while it is also the inherited one, as when a restart hides the model binding', async () => {
+    const chosen = { ...DEFAULT_PRESET, id: 'dolgiy', name: 'Долгий разговор' };
+    const form = createForm();
+    form.draft.samplerPresetId = chosen.id;
+    const settings = {
+      ...SETTINGS,
+      sampler: { ...SETTINGS.sampler, activePresetId: chosen.id, presets: [DEFAULT_PRESET, chosen] },
+    };
+    await renderWithProviders(
+      <ModelTab effectiveSampling={undefined} form={form} modelBindingPresetId={null} settings={settings} />,
+    );
+
+    const presetSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Предустановка' });
+
+    expect(presetSelect.selectedOptions[0]?.textContent).toBe('Долгий разговор — из настроек');
+  });
+
   it('steps a row by its catalog step from the inherited preset value', async () => {
     const form = createForm();
     await renderModelTab(form);

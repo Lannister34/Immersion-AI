@@ -15,19 +15,14 @@ import {
   ProviderChatCompletionClient,
   ProviderTokenCounter,
   systemUpdaterTimers,
+  type TargetedTokenCounter,
   type UpdaterTimers,
   type WorldNotesUpdateTiming,
 } from '../modules/generation/index.js';
 import { type ChatIndex, InMemoryChatIndex } from '../modules/indexing/index.js';
 import { createFileLorebookStore, type LorebookStore } from '../modules/lorebooks/index.js';
 import { createFileLibraryPromptStore, type LibraryPromptStore } from '../modules/prompt-library/index.js';
-import type { TokenCounter } from '../modules/prompting/index.js';
-import {
-  getProviderSettings,
-  ProviderSettingsRepository,
-  ProviderVisionProbe,
-  type VisionProbe,
-} from '../modules/providers/index.js';
+import { ProviderVisionProbe, type VisionProbe } from '../modules/providers/index.js';
 import {
   createLlamaServerBinaryLocator,
   createNativeDirectoryPicker,
@@ -35,7 +30,6 @@ import {
   createRuntimeLogFile,
   createRuntimeProcessRecordFile,
   type DirectoryPicker,
-  getRunningRuntimeEndpoint,
   type LlamaServerHost,
   LlmProcessManager,
   ModelDirectoryScanner,
@@ -54,7 +48,6 @@ import { type ApiLogger, createApiLogger } from '../platform/logging/api-logger.
 import { globalHttpFetch } from '../platform/outbound-http/global-http-fetch.js';
 import type { HttpFetch } from '../platform/outbound-http/http-fetch.js';
 import { nodeCommandRunner } from '../platform/process/node-command-runner.js';
-import { createBuiltinTokenizeTargetResolver } from './resolve-builtin-tokenize-target.js';
 
 export interface ApiDependencies {
   readonly config: ApiConfig;
@@ -76,7 +69,7 @@ export interface ApiDependencies {
   readonly chatRepository: ChatRepository & ChatAttachmentStore;
   readonly chatIndex: ChatIndex;
   readonly generationJobs: GenerationJobRegistry;
-  readonly tokenCounter: TokenCounter;
+  readonly tokenCounter: TargetedTokenCounter;
   readonly visionProbe: VisionProbe;
   readonly worldNotesTimers: UpdaterTimers;
   readonly worldNotesUpdateTiming: WorldNotesUpdateTiming;
@@ -100,7 +93,6 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
       logger,
       queue: createSerialQueue(),
     });
-  const providerSettings = new ProviderSettingsRepository({ document: userSettings, logger });
   const llamaServerHost = overrides.llamaServerHost ?? createNodeLlamaServerHost({ httpFetch, logger });
   const runtimeProcess =
     overrides.runtimeProcess ??
@@ -170,20 +162,7 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
       overrides.chatIndex ??
       new InMemoryChatIndex({ source: chatRepository, logger, refreshQueue: createSerialQueue() }),
     generationJobs: overrides.generationJobs ?? new InMemoryGenerationJobRegistry({ clock }),
-    tokenCounter:
-      overrides.tokenCounter ??
-      new ProviderTokenCounter({
-        clock,
-        httpFetch,
-        // TODO: bind the tokenize target from the composed providers module instead of these exports (SP-10c)
-        resolveTokenizeTarget: createBuiltinTokenizeTargetResolver({
-          log: logger,
-          providers: { getProviderSettings: () => getProviderSettings({ providerSettings }) },
-          runtime: {
-            getRunningRuntimeEndpoint: () => getRunningRuntimeEndpoint({ runtimeProcess }),
-          },
-        }),
-      }),
+    tokenCounter: overrides.tokenCounter ?? new ProviderTokenCounter({ clock, httpFetch }),
     visionProbe: overrides.visionProbe ?? new ProviderVisionProbe({ clock, httpFetch }),
     worldNotesTimers: overrides.worldNotesTimers ?? systemUpdaterTimers,
     worldNotesUpdateTiming: overrides.worldNotesUpdateTiming ?? WORLD_NOTES_UPDATE_TIMING,

@@ -6,13 +6,13 @@ import { useAutoSavedGenerationSettings } from '../mutations/use-auto-saved-gene
 import type { WorldNotesEditor } from '../mutations/use-world-notes-editor';
 import type { ChatPanelTab } from '../store/create-chat-panel-store';
 import { isContextDraftSaved } from '../view-models/context-draft-saved';
-import type { PendingRuntimeContext } from '../view-models/pending-runtime-context';
 import type { InheritedSampling } from '../view-models/sampling-overrides';
 import { systemPromptMode } from '../view-models/system-prompt-link';
 import { ContextTab } from './context-tab';
 import { MarkDot } from './mark-dot';
 import { ModelTab } from './model-tab';
 import { PanelResizeHandle } from './panel-resize-handle';
+import type { PendingContextNoticeProps } from './pending-context-notice';
 
 export interface RightPanelProps {
   assembledPrompt: string | undefined;
@@ -26,7 +26,7 @@ export interface RightPanelProps {
   modelBindingPresetId: string | null;
   onClose: () => void;
   onTabChange: (tab: ChatPanelTab) => void;
-  pendingRuntimeContext?: PendingRuntimeContext | null;
+  pendingContext?: Omit<PendingContextNoticeProps, 'isDraftSaved'> | null;
   scenarioName: string | null;
   settingsOverview?: SettingsOverviewResponse | undefined;
   tab: ChatPanelTab;
@@ -50,7 +50,7 @@ export function RightPanel({
   modelBindingPresetId,
   onClose,
   onTabChange,
-  pendingRuntimeContext = null,
+  pendingContext = null,
   scenarioName,
   settingsOverview,
   tab,
@@ -92,7 +92,7 @@ export function RightPanel({
             form={form}
             isContextDraftSaved={isContextDraftSaved(form.draft, generationSettings)}
             modelBindingPresetId={modelBindingPresetId}
-            pendingRuntimeContext={pendingRuntimeContext}
+            pendingContext={pendingContext}
             settings={settingsOverview}
           />
         ) : (

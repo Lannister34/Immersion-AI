@@ -8,7 +8,6 @@ import {
   type AutoSavedGenerationSettings,
   INHERIT_PRESET_VALUE,
 } from '../mutations/use-auto-saved-generation-settings';
-import type { PendingRuntimeContext } from '../view-models/pending-runtime-context';
 import {
   countSamplingOverrides,
   describeContextTrimStrategy,
@@ -18,7 +17,7 @@ import {
   toSamplingFieldViewModels,
 } from '../view-models/sampling-overrides';
 import { MarkDot } from './mark-dot';
-import { PendingContextNotice } from './pending-context-notice';
+import { PendingContextNotice, type PendingContextNoticeProps } from './pending-context-notice';
 import { SaveAsPresetForm } from './save-as-preset-form';
 import { SaveErrorLine } from './save-error-line';
 
@@ -84,7 +83,7 @@ interface ModelTabProps {
   form: AutoSavedGenerationSettings;
   isContextDraftSaved?: boolean;
   modelBindingPresetId: string | null;
-  pendingRuntimeContext?: PendingRuntimeContext | null;
+  pendingContext?: Omit<PendingContextNoticeProps, 'isDraftSaved'> | null;
   settings: SettingsOverviewResponse | undefined;
 }
 
@@ -93,7 +92,7 @@ export function ModelTab({
   form,
   isContextDraftSaved = true,
   modelBindingPresetId,
-  pendingRuntimeContext = null,
+  pendingContext = null,
   settings,
 }: ModelTabProps) {
   const presets = settings?.sampler.presets ?? [];
@@ -139,7 +138,7 @@ export function ModelTab({
             const { value } = event.currentTarget;
             form.setSamplerPresetId(value);
           }}
-          value={pinnedPresetId}
+          value={pinnedPresetId === inheritedPresetId ? INHERIT_PRESET_VALUE : pinnedPresetId}
         >
           {presets.map((preset) => {
             const isInherited = preset.id === inheritedPresetId;
@@ -152,9 +151,7 @@ export function ModelTab({
         </select>
       </div>
 
-      {pendingRuntimeContext ? (
-        <PendingContextNotice isDraftSaved={isContextDraftSaved} {...pendingRuntimeContext} />
-      ) : null}
+      {pendingContext ? <PendingContextNotice {...pendingContext} isDraftSaved={isContextDraftSaved} /> : null}
 
       <div className="col">
         {rows.map((row) => {

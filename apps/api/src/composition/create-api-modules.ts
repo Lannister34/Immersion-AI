@@ -1,6 +1,7 @@
 import { type CharactersModule, createCharactersModule } from '../modules/characters/index.js';
 import { type ChatsModule, createChatsModule } from '../modules/chats/index.js';
 import {
+  bindTokenizeTarget,
   createGenerationModule,
   type GenerationModule,
   InFlightChatCompletionClient,
@@ -49,7 +50,6 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     runtimeConfig,
     runtimeProcess,
     scenarioStore,
-    tokenCounter,
     userSettings,
     visionProbe,
     worldNotesTimers,
@@ -75,6 +75,11 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     logger,
     runtimeEndpoint: { getRunningEndpoint: () => runtime.getRunningRuntimeEndpoint() },
     settingsDocument: userSettings,
+  });
+  const tokenCounter = bindTokenizeTarget({
+    counter: dependencies.tokenCounter,
+    log: logger,
+    resolveTarget: () => providers.resolveTokenizeTarget(),
   });
   const characters = createCharactersModule({ characterAvatars, characterCards, chatStats: chatIndex, clock, logger });
   const lorebooks = createLorebooksModule({ lorebookStore });

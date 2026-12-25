@@ -23,10 +23,11 @@ export type {
   WorldNotesUpdateStatusListener,
 } from './application/world-notes-updater.js';
 export { createGenerationModule, type GenerationModule } from './generation-module.js';
+export { bindTokenizeTarget, type TargetedTokenCounter } from './infrastructure/bind-tokenize-target.js';
 export { InFlightChatCompletionClient } from './infrastructure/in-flight-chat-completion-client.js';
 export { InMemoryGenerationJobRegistry } from './infrastructure/in-memory-generation-job-registry.js';
 export type { WorldNotesUpdateTiming } from './infrastructure/in-memory-world-notes-updater.js';
 export { ProviderChatCompletionClient } from './infrastructure/provider-clients/provider-chat-completion-client.js';
-export { ProviderTokenCounter, type TokenizeTarget } from './infrastructure/provider-clients/token-counter.js';
+export { ProviderTokenCounter } from './infrastructure/provider-clients/token-counter.js';
 export { systemUpdaterTimers, type UpdaterTimers } from './infrastructure/updater-timers.js';
 export { generationProblems } from './interface/http/generation-problems.js';

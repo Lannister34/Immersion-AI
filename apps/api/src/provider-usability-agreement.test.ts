@@ -20,17 +20,19 @@ interface IssueAnswers {
   readonly connection: { readonly code: string; readonly message: string } | null;
 }
 
+const SECRET = /canary/u;
 const USABLE_KEY = 'sk-canary-usable';
 const LINE_BREAK_KEY = 'sk-canary-line\nbreak';
-const URL_PASSWORD = 'пароль-в-адресе';
+const URL_LOGIN = 'canary-логин:canary-пароль';
 
 const URLS = [
   '',
   ' \t ',
   'not-a-url',
   '127.0.0.1:6001',
-  `ftp://user:${URL_PASSWORD}@127.0.0.1`,
-  `http://user:${URL_PASSWORD}@host:99999`,
+  `ftp://${URL_LOGIN}@127.0.0.1`,
+  `http://${URL_LOGIN}@host:99999`,
+  `http://${URL_LOGIN}@127.0.0.1:6001`,
   'http://127.0.0.1:6001',
   '  HTTP://127.0.0.1:6001/proxy/v1//  ',
 ];
@@ -111,10 +113,10 @@ describe('readiness, endpoint resolution and the connection test judge a provide
   }
 
   it.each<[ProviderType, number]>([
-    ['koboldcpp', 24],
-    ['custom', 24],
-    ['openai', 2],
-    ['anthropic', 2],
+    ['koboldcpp', 36],
+    ['custom', 36],
+    ['openai', 3],
+    ['anthropic', 3],
   ])('answers every stored %s configuration the same way on all three, %d of them usable', async (provider, usable) => {
     answerEveryProvider();
     const ready: ExternalConfiguration[] = [];
@@ -147,13 +149,12 @@ describe('readiness, endpoint resolution and the connection test judge a provide
       }
 
       for (const body of [readinessBody, completion.response.body, connectionBody]) {
-        expect(body, context).not.toContain('sk-canary');
-        expect(body, context).not.toContain(URL_PASSWORD);
+        expect(body, context).not.toMatch(SECRET);
       }
     }
 
     expect(ready).toHaveLength(usable);
-    expect(JSON.stringify(api().logs.lines)).not.toMatch(new RegExp(`sk-canary|${URL_PASSWORD}`, 'u'));
+    expect(JSON.stringify(api().logs.lines)).not.toMatch(SECRET);
   });
 
   it.each<[string, () => Promise<void> | void, boolean]>([
@@ -161,6 +162,7 @@ describe('readiness, endpoint resolution and the connection test judge a provide
     ['running', () => api().fakeRuntime().runAs({ modelPath: 'Гемма-27B.gguf', port: 5011 }), true],
     ['running a model without a name', () => api().fakeRuntime().runAs({ modelName: ' ', modelPath: 'm.gguf' }), true],
     ['starting', () => startServer('starting'), false],
+    ['stopping', () => startServer('running').then(() => api().fakeRuntime().beginStopping()), false],
     ['crashed', () => startServer({ exitCode: 1 }), false],
     ['stopped', () => startServer('running').then(() => api().fakeRuntime().stop()), false],
   ])('answers a built-in server that is %s the same way, whatever the external provider holds', async (_state, enter, usable) => {
