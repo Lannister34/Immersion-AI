@@ -81,7 +81,16 @@ describe('createNativeDirectoryPicker', () => {
     const pick = pickerFailing('linux', killed).pick('', CONNECTED);
 
     await expect(pick).rejects.toBeInstanceOf(DirectoryPickerFailedError);
+    await expect(pick).rejects.toThrow('zenity was closed after 300 s without an answer');
     await expect(pick).rejects.toMatchObject({ cause: killed });
+  });
+
+  it('does not blame the timeout for a dialog tool that could not be run', async () => {
+    const denied = Object.assign(new Error('spawn zenity EACCES'), { code: 'EACCES' });
+    const pick = pickerFailing('linux', denied).pick('', CONNECTED);
+
+    await expect(pick).rejects.toThrow('zenity did not run to completion');
+    await expect(pick).rejects.toMatchObject({ cause: denied });
   });
 
   it('closes the dialog when its caller goes away, and fails with the reason the caller left', async () => {

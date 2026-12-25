@@ -15,6 +15,14 @@ export interface NativeDirectoryPickerDependencies {
   readonly platform: NodeJS.Platform;
 }
 
+function describeRunFailure(error: unknown): string {
+  const isKilledByTimeout = error instanceof Error && 'killed' in error && error.killed === true;
+
+  return isKilledByTimeout
+    ? `was closed after ${PICKER_TIMEOUT_MS / 1000} s without an answer`
+    : 'did not run to completion';
+}
+
 async function runPicker(
   commandRunner: CommandRunner,
   { args, command, input }: PickerInvocation,
@@ -29,10 +37,7 @@ async function runPicker(
 
     throw error instanceof CommandNotFoundError
       ? new PathPickerUnsupportedError()
-      : new DirectoryPickerFailedError(
-          `${command} did not start or did not finish within ${PICKER_TIMEOUT_MS / 1000} s`,
-          { cause: error },
-        );
+      : new DirectoryPickerFailedError(`${command} ${describeRunFailure(error)}`, { cause: error });
   }
 }
 
