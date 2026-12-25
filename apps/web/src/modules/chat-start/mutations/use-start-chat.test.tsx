@@ -2,12 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { act, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { DEFAULT_REQUEST_TIMEOUT_MS } from '../../shared/api/request-timeouts';
-import { buildChatSession } from '../../test-support/chat-session-fixture';
-import { hangUntilAborted } from '../../test-support/hang-until-aborted';
-import { renderHookWithProviders } from '../../test-support/render-with-providers';
-import { stubFetch } from '../../test-support/stub-fetch';
-import { chatListQueryOptions } from '../chats/data';
+import { DEFAULT_REQUEST_TIMEOUT_MS } from '../../../shared/api/request-timeouts';
+import { buildChatSession } from '../../../test-support/chat-session-fixture';
+import { hangUntilAborted } from '../../../test-support/hang-until-aborted';
+import { renderHookWithProviders } from '../../../test-support/render-with-providers';
+import { stubFetch } from '../../../test-support/stub-fetch';
+import { chatListQueryOptions } from '../../chats/data';
 import { useStartChat } from './use-start-chat';
 
 const CREATED_CHAT = buildChatSession('chat-1', []).chat;

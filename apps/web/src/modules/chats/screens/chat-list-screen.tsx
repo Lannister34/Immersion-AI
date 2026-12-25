@@ -12,9 +12,9 @@ import { PlusIcon, SearchIcon, SortIcon, UploadIcon } from '../../../shared/ui/i
 import { Topbar } from '../../../shared/ui/topbar';
 import { useStartChat } from '../../chat-start';
 import { importChat } from '../api/import-chat';
+import { ChatListRow } from '../components/chat-list-row';
+import { NewChatPromptSelect } from '../components/new-chat-prompt-select';
 import { chatListQueryKey, chatListQueryOptions } from '../queries/chat-list-query';
-import { ChatListRow } from './chat-list-row';
-import { NewChatPromptSelect } from './new-chat-prompt-select';
 
 const CREATE_CHAT_FAILED_MESSAGE = 'Не удалось создать чат. Проверьте rewrite API и попробуйте ещё раз.';
 

@@ -2,8 +2,8 @@ import type { CreateChatCommand } from '@immersion/contracts/chats';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 
-import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
-import { chatListQueryKey, createChat } from '../chats/data';
+import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { chatListQueryKey, createChat } from '../../chats/data';
 
 export interface StartChat {
   command: CreateChatCommand | null;

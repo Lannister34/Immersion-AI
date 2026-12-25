@@ -1,2 +1,2 @@
-export { StartChatError } from './start-chat-error';
-export { useStartChat } from './use-start-chat';
+export { StartChatError } from './components/start-chat-error';
+export { useStartChat } from './mutations/use-start-chat';
