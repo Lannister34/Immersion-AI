@@ -33,7 +33,8 @@ export interface ApiModules {
 
 export function createApiModules(dependencies: ApiDependencies): ApiModules {
   const {
-    characterStore,
+    characterAvatars,
+    characterCards,
     chatIndex,
     chatRepository,
     clock,
@@ -45,6 +46,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     libraryPromptStore,
     lorebookStore,
     modelScanner,
+    runtimeConfig,
     runtimeProcess,
     scenarioStore,
     tokenCounter,
@@ -54,9 +56,8 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     worldNotesUpdateTiming,
   } = dependencies;
   const trackedCompletions = new InFlightChatCompletionClient(dependencies.chatCompletionClient);
-  const settings = createSettingsModule({ userSettings });
+  const settings = createSettingsModule({ logger, userSettings });
   const runtime = createRuntimeModule({
-    dataRoot: config.dataRoot,
     directoryPicker,
     generationActivity: {
       hasActiveGeneration: () => trackedCompletions.hasInFlightCompletion() || generationJobs.hasActiveJob(),
@@ -66,8 +67,8 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     },
     logger,
     modelScanner,
+    runtimeConfig,
     runtimeProcess,
-    settingsDocument: userSettings,
   });
   const providers = createProvidersModule({
     httpFetch,
@@ -75,7 +76,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     runtimeEndpoint: { getRunningEndpoint: () => runtime.getRunningRuntimeEndpoint() },
     settingsDocument: userSettings,
   });
-  const characters = createCharactersModule({ characterStore, chatStats: chatIndex, clock });
+  const characters = createCharactersModule({ characterAvatars, characterCards, chatStats: chatIndex, clock });
   const lorebooks = createLorebooksModule({ clock, lorebookStore });
   const scenarios = createScenariosModule({ clock, scenarioStore });
   const promptLibrary = createPromptLibraryModule({ clock, libraryPromptStore });

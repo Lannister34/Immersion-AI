@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 
+import { copyDirectory } from './copy-directory.js';
+
 export type ProjectFixture = 'empty' | 'smoke';
 
 export interface TemporaryProject {
@@ -15,7 +17,7 @@ const SMOKE_DATA_DIRECTORY = fileURLToPath(new URL('../../testdata/smoke-data', 
 
 async function fillDataRoot(dataRoot: string, fixture: ProjectFixture): Promise<void> {
   if (fixture === 'smoke') {
-    await fs.cp(SMOKE_DATA_DIRECTORY, dataRoot, { recursive: true });
+    copyDirectory(SMOKE_DATA_DIRECTORY, dataRoot);
     return;
   }
 

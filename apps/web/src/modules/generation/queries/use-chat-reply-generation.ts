@@ -1,7 +1,7 @@
 import type { ChatMessageAttachmentDto, ChatSessionDto } from '@immersion/contracts/chats';
 import type { ListGenerationJobsResponse, StartChatReplyGenerationJobResponse } from '@immersion/contracts/generation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useReducer } from 'react';
+import { useState } from 'react';
 import { chatListQueryKey } from '../../chats/queries/chat-list-query';
 import { chatSessionQueryKey } from '../../chats/queries/chat-session-query';
 import { appendOptimisticUserMessage } from '../../chats/view-models/optimistic-chat-session';
@@ -14,11 +14,12 @@ import {
   isActiveGenerationJob,
   upsertGenerationJob,
 } from '../view-models/generation-job-state';
-import { EMPTY_STREAMED_REPLY, reduceStreamedReply } from '../view-models/streamed-reply';
 import { chatReplyPromptPreviewQueryBaseKey } from './chat-reply-prompt-preview-query';
 import { chatGenerationJobsQueryKey, chatGenerationJobsQueryOptions } from './generation-jobs-query';
 import { generationReadinessQueryKey } from './generation-readiness-query';
+import { createStreamedReplyStore } from './streamed-reply-store';
 import { useGenerationJobEvents } from './use-generation-job-events';
+import { useStreamedReply } from './use-streamed-reply';
 
 interface StartChatReplyGenerationMutationVariables {
   attachments: ChatMessageAttachmentDto[];
@@ -37,15 +38,13 @@ function createOptimisticMessageId() {
 
 export function useChatReplyGeneration(chatId: string) {
   const queryClient = useQueryClient();
-  const [streamed, dispatchStreamed] = useReducer(reduceStreamedReply, EMPTY_STREAMED_REPLY);
+  const [streamedReplyStore] = useState(createStreamedReplyStore);
   const generationJobsQuery = useQuery(chatGenerationJobsQueryOptions(chatId));
   const latestGenerationJob = getLatestGenerationJob(generationJobsQuery.data?.items);
   const activeGenerationJob = generationJobsQuery.data?.items.find(isActiveGenerationJob);
 
-  useGenerationJobEvents(chatId, activeGenerationJob?.id, {
-    onReplyDelta: (delta, channel) => dispatchStreamed({ channel, delta, type: 'delta' }),
-    onReplyFinished: () => dispatchStreamed({ type: 'finished' }),
-  });
+  const streamed = useStreamedReply(streamedReplyStore, activeGenerationJob?.id);
+  const connection = useGenerationJobEvents(chatId, activeGenerationJob?.id, streamedReplyStore);
 
   const applyStartedJob = async (response: StartChatReplyGenerationJobResponse) => {
     queryClient.setQueryData<ListGenerationJobsResponse>(chatGenerationJobsQueryKey(chatId), (current) => ({
@@ -156,8 +155,9 @@ export function useChatReplyGeneration(chatId: string) {
 
   return {
     activeJob: activeGenerationJob,
-    streamedReasoning: activeGenerationJob ? streamed.reasoning : '',
-    streamedReply: activeGenerationJob ? streamed.reply : '',
+    isStreamLost: connection.isLost,
+    streamedReasoning: streamed.reasoning,
+    streamedReply: streamed.reply,
     answerLast: () => answerGenerationMutation.mutateAsync(),
     cancel: () => {
       if (activeGenerationJob) {

@@ -1,4 +1,5 @@
 import {
+  CharacterAvatarQuerySchema,
   CharacterDetailResponseSchema,
   ImportCharacterCardCommandSchema,
   SaveCharacterCommandSchema,
@@ -7,20 +8,25 @@ import {
 import type { FastifyPluginAsync } from 'fastify';
 
 import type { Clock } from '../../../../platform/clock/clock.js';
+import { matchesIfNoneMatch } from '../../../../platform/http/if-none-match.js';
 import { parseRequest } from '../../../../platform/http/parse-request.js';
-import type { CharacterStore } from '../../application/character-store.js';
+import type { CharacterAvatarStore } from '../../application/character-avatar-store.js';
+import type { CharacterCardStore } from '../../application/character-card-store.js';
+import type { CharacterChatStatsPort } from '../../application/character-chat-stats.js';
 import { deleteCharacter } from '../../application/delete-character.js';
 import { deleteCharacterAvatar } from '../../application/delete-character-avatar.js';
 import { getCharacter } from '../../application/get-character.js';
 import { getCharacterAvatar } from '../../application/get-character-avatar.js';
 import { importCharacterCard } from '../../application/import-character-card.js';
-import { type CharacterChatStatsPort, listCharacters } from '../../application/list-characters.js';
+import { listCharacters } from '../../application/list-characters.js';
 import { createCharacter, updateCharacter } from '../../application/save-character.js';
 import { uploadCharacterAvatar } from '../../application/upload-character-avatar.js';
+import { avatarCacheHeaders } from './avatar-cache-headers.js';
 import { CharacterRouteParamsSchema } from './request-schemas.js';
 
 export interface CharactersRoutesDependencies {
-  readonly characterStore: CharacterStore;
+  readonly characterAvatars: CharacterAvatarStore;
+  readonly characterCards: CharacterCardStore;
   readonly chatStats: CharacterChatStatsPort;
   readonly clock: Clock;
 }
@@ -82,12 +88,16 @@ export function createCharactersRoutes(dependencies: CharactersRoutesDependencie
 
     app.get('/:characterId/avatar', async (request, reply) => {
       const { characterId } = parseRequest(CharacterRouteParamsSchema, request.params);
-      const payload = await getCharacterAvatar(characterId, dependencies);
+      const { v: requestedVersion } = parseRequest(CharacterAvatarQuerySchema, request.query);
+      const avatar = await getCharacterAvatar(characterId, dependencies);
+      const cacheHeaders = avatarCacheHeaders(avatar, requestedVersion);
 
-      reply.header('Content-Type', payload.contentType);
-      reply.header('Cache-Control', 'private, max-age=300');
+      reply.headers({ ...cacheHeaders });
+      if (matchesIfNoneMatch(request.headers['if-none-match'], cacheHeaders.ETag)) {
+        return reply.status(304).send();
+      }
 
-      return reply.send(payload.body);
+      return reply.header('Content-Type', avatar.contentType).send(avatar.bytes);
     });
   };
 }

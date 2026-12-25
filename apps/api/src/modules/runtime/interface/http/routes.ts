@@ -8,13 +8,14 @@ import {
 import type { FastifyPluginAsync } from 'fastify';
 
 import type { SerialQueue } from '../../../../platform/concurrency/serial-queue.js';
+import { clientDisconnectSignal } from '../../../../platform/http/client-disconnect-signal.js';
 import { parseRequest } from '../../../../platform/http/parse-request.js';
 import { applyRuntimeContext } from '../../application/apply-runtime-context.js';
 import type { DirectoryPicker } from '../../application/directory-picker.js';
 import { getRuntimeLogs } from '../../application/get-runtime-logs.js';
 import { type GetRuntimeOverviewDependencies, getRuntimeOverview } from '../../application/get-runtime-overview.js';
 import type { ModelScanner } from '../../application/model-scanner.js';
-import type { RuntimeConfigRepository } from '../../application/runtime-config-repository.js';
+import type { RuntimeConfigStore } from '../../application/runtime-config-store.js';
 import type { GenerationActivity, LaunchContextSource } from '../../application/runtime-ports.js';
 import type { RuntimeProcess } from '../../application/runtime-process.js';
 import { startRuntime } from '../../application/start-runtime.js';
@@ -27,7 +28,7 @@ export interface RuntimeRoutesDependencies extends GetRuntimeOverviewDependencie
   readonly launchContext: LaunchContextSource;
   readonly lifecycle: SerialQueue;
   readonly modelScanner: ModelScanner;
-  readonly runtimeConfig: RuntimeConfigRepository;
+  readonly runtimeConfig: RuntimeConfigStore;
   readonly runtimeProcess: RuntimeProcess;
 }
 
@@ -53,9 +54,11 @@ export function createRuntimeRoutes(dependencies: RuntimeRoutesDependencies): Fa
       return dependencies.lifecycle.run(() => applyRuntimeContext(command, dependencies));
     });
 
-    app.post('/pick-directory', async (request) => {
+    app.post('/pick-directory', async (request, reply) => {
       const command = parseRequest(PickRuntimeDirectoryCommandSchema, request.body);
-      const path = await dependencies.directoryPicker.pick(command.initialPath ?? '');
+      const path = await dependencies.directoryPicker.pick(command.initialPath ?? '', {
+        signal: clientDisconnectSignal(reply.raw),
+      });
 
       return PickRuntimeDirectoryResponseSchema.parse({ path });
     });

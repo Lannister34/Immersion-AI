@@ -1,12 +1,10 @@
 import type { ScenarioSummaryDto } from '@immersion/contracts/scenarios';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { TrashIcon, XIcon } from '../../../shared/ui/icons';
-import { createChat } from '../../chats/api/create-chat';
-import { chatListQueryKey } from '../../chats/queries/chat-list-query';
+import { StartChatError, useStartChat } from '../../chat-start';
 import { useDeleteScenario } from '../mutations/use-delete-scenario';
 
 interface ScenarioRowActionsProps {
@@ -72,16 +70,8 @@ interface ScenarioRowProps {
 }
 
 export function ScenarioRow({ scenario }: ScenarioRowProps) {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const startChatMutation = useMutation({
-    mutationFn: () => createChat({ scenarioId: scenario.id }),
-    onSuccess: async (response) => {
-      await queryClient.invalidateQueries({ queryKey: chatListQueryKey });
-      await navigate({ to: '/chat/$chatId', params: { chatId: response.chat.id } });
-    },
-  });
+  const startChat = useStartChat();
   const deleteMutation = useDeleteScenario(scenario.id, {
     onSuccess: () => {
       setConfirmDelete(false);
@@ -89,7 +79,7 @@ export function ScenarioRow({ scenario }: ScenarioRowProps) {
   });
 
   const handleStartChat = () => {
-    startChatMutation.mutate();
+    startChat.start({ scenarioId: scenario.id });
   };
 
   const handleAskDelete = () => {
@@ -142,6 +132,7 @@ export function ScenarioRow({ scenario }: ScenarioRowProps) {
             ))}
           </div>
         ) : null}
+        <StartChatError message={startChat.errorMessage} />
       </div>
       <div className="col scenario-row__side">
         <span className="muted mono" style={{ fontSize: 'var(--fz-xs)' }}>
@@ -151,7 +142,7 @@ export function ScenarioRow({ scenario }: ScenarioRowProps) {
           <ScenarioRowActions
             confirmDelete={confirmDelete}
             isDeleting={deleteMutation.isPending}
-            isStartingChat={startChatMutation.isPending}
+            isStartingChat={startChat.isPending}
             onAskDelete={handleAskDelete}
             onCancelDelete={handleCancelDelete}
             onConfirmDelete={handleConfirmDelete}

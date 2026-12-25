@@ -1,3 +1,7 @@
+export interface DirectoryPickOptions {
+  readonly signal: AbortSignal;
+}
+
 export interface DirectoryPicker {
-  pick(initialPath: string): Promise<string | null>;
+  pick(initialPath: string, options: DirectoryPickOptions): Promise<string | null>;
 }

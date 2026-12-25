@@ -18,9 +18,10 @@ export interface NativeDirectoryPickerDependencies {
 async function runPicker(
   commandRunner: CommandRunner,
   { args, command, input }: PickerInvocation,
+  signal: AbortSignal,
 ): Promise<CommandResult> {
   try {
-    return await commandRunner(command, args, { input, timeoutMs: PICKER_TIMEOUT_MS });
+    return await commandRunner(command, args, { input, signal, timeoutMs: PICKER_TIMEOUT_MS });
   } catch (error) {
     throw error instanceof CommandNotFoundError ? new PathPickerUnsupportedError() : error;
   }
@@ -31,9 +32,9 @@ export function createNativeDirectoryPicker({
   platform,
 }: NativeDirectoryPickerDependencies): DirectoryPicker {
   return {
-    async pick(initialPath) {
+    async pick(initialPath, { signal }) {
       const invocation = buildPickerInvocation(platform, initialPath);
-      const result = await runPicker(commandRunner, invocation);
+      const result = await runPicker(commandRunner, invocation, signal);
 
       if (result.exitCode !== 0) {
         const verdict = classifyPickerFailure(invocation.command, result);

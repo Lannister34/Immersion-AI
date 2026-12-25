@@ -10,6 +10,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createNativeDirectoryPicker, type DirectoryPicker } from './modules/runtime/index.js';
 import type { CommandRunner } from './platform/process/command-runner.js';
+import { CLIENT_DISCONNECT_LOG_MESSAGE, clientDisconnectOutcome } from './test-support/client-disconnect-outcome.js';
+import { createDeferred } from './test-support/deferred.js';
+import { linkDirectory } from './test-support/link-directory.js';
+import { openSocketRequest } from './test-support/open-socket-request.js';
 import { createTestApi } from './test-support/test-api.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
@@ -26,11 +30,11 @@ describe('runtime control routes', () => {
     api().fakeRuntime().runAs({ modelPath, port: 5001 });
   }
 
-  async function scanModelsIn(modelsDir: string) {
+  async function scanModelsIn(...modelsDirs: string[]) {
     const response = await api().app.inject({
       method: 'PUT',
       url: '/api/runtime/config',
-      payload: { ...RUNTIME_CONFIG, modelsDirs: [modelsDir] },
+      payload: { ...RUNTIME_CONFIG, modelsDirs },
     });
 
     expect(response.statusCode).toBe(200);
@@ -147,6 +151,52 @@ describe('runtime control routes', () => {
     });
   });
 
+  it('serves the overview and saves one field when other stored runtime values are out of range, keeping those values', async () => {
+    const { app, dataRoot, logs, settings } = api();
+    const modelsDir = path.join(dataRoot, 'Модели');
+    const damaged = { contextSize: -1, modelsDirs: ['Модели', 7], port: 'пять тысяч', splitMode: 'row', threads: 8 };
+    await fs.mkdir(modelsDir, { recursive: true });
+    await fs.writeFile(path.join(modelsDir, 'Квен-14B.Q4_K_M.gguf'), 'gguf');
+    await settings.writeRaw(Buffer.from(JSON.stringify({ userName: 'Тестер', llmServerConfig: damaged })));
+
+    const read = await app.inject({ method: 'GET', url: '/api/runtime/overview' });
+    const save = await app.inject({ method: 'PUT', url: '/api/runtime/config', payload: { gpuLayers: 12 } });
+    const overview = RuntimeOverviewResponseSchema.parse(read.json());
+
+    expect(read.statusCode, read.body).toBe(200);
+    expect(overview.serverConfig).toEqual({
+      ...RUNTIME_CONFIG,
+      modelsDirs: [modelsDir],
+      threads: 8,
+    });
+    expect(overview.models.map((model) => model.name)).toEqual(['Квен-14B.Q4_K_M.gguf']);
+    expect(save.statusCode, save.body).toBe(200);
+    expect(JSON.parse(await fs.readFile(settings.path, 'utf8'))).toEqual({
+      userName: 'Тестер',
+      llmServerConfig: { ...damaged, gpuLayers: 12 },
+    });
+    expect(logs.lines.filter((line) => line.level === 'warn').map((line) => line.fields)).toEqual([
+      [
+        'llmServerConfig.modelsDirs.1',
+        'llmServerConfig.port',
+        'llmServerConfig.contextSize',
+        'llmServerConfig.splitMode',
+      ],
+    ]);
+  });
+
+  it('shows the default port while none is stored, whatever port the running server took', async () => {
+    api()
+      .fakeRuntime()
+      .runAs({ modelPath: path.join(api().dataRoot, 'Квен-14B.Q4_K_M.gguf'), port: 6011 });
+
+    const response = await api().app.inject({ method: 'GET', url: '/api/runtime/overview' });
+    const overview = RuntimeOverviewResponseSchema.parse(response.json());
+
+    expect(overview.serverStatus.port).toBe(6011);
+    expect(overview.serverConfig.port).toBe(5001);
+  });
+
   it('dedupes updated modelsDirs, scans their models, and marks missing directories without failing the overview', async () => {
     const { app, dataRoot } = api();
     const modelsDir = path.join(dataRoot, 'gguf-models');
@@ -232,6 +282,37 @@ describe('runtime control routes', () => {
     });
   });
 
+  it('marks the one listed model active when it was started through the other link to its folder', async (context) => {
+    const modelsDir = await writeTwoModelsSharingAFileName();
+    const link = path.join(api().dataRoot, 'Ссылка на модели');
+    await linkDirectory(context, modelsDir, link);
+    await scanModelsIn(modelsDir, link);
+
+    runBuiltinServer(path.join(link, 'qwen', 'Квен-14B.Q4_K_M.gguf'));
+
+    expect(await readActiveModels()).toEqual({
+      'qwen/Квен-14B.Q4_K_M.gguf': true,
+      'Квен-14B.Q4_K_M.gguf': false,
+    });
+  });
+
+  it('marks only the started name active when a link to a nested folder lists its model under two names', async (context) => {
+    const modelsDir = path.join(api().dataRoot, 'Модели');
+    const folder = path.join(modelsDir, 'Автор', 'Гемма');
+    const link = path.join(api().dataRoot, 'Ссылка на Гемму');
+    await fs.mkdir(folder, { recursive: true });
+    await fs.writeFile(path.join(folder, 'Гемма-12B.gguf'), 'gguf');
+    await linkDirectory(context, folder, link);
+    await scanModelsIn(modelsDir, link);
+
+    runBuiltinServer(path.join(folder, 'Гемма-12B.gguf'));
+
+    expect(await readActiveModels()).toEqual({
+      'Автор/Гемма/Гемма-12B.gguf': true,
+      'Гемма-12B.gguf': false,
+    });
+  });
+
   it('marks no listed model active while the runtime runs a file outside the scanned folders', async () => {
     const modelsDir = await writeTwoModelsSharingAFileName();
     await scanModelsIn(modelsDir);
@@ -255,7 +336,7 @@ describe('runtime control routes', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ path: 'D:\\Модели\\Новые' });
-    expect(pick).toHaveBeenCalledExactlyOnceWith('D:\\Модели’');
+    expect(pick).toHaveBeenCalledExactlyOnceWith('D:\\Модели’', { signal: expect.any(AbortSignal) });
   });
 
   it('answers a canceled directory pick with a null path', async () => {
@@ -265,7 +346,27 @@ describe('runtime control routes', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ path: null });
-    expect(pick).toHaveBeenCalledExactlyOnceWith('');
+    expect(pick).toHaveBeenCalledExactlyOnceWith('', { signal: expect.any(AbortSignal) });
+  });
+
+  it('stops a directory pick when the client disconnects, and logs it as a disconnect, not as a server error', async () => {
+    const opened = createDeferred();
+    const directoryPicker: DirectoryPicker = {
+      pick: (_initialPath, { signal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason));
+          opened.resolve();
+        }),
+    };
+    const testApi = await createTestApi({ overrides: { directoryPicker } });
+    const client = openSocketRequest(`${await testApi.listen()}/api/runtime/pick-directory`, {});
+    await opened.promise;
+    const outcome = clientDisconnectOutcome(testApi.logs);
+
+    await client.disconnect();
+
+    expect(await outcome).toMatchObject({ level: 'info', msg: CLIENT_DISCONNECT_LOG_MESSAGE });
+    expect(testApi.logs.lines.filter((line) => line.level === 'error')).toEqual([]);
   });
 
   it('sends PowerShell the same command line whatever path the caller of the directory pick names', async () => {

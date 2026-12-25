@@ -256,3 +256,46 @@ describe('ScenarioEditorScreen drafts', () => {
     expect(screen.queryByTitle('Скрыть уведомление')).toBeNull();
   });
 });
+
+describe('ScenarioEditorScreen chat start', () => {
+  function refuseChatStart(readEntity: () => Response): unknown[] {
+    const commands: unknown[] = [];
+    stubFetch().mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/chats') && init?.method === 'POST') {
+        commands.push(JSON.parse(String(init.body)));
+        return Promise.resolve(
+          Response.json({ code: 'scenario_not_found', message: 'Сценарий не найден.' }, { status: 404 }),
+        );
+      }
+      if (url.endsWith(`/api/scenarios/${SCENARIO_ID}`)) return Promise.resolve(readEntity());
+      return new Promise<Response>(() => {});
+    });
+    return commands;
+  }
+
+  it('shows why the chat did not start and offers the button again', async () => {
+    const commands = refuseChatStart(() => Response.json({ scenario: SAVED_SCENARIO }));
+    await renderWithProviders(<ScenarioEditorScreen scenarioId={SCENARIO_ID} />);
+    await screen.findByRole('heading', { level: 1, name: 'Ночная гавань' });
+    const start = screen.getByTitle<HTMLButtonElement>('Создать новый чат с этим сценарием');
+
+    fireEvent.click(start);
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Сценарий не найден.');
+    expect(start.disabled).toBe(false);
+    expect(commands).toEqual([{ scenarioId: SCENARIO_ID }]);
+  });
+
+  it('shows a failed start even when the scenario itself could not be loaded', async () => {
+    refuseChatStart(() =>
+      Response.json({ code: 'scenario_not_found', message: 'Сценарий не найден.' }, { status: 404 }),
+    );
+    await renderWithProviders(<ScenarioEditorScreen scenarioId={SCENARIO_ID} />);
+    await screen.findByRole('heading', { level: 2, name: 'Не удалось загрузить сценарий' });
+
+    fireEvent.click(screen.getByTitle('Создать новый чат с этим сценарием'));
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Сценарий не найден.');
+  });
+});

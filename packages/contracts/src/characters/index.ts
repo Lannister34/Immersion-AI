@@ -1,8 +1,13 @@
 import { z } from 'zod';
 
 import { base64LengthFor } from '../fields/base64-length.js';
+import { ImageMimeTypeSchema } from '../fields/image-mime-type.js';
+import { CHARACTER_FIELD_MAX_LENGTH } from '../fields/library-limits.js';
+import { TagListSchema } from '../fields/tag-list.js';
 import { IMAGE_UPLOAD_MAX_BYTES } from '../fields/upload-limits.js';
 import { createFileIdSchema } from '../file-ids/file-id-schema.js';
+
+export { characterAvatarUrl } from './character-avatar-url.js';
 
 export const CharacterIdSchema = createFileIdSchema('Character id');
 export type CharacterId = z.infer<typeof CharacterIdSchema>;
@@ -49,23 +54,28 @@ export const ImportCharacterCardCommandSchema = z.object({
 });
 export type ImportCharacterCardCommand = z.infer<typeof ImportCharacterCardCommandSchema>;
 
-export const CharacterAvatarMimeTypeSchema = z.enum(['image/png', 'image/jpeg', 'image/webp']);
-export type CharacterAvatarMimeType = z.infer<typeof CharacterAvatarMimeTypeSchema>;
+export const CharacterAvatarQuerySchema = z.object({
+  v: z
+    .string()
+    .regex(/^[0-9]+$/u)
+    .optional(),
+});
+export type CharacterAvatarQuery = z.infer<typeof CharacterAvatarQuerySchema>;
 
 export const UploadCharacterAvatarCommandSchema = z.object({
   contentBase64: z.string().min(1).max(base64LengthFor(IMAGE_UPLOAD_MAX_BYTES)),
-  mimeType: CharacterAvatarMimeTypeSchema,
+  mimeType: ImageMimeTypeSchema,
 });
 export type UploadCharacterAvatarCommand = z.infer<typeof UploadCharacterAvatarCommandSchema>;
 
 export const SaveCharacterCommandSchema = z.object({
-  description: z.string().max(20_000).default(''),
-  exampleDialogue: z.string().max(20_000).default(''),
-  firstMessage: z.string().max(20_000).default(''),
-  name: z.string().trim().min(1).max(200),
-  personality: z.string().max(5_000).default(''),
-  scenario: z.string().max(5_000).default(''),
-  systemPrompt: z.string().max(20_000).default(''),
-  tags: z.array(z.string().trim().min(1).max(60)).max(50).default([]),
+  description: z.string().max(CHARACTER_FIELD_MAX_LENGTH.description).default(''),
+  exampleDialogue: z.string().max(CHARACTER_FIELD_MAX_LENGTH.exampleDialogue).default(''),
+  firstMessage: z.string().max(CHARACTER_FIELD_MAX_LENGTH.firstMessage).default(''),
+  name: z.string().trim().min(1).max(CHARACTER_FIELD_MAX_LENGTH.name),
+  personality: z.string().max(CHARACTER_FIELD_MAX_LENGTH.personality).default(''),
+  scenario: z.string().max(CHARACTER_FIELD_MAX_LENGTH.scenario).default(''),
+  systemPrompt: z.string().max(CHARACTER_FIELD_MAX_LENGTH.systemPrompt).default(''),
+  tags: TagListSchema.default([]),
 });
 export type SaveCharacterCommand = z.infer<typeof SaveCharacterCommandSchema>;

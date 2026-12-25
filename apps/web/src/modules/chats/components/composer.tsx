@@ -2,6 +2,7 @@ import type { ChatMessageAttachmentDto } from '@immersion/contracts/chats';
 import { type ChangeEvent, type ClipboardEvent, type FormEvent, type KeyboardEvent, useRef, useState } from 'react';
 
 import { apiClient } from '../../../shared/api/app-api-client';
+import { IMAGE_UPLOAD_ACCEPT } from '../../../shared/lib/image-upload-accept';
 import {
   BookIcon,
   PaperclipIcon,
@@ -12,6 +13,7 @@ import {
   StopIcon,
   XIcon,
 } from '../../../shared/ui/icons';
+import { CHAT_TEXT_LIMITS } from '../view-models/chat-text-limits';
 import { formatContextEstimate } from '../view-models/context-estimate';
 import type { ContextStats } from '../view-models/context-stats';
 import { planImageDrop } from '../view-models/image-drop';
@@ -148,6 +150,7 @@ export function Composer({
       <textarea
         autoComplete="off"
         className="textarea composer__input"
+        maxLength={CHAT_TEXT_LIMITS.message}
         onChange={onChange}
         onKeyDown={onKeyDown}
         onPaste={attachPastedImages}
@@ -183,7 +186,7 @@ export function Composer({
             <PaperclipIcon size={14} />
           </button>
           <input
-            accept="image/png,image/jpeg,image/webp"
+            accept={IMAGE_UPLOAD_ACCEPT}
             hidden
             multiple
             onChange={(event) => {

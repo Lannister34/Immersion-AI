@@ -1,5 +1,6 @@
 import path from 'node:path';
 
+import { isGgufFileName } from '../domain/gguf-file-name.js';
 import { SINGLE_LEVEL_SCAN_DEPTH } from '../domain/model-file-ownership.js';
 
 export type ModelTreeEntryKind = 'directory' | 'file' | 'other';
@@ -36,8 +37,6 @@ interface PendingFolder {
   readonly segments: readonly string[];
   readonly depth: number;
 }
-
-const GGUF_EXTENSION = '.gguf';
 
 function byName(left: ModelTreeEntry, right: ModelTreeEntry): number {
   if (left.name === right.name) {
@@ -97,7 +96,7 @@ export async function walkModelTree(
     for (const entry of visited) {
       const entryPath = path.join(folder.path, entry.name);
 
-      if (entry.kind === 'file' && entry.name.endsWith(GGUF_EXTENSION)) {
+      if (entry.kind === 'file' && isGgufFileName(entry.name)) {
         files.push({
           name: [...folder.segments, entry.name].join('/'),
           path: entryPath,

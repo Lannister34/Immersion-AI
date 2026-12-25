@@ -12,18 +12,13 @@ describe('InMemoryChatSessions', () => {
     chats.create('chat-1', CREATED_AT);
 
     const session = await chats.appendChatMessages('chat-1', [
-      {
-        attachments: [{ id: 'a.png', mimeType: 'image/png' }],
-        content: 'Привет.',
-        createdAt: CREATED_AT,
-        role: 'user',
-      },
+      { content: 'Привет.', createdAt: CREATED_AT, role: 'user' },
       { content: 'Здравствуй.', createdAt: '2026-04-01T11:00:01.000Z', reasoning: 'мысль', role: 'assistant' },
     ]);
 
     expect(session.messages).toEqual([
       {
-        attachments: [{ id: 'a.png', mimeType: 'image/png', url: '/api/chats/chat-1/attachments/a.png' }],
+        attachments: [],
         content: 'Привет.',
         createdAt: CREATED_AT,
         id: 'chat-1-1',

@@ -10,6 +10,7 @@ const NOW = '2026-10-20T08:00:00.000Z';
 
 const ARIA: ChatCharacterRecord = {
   description: 'Гончар из приморского города.',
+  exampleDialogue: '{{char}}: Глина не любит спешки.',
   firstMessage: 'Здравствуй, {{user}}! Меня зовут {{char}}.',
   id: 'aria.json',
   name: 'Ария',
@@ -77,7 +78,10 @@ function inMemoryDependencies(chatRepository: RecordingChatRepository): CreateCh
         return prompt ? Promise.resolve(prompt) : Promise.reject(new Error(`No prompt ${promptId}`));
       },
     },
-    profile: { getProfileUserName: () => 'Алексей' },
+    profile: {
+      getProfileUserName: () => 'Алексей',
+      getSettingsOverview: () => ({ profile: { userPersona: 'Смотритель маяка.' } }),
+    },
     scenarios: {
       getScenario: (scenarioId): Promise<ChatScenarioRecord> =>
         scenarioId === HARBOR.id ? Promise.resolve(HARBOR) : Promise.reject(new Error(`No scenario ${scenarioId}`)),
@@ -101,6 +105,30 @@ describe('createChat', () => {
       messageCount: 1,
       title: 'Чат с Ария',
     });
+  });
+
+  it('greets with the example messages of the card and the persona of the profile', async () => {
+    const chatRepository = new RecordingChatRepository();
+    const dependencies: CreateChatDependencies = {
+      ...inMemoryDependencies(chatRepository),
+      characters: {
+        getCharacter: () =>
+          Promise.resolve({
+            ...ARIA,
+            firstMessage: '{{user}} — {{userPersona}}\n{{char}} говорит так:\n{{mesExample}}',
+          }),
+      },
+    };
+
+    await createChat({ characterId: ARIA.id }, dependencies);
+
+    expect(chatRepository.created[0]?.seedMessages).toEqual([
+      {
+        content: 'Алексей — Смотритель маяка.\nАрия говорит так:\nАрия: Глина не любит спешки.',
+        createdAt: NOW,
+        role: 'assistant',
+      },
+    ]);
   });
 
   it('defaults the title', async () => {

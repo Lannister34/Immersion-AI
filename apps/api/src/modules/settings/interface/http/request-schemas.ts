@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const PresetRouteParamsSchema = z.object({
-  presetId: z.string().trim().min(1),
+  presetId: z.string().min(1),
 });
 
 export const ModelBindingRouteParamsSchema = z.object({

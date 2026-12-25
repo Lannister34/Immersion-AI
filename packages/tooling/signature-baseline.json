@@ -1,7 +1,6 @@
 {
   "apps/api/src/modules/generation/infrastructure/provider-clients/anthropic/request.ts": "explicit-return-type:2",
   "apps/api/src/modules/generation/infrastructure/provider-clients/http.ts": "explicit-return-type:2",
-  "apps/api/src/modules/generation/infrastructure/provider-clients/openai/request.ts": "explicit-return-type:2",
   "apps/api/src/modules/providers/application/generation-provider.ts": "explicit-return-type:3",
   "apps/web/src/modules/characters/mutations/use-delete-character.ts": "explicit-return-type:1",
   "apps/web/src/modules/characters/queries/character-detail-query.ts": "explicit-return-type:2",
@@ -34,7 +33,7 @@
   "apps/web/src/modules/settings/mutations/use-sampler-preset-mutations.ts": "explicit-return-type:4",
   "apps/web/src/modules/settings/mutations/use-update-settings-profile.ts": "explicit-return-type:1",
   "apps/web/src/modules/settings/queries/settings-overview-query.ts": "explicit-return-type:1",
-  "apps/web/src/shared/ui/icons.tsx": "component-props-name:47",
+  "apps/web/src/shared/ui/icons.tsx": "component-props-name:37",
   "apps/web/src/test-support/create-test-query-client.ts": "explicit-return-type:1",
   "apps/web/tests/restore-data-root.ts": "explicit-return-type:1",
   "apps/web/tests/smoke-data-root-name.ts": "explicit-return-type:2",

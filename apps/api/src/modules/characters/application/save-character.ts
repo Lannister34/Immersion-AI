@@ -1,29 +1,34 @@
 import type { CharacterDetailDto } from '@immersion/contracts/characters';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import type { CharacterFields, CharacterStore } from './character-store.js';
-import { CharacterNotFoundError } from './get-character-avatar.js';
+import type { CharacterAvatarStore } from './character-avatar-store.js';
+import type { CharacterCardStore, CharacterFields } from './character-card-store.js';
+import { toCharacterDetailDto } from './character-dto.js';
+import { CharacterNotFoundError } from './character-errors.js';
 
 export interface SaveCharacterDependencies {
-  readonly characterStore: Pick<CharacterStore, 'createCharacter' | 'readCharacterDetail' | 'writeCharacter'>;
+  readonly characterAvatars: Pick<CharacterAvatarStore, 'versionOf'>;
+  readonly characterCards: Pick<CharacterCardStore, 'create' | 'read' | 'replace'>;
   readonly clock: Clock;
 }
 
 export async function updateCharacter(
   id: string,
   fields: CharacterFields,
-  { characterStore, clock }: SaveCharacterDependencies,
+  { characterAvatars, characterCards, clock }: SaveCharacterDependencies,
 ): Promise<CharacterDetailDto> {
-  const existing = await characterStore.readCharacterDetail(id);
+  const existing = await characterCards.read(id);
   if (!existing) {
     throw new CharacterNotFoundError(id);
   }
-  return characterStore.writeCharacter(existing.id, fields, clock.now().toISOString());
+  const saved = await characterCards.replace(existing.id, fields, clock.now().toISOString());
+  return toCharacterDetailDto(saved, await characterAvatars.versionOf(saved.id));
 }
 
 export async function createCharacter(
   fields: CharacterFields,
-  { characterStore, clock }: SaveCharacterDependencies,
+  { characterAvatars, characterCards, clock }: SaveCharacterDependencies,
 ): Promise<CharacterDetailDto> {
-  return characterStore.createCharacter(fields, clock.now().toISOString());
+  const created = await characterCards.create(fields, clock.now().toISOString());
+  return toCharacterDetailDto(created, await characterAvatars.versionOf(created.id));
 }

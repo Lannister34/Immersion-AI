@@ -1,9 +1,12 @@
 import type { ChatGenerationSettingsDto } from '@immersion/contracts/chats';
+import { TAG_LIST_MAX_COUNT, TAG_MAX_LENGTH } from '@immersion/contracts/fields';
 import type { ResponseLanguage } from '@immersion/contracts/settings';
 
 import { resolveChatGenerationSettings } from '../../prompting/index.js';
 import type { ChatCompletionEndpoint, ChatCompletionSamplingOptions } from './chat-completion-client.js';
+import { cutDraftText } from './cut-draft-text.js';
 import type { DraftGenerationDependencies } from './generation-ports.js';
+import { replacePlayerName } from './replace-player-name.js';
 
 export type DraftPromptLanguage = 'en' | 'ru';
 
@@ -35,21 +38,43 @@ const NO_CHAT_GENERATION_SETTINGS: ChatGenerationSettingsDto = {
   systemPromptOrigin: null,
 };
 
-export function resolveDraftPromptLanguage(responseLanguage: ResponseLanguage): DraftPromptLanguage {
-  return responseLanguage === 'en' ? 'en' : 'ru';
+const DRAFT_PROMPT_LANGUAGES: Record<ResponseLanguage, DraftPromptLanguage> = {
+  en: 'en',
+  none: 'ru',
+  ru: 'ru',
+};
+
+const DRAFT_LANGUAGE_SENTENCES: Record<ResponseLanguage, string> = {
+  en: 'Write in English.',
+  none: 'Пиши на том же языке, что и исходная концепция.',
+  ru: 'Пиши на русском.',
+};
+
+interface PlayerPromptTexts {
+  readonly unknownPlayerGenderHint: string;
+  genderHint(userName: string): string;
+  personaLine(userPersona: string): string;
+  playerBlock(userName: string, personaLine: string): string;
 }
 
-export function buildDraftLanguageSentence(responseLanguage: ResponseLanguage): string {
-  if (responseLanguage === 'en') {
-    return 'Write in English.';
-  }
-
-  if (responseLanguage === 'ru') {
-    return 'Пиши на русском.';
-  }
-
-  return 'Пиши на том же языке, что и исходная концепция.';
-}
+const PLAYER_PROMPT_TEXTS: Record<DraftPromptLanguage, PlayerPromptTexts> = {
+  en: {
+    genderHint: (userName) => `Determine {{user}}'s grammatical gender from the player name "${userName}". `,
+    personaLine: (userPersona) => `\n- Persona: ${userPersona}`,
+    playerBlock: (userName, personaLine) =>
+      `\n\nPlayer info (for determining {{user}}'s grammatical gender — but still write {{user}} in output, not the name):
+- Name: ${userName || 'N/A'}${personaLine}`,
+    unknownPlayerGenderHint: 'Default to masculine grammatical gender for {{user}}. ',
+  },
+  ru: {
+    genderHint: (userName) => `Определи грамматический род {{user}} по имени игрока "${userName}". `,
+    personaLine: (userPersona) => `\n- Персона: ${userPersona}`,
+    playerBlock: (userName, personaLine) =>
+      `\n\nИнформация об игроке (для определения грамматического рода {{user}} — но пиши {{user}} в тексте, не имя):
+- Имя: ${userName || 'Н/Д'}${personaLine}`,
+    unknownPlayerGenderHint: 'По умолчанию используй мужской грамматический род для {{user}}. ',
+  },
+};
 
 export async function resolveDraftGenerationContext(
   dependencies: Pick<DraftGenerationDependencies, 'providers' | 'settings'>,
@@ -60,8 +85,8 @@ export async function resolveDraftGenerationContext(
 
   return {
     endpoint,
-    language: resolveDraftPromptLanguage(settings.profile.responseLanguage),
-    languageSentence: buildDraftLanguageSentence(settings.profile.responseLanguage),
+    language: DRAFT_PROMPT_LANGUAGES[settings.profile.responseLanguage],
+    languageSentence: DRAFT_LANGUAGE_SENTENCES[settings.profile.responseLanguage],
     sampling: {
       minP: resolved.sampling.minP,
       presencePenalty: resolved.sampling.presencePenalty,
@@ -77,70 +102,22 @@ export async function resolveDraftGenerationContext(
 }
 
 export function buildGenderHint(context: DraftGenerationContext): string {
-  if (context.language === 'ru') {
-    return context.userName.trim()
-      ? `Определи грамматический род {{user}} по имени игрока "${context.userName.trim()}". `
-      : 'По умолчанию используй мужской грамматический род для {{user}}. ';
-  }
+  const texts = PLAYER_PROMPT_TEXTS[context.language];
+  const userName = context.userName.trim();
 
-  return context.userName.trim()
-    ? `Determine {{user}}'s grammatical gender from the player name "${context.userName.trim()}". `
-    : 'Default to masculine grammatical gender for {{user}}. ';
+  return userName ? texts.genderHint(userName) : texts.unknownPlayerGenderHint;
 }
 
 export function buildPlayerContextBlock(context: DraftGenerationContext): string {
-  if (!context.userName.trim() && !context.userPersona.trim()) {
+  const texts = PLAYER_PROMPT_TEXTS[context.language];
+  const userName = context.userName.trim();
+  const userPersona = context.userPersona.trim();
+
+  if (!userName && !userPersona) {
     return '';
   }
 
-  const personaLine = context.userPersona.trim()
-    ? `\n- ${context.language === 'ru' ? 'Персона' : 'Persona'}: ${context.userPersona.trim()}`
-    : '';
-
-  return context.language === 'ru'
-    ? `\n\nИнформация об игроке (для определения грамматического рода {{user}} — но пиши {{user}} в тексте, не имя):
-- Имя: ${context.userName.trim() || 'Н/Д'}${personaLine}`
-    : `\n\nPlayer info (for determining {{user}}'s grammatical gender — but still write {{user}} in output, not the name):
-- Name: ${context.userName.trim() || 'N/A'}${personaLine}`;
-}
-
-const RUSSIAN_DECLENSION_ENDINGS = '(?:ами|ями|ах|ях|ой|ей|ёй|ою|ею|ом|ем|ём|ью|ам|ям|[аяоеёиыуюй])?';
-
-function nameToRegex(name: string): RegExp {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-
-  if (/^[Ѐ-ӿ]+$/u.test(name) && name.length >= 3) {
-    const stem = name.replace(/[аяоеёиыйьую]$/iu, '');
-
-    if (stem.length >= 2) {
-      const stemEscaped = stem.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-
-      return new RegExp(
-        `(?<![\\u0400-\\u04FF])${stemEscaped}${RUSSIAN_DECLENSION_ENDINGS}(?![\\u0400-\\u04FF])`,
-        'giu',
-      );
-    }
-  }
-
-  return new RegExp(`\\b${escaped}\\b`, 'giu');
-}
-
-export function replaceNamesWithPlaceholders(
-  text: string,
-  characterName: string | null,
-  userName: string | null,
-): string {
-  let result = text;
-
-  if (characterName?.trim()) {
-    result = result.replace(nameToRegex(characterName.trim()), '{{char}}');
-  }
-
-  if (userName?.trim()) {
-    result = result.replace(nameToRegex(userName.trim()), '{{user}}');
-  }
-
-  return result;
+  return texts.playerBlock(userName, userPersona ? texts.personaLine(userPersona) : '');
 }
 
 export function normalizeDraftText(value: unknown, maxLength: number): string {
@@ -148,11 +125,12 @@ export function normalizeDraftText(value: unknown, maxLength: number): string {
     return '';
   }
 
-  return value.trim().slice(0, maxLength);
+  return cutDraftText(value.trim(), maxLength);
 }
 
-const DRAFT_TAG_MAX_LENGTH = 60;
-const DRAFT_TAGS_MAX_COUNT = 50;
+export function normalizeDraftSceneText(value: unknown, userName: string, maxLength: number): string {
+  return typeof value === 'string' ? normalizeDraftText(replacePlayerName(value, userName), maxLength) : '';
+}
 
 export function normalizeDraftTags(value: unknown): string[] {
   if (!Array.isArray(value)) {
@@ -162,13 +140,13 @@ export function normalizeDraftTags(value: unknown): string[] {
   const tags: string[] = [];
 
   for (const item of value) {
-    const tag = normalizeDraftText(item, DRAFT_TAG_MAX_LENGTH);
+    const tag = normalizeDraftText(item, TAG_MAX_LENGTH);
 
     if (tag.length > 0 && !tags.includes(tag)) {
       tags.push(tag);
     }
 
-    if (tags.length >= DRAFT_TAGS_MAX_COUNT) {
+    if (tags.length >= TAG_LIST_MAX_COUNT) {
       break;
     }
   }

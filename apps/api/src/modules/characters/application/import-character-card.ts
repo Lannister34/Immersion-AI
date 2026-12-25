@@ -1,13 +1,14 @@
 import type { CharacterDetailDto } from '@immersion/contracts/characters';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import type { CharacterStore } from './character-store.js';
 import {
-  extractPngCharacterCard,
   InvalidCharacterCardError,
+  readPngCharacterCard,
   stripPngCharacterCardChunks,
-} from './extract-png-character-card.js';
-import { CharacterNotFoundError } from './get-character-avatar.js';
+} from '../domain/png-character-card.js';
+import type { CharacterAvatarStore } from './character-avatar-store.js';
+import type { CharacterCardStore } from './character-card-store.js';
+import { getCharacter } from './get-character.js';
 
 export interface ImportCharacterCardInput {
   contentBase64: string;
@@ -15,13 +16,14 @@ export interface ImportCharacterCardInput {
 }
 
 export interface ImportCharacterCardDependencies {
-  readonly characterStore: Pick<CharacterStore, 'createCharacter' | 'readCharacterDetail' | 'writeCharacterAvatar'>;
+  readonly characterAvatars: Pick<CharacterAvatarStore, 'versionOf' | 'write'>;
+  readonly characterCards: Pick<CharacterCardStore, 'create' | 'read'>;
   readonly clock: Clock;
 }
 
 export async function importCharacterCard(
   input: ImportCharacterCardInput,
-  { characterStore, clock }: ImportCharacterCardDependencies,
+  { characterAvatars, characterCards, clock }: ImportCharacterCardDependencies,
 ): Promise<CharacterDetailDto> {
   const lower = input.fileName.toLowerCase();
   if (!lower.endsWith('.png')) {
@@ -33,9 +35,9 @@ export async function importCharacterCard(
     throw new InvalidCharacterCardError('Загруженный файл пуст.');
   }
 
-  const card = extractPngCharacterCard(pngBuffer);
+  const card = readPngCharacterCard(pngBuffer);
 
-  const created = await characterStore.createCharacter(
+  const created = await characterCards.create(
     {
       description: card.description,
       exampleDialogue: card.exampleDialogue,
@@ -49,11 +51,7 @@ export async function importCharacterCard(
     clock.now().toISOString(),
   );
 
-  await characterStore.writeCharacterAvatar(created.id, stripPngCharacterCardChunks(pngBuffer), '.png');
+  await characterAvatars.write(created.id, stripPngCharacterCardChunks(pngBuffer), '.png');
 
-  const detail = await characterStore.readCharacterDetail(created.id);
-  if (!detail) {
-    throw new CharacterNotFoundError(created.id);
-  }
-  return detail;
+  return getCharacter(created.id, { characterAvatars, characterCards });
 }

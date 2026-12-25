@@ -30,7 +30,6 @@ export {
 } from './queries/generation-readiness-query';
 export { useChatReplyGeneration } from './queries/use-chat-reply-generation';
 export { useGenerationAvailability } from './queries/use-generation-availability';
-export { useGenerationJobEvents } from './queries/use-generation-job-events';
 export {
   type WorldNotesTranscriptMark,
   worldNotesUpdateStatusQueryBaseKey,

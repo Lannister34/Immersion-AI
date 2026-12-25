@@ -1,25 +1,18 @@
 import type { ChatMessageDto } from '@immersion/contracts/chats';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import {
-  type FormEvent,
-  type KeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type FormEvent, type KeyboardEvent, useState } from 'react';
 
-import { Topbar } from '../../../app/layout/topbar';
-import { useUiShellStore } from '../../../app/store/ui-shell';
 import { isApiProblem } from '../../../shared/api/api-error';
 import { apiClient } from '../../../shared/api/app-api-client';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { useDebouncedValue } from '../../../shared/hooks/use-debounced-value';
+import { useMediaQuery } from '../../../shared/hooks/use-media-query';
+import { useStickToBottom } from '../../../shared/hooks/use-stick-to-bottom';
 import { NARROW_VIEWPORT_QUERY, TOUCH_ONLY_QUERY } from '../../../shared/lib/media-queries';
-import { useDebouncedValue } from '../../../shared/lib/use-debounced-value';
-import { useMediaQuery } from '../../../shared/lib/use-media-query';
 import { ErrorBanner } from '../../../shared/ui/error-banner';
 import { DownloadIcon, SparkleIcon, TrashIcon } from '../../../shared/ui/icons';
+import { Topbar } from '../../../shared/ui/topbar';
 import {
   chatReplyPromptPreviewQueryOptions,
   describeVisionSupport,
@@ -38,6 +31,7 @@ import { useUpdateChatMessage } from '../mutations/use-update-chat-message';
 import { useUpdateChatTitle } from '../mutations/use-update-chat-title';
 import { useWorldNotesEditor } from '../mutations/use-world-notes-editor';
 import { chatSessionQueryOptions } from '../queries/chat-session-query';
+import { useChatPanelStore } from '../store/chat-panel-store';
 import { deriveComposerActions } from '../view-models/composer-actions';
 import { isSendKeystroke } from '../view-models/composer-keystroke';
 import { toContextStats } from '../view-models/context-stats';
@@ -81,6 +75,7 @@ function describeGenerateTitleError(error: unknown): string | null {
 
 const ignoreErrorShownByGenerationState = (): void => undefined;
 const NO_MESSAGES: ChatMessageDto[] = [];
+const TRANSCRIPT_BOTTOM_THRESHOLD_PX = 80;
 
 export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const [editing, setEditing] = useState<MessageEditTarget | null>(null);
@@ -88,30 +83,16 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const draftMessage = draft.text;
   const [dropNotice, setDropNotice] = useState<string | null>(null);
   const debouncedDraftMessage = useDebouncedValue(draftMessage, 400);
-  const panelTab = useUiShellStore((state) => state.chatRightPanelTab);
-  const setPanelTab = useUiShellStore((state) => state.setChatRightPanelTab);
-  const isPanelOpen = useUiShellStore((state) => state.chatRightPanelOpen);
-  const closePanel = useUiShellStore((state) => state.closeChatRightPanel);
-  const openPanelTab = useUiShellStore((state) => state.openChatRightPanelTab);
-  const panelWidth = useUiShellStore((state) => state.chatPanelWidth);
-  const setPanelWidth = useUiShellStore((state) => state.setChatPanelWidth);
+  const panelTab = useChatPanelStore((state) => state.tab);
+  const setPanelTab = useChatPanelStore((state) => state.setTab);
+  const isPanelOpen = useChatPanelStore((state) => state.isOpen);
+  const closePanel = useChatPanelStore((state) => state.close);
+  const openPanelTab = useChatPanelStore((state) => state.open);
+  const panelWidth = useChatPanelStore((state) => state.width);
   const isNarrowViewport = useMediaQuery(NARROW_VIEWPORT_QUERY);
   const isTouchOnly = useMediaQuery(TOUCH_ONLY_QUERY);
   useNarrowChatSheet({ close: closePanel, isNarrowViewport, isOpen: isPanelOpen });
   const navigate = useNavigate();
-
-  const startPanelResize = (event: ReactPointerEvent<HTMLElement>) => {
-    event.preventDefault();
-    const onPointerMove = (moveEvent: PointerEvent) => {
-      setPanelWidth(window.innerWidth - moveEvent.clientX);
-    };
-    const onPointerUp = () => {
-      document.removeEventListener('pointermove', onPointerMove);
-      document.removeEventListener('pointerup', onPointerUp);
-    };
-    document.addEventListener('pointermove', onPointerMove);
-    document.addEventListener('pointerup', onPointerUp);
-  };
 
   const chatSessionQuery = useQuery(chatSessionQueryOptions(chatId));
   const generationReadinessQuery = useQuery(generationReadinessQueryOptions());
@@ -142,30 +123,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const generateTitleMutation = useGenerateChatTitle(chatId);
   const generateFirstMessageMutation = useGenerateFirstMessage(chatId);
 
-  const transcriptRef = useRef<HTMLDivElement | null>(null);
-  const stickToBottomRef = useRef(true);
-  const transcriptMessageCount = chatSessionQuery.data?.messages.length;
-  const transcriptHeightSignature = [
-    transcriptMessageCount ?? -1,
-    chatSessionQuery.data?.messages.at(-1)?.content.length ?? 0,
-    chatReplyGeneration.activeJob ? 1 : 0,
-  ].join(':');
-
-  const handleTranscriptScroll = () => {
-    const element = transcriptRef.current;
-    if (!element) {
-      return;
-    }
-    stickToBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
-  };
-
-  useEffect(() => {
-    const element = transcriptRef.current;
-    if (transcriptHeightSignature.startsWith('-1:') || !stickToBottomRef.current || !element) {
-      return;
-    }
-    element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
-  }, [transcriptHeightSignature]);
+  const transcript = useStickToBottom(TRANSCRIPT_BOTTOM_THRESHOLD_PX);
 
   if (chatSessionQuery.isLoading) {
     return (
@@ -308,19 +266,14 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
       const messageIndex = index + 1;
       return (
         <BubbleMessage
-          attachments={message.attachments}
-          reasoning={message.reasoning}
-          showReasoning={showReasoning}
-          stoppedAtTokenLimit={message.stoppedAtTokenLimit}
           branchTitleDefault={defaultBranchTitle}
           canChangeMessages={messageActions.canChangeMessages}
           canRegenerate={messageIndex === messageActions.regenerableMessageIndex}
           characterAvatarUrl={session.characterAvatarUrl}
           formatting={settingsOverviewQuery.data?.profile.messageFormatting ?? DEFAULT_MESSAGE_FORMATTING}
           isEditing={messageIndex === messageActions.editingMessageIndex}
-          isSystem={message.role === 'system'}
-          isUser={message.role === 'user'}
           key={message.id}
+          message={message}
           onBranch={async (title) => {
             await branchChatMutation.mutateAsync({
               throughMessageIndex: messageIndex,
@@ -339,7 +292,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
             });
           }}
           onStartEdit={() => setEditing({ baseContent: message.content, messageIndex })}
-          text={message.content}
+          showReasoning={showReasoning}
           time={formatTime(message.createdAt)}
           who={message.role === 'user' ? session.userName : characterDisplay}
         />
@@ -455,8 +408,8 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
               updatedAt={lastUpdated}
             />
           )}
-          <div className="chat-screen__transcript" onScroll={handleTranscriptScroll} ref={transcriptRef}>
-            <div className="chat-screen__transcript-column">
+          <div className="chat-screen__transcript" ref={transcript.containerRef}>
+            <div className="chat-screen__transcript-column" ref={transcript.contentRef}>
               {session.messages.length === 0 ? (
                 <div className="empty">
                   <h2>В этом чате пока нет сообщений</h2>
@@ -496,6 +449,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
                 <StreamingReply
                   avatarUrl={session.characterAvatarUrl}
                   formatting={settingsOverviewQuery.data?.profile.messageFormatting ?? DEFAULT_MESSAGE_FORMATTING}
+                  isStreamLost={chatReplyGeneration.isStreamLost}
                   reasoning={chatReplyGeneration.streamedReasoning}
                   showReasoning={showReasoning}
                   startedAt={
@@ -576,7 +530,6 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
           lorebookIds={session.lorebookIds}
           modelBindingPresetId={promptPreviewQuery.data?.effectiveSettings.modelBindingPresetId ?? null}
           onClose={closePanel}
-          onResizeStart={startPanelResize}
           onTabChange={setPanelTab}
           pendingRuntimeContext={toPendingRuntimeContext(
             promptPreviewQuery.data?.diagnostics.contextWindow,

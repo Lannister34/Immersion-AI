@@ -85,7 +85,11 @@ describe('ecosystem.config.cjs', () => {
     assert.deepEqual(
       apps.map(({ name, cwd, env }) => ({ name, cwd, env })),
       [
-        { name: 'immersion-api', cwd: path.join(checkout.root, 'apps', 'api'), env: { NODE_ENV: 'development' } },
+        {
+          name: 'immersion-api',
+          cwd: path.join(checkout.root, 'apps', 'api'),
+          env: { NODE_ENV: 'development', NODE_OPTIONS: '--conditions=source' },
+        },
         { name: 'immersion-web', cwd: path.join(checkout.root, 'apps', 'web'), env: { NODE_ENV: 'development' } },
       ],
     );
@@ -104,6 +108,7 @@ describe('ecosystem.config.cjs', () => {
           name: 'immersion-dev-api',
           env: {
             NODE_ENV: 'development',
+            NODE_OPTIONS: '--conditions=source',
             IMMERSION_API_PORT: '4807',
             IMMERSION_WEB_PORT: '4808',
             IMMERSION_DATA_ROOT: 'test-data',

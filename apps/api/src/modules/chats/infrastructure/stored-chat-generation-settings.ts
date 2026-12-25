@@ -1,3 +1,4 @@
+import { StoredObjectSchema } from '../../../platform/storage/stored-object-schema.js';
 import { STORED_SAMPLING_KEYS } from '../../settings/index.js';
 import {
   type ChatGenerationSettingsRecord,
@@ -9,7 +10,6 @@ import {
 import {
   StoredChatGenerationTextsSchema,
   StoredChatSamplingOverridesSchema,
-  StoredObjectSchema,
 } from './stored-chat-generation-settings-schema.js';
 import { parseStoredSystemPromptOrigin, serializeSystemPromptOrigin } from './stored-system-prompt-origin.js';
 

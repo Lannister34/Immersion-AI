@@ -30,21 +30,19 @@ export interface GenerateFirstMessageDependencies {
   readonly tokenCounter: TokenCounter;
 }
 
-function buildLanguageSentence(responseLanguage: ResponseLanguage, hasCharacterContext: boolean): string | null {
-  if (responseLanguage === 'ru') {
-    return 'Write it in Russian.';
-  }
-
-  if (responseLanguage === 'en') {
-    return 'Write it in English.';
-  }
-
-  if (hasCharacterContext) {
-    return 'Write it in the same language as the character and scenario description.';
-  }
-
-  return null;
+interface OpeningLanguageSentences {
+  readonly characterChat: string;
+  readonly freeChat: string | null;
 }
+
+const OPENING_LANGUAGE_SENTENCES: Record<ResponseLanguage, OpeningLanguageSentences> = {
+  en: { characterChat: 'Write it in English.', freeChat: 'Write it in English.' },
+  none: {
+    characterChat: 'Write it in the same language as the character and scenario description.',
+    freeChat: null,
+  },
+  ru: { characterChat: 'Write it in Russian.', freeChat: 'Write it in Russian.' },
+};
 
 function buildOpeningInstruction(
   session: ChatSessionDto,
@@ -61,7 +59,8 @@ function buildOpeningInstruction(
           'Start the conversation: write a short, friendly opening message that invites the user to talk.',
           'Write only the message itself, with no preamble or commentary.',
         ];
-  const languageSentence = buildLanguageSentence(responseLanguage, characterName !== null);
+  const languageSentence =
+    OPENING_LANGUAGE_SENTENCES[responseLanguage][characterName !== null ? 'characterChat' : 'freeChat'];
 
   if (languageSentence) {
     sentences.push(languageSentence);
@@ -120,7 +119,7 @@ export async function generateFirstMessage(
           role: 'assistant',
           content: completion.content,
           createdAt: dependencies.clock.now().toISOString(),
-          stoppedAtTokenLimit: completion.stoppedAtTokenLimit,
+          stoppedAtTokenLimit: completion.finishReason === 'length',
         },
       ],
       { expected: transcriptPreconditionOf(session.messages) },

@@ -1,16 +1,44 @@
-import { describe, expect, it } from 'vitest';
+import { once } from 'node:events';
+import net from 'node:net';
+
+import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { CommandNotFoundError } from './command-runner.js';
 import { nodeCommandRunner } from './node-command-runner.js';
 
 const GENEROUS_TIMEOUT_MS = 30_000;
-const TEST_TIMEOUT_MS = 2 * GENEROUS_TIMEOUT_MS;
 
-function runNodeScript(script: string, { input = '', timeoutMs = GENEROUS_TIMEOUT_MS } = {}) {
-  return nodeCommandRunner(process.execPath, ['-e', script], { input, timeoutMs });
+function runNodeScript(
+  script: string,
+  { input = '', signal = new AbortController().signal, timeoutMs = GENEROUS_TIMEOUT_MS } = {},
+) {
+  return nodeCommandRunner(process.execPath, ['-e', script], { input, signal, timeoutMs });
 }
 
-describe('nodeCommandRunner', { timeout: TEST_TIMEOUT_MS }, () => {
+async function listenForChild() {
+  const server = net.createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  onTestFinished(() => {
+    server.close();
+  });
+  const address = server.address();
+
+  if (address === null || typeof address === 'string') {
+    throw new Error('The test server is not listening on a TCP port.');
+  }
+
+  const connected = new Promise<{ readonly childGone: Promise<void> }>((resolve) => {
+    server.once('connection', (socket) => {
+      socket.on('error', () => {});
+      resolve({ childGone: new Promise((gone) => socket.once('close', () => gone())) });
+    });
+  });
+
+  return { connected, port: address.port };
+}
+
+describe('nodeCommandRunner', () => {
   it('hands the child its input and closes it, so a child that reads to the end finishes', async () => {
     const input = 'D:\\Модели’\n"вторая строка"';
 
@@ -45,7 +73,11 @@ describe('nodeCommandRunner', { timeout: TEST_TIMEOUT_MS }, () => {
   });
 
   it('raises CommandNotFoundError for an executable that is not installed', async () => {
-    const run = nodeCommandRunner('immersion-no-such-command', [], { input: '', timeoutMs: GENEROUS_TIMEOUT_MS });
+    const run = nodeCommandRunner('immersion-no-such-command', [], {
+      input: '',
+      signal: new AbortController().signal,
+      timeoutMs: GENEROUS_TIMEOUT_MS,
+    });
 
     await expect(run).rejects.toEqual(new CommandNotFoundError('immersion-no-such-command'));
     await expect(run).rejects.toBeInstanceOf(CommandNotFoundError);
@@ -55,6 +87,28 @@ describe('nodeCommandRunner', { timeout: TEST_TIMEOUT_MS }, () => {
     await expect(runNodeScript('setInterval(() => {}, 1000)', { timeoutMs: 200 })).rejects.toMatchObject({
       killed: true,
     });
+  });
+
+  it('kills a running child when its caller goes away, and fails with the reason itself, not the AbortError Node wraps it in', async () => {
+    const { connected, port } = await listenForChild();
+    const caller = new AbortController();
+    const reason = new Error('Вкладка закрыта');
+    const run = runNodeScript(`require('node:net').connect(${port}, '127.0.0.1');`, { signal: caller.signal });
+    const outcome = expect(run).rejects.toBe(reason);
+    const { childGone } = await connected;
+
+    caller.abort(reason);
+
+    await outcome;
+    await childGone;
+  });
+
+  it('fails a run whose caller left before it started', async () => {
+    const reason = new Error('Вкладка закрыта');
+
+    await expect(runNodeScript('setInterval(() => {}, 1000)', { signal: AbortSignal.abort(reason) })).rejects.toBe(
+      reason,
+    );
   });
 
   it('fails the run of a child that floods its output instead of buffering it without a limit', async () => {

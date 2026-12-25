@@ -1,17 +1,17 @@
 import type { RuntimeServerStatus } from '@immersion/contracts/runtime';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { pollingInterval } from '../../shared/api/poll-backoff';
+import { useCopyFeedback } from '../../shared/hooks/use-copy-feedback';
+import { useStickToBottom } from '../../shared/hooks/use-stick-to-bottom';
 import { pluralRu } from '../../shared/lib/plural';
 import { ChevronDownIcon, ChevronRightIcon, CopyIcon } from '../../shared/ui/icons';
 import { runtimeLogsQueryOptions } from './queries/runtime-logs-query';
 
 const pollRuntimeLogs = pollingInterval(2_000);
 
-const STICKY_BOTTOM_THRESHOLD_PX = 40;
-
-type CopyFeedback = 'idle' | 'copied' | 'failed';
+const LOGS_BOTTOM_THRESHOLD_PX = 40;
 
 interface ServerLogsCardProps {
   status: RuntimeServerStatus;
@@ -20,9 +20,8 @@ interface ServerLogsCardProps {
 export function ServerLogsCard({ status }: ServerLogsCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [lastStatus, setLastStatus] = useState<RuntimeServerStatus>(status);
-  const [copyFeedback, setCopyFeedback] = useState<CopyFeedback>('idle');
-  const scrollRef = useRef<HTMLPreElement>(null);
-  const stickToBottomRef = useRef(true);
+  const copyFeedback = useCopyFeedback();
+  const logsScroll = useStickToBottom(LOGS_BOTTOM_THRESHOLD_PX);
 
   if (status !== lastStatus) {
     setLastStatus(status);
@@ -39,43 +38,6 @@ export function ServerLogsCard({ status }: ServerLogsCardProps) {
 
   const lines = logsQuery.data?.lines ?? [];
   const lineCount = lines.length;
-
-  useEffect(() => {
-    if (lines.length === 0) return;
-    const element = scrollRef.current;
-    if (element && stickToBottomRef.current) {
-      element.scrollTop = element.scrollHeight;
-    }
-  }, [lines]);
-
-  const handleLogsScroll = () => {
-    const element = scrollRef.current;
-    if (!element) return;
-    const distanceToBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
-    stickToBottomRef.current = distanceToBottom <= STICKY_BOTTOM_THRESHOLD_PX;
-  };
-
-  useEffect(() => {
-    if (copyFeedback === 'idle') return;
-    const timer = setTimeout(() => setCopyFeedback('idle'), 2000);
-    return () => clearTimeout(timer);
-  }, [copyFeedback]);
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(lines.join('\n'));
-      setCopyFeedback('copied');
-    } catch {
-      setCopyFeedback('failed');
-    }
-  };
-
-  let copyFeedbackLabel: string | null = null;
-  if (copyFeedback === 'copied') {
-    copyFeedbackLabel = 'Скопировано';
-  } else if (copyFeedback === 'failed') {
-    copyFeedbackLabel = 'Не удалось скопировать';
-  }
 
   let logsBody: string;
   if (lineCount > 0) {
@@ -117,15 +79,15 @@ export function ServerLogsCard({ status }: ServerLogsCardProps) {
         </button>
         {expanded ? (
           <div className="row gap-8" style={{ alignItems: 'center' }}>
-            {copyFeedbackLabel ? (
+            {copyFeedback.label ? (
               <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-                {copyFeedbackLabel}
+                {copyFeedback.label}
               </span>
             ) : null}
             <button
               className="btn btn--xs btn--ghost-bordered"
               disabled={lineCount === 0}
-              onClick={() => void handleCopy()}
+              onClick={() => void copyFeedback.copy(lines.join('\n'))}
               type="button"
             >
               <CopyIcon size={12} /> Скопировать
@@ -136,8 +98,7 @@ export function ServerLogsCard({ status }: ServerLogsCardProps) {
       {expanded ? (
         <pre
           className="mono"
-          onScroll={handleLogsScroll}
-          ref={scrollRef}
+          ref={logsScroll.containerRef}
           style={{
             margin: 0,
             padding: '12px 14px',
@@ -152,7 +113,9 @@ export function ServerLogsCard({ status }: ServerLogsCardProps) {
             whiteSpace: 'pre',
           }}
         >
-          {logsBody}
+          <span ref={logsScroll.contentRef} style={{ display: 'block' }}>
+            {logsBody}
+          </span>
         </pre>
       ) : null}
     </section>

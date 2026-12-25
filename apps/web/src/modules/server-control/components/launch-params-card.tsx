@@ -8,7 +8,7 @@ import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-quer
 import { type FormEvent, type ReactNode, useMemo } from 'react';
 
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
-import { useServerSeededForm } from '../../../shared/lib/use-server-seeded-form';
+import { useServerSeededForm } from '../../../shared/hooks/use-server-seeded-form';
 import { PlayIcon } from '../../../shared/ui/icons';
 import { saveRuntimeConfig } from '../api/save-runtime-config';
 import { startRuntime } from '../api/start-runtime';

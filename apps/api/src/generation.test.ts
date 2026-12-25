@@ -1228,7 +1228,7 @@ describe('generation routes', () => {
         new Promise((resolve) => {
           request.signal?.addEventListener(
             'abort',
-            () => resolve({ content: 'Too late.', reasoning: '', stoppedAtTokenLimit: false }),
+            () => resolve({ content: 'Too late.', finishReason: 'stop', reasoning: '', usage: null }),
             {
               once: true,
             },
@@ -1804,6 +1804,32 @@ describe('generation routes', () => {
     expect(trailingInstruction?.content).toContain('Write the continuation in Russian.');
   });
 
+  it.each([
+    ['ru', 'Write the continuation in Russian.'],
+    ['en', 'Write the continuation in English.'],
+    ['none', 'Write the continuation in the same language as your previous reply.'],
+  ])('names the language of a continuation: %s', async (responseLanguage, languageSentence) => {
+    await api().settings.patch({ responseLanguage });
+    answerWith('и это делает её прочной.');
+    const chat = await createChat();
+    await api().modules.chats.appendChatMessages(chat.id, [
+      { role: 'user', content: 'Расскажи про обжиг.', createdAt: '2026-01-01T00:00:00.000Z' },
+      { role: 'assistant', content: 'Обжиг спекает глину,', createdAt: '2026-01-01T00:00:01.000Z' },
+    ]);
+
+    const response = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-jobs',
+      payload: { chatId: chat.id, mode: 'continue' },
+    });
+    const { job } = StartChatReplyGenerationJobResponseSchema.parse(response.json());
+    await waitForGenerationJob(api(), job.id, 'completed');
+
+    expect(sentBody().messages.at(-1)?.content).toBe(
+      `Continue your previous reply exactly from the point where it stops. Do not repeat or rephrase anything you already wrote, and do not add any preamble or commentary: output only the continuation text. ${languageSentence}`,
+    );
+  });
+
   it('counts the continue instruction inside the context budget, trimming older messages to fit it', async () => {
     answerWith('и это делает её прочной.');
     const chat = await createChat();
@@ -2203,6 +2229,47 @@ describe('generation routes', () => {
       },
     ]);
     expect(systemMessages[0]?.content).not.toContain('Global template that must not win');
+  });
+
+  it.each([
+    { included: true, systemMessageCount: 1, systemPrompt: 'Ты — рассказчик.' },
+    { included: false, systemMessageCount: 0, systemPrompt: null },
+  ])('counts an imported system line as transcript in the preview (system prompt: $systemPrompt)', async ({
+    included,
+    systemMessageCount,
+    systemPrompt,
+  }) => {
+    const chat = await createChat();
+    await api().modules.chats.appendChatMessages(chat.id, [
+      { content: 'Наступает ночь.', createdAt: '2026-01-01T00:00:00.000Z', role: 'system' },
+      { content: 'Кто там?', createdAt: '2026-01-01T00:00:01.000Z', role: 'assistant' },
+    ]);
+    await updateChatGenerationSettings(chat.id, {
+      additionalInstructions: null,
+      samplerPresetId: null,
+      systemPrompt,
+      systemPromptOrigin: null,
+      sampling: NO_SAMPLING_OVERRIDES,
+    });
+
+    const response = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-preview',
+      payload: { chatId: chat.id, draftUserMessage: 'Это я.' },
+    });
+    const { diagnostics, request } = ChatReplyPromptPreviewResponseSchema.parse(response.json());
+
+    expect(diagnostics).toMatchObject({
+      messageCount: systemMessageCount + 3,
+      systemMessageCount,
+      systemPromptIncluded: included,
+      transcriptMessageCount: 3,
+    });
+    expect(request.messages.slice(systemMessageCount)).toEqual([
+      { content: 'Наступает ночь.', role: 'system' },
+      { content: 'Кто там?', role: 'assistant' },
+      { content: 'Это я.', role: 'user' },
+    ]);
   });
 
   it('applies effective generation settings before prompt context budgeting', async () => {

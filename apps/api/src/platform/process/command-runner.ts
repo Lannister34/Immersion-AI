@@ -1,5 +1,6 @@
 export interface CommandRunOptions {
   readonly input: string;
+  readonly signal: AbortSignal;
   readonly timeoutMs: number;
 }
 
