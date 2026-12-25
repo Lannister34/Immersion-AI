@@ -1,25 +1,34 @@
 import {
   type GenerationReadinessIssue,
+  type GenerationReadinessIssueCode,
   type GenerationReadinessResponse,
   GenerationReadinessResponseSchema,
   type VisionSupport,
 } from '@immersion/contracts/generation';
-import type { ProviderSettingsSnapshot } from '@immersion/contracts/providers';
 import type { RuntimeOverviewResponse } from '@immersion/contracts/runtime';
 
-import { findCloudProviderReadinessIssue, normalizeProviderBaseUrl } from '../../providers/index.js';
-import type {
-  ProviderEndpointResolver,
-  ProviderSettingsReader,
-  RuntimeEndpointSource,
-  VisionSupportProbe,
-} from './generation-ports.js';
+import {
+  type ActiveProviderStatus,
+  describeProviderReadinessIssue,
+  type ExternalProviderIssue,
+} from '../../providers/index.js';
+import type { ProviderStatusSource, RuntimeEndpointSource, VisionSupportProbe } from './generation-ports.js';
 
 export interface GenerationReadinessDependencies {
-  readonly providers: ProviderEndpointResolver & ProviderSettingsReader;
+  readonly providers: ProviderStatusSource;
   readonly runtime: RuntimeEndpointSource;
   readonly visionProbe: VisionSupportProbe;
 }
+
+type ReadinessSubject = Pick<ActiveProviderStatus, 'activeProvider' | 'mode'>;
+type ExternalProviderStatus = Extract<ActiveProviderStatus, { mode: 'external' }>;
+
+const externalReadinessIssueCodes: Record<ExternalProviderIssue, GenerationReadinessIssueCode> = {
+  api_key_missing: 'external_provider_api_key_missing',
+  model_missing: 'external_provider_model_missing',
+  url_invalid: 'external_provider_url_invalid',
+  url_missing: 'external_provider_url_missing',
+};
 
 function toRuntimeSummary(runtime: RuntimeOverviewResponse) {
   return {
@@ -29,11 +38,11 @@ function toRuntimeSummary(runtime: RuntimeOverviewResponse) {
   };
 }
 
-function ready(settings: ProviderSettingsSnapshot): GenerationReadinessResponse {
+function ready(subject: ReadinessSubject): GenerationReadinessResponse {
   return GenerationReadinessResponseSchema.parse({
-    activeProvider: settings.activeProvider,
+    activeProvider: subject.activeProvider,
     issue: null,
-    mode: settings.mode,
+    mode: subject.mode,
     runtime: null,
     status: 'ready',
     visionSupport: 'unknown',
@@ -41,38 +50,31 @@ function ready(settings: ProviderSettingsSnapshot): GenerationReadinessResponse 
 }
 
 function blocked(
-  settings: ProviderSettingsSnapshot,
+  subject: ReadinessSubject,
   issue: GenerationReadinessIssue,
   runtime: RuntimeOverviewResponse | null,
 ): GenerationReadinessResponse {
   return GenerationReadinessResponseSchema.parse({
-    activeProvider: settings.activeProvider,
+    activeProvider: subject.activeProvider,
     issue,
-    mode: settings.mode,
+    mode: subject.mode,
     runtime: runtime ? toRuntimeSummary(runtime) : null,
     status: 'blocked',
     visionSupport: 'unknown',
   });
 }
 
-function getConfiguredExternalUrl(settings: ProviderSettingsSnapshot) {
-  const config = settings.providerConfigs[settings.activeProvider];
-  const url = config?.url;
-
-  return typeof url === 'string' ? url.trim() : '';
-}
-
 async function getBuiltinReadiness(
-  settings: ProviderSettingsSnapshot,
+  subject: ReadinessSubject,
   runtimeSource: Pick<RuntimeEndpointSource, 'getRuntimeOverview'>,
 ): Promise<GenerationReadinessResponse> {
   const runtime = await runtimeSource.getRuntimeOverview();
 
   if (runtime.serverStatus.status === 'running') {
     return GenerationReadinessResponseSchema.parse({
-      activeProvider: settings.activeProvider,
+      activeProvider: subject.activeProvider,
       issue: null,
-      mode: settings.mode,
+      mode: subject.mode,
       runtime: toRuntimeSummary(runtime),
       status: 'ready',
       visionSupport: 'unknown',
@@ -81,7 +83,7 @@ async function getBuiltinReadiness(
 
   if (runtime.serverStatus.status === 'starting') {
     return blocked(
-      settings,
+      subject,
       {
         code: 'builtin_runtime_starting',
         message: 'Встроенный сервер запускает модель. Дождитесь завершения загрузки.',
@@ -92,7 +94,7 @@ async function getBuiltinReadiness(
 
   if (runtime.serverStatus.status === 'stopping') {
     return blocked(
-      settings,
+      subject,
       {
         code: 'builtin_runtime_stopping',
         message: 'Встроенный сервер останавливается. Дождитесь завершения операции.',
@@ -103,7 +105,7 @@ async function getBuiltinReadiness(
 
   if (runtime.serverStatus.status === 'error') {
     return blocked(
-      settings,
+      subject,
       {
         code: 'builtin_runtime_error',
         message: runtime.serverStatus.error ?? 'Встроенный сервер завершился с ошибкой.',
@@ -114,7 +116,7 @@ async function getBuiltinReadiness(
 
   if (!runtime.engine.found) {
     return blocked(
-      settings,
+      subject,
       {
         code: 'builtin_runtime_not_installed',
         message: 'llama-server не найден. Положите его в bin/ (на Windows запустите setup-llama.bat).',
@@ -125,7 +127,7 @@ async function getBuiltinReadiness(
 
   if (runtime.models.length === 0) {
     return blocked(
-      settings,
+      subject,
       {
         code: 'builtin_no_models',
         message: 'Модели .gguf не найдены. Добавьте модель или папку с моделями на странице API.',
@@ -135,7 +137,7 @@ async function getBuiltinReadiness(
   }
 
   return blocked(
-    settings,
+    subject,
     {
       code: 'builtin_runtime_not_running',
       message: 'Встроенный сервер не запущен. Запустите модель на странице API.',
@@ -144,86 +146,60 @@ async function getBuiltinReadiness(
   );
 }
 
-function getExternalReadiness(settings: ProviderSettingsSnapshot): GenerationReadinessResponse {
-  const config = settings.providerConfigs[settings.activeProvider];
-  const providerUrl = getConfiguredExternalUrl(settings);
+function getExternalReadiness(status: ExternalProviderStatus): GenerationReadinessResponse {
+  const { usability } = status;
 
-  if (!providerUrl) {
-    return blocked(
-      settings,
-      {
-        code: 'external_provider_url_missing',
-        message: 'URL внешнего API не настроен. Укажите endpoint на странице API.',
-      },
-      null,
-    );
+  if (usability.ok) {
+    return ready(status);
   }
 
-  if (normalizeProviderBaseUrl(providerUrl) === null) {
-    return blocked(
-      settings,
-      {
-        code: 'external_provider_url_invalid',
-        message: 'URL внешнего API должен быть абсолютным HTTP(S)-адресом.',
-      },
-      null,
-    );
-  }
-
-  const cloudProviderIssue = findCloudProviderReadinessIssue(settings.activeProvider, config);
-
-  if (cloudProviderIssue) {
-    return blocked(settings, cloudProviderIssue, null);
-  }
-
-  return ready(settings);
+  return blocked(
+    status,
+    {
+      code: externalReadinessIssueCodes[usability.issue],
+      message: describeProviderReadinessIssue(usability.issue),
+    },
+    null,
+  );
 }
 
 export function resolveBuiltinVisionSupport(visionProjectorPath: string | null): VisionSupport {
   return visionProjectorPath ? 'supported' : 'unsupported';
 }
 
-async function withVisionSupport(
-  readiness: GenerationReadinessResponse,
-  dependencies: GenerationReadinessDependencies,
-): Promise<GenerationReadinessResponse> {
-  if (readiness.status !== 'ready') {
-    return readiness;
+async function findVisionSupport(
+  status: ActiveProviderStatus,
+  { runtime, visionProbe }: GenerationReadinessDependencies,
+): Promise<VisionSupport> {
+  if (status.mode === 'builtin') {
+    const runtimeEndpoint = await runtime.getRunningRuntimeEndpoint();
+
+    return resolveBuiltinVisionSupport(runtimeEndpoint?.visionProjectorPath ?? null);
   }
 
-  try {
-    if (readiness.mode === 'builtin') {
-      const runtimeEndpoint = await dependencies.runtime.getRunningRuntimeEndpoint();
-
-      return {
-        ...readiness,
-        visionSupport: resolveBuiltinVisionSupport(runtimeEndpoint?.visionProjectorPath ?? null),
-      };
-    }
-
-    const endpoint = await dependencies.providers.resolveGenerationProviderEndpoint();
-    const visionSupport = await dependencies.visionProbe.getVisionSupport({
-      apiKey: endpoint.apiKey,
-      apiKind: endpoint.apiKind,
-      baseUrl: endpoint.baseUrl,
-      model: endpoint.model,
-      provider: readiness.activeProvider,
-    });
-
-    return { ...readiness, visionSupport };
-  } catch {
-    return readiness;
+  if (!status.usability.ok) {
+    return 'unknown';
   }
+
+  const { apiKey, apiKind, baseUrl, model } = status.usability.endpoint;
+
+  return visionProbe.getVisionSupport({ apiKey, apiKind, baseUrl, model, provider: status.activeProvider });
 }
 
 export async function getGenerationReadiness(
   dependencies: GenerationReadinessDependencies,
 ): Promise<GenerationReadinessResponse> {
-  const settings = await dependencies.providers.getProviderSettings();
+  const status = await dependencies.providers.getActiveProviderStatus();
   const readiness =
-    settings.mode === 'builtin'
-      ? await getBuiltinReadiness(settings, dependencies.runtime)
-      : getExternalReadiness(settings);
+    status.mode === 'builtin' ? await getBuiltinReadiness(status, dependencies.runtime) : getExternalReadiness(status);
 
-  return withVisionSupport(readiness, dependencies);
+  if (readiness.status !== 'ready') {
+    return readiness;
+  }
+
+  try {
+    return { ...readiness, visionSupport: await findVisionSupport(status, dependencies) };
+  } catch {
+    return readiness;
+  }
 }

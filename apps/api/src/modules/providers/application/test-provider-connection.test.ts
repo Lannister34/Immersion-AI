@@ -78,6 +78,29 @@ describe('testProviderConnection', () => {
     expect(response).toMatchObject({ mode: 'external', models: [{ id: 'local-model' }], status: 'ok' });
   });
 
+  it('reports a stored key no header can carry as missing, naming the models endpoint it would have asked', async () => {
+    const http = createHttpStub();
+
+    const response = await testProviderConnection({
+      httpFetch: http.fetch,
+      providerSettings: providerSettingsOf({
+        activeProvider: 'openai',
+        backendMode: 'external',
+        providerConfigs: { openai: { apiKey: 'sk-canary\nbreak', url: 'https://api.openai.com/' } },
+      }),
+      runtimeEndpoint: NOTHING_RUNNING,
+    });
+
+    expect(http.requests).toEqual([]);
+    expect(response).toMatchObject({
+      endpoint: 'https://api.openai.com/v1/models',
+      issue: { code: 'provider_api_key_missing' },
+      models: [],
+      status: 'error',
+    });
+    expect(JSON.stringify(response)).not.toContain('sk-canary');
+  });
+
   it('reports a provider the HTTP port cannot reach as provider_unreachable', async () => {
     const http = createHttpStub();
 

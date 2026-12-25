@@ -1,0 +1,251 @@
+import { type GenerationReadinessIssue, GenerationReadinessResponseSchema } from '@immersion/contracts/generation';
+import { ProviderConnectionResponseSchema, type ProviderType } from '@immersion/contracts/providers';
+import { describe, expect, it } from 'vitest';
+
+import type { FakeStartOutcome } from './test-support/fake-runtime-process.js';
+import { OpenAiErrorFixtureSchema } from './test-support/openai-response-fixture-schemas.js';
+import { anthropicMessage, openAiChatCompletion } from './test-support/provider-responses.js';
+import { useTestApi } from './test-support/use-test-api.js';
+
+interface ExternalConfiguration {
+  readonly provider: ProviderType;
+  readonly url: string;
+  readonly apiKey?: string | undefined;
+  readonly model?: string | undefined;
+}
+
+interface IssueAnswers {
+  readonly readiness: GenerationReadinessIssue;
+  readonly completionMessage: string;
+  readonly connection: { readonly code: string; readonly message: string } | null;
+}
+
+const USABLE_KEY = 'sk-canary-usable';
+const LINE_BREAK_KEY = 'sk-canary-line\nbreak';
+const URL_PASSWORD = 'пароль-в-адресе';
+
+const URLS = [
+  '',
+  ' \t ',
+  'not-a-url',
+  '127.0.0.1:6001',
+  `ftp://user:${URL_PASSWORD}@127.0.0.1`,
+  `http://user:${URL_PASSWORD}@host:99999`,
+  'http://127.0.0.1:6001',
+  '  HTTP://127.0.0.1:6001/proxy/v1//  ',
+];
+const API_KEYS = [undefined, '   ', LINE_BREAK_KEY, `  ${USABLE_KEY}  `];
+const MODELS = [undefined, '   ', 'модель/α-7b'];
+
+const EVERY_CREDENTIAL = API_KEYS.flatMap((apiKey) => MODELS.map((model) => ({ apiKey, model })));
+
+function externalConfigurationsOf(provider: ProviderType): ExternalConfiguration[] {
+  return URLS.flatMap((url) => EVERY_CREDENTIAL.map((credential) => ({ provider, url, ...credential })));
+}
+
+describe('readiness, endpoint resolution and the connection test judge a provider alike', () => {
+  const api = useTestApi({
+    overrides: { visionProbe: { getVisionSupport: () => Promise.resolve('unknown') } },
+  });
+
+  async function store(backendMode: 'builtin' | 'external', configuration: ExternalConfiguration): Promise<void> {
+    const { provider, ...config } = configuration;
+
+    await api().settings.write({ activeProvider: provider, backendMode, providerConfigs: { [provider]: config } });
+  }
+
+  function answerEveryProvider(): void {
+    api().http.on('POST', /\/chat\/completions$/u, () => openAiChatCompletion('Привет.'));
+    api().http.on('POST', /\/messages$/u, () => anthropicMessage('Привет.'));
+    api().http.on('GET', /\/models$/u, () => Response.json({ data: [{ id: 'listed' }] }));
+  }
+
+  function sentRequests(from: number): string[] {
+    return api()
+      .http.requestLines()
+      .slice(from)
+      .filter((line) => /\/(?:chat\/completions|messages|models)$/u.test(line));
+  }
+
+  async function readReadiness() {
+    const response = await api().app.inject({ method: 'GET', url: '/api/generation/readiness' });
+
+    return { body: response.body, readiness: GenerationReadinessResponseSchema.parse(response.json()) };
+  }
+
+  async function requestCompletion() {
+    const sentBefore = api().http.requests.length;
+    const response = await api().app.inject({
+      method: 'POST',
+      payload: { messages: [{ content: 'Привет.', role: 'user' }] },
+      url: '/v1/chat/completions',
+    });
+
+    return { response, sent: sentRequests(sentBefore) };
+  }
+
+  async function testConnection() {
+    const sentBefore = api().http.requests.length;
+    const response = await api().app.inject({ method: 'GET', url: '/api/providers/connection' });
+
+    return {
+      body: response.body,
+      connection: ProviderConnectionResponseSchema.parse(response.json()),
+      sent: sentRequests(sentBefore),
+    };
+  }
+
+  function startServer(outcome: FakeStartOutcome): Promise<void> {
+    const runtime = api().fakeRuntime();
+    runtime.scriptNextStart(outcome);
+
+    return runtime.start({
+      contextSize: 8192,
+      flashAttention: false,
+      gpuLayers: 0,
+      modelName: 'm.gguf',
+      modelPath: 'm.gguf',
+      port: 5011,
+      threads: 1,
+    });
+  }
+
+  it.each<[ProviderType, number]>([
+    ['koboldcpp', 24],
+    ['custom', 24],
+    ['openai', 2],
+    ['anthropic', 2],
+  ])('answers every stored %s configuration the same way on all three, %d of them usable', async (provider, usable) => {
+    answerEveryProvider();
+    const ready: ExternalConfiguration[] = [];
+
+    for (const configuration of externalConfigurationsOf(provider)) {
+      await store('external', configuration);
+
+      const { body: readinessBody, readiness } = await readReadiness();
+      const completion = await requestCompletion();
+      const { body: connectionBody, connection, sent: connectionRequests } = await testConnection();
+      const context = JSON.stringify(configuration);
+
+      if (readiness.status === 'ready') {
+        ready.push(configuration);
+        expect(completion.response.statusCode, context).toBe(200);
+        expect(completion.sent, context).toHaveLength(1);
+        expect(connection.status, context).toBe('ok');
+      } else {
+        const refusal = OpenAiErrorFixtureSchema.parse(completion.response.json()).error;
+        expect(completion.response.statusCode, context).toBe(503);
+        expect(refusal.code, context).toBe('provider_unavailable');
+        expect(readiness.issue?.message.startsWith(refusal.message), context).toBe(true);
+        expect(completion.sent, context).toEqual([]);
+
+        const modelMissing = readiness.issue?.code === 'external_provider_model_missing';
+        expect(connectionRequests, context).toHaveLength(modelMissing ? 1 : 0);
+        expect(connection.issue && `external_${connection.issue.code}`, context).toBe(
+          modelMissing ? null : readiness.issue?.code,
+        );
+      }
+
+      for (const body of [readinessBody, completion.response.body, connectionBody]) {
+        expect(body, context).not.toContain('sk-canary');
+        expect(body, context).not.toContain(URL_PASSWORD);
+      }
+    }
+
+    expect(ready).toHaveLength(usable);
+    expect(JSON.stringify(api().logs.lines)).not.toMatch(new RegExp(`sk-canary|${URL_PASSWORD}`, 'u'));
+  });
+
+  it.each<[string, () => Promise<void> | void, boolean]>([
+    ['idle', () => undefined, false],
+    ['running', () => api().fakeRuntime().runAs({ modelPath: 'Гемма-27B.gguf', port: 5011 }), true],
+    ['running a model without a name', () => api().fakeRuntime().runAs({ modelName: ' ', modelPath: 'm.gguf' }), true],
+    ['starting', () => startServer('starting'), false],
+    ['crashed', () => startServer({ exitCode: 1 }), false],
+    ['stopped', () => startServer('running').then(() => api().fakeRuntime().stop()), false],
+  ])('answers a built-in server that is %s the same way, whatever the external provider holds', async (_state, enter, usable) => {
+    answerEveryProvider();
+    await enter();
+
+    for (const configuration of [
+      { provider: 'openai', url: '' },
+      { apiKey: USABLE_KEY, model: 'gpt-4o', provider: 'openai', url: 'http://127.0.0.1:6001' },
+    ] satisfies ExternalConfiguration[]) {
+      await store('builtin', configuration);
+
+      const { readiness } = await readReadiness();
+      const completion = await requestCompletion();
+      const { connection } = await testConnection();
+
+      expect(readiness.status).toBe(usable ? 'ready' : 'blocked');
+      expect(completion.response.statusCode).toBe(usable ? 200 : 503);
+      expect(completion.sent).toHaveLength(usable ? 1 : 0);
+      expect(connection.status).toBe(usable ? 'ok' : 'error');
+      expect(connection.issue?.code).toBe(usable ? undefined : 'builtin_runtime_not_running');
+    }
+  });
+
+  it.each<[ExternalConfiguration, IssueAnswers]>([
+    [
+      { provider: 'custom', url: '   ' },
+      {
+        readiness: {
+          code: 'external_provider_url_missing',
+          message: 'URL внешнего API не настроен. Укажите endpoint на странице API.',
+        },
+        completionMessage: 'URL внешнего API не настроен.',
+        connection: { code: 'provider_url_missing', message: 'URL внешнего API не настроен.' },
+      },
+    ],
+    [
+      { provider: 'custom', url: 'ftp://127.0.0.1' },
+      {
+        readiness: {
+          code: 'external_provider_url_invalid',
+          message: 'URL внешнего API должен быть абсолютным HTTP(S)-адресом.',
+        },
+        completionMessage: 'URL внешнего API должен быть абсолютным HTTP(S)-адресом.',
+        connection: {
+          code: 'provider_url_invalid',
+          message: 'URL внешнего API должен быть абсолютным HTTP(S)-адресом.',
+        },
+      },
+    ],
+    [
+      { model: 'gpt-4o', provider: 'openai', url: 'https://api.openai.com/v1' },
+      {
+        readiness: {
+          code: 'external_provider_api_key_missing',
+          message: 'API-ключ провайдера не задан. Укажите его на странице API.',
+        },
+        completionMessage: 'API-ключ провайдера не задан. Укажите его на странице API.',
+        connection: {
+          code: 'provider_api_key_missing',
+          message: 'API-ключ провайдера не задан — список моделей запросить не у кого.',
+        },
+      },
+    ],
+    [
+      { apiKey: USABLE_KEY, provider: 'openai', url: 'https://api.openai.com/v1' },
+      {
+        readiness: {
+          code: 'external_provider_model_missing',
+          message: 'Модель провайдера не выбрана. Выберите её на странице API.',
+        },
+        completionMessage: 'Модель провайдера не выбрана. Выберите её на странице API.',
+        connection: null,
+      },
+    ],
+  ])('names the problem of %o in the words of each reader', async (configuration, answers) => {
+    answerEveryProvider();
+    await store('external', configuration);
+
+    const { readiness } = await readReadiness();
+    const { response } = await requestCompletion();
+    const { connection } = await testConnection();
+
+    expect(readiness).toMatchObject({ issue: answers.readiness, runtime: null, status: 'blocked' });
+    expect(OpenAiErrorFixtureSchema.parse(response.json()).error.message).toBe(answers.completionMessage);
+    expect(connection.issue).toEqual(answers.connection);
+  });
+});

@@ -66,6 +66,21 @@ describe('probeProviderModels', () => {
     expect(response.issue?.code).toBe('provider_url_invalid');
   });
 
+  it('calls a URL of spaces missing, as the connection test does, not invalid', async () => {
+    const http = createHttpStub();
+
+    const response = await probeProviderModels(
+      { provider: 'custom', url: '   ' },
+      { httpFetch: http.fetch, providerSettings: storedProviderSettings() },
+    );
+
+    expect(http.requests).toEqual([]);
+    expect(response).toMatchObject({
+      endpoint: null,
+      issue: { code: 'provider_url_missing', message: 'URL внешнего API не настроен.' },
+    });
+  });
+
   it('probes the saved url with the stored key when no key is sent', async () => {
     const http = createHttpStub();
     http.on('GET', 'https://api.openai.com/v1/models', () => Response.json({ data: [{ id: 'gpt-4o' }] }));
