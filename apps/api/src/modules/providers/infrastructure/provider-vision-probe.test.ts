@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createHttpStub, type HttpStub } from '../../../test-support/http-stub.js';
 import { createManualClock, type ManualClock } from '../../../test-support/manual-clock.js';
-import { ProviderVisionProbe, resolveProviderOrigin } from './provider-vision-probe.js';
+import { ProviderVisionProbe } from './provider-vision-probe.js';
 
 interface ProbeHarness {
   readonly probe: ProviderVisionProbe;
@@ -26,14 +26,6 @@ function requestedUrls(http: HttpStub): string[] {
 }
 
 const TARGET = { baseUrl: 'http://127.0.0.1:5001', model: 'Qwen3-VL' };
-
-describe('resolveProviderOrigin', () => {
-  it('drops the OpenAI /v1 suffix so service endpoints resolve at the root', () => {
-    expect(resolveProviderOrigin('http://localhost:1234/v1')).toBe('http://localhost:1234');
-    expect(resolveProviderOrigin('http://localhost:1234/v1/')).toBe('http://localhost:1234');
-    expect(resolveProviderOrigin('http://127.0.0.1:5001')).toBe('http://127.0.0.1:5001');
-  });
-});
 
 describe('ProviderVisionProbe', () => {
   it('reads vision from the llama.cpp props endpoint', async () => {
@@ -113,6 +105,26 @@ describe('ProviderVisionProbe', () => {
     const { probe } = buildProbe({ 'http://127.0.0.1:5001/props': { modalities: { vision: true } } });
 
     await expect(probe.getVisionSupport({ ...TARGET, provider: 'custom' })).resolves.toBe('supported');
+  });
+
+  it('asks the server root when the configured url ends in /v1', async () => {
+    const { probe, http } = buildProbe({ 'http://127.0.0.1:5001/props': { modalities: { vision: true } } });
+
+    await expect(probe.getVisionSupport({ ...TARGET, baseUrl: 'http://127.0.0.1:5001/v1/' })).resolves.toBe(
+      'supported',
+    );
+    expect(requestedUrls(http)).toEqual(['http://127.0.0.1:5001/props']);
+  });
+
+  it.each([
+    '',
+    'not-a-url',
+    'ftp://127.0.0.1:5001',
+  ])('answers unknown for the unusable url "%s" without asking anyone', async (baseUrl) => {
+    const { probe, http } = buildProbe({});
+
+    await expect(probe.getVisionSupport({ ...TARGET, baseUrl })).resolves.toBe('unknown');
+    expect(http.requests).toEqual([]);
   });
 
   it('caches a known answer instead of probing on every readiness poll', async () => {

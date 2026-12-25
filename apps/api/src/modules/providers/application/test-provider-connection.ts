@@ -1,9 +1,9 @@
 import type { ProviderConnectionResponse } from '@immersion/contracts/providers';
 
 import type { ProviderSettings } from '../domain/provider-settings.js';
+import { resolveProviderApiUrl } from '../domain/provider-url.js';
 import { readUsableApiKey } from '../domain/usable-api-key.js';
 import { fetchProviderModels } from './fetch-provider-models.js';
-import { resolveVersionedUrl } from './generation-provider.js';
 import { type ConnectionSubject, createErrorResponse } from './provider-connection-response.js';
 import { requestProviderModels } from './request-provider-models.js';
 import type { TestProviderConnectionDependencies } from './test-provider-connection-dependencies.js';
@@ -31,7 +31,7 @@ export async function testProviderConnection(
 
     return fetchProviderModels(
       subject,
-      resolveVersionedUrl(runtimeBaseUrl, 'models'),
+      resolveProviderApiUrl(runtimeBaseUrl, 'models'),
       'openai-compatible',
       null,
       dependencies,

@@ -51,7 +51,7 @@ function anthropicRequest(bodyText: string): WireRequest {
 
 function requestFor(apiKind: ProviderApiKind, model: string): ChatCompletionRequest {
   return {
-    endpoint: { apiKey: 'sk-test', apiKind, baseUrl: 'https://provider.test/v1/', contextSize: null, model },
+    endpoint: { apiKey: 'sk-test', apiKind, baseUrl: 'https://provider.test/v1', contextSize: null, model },
     maxTokens: 64,
     messages: [
       { parts: [{ text: 'Ты — рассказчик.', type: 'text' }], role: 'system' },
