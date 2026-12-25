@@ -4,6 +4,15 @@
   border-radius: var(--r-md);
 }
 
+.card--clipped {
+  overflow: hidden;
+}
+
+.card-stack {
+  display: grid;
+  gap: 10px;
+}
+
 .card-hover:hover {
   border-color: var(--hairline-strong);
   background: var(--surface-2);

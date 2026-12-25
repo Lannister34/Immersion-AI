@@ -1,3 +1,12 @@
+.chat-list {
+  display: grid;
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  background: var(--hairline);
+}
+
 .chat-row {
   position: relative;
   display: grid;
