@@ -57,6 +57,19 @@ describe('resolveGenerationProviderEndpoint', () => {
     ).rejects.toBeInstanceOf(GenerationProviderUnavailableError);
   });
 
+  it('never asks the runtime about an external provider', async () => {
+    const endpoint = await resolveOn(
+      {
+        activeProvider: 'custom',
+        backendMode: 'external',
+        providerConfigs: { custom: { url: 'http://127.0.0.1:6001' } },
+      },
+      { getRunningEndpoint: () => Promise.reject(new Error('The runtime was asked.')) },
+    );
+
+    expect(endpoint).toMatchObject({ baseUrl: 'http://127.0.0.1:6001', contextSize: null });
+  });
+
   it.each([
     'not-a-url',
     '127.0.0.1:5001',
