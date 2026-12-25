@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { type CapturingLogger, createCapturingLogger } from '../../../test-support/capturing-logger.js';
 import { useTemporaryDataRoot } from '../../../test-support/use-temporary-data-root.js';
-import { createRuntimeProcessRecordFile, type RuntimeProcessRecord } from './runtime-process-record-file.js';
+import type { RuntimeProcessRecord } from '../application/llama-server-ports.js';
+import { createRuntimeProcessRecordFile } from './runtime-process-record-file.js';
 
 const record: RuntimeProcessRecord = {
   pid: 2_147_483_647,

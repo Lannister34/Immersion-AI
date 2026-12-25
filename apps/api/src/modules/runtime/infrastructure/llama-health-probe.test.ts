@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createHttpStub, type HttpStub } from '../../../test-support/http-stub.js';
-import { createLlamaHealthProbe, type LlamaHealthProbe } from './llama-health-probe.js';
+import type { LlamaHealthProbe } from '../application/llama-server-ports.js';
+import { createLlamaHealthProbe } from './llama-health-probe.js';
 
 const PORT = 59_999;
 const HEALTH_URL = `http://127.0.0.1:${PORT}/health`;

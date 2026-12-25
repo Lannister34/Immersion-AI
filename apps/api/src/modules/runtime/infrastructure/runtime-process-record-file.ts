@@ -1,21 +1,7 @@
 import fs from 'node:fs';
 
 import type { LogPort } from '../../../platform/logging/log-port.js';
-
-export interface RuntimeProcessRecord {
-  pid: number;
-  port: number;
-  model: string;
-  modelPath: string;
-  mmprojPath?: string | null;
-  launchConfig?: unknown;
-}
-
-export interface RuntimeProcessRecordFile {
-  read(): RuntimeProcessRecord | null;
-  write(record: RuntimeProcessRecord): void;
-  remove(): void;
-}
+import type { RuntimeProcessRecord, RuntimeProcessRecordStore } from '../application/llama-server-ports.js';
 
 export interface RuntimeProcessRecordFileOptions {
   readonly filePath: string;
@@ -25,7 +11,7 @@ export interface RuntimeProcessRecordFileOptions {
 export function createRuntimeProcessRecordFile({
   filePath,
   logger,
-}: RuntimeProcessRecordFileOptions): RuntimeProcessRecordFile {
+}: RuntimeProcessRecordFileOptions): RuntimeProcessRecordStore {
   return {
     read() {
       try {

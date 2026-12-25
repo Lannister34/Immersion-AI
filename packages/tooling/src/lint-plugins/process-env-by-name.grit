@@ -1,0 +1,12 @@
+language js
+
+or {
+  `process[$key]`,
+  `process?.[$key]`,
+  JsInitializerClause() as $initializer where { $initializer <: `= process` },
+  JsAssignmentExpression(right=`process`)
+} as $read where {
+  $filename <: r".*(?:apps[\\/][^\\/]+|packages[\\/](?:contracts|domain))[\\/]src[\\/].*",
+  not $filename <: r".*\.test\.tsx?",
+  register_diagnostic(span=$read, message="Read process through its named properties, process.platform and the like: noProcessEnv does not see an environment reached by destructuring, by a bracket key or through another name for process.", severity="error")
+}

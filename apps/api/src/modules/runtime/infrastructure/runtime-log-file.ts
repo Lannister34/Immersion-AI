@@ -2,15 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { LogPort } from '../../../platform/logging/log-port.js';
+import type { RuntimeLogFile } from '../application/llama-server-ports.js';
 
 const LOG_TAIL_BYTES = 256 * 1024;
-
-export interface RuntimeLogFile {
-  open(): void;
-  write(line: string): void;
-  close(): void;
-  readTail(maxLines: number): string[];
-}
 
 export interface RuntimeLogFileOptions {
   readonly filePath: string;

@@ -1,14 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export interface LlamaServerBinaryLocation {
-  readonly executablePath: string;
-  readonly runtimeRoot: string;
-}
-
-export interface LlamaServerBinaryLocator {
-  locate(): LlamaServerBinaryLocation | null;
-}
+import type { LlamaServerBinaryLocator } from '../application/llama-server-ports.js';
 
 export interface LlamaServerBinaryLocatorOptions {
   readonly projectRoot: string;

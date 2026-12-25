@@ -29,9 +29,14 @@ import {
   type VisionProbe,
 } from '../modules/providers/index.js';
 import {
+  createLlamaServerBinaryLocator,
   createNativeDirectoryPicker,
+  createNodeLlamaServerHost,
+  createRuntimeLogFile,
+  createRuntimeProcessRecordFile,
   type DirectoryPicker,
   getRunningRuntimeEndpoint,
+  type LlamaServerHost,
   LlmProcessManager,
   ModelDirectoryScanner,
   type ModelScanner,
@@ -57,6 +62,7 @@ export interface ApiDependencies {
   readonly clock: Clock;
   readonly httpFetch: HttpFetch;
   readonly userSettings: UserSettingsDocument;
+  readonly llamaServerHost: LlamaServerHost;
   readonly runtimeProcess: RuntimeProcess;
   readonly runtimeConfig: RuntimeConfigStore;
   readonly modelScanner: ModelScanner;
@@ -95,9 +101,20 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
       queue: createSerialQueue(),
     });
   const providerSettings = new ProviderSettingsRepository({ document: userSettings, logger });
+  const llamaServerHost = overrides.llamaServerHost ?? createNodeLlamaServerHost({ httpFetch, logger });
   const runtimeProcess =
     overrides.runtimeProcess ??
-    new LlmProcessManager({ dataRoot: config.dataRoot, httpFetch, logger, projectRoot: config.projectRoot });
+    new LlmProcessManager({
+      binaryLocator: createLlamaServerBinaryLocator({ projectRoot: config.projectRoot }),
+      host: llamaServerHost,
+      logFile: createRuntimeLogFile({ filePath: path.join(config.dataRoot, 'logs', 'llm-server.log'), logger }),
+      logger,
+      processRecord: createRuntimeProcessRecordFile({
+        filePath: path.join(config.dataRoot, '.llm-server.json'),
+        logger,
+      }),
+      projectRoot: config.projectRoot,
+    });
   const runtimeConfig =
     overrides.runtimeConfig ??
     new RuntimeConfigRepository({
@@ -122,6 +139,7 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
     clock,
     httpFetch,
     userSettings,
+    llamaServerHost,
     runtimeProcess,
     runtimeConfig,
     modelScanner,

@@ -12,6 +12,7 @@ import { type ApiModules, createApiModules } from '../composition/create-api-mod
 import { type ApiEnvironment, parseApiConfig } from '../config/api-config.js';
 import { type CapturingLogger, createCapturingLogger } from './capturing-logger.js';
 import { claimTemporaryProject } from './claim-temporary-project.js';
+import { FakeLlamaServerHost } from './fake-llama-server-host.js';
 import { FakeRuntimeProcess } from './fake-runtime-process.js';
 import { createHttpStub, type HttpStub } from './http-stub.js';
 import { createManualClock, type ManualClock, type ManualClockOptions } from './manual-clock.js';
@@ -23,7 +24,10 @@ export interface TestApiOptions {
   readonly fixture?: ProjectFixture;
   readonly environment?: ApiEnvironment;
   readonly clock?: ManualClockOptions;
-  readonly overrides?: Omit<ApiDependencyOverrides, 'clock' | 'httpFetch' | 'logger' | 'runtimeProcess'>;
+  readonly overrides?: Omit<
+    ApiDependencyOverrides,
+    'clock' | 'httpFetch' | 'llamaServerHost' | 'logger' | 'runtimeProcess'
+  >;
   readonly runtime?: 'fake' | 'real';
 }
 
@@ -37,6 +41,7 @@ export interface TestApi {
   readonly clock: ManualClock;
   readonly logs: CapturingLogger;
   readonly settings: UserSettingsFixtureFile;
+  readonly llamaServer: FakeLlamaServerHost;
   fakeRuntime(): FakeRuntimeProcess;
   listen(): Promise<string>;
 }
@@ -55,6 +60,7 @@ export async function createTestApi(options: TestApiOptions = {}): Promise<TestA
   const http = createHttpStub();
   const clock = createManualClock(options.clock);
   const logs = createCapturingLogger();
+  const llamaServer = new FakeLlamaServerHost();
   const fakeRuntime =
     options.runtime === 'real'
       ? null
@@ -63,6 +69,7 @@ export async function createTestApi(options: TestApiOptions = {}): Promise<TestA
     clock,
     directoryPicker: refusingDirectoryPicker,
     httpFetch: http.fetch,
+    llamaServerHost: llamaServer,
     logger: logs.logger,
     ...(fakeRuntime === null ? {} : { runtimeProcess: fakeRuntime }),
     ...options.overrides,
@@ -82,6 +89,7 @@ export async function createTestApi(options: TestApiOptions = {}): Promise<TestA
     clock,
     logs,
     settings: createUserSettingsFixtureFile(project.dataRoot),
+    llamaServer,
     fakeRuntime() {
       if (fakeRuntime === null) {
         throw new Error('This test api runs the real llama-server manager; create it without runtime: "real".');

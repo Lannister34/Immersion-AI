@@ -185,6 +185,78 @@ describe('API module rules', () => {
   });
 });
 
+describe('API Node module owners', () => {
+  const SPAWN = "import { spawn } from 'node:child_process';\nspawn('llama-server');\n";
+
+  function ownerViolations(files) {
+    return rulesOf(find(files), 'api-node-module-owner');
+  }
+
+  it('lets only the command runner folder and the runtime adapters import child_process, their tests included', () => {
+    const owners = [
+      `${API}/platform/process/node-command-runner.ts`,
+      `${API}/platform/process/node-command-runner.test.ts`,
+      `${API}/modules/runtime/infrastructure/node-llama-server-launcher.ts`,
+      `${API}/modules/runtime/infrastructure/node-llama-server-launcher.test.ts`,
+    ];
+    const others = [
+      `${API}/app.ts`,
+      `${API}/runtime-controls.test.ts`,
+      `${API}/composition/api-dependencies.ts`,
+      `${API}/config/read-api-config.ts`,
+      `${API}/platform/process-list.ts`,
+      `${API}/platform/storage/atomic-file.ts`,
+      `${API}/modules/chats/infrastructure/file-chat-repository.ts`,
+      `${API}/modules/runtime/application/llm-process-manager.ts`,
+      `${API}/modules/runtime/application/llm-process-manager.test.ts`,
+      `${API}/test-support/fake-llama-server-host.ts`,
+    ];
+
+    const found = ownerViolations(Object.fromEntries([...owners, ...others].map((file) => [file, SPAWN])));
+
+    assert.deepEqual(
+      found.map(({ file }) => file),
+      others,
+    );
+    assert.equal(
+      found[0].message,
+      'imports node:child_process, which only platform/process/ and modules/runtime/infrastructure/ import; ' +
+        'run a command through CommandRunner, and llama-server through LlamaServerHost',
+    );
+  });
+
+  it('sees child_process without the node: scheme and in every import form', () => {
+    const found = ownerViolations({
+      [`${API}/modules/chats/spawn.ts`]:
+        "import { spawn } from 'child_process';\n" +
+        "import type { ChildProcess } from 'node:child_process';\n" +
+        "export { exec } from 'node:child_process';\n" +
+        "export const lazy = () => import('node:child_process');\n" +
+        "export type Child = import('node:child_process').ChildProcess | ChildProcess | typeof spawn;\n",
+    });
+
+    assert.deepEqual(
+      found.map(({ line }) => line),
+      [1, 2, 3, 4, 5],
+    );
+  });
+
+  it('refuses the process module in every API file, since its env passes noProcessEnv by', () => {
+    const found = ownerViolations({
+      [`${API}/config/read-api-config.ts`]: "import { env } from 'node:process';\nexport const settings = env;\n",
+      [`${API}/platform/process/shell.ts`]: "import process from 'process';\nexport const shell = process.env;\n",
+      [`${API}/platform/clock/clock.ts`]: "import { hrtime } from 'node:perf_hooks';\nexport const clock = hrtime;\n",
+      [`${API}/platform/clock/own.ts`]: "import { env } from './process.js';\nexport const own = env;\n",
+      'apps/web/dev-server/upstream.ts': SPAWN,
+    });
+
+    assert.deepEqual(
+      found.map(({ file }) => file),
+      [`${API}/config/read-api-config.ts`, `${API}/platform/process/shell.ts`],
+    );
+  });
+});
+
 describe('package rules', () => {
   it('flags contracts importing anything but zod', () => {
     const found = find({
