@@ -1,13 +1,13 @@
 import type { LibraryPromptDetailDto } from '@immersion/contracts/prompt-library';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { createEditorDraftStore } from '../../shared/drafts/editor-draft-store';
-import { apiProblemError } from '../../test-support/api-problem-error';
-import { renderWithProviders } from '../../test-support/render-with-providers';
-import { stubFetch } from '../../test-support/stub-fetch';
-import type { LibraryPromptChatStarter } from './library-prompt-chat-starter';
+import { createEditorDraftStore } from '../../../shared/drafts/editor-draft-store';
+import { apiProblemError } from '../../../test-support/api-problem-error';
+import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { stubFetch } from '../../../test-support/stub-fetch';
+import { libraryPromptDetailQueryKey } from '../queries/library-prompt-queries';
+import type { LibraryPromptChatStarter } from '../view-models/library-prompt-chat-starter';
 import { LibraryPromptEditorScreen } from './library-prompt-editor-screen';
-import { libraryPromptDetailQueryKey } from './queries/library-prompt-queries';
 
 const PROMPT_ID = 'Ведущий.json';
 

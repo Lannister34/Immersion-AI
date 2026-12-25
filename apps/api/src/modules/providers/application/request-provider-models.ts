@@ -1,42 +1,33 @@
-import type { ProviderConnectionResponse, ProviderType } from '@immersion/contracts/providers';
+import type { ProviderConnectionIssueCode, ProviderConnectionResponse } from '@immersion/contracts/providers';
 
-import { getProviderApiKind, isProviderApiKeyRequired } from '../domain/provider-catalog.js';
-import { normalizeProviderBaseUrl, resolveProviderApiUrl } from '../domain/provider-url.js';
+import { resolveProviderApiUrl } from '../domain/provider-url.js';
+import type { ProviderTargetIssue, ProviderTargetResult } from '../domain/provider-usability.js';
 import { fetchProviderModels, type ProviderModelsFetchDependencies } from './fetch-provider-models.js';
 import { type ConnectionSubject, createErrorResponse } from './provider-connection-response.js';
+import { describeProviderConnectionIssue } from './provider-issue-messages.js';
 
-export interface ProviderModelsRequest {
-  readonly apiKey: string | null;
-  readonly provider: ProviderType;
-  readonly url: string;
-}
+const connectionIssueCodes: Record<ProviderTargetIssue, ProviderConnectionIssueCode> = {
+  api_key_missing: 'provider_api_key_missing',
+  builtin_not_running: 'builtin_runtime_not_running',
+  url_invalid: 'provider_url_invalid',
+  url_missing: 'provider_url_missing',
+};
 
 export async function requestProviderModels(
-  { apiKey, provider, url }: ProviderModelsRequest,
+  subject: ConnectionSubject,
+  result: ProviderTargetResult,
   dependencies: ProviderModelsFetchDependencies,
 ): Promise<ProviderConnectionResponse> {
-  const subject: ConnectionSubject = { activeProvider: provider, mode: 'external' };
-  const baseUrl = normalizeProviderBaseUrl(url);
-
-  if (baseUrl === null) {
+  if (!result.ok) {
     return createErrorResponse(
       subject,
-      'provider_url_invalid',
-      'URL внешнего API должен быть абсолютным HTTP(S)-адресом.',
-      null,
+      connectionIssueCodes[result.issue],
+      describeProviderConnectionIssue(result.issue),
+      result.baseUrl === null ? null : resolveProviderApiUrl(result.baseUrl, 'models'),
     );
   }
 
-  const endpoint = resolveProviderApiUrl(baseUrl, 'models');
+  const { apiKey, apiKind, baseUrl } = result.target;
 
-  if (!apiKey && isProviderApiKeyRequired(provider)) {
-    return createErrorResponse(
-      subject,
-      'provider_api_key_missing',
-      'API-ключ провайдера не задан — список моделей запросить не у кого.',
-      endpoint,
-    );
-  }
-
-  return fetchProviderModels(subject, endpoint, getProviderApiKind(provider), apiKey, dependencies);
+  return fetchProviderModels(subject, resolveProviderApiUrl(baseUrl, 'models'), apiKind, apiKey, dependencies);
 }

@@ -1,71 +1,109 @@
-import { type SaveScenarioCommand, SaveScenarioCommandSchema } from '@immersion/contracts/scenarios';
+import { type SaveLorebookCommand, SaveLorebookCommandSchema } from '@immersion/contracts/lorebooks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ChangeEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 
-import { ApiError } from '../../shared/api/api-error';
-import { getApiErrorMessage } from '../../shared/api/get-api-error-message';
-import { pluralRu } from '../../shared/lib/plural';
-import { PlusIcon, SearchIcon, UploadIcon } from '../../shared/ui/icons';
-import { Topbar } from '../../shared/ui/topbar';
-import { createScenario } from './api/save-scenario';
-import { ScenarioRow } from './components/scenario-row';
-import { scenarioListQueryKey, scenarioListQueryOptions } from './queries/scenario-list-query';
+import { ApiError } from '../../../shared/api/api-error';
+import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { pluralRu } from '../../../shared/lib/plural';
+import { PlusIcon, SearchIcon, UploadIcon } from '../../../shared/ui/icons';
+import { Topbar } from '../../../shared/ui/topbar';
+import { createLorebook } from '../api/save-lorebook';
+import { LorebookRow } from '../components/lorebook-row';
+import { lorebookListQueryKey, lorebookListQueryOptions } from '../queries/lorebook-list-query';
 
-export { ScenarioEditorScreen } from './editor';
+type LorebookSortMode = 'updated' | 'name' | 'entries';
 
-function scenarioCountLabel(count: number): string {
-  return `${pluralRu(count, ['сценарий', 'сценария', 'сценариев'])} в библиотеке`;
+const SORT_LABELS: Record<LorebookSortMode, string> = {
+  updated: 'Активность ↓',
+  name: 'По имени',
+  entries: 'По записям',
+};
+
+const NEXT_SORT_MODE: Record<LorebookSortMode, LorebookSortMode> = {
+  updated: 'name',
+  name: 'entries',
+  entries: 'updated',
+};
+
+function lorebookCountLabel(count: number): string {
+  return `${pluralRu(count, ['лорбук', 'лорбука', 'лорбуков'])} в библиотеке`;
 }
 
-function parseScenarioImportFile(raw: string): SaveScenarioCommand {
+function normalizeEntryKeys(record: Record<string, unknown>): string[] {
+  const rawKeys = record.keys ?? record.key;
+  if (Array.isArray(rawKeys)) {
+    return rawKeys.filter((key): key is string => typeof key === 'string');
+  }
+  if (typeof record.key === 'string') {
+    return [record.key];
+  }
+  return [];
+}
+
+function normalizeEntryPriority(record: Record<string, unknown>): number {
+  if (typeof record.priority === 'number') {
+    return record.priority;
+  }
+  if (typeof record.order === 'number') {
+    return record.order;
+  }
+  return 0;
+}
+
+function normalizeLorebookEntry(raw: unknown) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  return {
+    content: typeof record.content === 'string' ? record.content : '',
+    enabled: typeof record.enabled === 'boolean' ? record.enabled : true,
+    keys: normalizeEntryKeys(record),
+    priority: normalizeEntryPriority(record),
+  };
+}
+
+function parseLorebookImportFile(raw: string): SaveLorebookCommand {
   const parsed = JSON.parse(raw) as unknown;
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('The scenario file must hold a JSON object.');
+    throw new Error('The lorebook file must hold a JSON object.');
   }
   const record = parsed as Record<string, unknown>;
-  return SaveScenarioCommandSchema.parse({
-    concept: typeof record.concept === 'string' ? record.concept : '',
-    content: typeof record.content === 'string' ? record.content : '',
-    firstMessage: typeof record.firstMessage === 'string' ? record.firstMessage : '',
+  let entriesRaw: unknown[] = [];
+  if (Array.isArray(record.entries)) {
+    entriesRaw = record.entries;
+  } else if (record.entries && typeof record.entries === 'object') {
+    entriesRaw = Object.values(record.entries as Record<string, unknown>);
+  }
+  const entries = entriesRaw
+    .map((entry) => normalizeLorebookEntry(entry))
+    .filter((entry): entry is NonNullable<ReturnType<typeof normalizeLorebookEntry>> => entry !== null);
+  return SaveLorebookCommandSchema.parse({
+    entries,
     name: typeof record.name === 'string' ? record.name : '',
     tags: Array.isArray(record.tags) ? record.tags.filter((tag): tag is string => typeof tag === 'string') : [],
   });
 }
 
-const SCENARIO_SKELETON_CARD_COUNT = 3;
-
-function ScenariosListSkeleton() {
-  return (
-    <div style={{ display: 'grid', gap: 10 }}>
-      {Array.from({ length: SCENARIO_SKELETON_CARD_COUNT }, (_, index) => (
-        <div className="card" key={index} style={{ height: 110, background: 'var(--surface)' }} />
-      ))}
-    </div>
-  );
-}
-
-export function ScenariosScreen() {
+export function LorebooksScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const query = useQuery(scenarioListQueryOptions());
+  const query = useQuery(lorebookListQueryOptions());
   const [search, setSearch] = useState('');
   const [activeTags, setActiveTags] = useState<readonly string[]>([]);
-  const [sortMode, setSortMode] = useState<'updated' | 'name'>('updated');
+  const [sortMode, setSortMode] = useState<LorebookSortMode>('updated');
   const [importError, setImportError] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const importMutation = useMutation({
     mutationFn: async (file: File) => {
       const text = await file.text();
-      const command = parseScenarioImportFile(text);
-      return createScenario(command);
+      const command = parseLorebookImportFile(text);
+      return createLorebook(command);
     },
     onSuccess: async (response) => {
-      await queryClient.invalidateQueries({ queryKey: scenarioListQueryKey });
-      await navigate({ to: '/scenarios/$scenarioId', params: { scenarioId: response.scenario.id } });
+      await queryClient.invalidateQueries({ queryKey: lorebookListQueryKey });
+      await navigate({ to: '/lorebooks/$lorebookId', params: { lorebookId: response.lorebook.id } });
     },
   });
-
   const handleImportClick = () => importInputRef.current?.click();
   const handleImportFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
@@ -76,8 +114,8 @@ export function ScenariosScreen() {
       onError: (error) => {
         setImportError(
           error instanceof ApiError
-            ? getApiErrorMessage(error, 'Не удалось импортировать сценарий.')
-            : 'Не удалось прочитать файл сценария: нужен JSON-объект сценария.',
+            ? getApiErrorMessage(error, 'Не удалось импортировать лорбук.')
+            : 'Не удалось прочитать файл лорбука: нужен JSON-объект лорбука.',
         );
       },
     });
@@ -95,19 +133,18 @@ export function ScenariosScreen() {
       .sort((left, right) => right[1] - left[1])
       .slice(0, 12);
   }, [items]);
-
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    const tagFilter = activeTags;
     const filteredItems = items.filter((item) => {
-      if (tagFilter.length > 0 && !tagFilter.every((tag) => item.tags.includes(tag))) return false;
+      if (activeTags.length > 0 && !activeTags.every((tag) => item.tags.includes(tag))) return false;
       if (!needle) return true;
-      const haystack = [item.name, item.preview ?? '', item.concept ?? '', ...item.tags].join(' ').toLowerCase();
+      const haystack = [item.name, ...item.tags].join(' ').toLowerCase();
       return haystack.includes(needle);
     });
     const collator = new Intl.Collator('ru');
     return [...filteredItems].sort((left, right) => {
       if (sortMode === 'name') return collator.compare(left.name, right.name);
+      if (sortMode === 'entries') return right.entryCount - left.entryCount;
       return right.updatedAt.localeCompare(left.updatedAt);
     });
   }, [items, search, activeTags, sortMode]);
@@ -116,33 +153,42 @@ export function ScenariosScreen() {
     setActiveTags((current) => (current.includes(tag) ? current.filter((value) => value !== tag) : [...current, tag]));
   };
 
-  let subtitle = scenarioCountLabel(items.length);
+  const sortLabel = SORT_LABELS[sortMode];
+  const handleCycleSort = () => {
+    setSortMode((mode) => NEXT_SORT_MODE[mode]);
+  };
+
+  let subtitle = lorebookCountLabel(items.length);
   if (query.isLoading) {
-    subtitle = 'Загружаем сценарии…';
+    subtitle = 'Загружаем лорбуки…';
   } else if (query.isError) {
-    subtitle = 'Не удалось загрузить сценарии';
+    subtitle = 'Не удалось загрузить лорбуки';
   }
 
   let body: ReactNode;
   if (query.isLoading) {
-    body = <ScenariosListSkeleton />;
+    body = (
+      <div className="empty">
+        <p className="muted">Загружаем…</p>
+      </div>
+    );
   } else if (query.isError) {
     body = (
       <div className="empty">
-        <h2>Не удалось загрузить сценарии</h2>
+        <h2>Не удалось загрузить лорбуки</h2>
         <p>Проверьте rewrite API и повторите попытку.</p>
       </div>
     );
   } else if (items.length === 0) {
     body = (
       <div className="empty">
-        <h2>Папка сценариев пуста</h2>
+        <h2>Папка лорбуков пуста</h2>
         <p>
-          Создайте новый сценарий или положите .json-файлы в <code>data/scenarios/</code>.
+          Создайте новый лорбук или положите .json-файлы в <code>data/worlds/</code>.
         </p>
         <div className="row gap-8" style={{ marginTop: 12, justifyContent: 'center' }}>
-          <Link className="btn btn--primary" to="/scenarios/new">
-            <PlusIcon size={13} /> Новый сценарий
+          <Link className="btn btn--primary" to="/lorebooks/new">
+            <PlusIcon size={13} /> Новый лорбук
           </Link>
         </div>
       </div>
@@ -151,15 +197,24 @@ export function ScenariosScreen() {
     body = (
       <div className="empty">
         <h2>Ничего не найдено</h2>
-        <p>Поиск не дал совпадений по имени, концепту или тегам.</p>
+        <p>Поиск не дал совпадений по имени или тегам.</p>
       </div>
     );
   } else {
     body = (
-      <div style={{ display: 'grid', gap: 10 }}>
-        {filtered.map((scenario) => (
-          <ScenarioRow key={scenario.id} scenario={scenario} />
-        ))}
+      <div className="card" style={{ padding: 0, overflow: 'hidden', display: 'grid', gridTemplateRows: 'auto 1fr' }}>
+        <div className="lorebook-row lorebook-row--head">
+          <span>Название</span>
+          <span>Записей</span>
+          <span>Теги</span>
+          <span>Изменён</span>
+          <span />
+        </div>
+        <div>
+          {filtered.map((lorebook) => (
+            <LorebookRow key={lorebook.id} lorebook={lorebook} />
+          ))}
+        </div>
       </div>
     );
   }
@@ -180,24 +235,24 @@ export function ScenariosScreen() {
               className="btn"
               disabled={importMutation.isPending}
               onClick={handleImportClick}
-              title="Импорт .json-сценария"
+              title="Импорт .json-лорбука"
               type="button"
             >
               <UploadIcon size={13} />{' '}
               <span className="btn__label">{importMutation.isPending ? 'Импорт…' : 'Импорт'}</span>
             </button>
-            <Link className="btn btn--primary" to="/scenarios/new">
-              <PlusIcon size={13} /> Новый сценарий
+            <Link className="btn btn--primary" to="/lorebooks/new">
+              <PlusIcon size={13} /> Новый лорбук
             </Link>
           </>
         }
-        crumbs={[{ label: 'Сценарии', strong: true }]}
+        crumbs={[{ label: 'Лорбуки', strong: true }]}
       />
       <div className="page">
         <div className="page__head">
           <div className="page__title-row">
             <div>
-              <h1 className="page__title">Сценарии</h1>
+              <h1 className="page__title">Лорбуки</h1>
               <div className="page__sub">{subtitle}</div>
               {importError ? (
                 <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)', marginTop: 4 }}>{importError}</div>
@@ -209,16 +264,12 @@ export function ScenariosScreen() {
                 <input
                   autoComplete="off"
                   onChange={(event) => setSearch(event.currentTarget.value)}
-                  placeholder="Имя, концепт, тег…"
+                  placeholder="Имя или ключ…"
                   value={search}
                 />
               </div>
-              <button
-                className="btn btn--ghost-bordered"
-                onClick={() => setSortMode((mode) => (mode === 'updated' ? 'name' : 'updated'))}
-                type="button"
-              >
-                {sortMode === 'updated' ? 'Активность ↓' : 'По имени'}
+              <button className="btn btn--ghost-bordered" onClick={handleCycleSort} type="button">
+                {sortLabel}
               </button>
             </div>
           </div>

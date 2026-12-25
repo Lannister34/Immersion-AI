@@ -20,12 +20,12 @@ import { Topbar } from '../../../shared/ui/topbar';
 import { createLibraryPrompt, overwriteLibraryPrompt, updateLibraryPrompt } from '../api/library-prompt-requests';
 import { isLibraryPromptConflict, libraryPromptErrorMessage } from '../lib/library-prompt-errors';
 import { libraryPromptFileName, serializeLibraryPromptFile } from '../lib/library-prompt-file';
-import type { LibraryPromptChatStarter } from '../library-prompt-chat-starter';
 import {
   libraryPromptDetailQueryKey,
   libraryPromptDetailQueryOptions,
   libraryPromptListQueryKey,
 } from '../queries/library-prompt-queries';
+import type { LibraryPromptChatStarter } from '../view-models/library-prompt-chat-starter';
 
 export interface LibraryPromptEntityActions {
   chatStarter: LibraryPromptChatStarter;

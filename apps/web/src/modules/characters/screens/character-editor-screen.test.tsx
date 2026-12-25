@@ -3,11 +3,11 @@ import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/c
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createEditorDraftStore, type EditorDraftStore } from '../../shared/drafts/editor-draft-store';
-import { createTestQueryClient } from '../../test-support/create-test-query-client';
-import { renderWithProviders } from '../../test-support/render-with-providers';
-import { stubFetch } from '../../test-support/stub-fetch';
-import { CharacterEditorScreen } from './editor';
+import { createEditorDraftStore, type EditorDraftStore } from '../../../shared/drafts/editor-draft-store';
+import { createTestQueryClient } from '../../../test-support/create-test-query-client';
+import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { stubFetch } from '../../../test-support/stub-fetch';
+import { CharacterEditorScreen } from './character-editor-screen';
 
 const RESTORED_NOTICE = 'Восстановлен несохранённый черновик.';
 const PENDING_AVATAR_HINT = 'Аватар загрузится вместе с карточкой.';

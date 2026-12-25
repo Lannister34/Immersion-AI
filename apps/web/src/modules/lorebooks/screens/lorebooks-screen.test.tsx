@@ -1,9 +1,9 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { renderWithProviders } from '../../test-support/render-with-providers';
-import { stubFetch } from '../../test-support/stub-fetch';
-import { LorebooksScreen } from './index';
+import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { stubFetch } from '../../../test-support/stub-fetch';
+import { LorebooksScreen } from './lorebooks-screen';
 
 const LOREBOOK_FILE = JSON.stringify({ entries: [{ content: 'Маяк горит.', keys: ['маяк'] }], name: 'Побережье' });
 

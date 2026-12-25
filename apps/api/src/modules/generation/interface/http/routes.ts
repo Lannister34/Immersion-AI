@@ -42,6 +42,7 @@ import type {
   PromptPlanPort,
   ProviderEndpointResolver,
   ProviderSettingsReader,
+  ProviderStatusSource,
   RuntimeEndpointSource,
   VisionSupportProbe,
 } from '../../application/generation-ports.js';
@@ -71,7 +72,7 @@ export interface GenerationRoutesDependencies {
   readonly clock: Clock;
   readonly generationJobs: GenerationJobRegistry;
   readonly prompting: PromptPlanPort;
-  readonly providers: ProviderEndpointResolver & ProviderSettingsReader;
+  readonly providers: ProviderEndpointResolver & ProviderSettingsReader & ProviderStatusSource;
   readonly runtime: RuntimeEndpointSource;
   readonly settings: GenerationSettingsSource;
   readonly tokenCounter: TokenCounter;

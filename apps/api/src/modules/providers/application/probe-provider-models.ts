@@ -2,6 +2,7 @@ import type { ProviderConnectionResponse, ProviderModelsProbeCommand } from '@im
 
 import type { ProviderSettings } from '../domain/provider-settings.js';
 import { isSameProviderOrigin } from '../domain/provider-url-origin.js';
+import { resolveExternalProviderTarget } from '../domain/provider-usability.js';
 import { readUsableApiKey } from '../domain/usable-api-key.js';
 import type { ProviderModelsFetchDependencies } from './fetch-provider-models.js';
 import type { ProviderSettingsStore } from './provider-settings-store.js';
@@ -27,9 +28,11 @@ export async function probeProviderModels(
   dependencies: ProbeProviderModelsDependencies,
 ): Promise<ProviderConnectionResponse> {
   const apiKey =
-    command.apiKey === undefined
-      ? findStoredKeyForUrl(dependencies.providerSettings.read(), command)
-      : command.apiKey.trim() || null;
+    command.apiKey === undefined ? findStoredKeyForUrl(dependencies.providerSettings.read(), command) : command.apiKey;
 
-  return requestProviderModels({ apiKey, provider: command.provider, url: command.url }, dependencies);
+  return requestProviderModels(
+    { activeProvider: command.provider, mode: 'external' },
+    resolveExternalProviderTarget(command.provider, { apiKey, url: command.url }),
+    dependencies,
+  );
 }

@@ -9,12 +9,19 @@ import {
 import { ChatMessageNotFoundError, ChatNotFoundError, deriveLastMessagePreview } from '../../chats/index.js';
 import type { TokenCounter } from '../../prompting/index.js';
 import { DEFAULT_OPENAI_COMPATIBLE_MODEL } from '../../providers/index.js';
-import type { ChatSessionPort, GenerationSettingsSource, PromptPlanPort } from './generation-ports.js';
+import type {
+  ChatSessionPort,
+  GenerationSettingsSource,
+  PromptPlanPort,
+  ProviderSettingsReader,
+  ProviderStatusSource,
+} from './generation-ports.js';
 import { type GenerationReadinessDependencies, getGenerationReadiness } from './get-generation-readiness.js';
 
 export interface PreviewChatReplyPromptDependencies extends GenerationReadinessDependencies {
   readonly chats: Pick<ChatSessionPort, 'getChatSession'>;
   readonly prompting: Pick<PromptPlanPort, 'loadChatPromptContext' | 'resolveChatReplyGenerationPlan'>;
+  readonly providers: ProviderSettingsReader & ProviderStatusSource;
   readonly settings: GenerationSettingsSource;
   readonly tokenCounter: TokenCounter;
 }
@@ -89,7 +96,9 @@ interface PreviewProvider {
   model: string | null;
 }
 
-async function resolvePreviewProvider(dependencies: GenerationReadinessDependencies): Promise<PreviewProvider> {
+async function resolvePreviewProvider(
+  dependencies: Pick<PreviewChatReplyPromptDependencies, 'providers' | 'runtime'>,
+): Promise<PreviewProvider> {
   const providerSettings = await dependencies.providers.getProviderSettings();
 
   if (providerSettings.mode === 'builtin') {

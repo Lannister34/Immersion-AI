@@ -16,10 +16,15 @@ import type {
   ResolveChatReplyGenerationPlanInput,
   ResolvedChatGenerationSettings,
 } from '../../prompting/index.js';
+import type { ActiveProviderStatus } from '../../providers/index.js';
 import type { ChatCompletionClient, ChatCompletionEndpoint } from './chat-completion-client.js';
 
 export interface ProviderEndpointResolver {
   resolveGenerationProviderEndpoint(): Promise<ChatCompletionEndpoint>;
+}
+
+export interface ProviderStatusSource {
+  getActiveProviderStatus(): Promise<ActiveProviderStatus>;
 }
 
 export interface ProviderSettingsReader {
