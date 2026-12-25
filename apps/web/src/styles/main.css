@@ -7,6 +7,7 @@
 }
 
 .topbar {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -24,6 +25,9 @@
   color: var(--muted);
   font-size: var(--fz-sm);
   min-width: 0;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  white-space: nowrap;
 }
 
 .topbar__heading {
@@ -32,6 +36,8 @@
 }
 
 .topbar__crumbs strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text);
   font-weight: 600;
   font-size: var(--fz-md);
@@ -99,6 +105,10 @@
   gap: 8px;
 }
 
+.topbar__crumb:last-child {
+  min-width: 0;
+}
+
 .topbar .topbar__menu {
   display: none;
 }
@@ -122,18 +132,8 @@
     display: inline-flex;
   }
 
-  .topbar__crumb {
-    min-width: 0;
-  }
-
   .topbar__crumb:not(:last-child) {
     display: none;
-  }
-
-  .topbar__crumb strong {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .topbar__crumb > .sep {

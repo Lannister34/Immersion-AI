@@ -1,3 +1,4 @@
+import type { LorebookDetailDto } from '@immersion/contracts/lorebooks';
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
@@ -9,6 +10,15 @@ import { LorebookEditorScreen } from './editor';
 
 const RESTORED_NOTICE = 'Восстановлен несохранённый черновик.';
 const NO_ENTRIES = 'Записей пока нет.';
+
+const SAVED_LOREBOOK: LorebookDetailDto = {
+  createdAt: '2026-11-13T09:00:00.000Z',
+  entries: [],
+  id: 'port.json',
+  name: 'Портовый город',
+  tags: [],
+  updatedAt: '2026-11-13T09:00:00.000Z',
+};
 
 async function openNewLorebook(editorDraftStore: EditorDraftStore) {
   stubFetch().mockImplementation(() => new Promise<Response>(() => {}));
@@ -57,5 +67,28 @@ describe('LorebookEditorScreen drafts', () => {
     expect(field('Концепт для генерации').value).toBe('');
     expect(screen.queryByRole('status')).toBeNull();
     expect(store.read('lorebook', null)).toBeNull();
+  });
+});
+
+describe('LorebookEditorScreen delete', () => {
+  it('stays open and says why when the delete is refused', async () => {
+    const refusal = { code: 'storage_file_busy', message: 'Лорбук занят другой программой.' };
+    stubFetch().mockImplementation((input, init) => {
+      if (!String(input).endsWith(`/api/lorebooks/${SAVED_LOREBOOK.id}`)) return new Promise<Response>(() => {});
+      return Promise.resolve(
+        init?.method === 'DELETE'
+          ? Response.json(refusal, { status: 503 })
+          : Response.json({ lorebook: SAVED_LOREBOOK }),
+      );
+    });
+    await renderWithProviders(<LorebookEditorScreen lorebookId={SAVED_LOREBOOK.id} />);
+    await screen.findByRole('heading', { level: 1, name: SAVED_LOREBOOK.name });
+
+    fireEvent.click(screen.getByRole('button', { name: /Удалить/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Да, удалить' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(refusal.message);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Да, удалить' }).disabled).toBe(false);
+    expect(field('Название *').value).toBe(SAVED_LOREBOOK.name);
   });
 });
