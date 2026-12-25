@@ -1,6 +1,6 @@
 import type { GenerationReadinessResponse } from '@immersion/contracts/generation';
 
-interface GenerationAvailabilityInput {
+export interface GenerationAvailabilityInput {
   isError: boolean;
   isLoading: boolean;
   readiness: GenerationReadinessResponse | undefined;

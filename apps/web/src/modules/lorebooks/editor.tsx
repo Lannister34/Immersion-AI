@@ -13,7 +13,7 @@ import { ErrorBanner } from '../../shared/ui/error-banner';
 import { Field } from '../../shared/ui/field';
 import { PlusIcon, SparkleIcon } from '../../shared/ui/icons';
 import { Topbar } from '../../shared/ui/topbar';
-import { generateLorebookDraft, useGenerationAvailability } from '../generation';
+import { generateLorebookDraft, useGenerationReadiness } from '../generation';
 import { createLorebook, updateLorebook } from './api/save-lorebook';
 import { LorebookEntryCard } from './components/lorebook-entry-card';
 import type { EditorEntry } from './forms/editor-entry';
@@ -179,7 +179,7 @@ export function LorebookEditorScreen({ lorebookId }: LorebookEditorScreenProps) 
     },
   });
 
-  const generationAvailability = useGenerationAvailability();
+  const { availability: generationAvailability } = useGenerationReadiness();
 
   const generateEntriesMutation = useMutation({
     mutationFn: (concept: string) => generateLorebookDraft(concept),
