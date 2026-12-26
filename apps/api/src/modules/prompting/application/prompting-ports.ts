@@ -1,7 +1,6 @@
 import type { CharacterDetailDto } from '@immersion/contracts/characters';
 import type { LorebookDetailDto } from '@immersion/contracts/lorebooks';
 import type { ScenarioDetailDto } from '@immersion/contracts/scenarios';
-import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 
 export type PromptCharacterRecord = Pick<
   CharacterDetailDto,
@@ -22,8 +21,4 @@ export interface LorebookReader {
 
 export interface ScenarioReader {
   findScenario(scenarioId: string): Promise<PromptScenarioRecord | null>;
-}
-
-export interface GenerationSettingsSource {
-  getSettingsOverview(): SettingsOverviewResponse;
 }

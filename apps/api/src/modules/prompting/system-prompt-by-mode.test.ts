@@ -106,7 +106,6 @@ async function systemPromptOf(
     characters: { findCharacter: (id) => Promise.resolve(LIBRARY.characters[id] ?? null) },
     lorebooks: { findLorebook: () => Promise.resolve(null) },
     scenarios: { findScenario: (id) => Promise.resolve(LIBRARY.scenarios[id] ?? null) },
-    settings: { getSettingsOverview: () => settings },
   });
   const session = chatSessionFixture({
     ...CHAT_KINDS[kind],

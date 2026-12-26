@@ -946,6 +946,10 @@ describe('generation routes', () => {
     expect(api().logs.lines.filter((line) => line.level === 'warn')).toEqual([
       expect.objectContaining({ fileName: 'notes.json:hidden' }),
       expect.objectContaining({ fileName: 'tab\tname.json' }),
+      expect.objectContaining({
+        chatId: 'foreign-links',
+        missingReferences: { characterId: null, lorebookIds: ['tab\tname.json'], scenarioId: 'notes.json:hidden' },
+      }),
     ]);
   });
 

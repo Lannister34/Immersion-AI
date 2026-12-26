@@ -173,6 +173,13 @@ export const PromptContextWindowSchema = z.object({
 });
 export type PromptContextWindow = z.infer<typeof PromptContextWindowSchema>;
 
+export const PromptMissingReferencesSchema = z.object({
+  characterId: z.string().nullable(),
+  lorebookIds: z.array(z.string()),
+  scenarioId: z.string().nullable(),
+});
+export type PromptMissingReferences = z.infer<typeof PromptMissingReferencesSchema>;
+
 export const ChatReplyPromptPreviewTokenEstimateSchema = z.object({
   finalTotal: z.number().int().nonnegative(),
   promptBudget: z.number().int().nonnegative(),
@@ -190,6 +197,7 @@ export const ChatReplyPromptPreviewResponseSchema = z.object({
     budgetStatus: ContextBudgetStatusSchema,
     contextWindow: PromptContextWindowSchema,
     messageCount: z.number().int().nonnegative(),
+    missingReferences: PromptMissingReferencesSchema,
     promptSource: ChatReplyPromptPreviewSourceSchema,
     renderer: ChatReplyPromptPreviewRendererDiagnosticsSchema,
     systemPromptIncluded: z.boolean(),

@@ -3,6 +3,7 @@ export {
   assembleSystemPrompt,
 } from './assemble-system-prompt.js';
 export { assertWritablePromptTemplate } from './assert-writable-prompt-template.js';
+export { buildLorebookSections } from './build-lorebook-sections.js';
 export { resolveContextWindowSize, resolvePendingContextSize } from './context-budget.js';
 export { findUncountedParts } from './find-uncounted-parts.js';
 export { InvalidPromptTemplateError, type PromptTemplateField } from './invalid-prompt-template-error.js';
@@ -22,5 +23,6 @@ export { type PromptTemplateDiagnostics, renderPromptTemplate } from './render-p
 export { type ReplyBudgetSettings, replyLimitExceedsContext } from './reply-limit-exceeds-context.js';
 export type { ReplyTokenLimit } from './reply-token-limit.js';
 export type { PromptResponseLanguage } from './response-language-instructions.js';
+export { selectTriggeredLorebooks } from './select-triggered-lorebooks.js';
 export type { PromptContextTrimStrategy } from './trim-transcript.js';
 export { withPromptTemplateField } from './with-prompt-template-field.js';

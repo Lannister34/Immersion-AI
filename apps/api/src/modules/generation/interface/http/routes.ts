@@ -23,6 +23,7 @@ import type { Clock } from '../../../../platform/clock/clock.js';
 import { clientDisconnectSignal } from '../../../../platform/http/client-disconnect-signal.js';
 import { parseRequest } from '../../../../platform/http/parse-request.js';
 import { openSseStream, type SseStream } from '../../../../platform/http/sse-stream.js';
+import type { LogPort } from '../../../../platform/logging/log-port.js';
 import type { TokenCounter } from '../../../prompting/index.js';
 import type { ChatCompletionClient } from '../../application/chat-completion-client.js';
 import { generateCharacterAvatarPrompt } from '../../application/generate-character-avatar-prompt.js';
@@ -70,6 +71,7 @@ export interface GenerationRoutesDependencies {
   readonly chats: ChatSessionPort;
   readonly clock: Clock;
   readonly generationJobs: GenerationJobRegistry;
+  readonly logger: LogPort;
   readonly prompting: PromptPlanPort;
   readonly providers: ProviderEndpointResolver & ProviderStatusSource;
   readonly runtime: RuntimeEndpointSource;
