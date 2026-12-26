@@ -31,3 +31,10 @@ export function failAtomicWriteTo(fileName: string, code: string): void {
     isNamed(to, fileName) ? refusal('rename', fileName, code) : realRename(from, to),
   );
 }
+
+export function failHardLinkTo(fileName: string, code: string): void {
+  const realLink = fs.link;
+  vi.spyOn(fs, 'link').mockImplementation((existing, target) =>
+    isNamed(target, fileName) ? refusal('link', fileName, code) : realLink(existing, target),
+  );
+}

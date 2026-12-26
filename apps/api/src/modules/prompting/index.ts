@@ -2,7 +2,6 @@ export type { ChatReplyPromptMessage } from './application/build-chat-reply-prom
 export { countTokensUntilOver } from './application/count-tokens-until-over.js';
 export { describeInvalidPromptTemplate } from './application/describe-invalid-prompt-template.js';
 export type { ChatPromptContext } from './application/load-chat-prompt-context.js';
-export type { GenerationSettingsSource } from './application/prompting-ports.js';
 export { toProviderSampling } from './application/provider-sampling.js';
 export {
   type ResolvedChatGenerationSettings,

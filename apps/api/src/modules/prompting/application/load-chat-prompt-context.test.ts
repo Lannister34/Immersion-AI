@@ -1,6 +1,8 @@
 import type { ChatMessageDto } from '@immersion/contracts/chats';
+import type { PromptMissingReferences } from '@immersion/contracts/generation';
 import { describe, expect, it } from 'vitest';
-import { chatSessionFixture } from '../../../test-support/chat-session-fixture.js';
+
+import { type ChatSessionFixtureOptions, chatSessionFixture } from '../../../test-support/chat-session-fixture.js';
 import { type LoadChatPromptContextDependencies, loadChatPromptContext } from './load-chat-prompt-context.js';
 import type { PromptCharacterRecord, PromptLorebookRecord, PromptScenarioRecord } from './prompting-ports.js';
 
@@ -90,6 +92,44 @@ describe('loadChatPromptContext', () => {
     expect(context.lorebookSections).toEqual(['Lorebook «Мир»:\n- (Дракон): Старый дракон спит под горой.']);
   });
 
+  it('renders one section per bound lorebook in the order of the chat, each ordered by priority', async () => {
+    const readers = inMemoryReaders({
+      lorebooks: {
+        'Гавань.json': {
+          entries: [
+            { content: '  Маяк погас.\n', enabled: true, keys: ['маяк', ' ', ' Огонь '], priority: -5 },
+            { content: 'Первый равный.', enabled: true, keys: ['МАЯК'], priority: 0 },
+            { content: 'Второй равный.', enabled: true, keys: ['ая'], priority: 0 },
+            { content: ' \n ', enabled: true, keys: ['маяк'], priority: 50 },
+            { content: 'Выключено.', enabled: false, keys: ['маяк'], priority: 50 },
+            { content: 'Без ключей.', enabled: true, keys: [' '], priority: 50 },
+          ],
+          name: 'Гавань',
+        },
+        'Другая гавань.json': {
+          entries: [{ content: 'Смотритель спит.', enabled: true, keys: ['маяк'], priority: 100 }],
+          name: 'Гавань',
+        },
+        'Тихая.json': {
+          entries: [{ content: 'Не упомянута.', enabled: true, keys: ['дракон'], priority: 100 }],
+          name: 'Тихая',
+        },
+      },
+    });
+
+    const context = await loadChatPromptContext(
+      chatSessionFixture({
+        lorebookIds: ['Гавань.json', 'Тихая.json', 'Другая гавань.json', 'Гавань.json'],
+        messages: [userMessage(0, 'Где маяк?')],
+      }),
+      readers,
+    );
+
+    const harbour =
+      'Lorebook «Гавань»:\n- (МАЯК): Первый равный.\n- (ая): Второй равный.\n- (маяк,  ,  Огонь ): Маяк погас.';
+    expect(context.lorebookSections).toEqual([harbour, 'Lorebook «Гавань»:\n- (маяк): Смотритель спит.', harbour]);
+  });
+
   it('ignores a bound lorebook that no longer exists', async () => {
     const readers = inMemoryReaders({
       lorebooks: {
@@ -115,7 +155,39 @@ describe('loadChatPromptContext', () => {
 
     expect(context).toEqual({
       lorebookSections: [],
+      missingReferences: { characterId: null, lorebookIds: [], scenarioId: null },
       subject: { concept: 'Летний день.', mode: 'scenario', name: 'Пикник', scene: 'Пикник у реки.' },
     });
+  });
+
+  it('names each bound record the library cannot give, once', async () => {
+    const readers = inMemoryReaders({
+      characters: { 'Aria.json': ARIA },
+      lorebooks: { 'Мир.json': { entries: [], name: 'Мир' } },
+      scenarios: { 'Пикник.json': PICNIC },
+    });
+    const missingReferencesOf = async (session: ChatSessionFixtureOptions): Promise<PromptMissingReferences> =>
+      (await loadChatPromptContext(chatSessionFixture(session), readers)).missingReferences;
+
+    expect(
+      await missingReferencesOf({
+        characterId: 'Нет.json',
+        characterName: 'Ингрид',
+        lorebookIds: ['Б.json', 'Мир.json', 'А.json', 'Б.json'],
+        scenarioId: 'Шторм.json',
+      }),
+    ).toEqual({ characterId: 'Нет.json', lorebookIds: ['Б.json', 'А.json'], scenarioId: 'Шторм.json' });
+    expect(
+      await missingReferencesOf({ characterId: 'Aria.json', lorebookIds: ['Мир.json'], scenarioId: 'Пикник.json' }),
+    ).toEqual({ characterId: null, lorebookIds: [], scenarioId: null });
+  });
+
+  it('a character or a scenario known only by its stored name is not a missing record', async () => {
+    const context = await loadChatPromptContext(
+      chatSessionFixture({ characterName: 'Дракон', scenarioName: 'Пикник' }),
+      inMemoryReaders({}),
+    );
+
+    expect(context.missingReferences).toEqual({ characterId: null, lorebookIds: [], scenarioId: null });
   });
 });

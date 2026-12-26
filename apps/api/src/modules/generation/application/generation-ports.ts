@@ -12,7 +12,6 @@ import type {
 import type {
   ChatPromptContext,
   ChatReplyGenerationPlan,
-  GenerationSettingsSource,
   ResolveChatReplyGenerationPlanInput,
   ResolvedChatGenerationSettings,
 } from '../../prompting/index.js';
@@ -27,7 +26,9 @@ export interface ProviderStatusSource {
   getActiveProviderStatus(): Promise<ActiveProviderStatus>;
 }
 
-export type { GenerationSettingsSource };
+export interface GenerationSettingsSource {
+  getSettingsOverview(): SettingsOverviewResponse;
+}
 
 export interface ChatMessageAppend {
   content: string;

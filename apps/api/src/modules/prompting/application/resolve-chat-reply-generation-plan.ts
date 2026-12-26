@@ -9,7 +9,6 @@ import {
   type ChatReplyPromptMessage,
 } from './build-chat-reply-prompt.js';
 import { resolvePromptContextWindow } from './prompt-context-window.js';
-import type { GenerationSettingsSource } from './prompting-ports.js';
 import { toProviderSampling } from './provider-sampling.js';
 import {
   type ResolvedChatGenerationSettings,
@@ -35,15 +34,11 @@ export interface ResolveChatReplyGenerationPlanInput {
   providerContextSize: number | null;
   providerModelName: string | null;
   session: ChatSessionDto;
-  settings?: SettingsOverviewResponse;
+  settings: SettingsOverviewResponse;
   signal?: AbortSignal | undefined;
   subject: PromptSubject;
   tokenCounter?: TokenCounter;
   trailingUserInstruction?: string | null;
-}
-
-export interface ResolveChatReplyGenerationPlanDependencies {
-  readonly settings: GenerationSettingsSource;
 }
 
 function toPromptSamplerPreset(
@@ -59,9 +54,8 @@ function toPromptSamplerPreset(
 
 export async function resolveChatReplyGenerationPlan(
   input: ResolveChatReplyGenerationPlanInput,
-  dependencies: ResolveChatReplyGenerationPlanDependencies,
 ): Promise<ChatReplyGenerationPlan> {
-  const settings = input.settings ?? dependencies.settings.getSettingsOverview();
+  const { settings } = input;
   const effectiveSettings = resolveChatGenerationSettings(
     settings,
     input.providerModelName,

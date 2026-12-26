@@ -2,7 +2,7 @@ import { setImmediate } from 'node:timers/promises';
 
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 import { describe, expect, it } from 'vitest';
-
+import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
 import { createDeferred } from '../../../test-support/deferred.js';
 import { FakeChatCompletionClient } from '../../../test-support/fake-chat-completion-client.js';
 import { waitForSettledGenerationJob } from '../../../test-support/generation-jobs.js';
@@ -78,11 +78,11 @@ function createInMemoryPorts(chatCompletionClient: ChatCompletionClient): InMemo
       chats,
       clock,
       generationJobs: new InMemoryGenerationJobRegistry({ clock }),
+      logger: createCapturingLogger().logger,
       prompting: createPromptingModule({
         characters: { findCharacter: () => Promise.resolve(null) },
         lorebooks: { findLorebook: () => Promise.resolve(null) },
         scenarios: { findScenario: () => Promise.resolve(null) },
-        settings,
       }),
       providers: { resolveGenerationProviderEndpoint: () => Promise.resolve(CONFIGURED_ENDPOINT) },
       settings,

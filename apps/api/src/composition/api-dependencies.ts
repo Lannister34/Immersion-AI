@@ -150,7 +150,13 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
       createNativeDirectoryPicker({ commandRunner: nodeCommandRunner, platform: process.platform }),
     chatCompletionClient: overrides.chatCompletionClient ?? new ProviderChatCompletionClient({ httpFetch, logger }),
     characterCards:
-      overrides.characterCards ?? createFileCharacterCardStore({ directory: charactersDirectory, logger }),
+      overrides.characterCards ??
+      createFileCharacterCardStore({
+        clock,
+        directory: charactersDirectory,
+        logger,
+        writeQueue: createKeyedSerialQueue(),
+      }),
     characterAvatars:
       overrides.characterAvatars ?? createFileCharacterAvatarStore({ directory: charactersDirectory, logger }),
     lorebookStore:

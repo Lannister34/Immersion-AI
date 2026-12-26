@@ -49,6 +49,7 @@ export function buildChatReplyPromptPreview(fixture: ChatReplyPromptPreviewFixtu
       budgetStatus: fixture.budgetStatus,
       contextWindow: fixture.contextWindow ?? { pendingSize: null, size: fixture.maxContextLength, source: 'preset' },
       messageCount: fixture.transcriptMessageCount + 1,
+      missingReferences: { characterId: null, lorebookIds: [], scenarioId: null },
       promptSource: { kind: 'default-template' },
       renderer: {
         cyclicVariables: [],

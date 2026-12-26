@@ -38,16 +38,12 @@ export async function listCharacters({
   characterCards,
   chatStats,
 }: ListCharactersDependencies): Promise<CharacterListResponse> {
-  const [summaries, stats] = await Promise.all([characterCards.list(), chatStats.getCharacterChatStats()]);
+  const [records, stats] = await Promise.all([characterCards.list(), chatStats.getCharacterChatStats()]);
 
-  const avatarVersions = await characterAvatars.versionsOf(summaries.map(({ id }) => id));
+  const avatarVersions = await characterAvatars.versionsOf(records.map(({ id }) => id));
 
-  const items: CharacterSummaryDto[] = summaries.map((summary) =>
-    toCharacterSummaryDto(
-      summary,
-      avatarVersions.get(summary.id) ?? null,
-      resolveCharacterChatUsage(stats, summary.id),
-    ),
+  const items: CharacterSummaryDto[] = records.map((record) =>
+    toCharacterSummaryDto(record, avatarVersions.get(record.id) ?? null, resolveCharacterChatUsage(stats, record.id)),
   );
   return CharacterListResponseSchema.parse({ items });
 }

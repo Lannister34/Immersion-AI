@@ -11,19 +11,19 @@ export interface CharacterAvatarPayload {
 
 export interface GetCharacterAvatarDependencies {
   readonly characterAvatars: Pick<CharacterAvatarStore, 'read'>;
-  readonly characterCards: Pick<CharacterCardStore, 'findSummary'>;
+  readonly characterCards: Pick<CharacterCardStore, 'resolveId'>;
 }
 
 export async function getCharacterAvatar(
   characterId: string,
   { characterAvatars, characterCards }: GetCharacterAvatarDependencies,
 ): Promise<CharacterAvatarPayload> {
-  const summary = await characterCards.findSummary(characterId);
-  if (!summary) {
+  const cardId = await characterCards.resolveId(characterId);
+  if (cardId === null) {
     throw new CharacterNotFoundError(characterId);
   }
 
-  const avatar = await characterAvatars.read(summary.id);
+  const avatar = await characterAvatars.read(cardId);
   if (!avatar) {
     throw new CharacterAvatarNotFoundError(characterId);
   }

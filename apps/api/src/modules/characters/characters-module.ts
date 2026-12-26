@@ -2,7 +2,7 @@ import type { CharacterDetailDto } from '@immersion/contracts/characters';
 import type { FastifyPluginAsync } from 'fastify';
 
 import { findCharacter } from './application/find-character.js';
-import { getCharacter } from './application/get-character.js';
+import { getReadableCharacter } from './application/get-readable-character.js';
 import { type CharactersRoutesDependencies, createCharactersRoutes } from './interface/http/routes.js';
 
 export type CharactersModuleDependencies = CharactersRoutesDependencies;
@@ -17,6 +17,6 @@ export function createCharactersModule(dependencies: CharactersModuleDependencie
   return {
     routes: createCharactersRoutes(dependencies),
     findCharacter: (characterId) => findCharacter(characterId, dependencies),
-    getCharacter: (characterId) => getCharacter(characterId, dependencies),
+    getCharacter: (characterId) => getReadableCharacter(characterId, dependencies),
   };
 }

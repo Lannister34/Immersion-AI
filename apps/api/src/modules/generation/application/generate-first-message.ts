@@ -6,6 +6,7 @@ import {
 } from '@immersion/contracts/generation';
 
 import type { Clock } from '../../../platform/clock/clock.js';
+import type { LogPort } from '../../../platform/logging/log-port.js';
 import { ChatNotFoundError, ChatTranscriptChangedError, transcriptPreconditionOf } from '../../chats/index.js';
 import type { TokenCounter } from '../../prompting/index.js';
 import { assertPromptFitsContext } from './assert-prompt-fits-context.js';
@@ -20,11 +21,13 @@ import type {
   ProviderEndpointResolver,
 } from './generation-ports.js';
 import { buildOpeningInstruction } from './opening-instruction.js';
+import { warnAboutMissingReferences } from './warn-about-missing-references.js';
 
 export interface GenerateFirstMessageDependencies {
   readonly chatCompletionClient: ChatCompletionClient;
   readonly chats: Pick<ChatSessionPort, 'appendChatMessages' | 'getChatSession' | 'readChatAttachmentDataUrl'>;
   readonly clock: Clock;
+  readonly logger: LogPort;
   readonly prompting: Pick<PromptPlanPort, 'loadChatPromptContext' | 'resolveChatReplyGenerationPlan'>;
   readonly providers: ProviderEndpointResolver;
   readonly settings: GenerationSettingsSource;
@@ -65,6 +68,7 @@ export async function generateFirstMessage(
     }),
   });
   assertPromptFitsContext(generationPlan);
+  warnAboutMissingReferences(command.chatId, promptContext.missingReferences, dependencies.logger);
   const completion = await dependencies.chatCompletionClient.completeChat({
     endpoint,
     maxTokens: generationPlan.providerRequest.maxTokens,

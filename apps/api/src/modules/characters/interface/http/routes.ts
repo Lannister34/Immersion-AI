@@ -7,7 +7,6 @@ import {
 } from '@immersion/contracts/characters';
 import type { FastifyPluginAsync } from 'fastify';
 
-import type { Clock } from '../../../../platform/clock/clock.js';
 import { matchesIfNoneMatch } from '../../../../platform/http/if-none-match.js';
 import { parseRequest } from '../../../../platform/http/parse-request.js';
 import type { LogPort } from '../../../../platform/logging/log-port.js';
@@ -29,7 +28,6 @@ export interface CharactersRoutesDependencies {
   readonly characterAvatars: CharacterAvatarStore;
   readonly characterCards: CharacterCardStore;
   readonly chatStats: CharacterChatStatsPort;
-  readonly clock: Clock;
   readonly logger: LogPort;
 }
 

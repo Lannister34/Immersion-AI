@@ -1,4 +1,5 @@
 import { PNG_SIGNATURE } from '../../../platform/images/image-signatures.js';
+import { trimmedTexts } from '../../../platform/storage/trimmed-texts.js';
 import { type CharacterCardData, CharacterCardPayloadSchema } from './character-card-payload-schema.js';
 
 export class InvalidCharacterCardError extends Error {
@@ -91,13 +92,6 @@ export interface PngCharacterCard {
   tags: string[];
 }
 
-function cardTagsOf(tags: readonly unknown[]): string[] {
-  return tags
-    .filter((tag) => typeof tag === 'string')
-    .map((tag) => tag.trim())
-    .filter((tag) => tag.length > 0);
-}
-
 function parseCardData(text: string): CharacterCardData {
   let decoded: unknown;
   try {
@@ -169,6 +163,6 @@ export function readPngCharacterCard(png: Buffer): PngCharacterCard {
     personality: data.personality ?? '',
     scenario: data.scenario ?? '',
     systemPrompt: data.system_prompt ?? '',
-    tags: cardTagsOf(data.tags ?? []),
+    tags: trimmedTexts(data.tags ?? []),
   };
 }

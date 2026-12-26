@@ -159,4 +159,54 @@ describe('chat reply preview route', () => {
       ].join('\n\n'),
     );
   });
+
+  it('a deleted card and scenario and a damaged lorebook are reported in the diagnostics', async () => {
+    const { app, dataRoot } = api();
+    const chatsDir = path.join(dataRoot, 'chats', '_no_character_');
+    const worldsDir = path.join(dataRoot, 'worlds');
+    await fs.mkdir(chatsDir, { recursive: true });
+    await fs.mkdir(worldsDir, { recursive: true });
+    await fs.writeFile(path.join(worldsDir, 'Битая.json'), '{"entries": [', 'utf8');
+    await fs.writeFile(
+      path.join(worldsDir, 'Гавань.json'),
+      JSON.stringify({ entries: [{ content: 'Ёлка стоит у причала.', keys: ['ёлка'] }], name: 'Гавань' }),
+      'utf8',
+    );
+    const storeChat = (id: string, links: Record<string, unknown>): Promise<void> =>
+      fs.writeFile(
+        path.join(chatsDir, `${id}.jsonl`),
+        `${JSON.stringify({ chat_metadata: { createdAt: '2026-01-01T00:00:00.000Z' }, user_name: 'Вера', ...links })}\n`,
+        'utf8',
+      );
+    await storeChat('lost-links', {
+      character_id: 'Удалена.json',
+      character_name: 'Ингрид',
+      lorebook_ids: ['Битая.json', 'Гавань.json', 'Удалённая.json'],
+      scenario_id: 'Шторм.json',
+    });
+    await storeChat('imported-name', { character_name: 'Дракон', lorebook_ids: ['Гавань.json'] });
+    const diagnosticsOf = async (chatId: string) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/generation/chat-reply-preview',
+        payload: { chatId, draftUserMessage: 'Где елка?' },
+      });
+      expect(response.statusCode, response.body).toBe(200);
+
+      return ChatReplyPromptPreviewResponseSchema.parse(response.json()).diagnostics;
+    };
+
+    const lostLinks = await diagnosticsOf('lost-links');
+    const importedName = await diagnosticsOf('imported-name');
+
+    expect(lostLinks.missingReferences).toEqual({
+      characterId: 'Удалена.json',
+      lorebookIds: ['Битая.json', 'Удалённая.json'],
+      scenarioId: 'Шторм.json',
+    });
+    expect(importedName.missingReferences).toEqual({ characterId: null, lorebookIds: [], scenarioId: null });
+    for (const { systemPromptText } of [lostLinks, importedName]) {
+      expect(systemPromptText).toContain('World context:\nLorebook «Гавань»:\n- (ёлка): Ёлка стоит у причала.');
+    }
+  });
 });
