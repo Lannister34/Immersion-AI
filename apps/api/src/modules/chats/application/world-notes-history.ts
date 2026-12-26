@@ -24,11 +24,9 @@ export function sameWorldNotesAnchor(
 export function boundWorldNotesHistory(history: readonly WorldNotesSnapshotRecord[]): WorldNotesSnapshotRecord[] {
   const texts = new Set<string>();
   let textLength = 0;
-  let firstKept = history.length;
+  let kept = 0;
 
-  while (firstKept > 0 && history.length - firstKept < WORLD_NOTES_HISTORY_MAX_SNAPSHOTS) {
-    const snapshot = history[firstKept - 1]!;
-
+  for (const snapshot of history.slice(-WORLD_NOTES_HISTORY_MAX_SNAPSHOTS).reverse()) {
     if (!texts.has(snapshot.text)) {
       if (textLength + snapshot.text.length > WORLD_NOTES_HISTORY_MAX_TEXT_LENGTH) {
         break;
@@ -36,10 +34,10 @@ export function boundWorldNotesHistory(history: readonly WorldNotesSnapshotRecor
       texts.add(snapshot.text);
       textLength += snapshot.text.length;
     }
-    firstKept -= 1;
+    kept += 1;
   }
 
-  return firstKept === 0 ? [...history] : history.slice(firstKept);
+  return history.slice(history.length - kept);
 }
 
 function snapshotOf(notes: ChatWorldNotesRecord): WorldNotesSnapshotRecord {

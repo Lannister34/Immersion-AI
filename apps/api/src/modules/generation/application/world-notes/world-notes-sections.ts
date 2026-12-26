@@ -8,12 +8,16 @@ export interface WorldNotesSectionSpec {
   readonly title: string;
 }
 
-export const WORLD_NOTES_SECTIONS: readonly WorldNotesSectionSpec[] = [
-  { budget: 2_600, key: 'characters', title: 'Персонажи' },
-  { budget: 1_000, key: 'hidden', title: 'Скрытое' },
-  { budget: 800, key: 'threads', title: 'Нити' },
-  { budget: 1_600, key: 'chronicle', title: 'Хроника' },
-];
+const SECTION_SPECS: {
+  readonly [Key in WorldNotesSectionKey]: WorldNotesSectionSpec & { readonly key: Key };
+} = {
+  characters: { budget: 2_600, key: 'characters', title: 'Персонажи' },
+  hidden: { budget: 1_000, key: 'hidden', title: 'Скрытое' },
+  threads: { budget: 800, key: 'threads', title: 'Нити' },
+  chronicle: { budget: 1_600, key: 'chronicle', title: 'Хроника' },
+};
+
+export const WORLD_NOTES_SECTIONS: readonly WorldNotesSectionSpec[] = Object.values(SECTION_SPECS);
 
 export const WORLD_NOTES_LOOSE_TEXT_TITLE = 'Прочее';
 
@@ -56,13 +60,7 @@ export function isWorldNotesLooseTextTitle(title: string): boolean {
 }
 
 export function worldNotesSectionSpec(key: WorldNotesSectionKey): WorldNotesSectionSpec {
-  const spec = WORLD_NOTES_SECTIONS.find((candidate) => candidate.key === key);
-
-  if (spec === undefined) {
-    throw new RangeError(`Unknown world notes section ${key}.`);
-  }
-
-  return spec;
+  return SECTION_SPECS[key];
 }
 
 export function worldNotesSectionBudgetTotal(): number {

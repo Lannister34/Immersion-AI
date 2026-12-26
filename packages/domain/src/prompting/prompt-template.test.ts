@@ -32,6 +32,30 @@ describe('prompt template parser', () => {
     });
   });
 
+  it('nests what a condition wraps, and keeps the text around and between conditions outside it', () => {
+    expect(
+      parsePromptTemplate('До {{#if user}}привет, {{char}}!{{/if}} между {{#if scenario}}{{/if}}{{unknown}} после'),
+    ).toEqual({
+      nodes: [
+        { type: 'text', value: 'До ' },
+        {
+          type: 'if',
+          condition: 'user',
+          canonicalKey: 'user.name',
+          children: [
+            { type: 'text', value: 'привет, ' },
+            { type: 'variable', name: 'char', canonicalKey: 'character.name' },
+            { type: 'text', value: '!' },
+          ],
+        },
+        { type: 'text', value: ' между ' },
+        { type: 'if', condition: 'scenario', canonicalKey: 'scenario.content', children: [] },
+        { type: 'variable', name: 'unknown', canonicalKey: null },
+        { type: 'text', value: ' после' },
+      ],
+    });
+  });
+
   it.each<[string, string, PromptTemplateDefect, string]>([
     ['an unmatched closing block', 'Привет, {{/if}} мир', 'stray-condition-end', 'Привет, {{/if}} мир'],
     ['an unclosed block', '{{#if user}}missing end', 'unclosed-condition', '{{#if user}}missing end'],
