@@ -466,6 +466,56 @@ describe('LibraryPromptEditorScreen', () => {
     expect(requests.every((request) => request.method === 'GET')).toBe(true);
   });
 
+  function worldNotesBox(): HTMLInputElement {
+    return screen.getByLabelText<HTMLInputElement>('Вести заметки мира');
+  }
+
+  it('shows that a built-in prompt keeps world notes, without letting anyone change it', async () => {
+    serve([detail('Встроенный текст.', '1111111111111111', true)], []);
+    await renderWithProviders(
+      <LibraryPromptEditorScreen chatStarter={idleStarter()} promptId="builtin-game-master-by-image" />,
+    );
+
+    await waitFor(() => expect(textField().value).toBe('Встроенный текст.'));
+
+    expect(worldNotesBox().checked).toBe(true);
+    expect(worldNotesBox().disabled).toBe(true);
+  });
+
+  it('unticks the world notes on cancel and saves them once ticked', async () => {
+    const saved = { ...detail('Первая версия.', '2222222222222222'), keepWorldNotes: true };
+    const requests = serve([detail('Первая версия.', '1111111111111111')], [Response.json({ prompt: saved })]);
+    await renderWithProviders(<LibraryPromptEditorScreen chatStarter={idleStarter()} promptId={PROMPT_ID} />);
+    await waitFor(() => expect(textField().value).toBe('Первая версия.'));
+
+    fireEvent.click(worldNotesBox());
+    fireEvent.click(button('Отменить'));
+    expect(worldNotesBox().checked).toBe(false);
+
+    fireEvent.click(worldNotesBox());
+    fireEvent.click(button('Сохранить'));
+
+    await waitFor(() => expect(button(/Начать чат/).disabled).toBe(false));
+    expect(requests.find((request) => request.method === 'PUT')?.body).toMatchObject({ keepWorldNotes: true });
+    expect(worldNotesBox().checked).toBe(true);
+  });
+
+  it('puts the world notes of the library version back when it is taken after a conflict', async () => {
+    serve(
+      [detail('Первая версия.', '1111111111111111'), detail('Версия из чата.', '3333333333333333')],
+      [Response.json({ code: 'library_prompt_conflict', message: 'conflict' }, { status: 409 })],
+    );
+    await renderWithProviders(<LibraryPromptEditorScreen chatStarter={idleStarter()} promptId={PROMPT_ID} />);
+    await waitFor(() => expect(textField().value).toBe('Первая версия.'));
+    fireEvent.click(worldNotesBox());
+    fireEvent.click(button('Сохранить'));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Взять версию из библиотеки' }));
+
+    await waitFor(() => expect(textField().value).toBe('Версия из чата.'));
+    expect(worldNotesBox().checked).toBe(false);
+  });
+
   it('keeps no draft of a deleted prompt that had unsaved edits', async () => {
     serve([detail('Первая версия.', '1111111111111111')], [new Response(null, { status: 204 })]);
     const { editorDraftStore, router } = await renderWithProviders(
