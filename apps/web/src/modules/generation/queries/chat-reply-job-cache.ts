@@ -39,7 +39,13 @@ export function applyChatReplyJobStarted(
 }
 
 export function applyChatReplySaved(queryClient: QueryClient, session: ChatSessionDto): void {
-  applyChatSessionSnapshot(queryClient, session, readCachedChatSession(queryClient, session.chat.id));
+  const cached = readCachedChatSession(queryClient, session.chat.id);
+  const isOlderThanCached = cached !== undefined && cached.chat.updatedAt > session.chat.updatedAt;
+  if (isOlderThanCached) {
+    void invalidateChatTranscript(queryClient, session.chat.id);
+    return;
+  }
+  applyChatSessionSnapshot(queryClient, session, cached);
 }
 
 export function applyChatReplyJobSettled(

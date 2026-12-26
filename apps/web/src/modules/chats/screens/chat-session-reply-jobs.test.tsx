@@ -60,9 +60,9 @@ async function sendDraftAndRefuse(server: ReplyJobServer, order: number, code: s
 }
 
 async function finishJob({ eventSources, server }: OpenedChat, patch: object): Promise<void> {
-  const job = { ...server.jobs[0], ...patch };
+  const job = Object.assign({}, server.jobs[0], patch);
   await waitFor(() => expect(eventSources.opened.at(-1)?.isClosed).toBe(false));
-  server.jobs = [Object.assign({}, server.jobs[0], patch)];
+  server.jobs = [job];
   act(() => eventSources.latest().emit('generation.job.updated', { job }));
   await screen.findByRole('button', { name: 'Отправить' });
 }

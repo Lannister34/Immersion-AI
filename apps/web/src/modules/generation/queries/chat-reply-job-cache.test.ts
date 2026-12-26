@@ -100,6 +100,23 @@ describe('a settled reply job', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('a saved reply that arrives after a newer rename does not bring the old title back', async () => {
+    const saved = buildChatSession(CHAT_ID, ANSWERED);
+    const renamed = { ...saved, chat: { ...saved.chat, title: 'Маяк', updatedAt: '2026-12-02T10:00:01.000Z' } };
+    const fetch = stubFetch().mockImplementation(async () => Response.json(renamed));
+    const queryClient = openChat([QUESTION]);
+    queryClient.setQueryData(chatSessionQueryKey(CHAT_ID), {
+      ...renamed,
+      messages: buildChatSession(CHAT_ID, [QUESTION]).messages,
+    });
+
+    applyChatReplySaved(queryClient, saved);
+
+    expect(readCachedChatSession(queryClient, CHAT_ID)?.chat.title).toBe('Маяк');
+    await waitUntilPasses(() => expect(readCachedChatSession(queryClient, CHAT_ID)).toEqual(renamed));
+    expect(fetch).toHaveBeenCalled();
+  });
+
   it('a settled job without a session update reads the transcript again', async () => {
     stubFetch().mockImplementation(async () => Response.json(buildChatSession(CHAT_ID, ANSWERED)));
     const queryClient = openChat([QUESTION]);
