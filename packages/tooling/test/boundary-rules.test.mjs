@@ -241,6 +241,47 @@ describe('API Node module owners', () => {
     );
   });
 
+  it('lets only the outbound HTTP folder and test support import undici, whose own fetch passes HttpFetch by', () => {
+    const REQUEST = "import { request } from 'undici';\nexport const send = request;\n";
+    const owners = [
+      `${API}/platform/outbound-http/dispatcher-without-timeouts.ts`,
+      `${API}/platform/outbound-http/dispatcher-without-timeouts.test.ts`,
+      `${API}/test-support/use-global-dispatcher.ts`,
+    ];
+    const others = [
+      `${API}/modules/generation/infrastructure/provider-clients/http.ts`,
+      `${API}/modules/providers/provider-health.test.ts`,
+      `${API}/platform/http/problem.ts`,
+    ];
+
+    const found = ownerViolations(Object.fromEntries([...owners, ...others].map((file) => [file, REQUEST])));
+
+    assert.deepEqual(
+      found.map(({ file }) => file),
+      others,
+    );
+    assert.equal(
+      found[0].message,
+      'imports undici, which only platform/outbound-http/ and test-support/ import; ' +
+        'send a request through the injected HttpFetch',
+    );
+  });
+
+  it('sees an owned package imported by a path inside it, and no package whose name only starts the same', () => {
+    const found = ownerViolations({
+      [`${API}/modules/chats/request.ts`]:
+        "import { request } from 'undici/index.js';\n" +
+        "import type Agent from 'undici/types/agent.js';\n" +
+        "import { mock } from 'undici-mock';\n" +
+        'export const send = [request, mock] as unknown as Agent;\n',
+    });
+
+    assert.deepEqual(
+      found.map(({ line }) => line),
+      [1, 2],
+    );
+  });
+
   it('refuses the process module in every API file, since its env passes noProcessEnv by', () => {
     const found = ownerViolations({
       [`${API}/config/read-api-config.ts`]: "import { env } from 'node:process';\nexport const settings = env;\n",

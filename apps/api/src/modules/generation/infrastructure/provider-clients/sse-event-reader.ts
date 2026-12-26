@@ -114,7 +114,10 @@ function createLineSplitter(): { push(text: string): string[]; end(): string[] }
   };
 }
 
-export async function* readSseEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<ServerSentEvent, void> {
+export async function* readSseEvents(
+  body: ReadableStream<Uint8Array>,
+  onChunk?: () => void,
+): AsyncGenerator<ServerSentEvent, void> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const lines = createLineSplitter();
@@ -147,6 +150,7 @@ export async function* readSseEvents(body: ReadableStream<Uint8Array>): AsyncGen
         break;
       }
 
+      onChunk?.();
       yield* dispatch(lines.push(decoder.decode(value, { stream: true })));
     }
 

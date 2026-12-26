@@ -12,7 +12,7 @@ import {
   ProviderStreamIncompleteError,
 } from '../../application/generation-errors.js';
 import { isAbortError } from './http.js';
-import { transportTimeoutMessage } from './provider-request-failure.js';
+import type { ReplyTimeLimits } from './reply-time-limits.js';
 import { readSseEvents, type ServerSentEvent } from './sse-event-reader.js';
 
 export interface ProviderStreamSink {
@@ -38,6 +38,7 @@ async function readProviderStream(
   response: Response,
   onDelta: (delta: string, channel: ReplyChannel) => void,
   handleEvent: ProviderStreamEventHandler,
+  onChunk: () => void,
 ): Promise<ChatCompletionResponse> {
   const body = response.body;
 
@@ -72,7 +73,7 @@ async function readProviderStream(
     },
   };
 
-  for await (const event of readSseEvents(body)) {
+  for await (const event of readSseEvents(body, onChunk)) {
     handleEvent(event, sink);
   }
 
@@ -92,23 +93,38 @@ async function readProviderStream(
 
 async function readStreamedReply(
   response: Response,
-  request: ChatCompletionRequest,
   onDelta: (delta: string, channel: ReplyChannel) => void,
   handleEvent: ProviderStreamEventHandler,
+  limits: ReplyTimeLimits,
 ): Promise<ChatCompletionResponse> {
   try {
-    return await readProviderStream(response, onDelta, handleEvent);
+    return await readProviderStream(response, onDelta, handleEvent, limits.chunkArrived);
   } catch (error) {
-    request.signal?.throwIfAborted();
+    limits.signal.throwIfAborted();
 
     if (isAbortError(error) || error instanceof ProviderGenerationError) {
       throw error;
     }
 
     throw new ProviderGenerationError(
-      transportTimeoutMessage(error) ??
-        (error instanceof Error ? `Provider stream failed: ${error.message}` : 'Provider stream failed.'),
+      error instanceof Error ? `Provider stream failed: ${error.message}` : 'Provider stream failed.',
     );
+  }
+}
+
+async function readWholeReply(
+  response: Response,
+  readJson: ProviderReplyReaders['readJson'],
+  limits: ReplyTimeLimits,
+): Promise<ChatCompletionResponse> {
+  limits.expectWholeReply();
+
+  try {
+    return await readJson(response);
+  } catch (error) {
+    limits.signal.throwIfAborted();
+
+    throw error;
   }
 }
 
@@ -116,12 +132,13 @@ export async function readProviderReply(
   response: Response,
   request: ChatCompletionRequest,
   readers: ProviderReplyReaders,
+  limits: ReplyTimeLimits,
 ): Promise<ChatCompletionResponse> {
   const isEventStream = (response.headers.get('content-type') ?? '').includes('text/event-stream');
   const completion =
     request.onDelta && isEventStream
-      ? await readStreamedReply(response, request, request.onDelta, readers.readStreamEvent)
-      : await readers.readJson(response);
+      ? await readStreamedReply(response, request.onDelta, readers.readStreamEvent, limits)
+      : await readWholeReply(response, readers.readJson, limits);
   const isDisallowedEmpty = !completion.content && !request.allowEmptyContent;
 
   if (completion.finishReason === 'length' && (isDisallowedEmpty || request.requireCompleteReply)) {

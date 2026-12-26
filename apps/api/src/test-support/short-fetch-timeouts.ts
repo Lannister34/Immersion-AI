@@ -1,12 +1,7 @@
-import { Agent, getGlobalDispatcher, setGlobalDispatcher } from 'undici';
-import { onTestFinished } from 'vitest';
+import { Agent } from 'undici';
+
+import { useGlobalDispatcher } from './use-global-dispatcher.js';
 
 export function useShortFetchTimeouts(timeoutMs: number): void {
-  const previousDispatcher = getGlobalDispatcher();
-  const agent = new Agent({ bodyTimeout: timeoutMs, headersTimeout: timeoutMs });
-  setGlobalDispatcher(agent);
-  onTestFinished(async () => {
-    setGlobalDispatcher(previousDispatcher);
-    await agent.close();
-  });
+  useGlobalDispatcher(new Agent({ bodyTimeout: timeoutMs, headersTimeout: timeoutMs }));
 }

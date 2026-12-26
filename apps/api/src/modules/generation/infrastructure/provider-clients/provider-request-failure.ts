@@ -3,35 +3,14 @@ import { RedirectRefusedError } from '../../../../platform/outbound-http/fetch-r
 import { hasUrlLogin } from '../../../providers/index.js';
 import { ProviderGenerationError } from '../../application/generation-errors.js';
 
-const TIMEOUT_MESSAGES_BY_CAUSE: ReadonlyMap<string, string> = new Map([
-  [
-    'UND_ERR_HEADERS_TIMEOUT',
-    'Модель слишком долго не начинала отвечать, запрос прерван. Возможно, не хватает видеопамяти.',
-  ],
-  [
-    'UND_ERR_BODY_TIMEOUT',
-    'Модель надолго замолчала посреди ответа, запрос прерван. Возможно, не хватает видеопамяти.',
-  ],
-]);
-
-const OVERALL_TIMEOUT_MESSAGE = 'Ответ модели не уложился в отведённое время, запрос прерван.';
-
-export function transportTimeoutMessage(error: unknown): string | undefined {
-  if (!(error instanceof Error)) {
-    return undefined;
-  }
-
-  if (error.name === 'TimeoutError') {
-    return OVERALL_TIMEOUT_MESSAGE;
-  }
-
-  const code = fetchFailureCodeOf(error);
-
-  return code === null ? undefined : TIMEOUT_MESSAGES_BY_CAUSE.get(code);
-}
+const TIMEOUT_MESSAGE = 'Провайдер не ответил за отведённое время, запрос прерван.';
 
 function ownExplanation(error: unknown): string | undefined {
-  return error instanceof RedirectRefusedError ? error.message : transportTimeoutMessage(error);
+  if (error instanceof RedirectRefusedError) {
+    return error.message;
+  }
+
+  return error instanceof Error && error.name === 'TimeoutError' ? TIMEOUT_MESSAGE : undefined;
 }
 
 function describeNetworkFailure(error: unknown, providerUrl: URL | null): string {

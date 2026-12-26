@@ -1,17 +1,20 @@
+import { dispatcherWithoutTimeouts } from '../../../../platform/outbound-http/dispatcher-without-timeouts.js';
 import { fetchRefusingRedirects } from '../../../../platform/outbound-http/fetch-refusing-redirects.js';
 import type { HttpFetch } from '../../../../platform/outbound-http/http-fetch.js';
 import type {
   ChatCompletionClient,
+  ChatCompletionEndpoint,
   ChatCompletionRequest,
   ChatCompletionResponse,
 } from '../../application/chat-completion-client.js';
 import { ProviderGenerationError } from '../../application/generation-errors.js';
-import type { ChatDialect } from './chat-dialect.js';
+import type { ChatDialect, ProviderRequestBody } from './chat-dialect.js';
 import { type ChatDialects, createChatDialects } from './chat-dialects.js';
-import { buildRequestSignal, isAbortError, readProviderErrorText } from './http.js';
+import { isAbortError, readProviderErrorText } from './http.js';
 import type { ProviderClientDependencies } from './provider-client-dependencies.js';
 import { providerRequestFailure } from './provider-request-failure.js';
 import { readProviderReply } from './reply-reader.js';
+import { type ReplyTimeLimits, startReplyTimeLimits } from './reply-time-limits.js';
 import { buildProviderRequestHeaders } from './request-headers.js';
 
 export class ProviderChatCompletionClient implements ChatCompletionClient {
@@ -25,30 +28,40 @@ export class ProviderChatCompletionClient implements ChatCompletionClient {
 
   async completeChat(request: ChatCompletionRequest): Promise<ChatCompletionResponse> {
     const dialect = this.dialects[request.endpoint.apiKind];
-    const response = await this.send(request, dialect);
+    const body = await dialect.buildBody(request);
+    const limits = startReplyTimeLimits(request.onDelta ? 'stream' : 'whole', request.signal);
 
-    if (!response.ok) {
-      throw new ProviderGenerationError(
-        `Provider returned HTTP ${response.status}${await readProviderErrorText(response)}`,
-      );
+    try {
+      const response = await this.send(request.endpoint, dialect, body, limits);
+
+      if (!response.ok) {
+        throw new ProviderGenerationError(
+          `Provider returned HTTP ${response.status}${await readProviderErrorText(response)}`,
+        );
+      }
+
+      return await readProviderReply(response, request, dialect, limits);
+    } finally {
+      limits.stop();
     }
-
-    return readProviderReply(response, request, dialect);
   }
 
-  private async send(request: ChatCompletionRequest, dialect: ChatDialect): Promise<Response> {
-    const { endpoint, signal } = request;
-    const body = await dialect.buildBody(request);
-
+  private async send(
+    endpoint: ChatCompletionEndpoint,
+    dialect: ChatDialect,
+    body: ProviderRequestBody,
+    { signal }: Pick<ReplyTimeLimits, 'signal'>,
+  ): Promise<Response> {
     try {
       return await fetchRefusingRedirects(this.httpFetch, dialect.resolveUrl(endpoint), {
         method: 'POST',
         headers: buildProviderRequestHeaders(endpoint.apiKind, endpoint.apiKey),
         body: JSON.stringify(body),
-        signal: buildRequestSignal(signal),
+        signal,
+        dispatcher: dispatcherWithoutTimeouts(),
       });
     } catch (error) {
-      signal?.throwIfAborted();
+      signal.throwIfAborted();
 
       if (isAbortError(error)) {
         throw error;

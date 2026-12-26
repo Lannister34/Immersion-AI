@@ -1,6 +1,6 @@
 {
   "apps/api/src/modules/generation/infrastructure/provider-clients/anthropic/request.ts": "explicit-return-type:1",
-  "apps/api/src/modules/generation/infrastructure/provider-clients/http.ts": "explicit-return-type:2",
+  "apps/api/src/modules/generation/infrastructure/provider-clients/http.ts": "explicit-return-type:1",
   "apps/web/src/modules/characters/queries/character-detail-query.ts": "explicit-return-type:2",
   "apps/web/src/modules/characters/queries/character-list-query.ts": "explicit-return-type:1",
   "apps/web/src/modules/chats/mutations/use-branch-chat.ts": "explicit-return-type:1",
