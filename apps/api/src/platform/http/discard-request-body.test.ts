@@ -15,7 +15,7 @@ describe('discardRequestBody', () => {
 
   function startDiscarding(body: PassThrough, signal = new AbortController().signal) {
     const onDone = vi.fn<() => void>();
-    const done = discardRequestBody(body, { signal, timeoutMs: 10_000 }).then(onDone);
+    const done = discardRequestBody(body, { signal, silenceTimeoutMs: 10_000 }).then(onDone);
 
     return { done, onDone };
   }
@@ -32,10 +32,28 @@ describe('discardRequestBody', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('gives up at the time limit on a body that never ends', async () => {
+  it('reads a body that keeps arriving to its end, however long the whole upload takes', async () => {
     const body = new PassThrough();
     const { done, onDone } = startDiscarding(body);
 
+    for (let chunk = 0; chunk < 5; chunk += 1) {
+      body.write('кусок');
+      await vi.advanceTimersByTimeAsync(9_999);
+    }
+
+    expect(onDone).not.toHaveBeenCalled();
+    body.end();
+    await done;
+
+    expect(body.readableEnded).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('gives up on a body that never ends once it has been silent for the time limit', async () => {
+    const body = new PassThrough();
+    const { done, onDone } = startDiscarding(body);
+
+    await vi.advanceTimersByTimeAsync(6_000);
     body.write('начало');
     await vi.advanceTimersByTimeAsync(9_999);
     expect(onDone).not.toHaveBeenCalled();
@@ -43,6 +61,7 @@ describe('discardRequestBody', () => {
     await done;
 
     expect(body.readableEnded).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('stops waiting when the client leaves, whether its body breaks off or its signal aborts', async () => {

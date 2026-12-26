@@ -34,7 +34,7 @@ import { type OpenAiErrorEnvelope, toOpenAiErrorEnvelope } from './openai-error-
 
 const BYTES_PER_MEBIBYTE = 1024 * 1024;
 const BODY_TOO_LARGE_STATUS = 413;
-const REFUSED_BODY_DISCARD_MS = 10_000;
+const REFUSED_BODY_SILENCE_MS = 10_000;
 
 export interface OpenAiCompatRoutesDependencies extends OpenAiChatCompletionDependencies {
   readonly providers: OpenAiCompatProvidersPort;
@@ -129,7 +129,7 @@ async function finishRefusedUpload(request: FastifyRequest, reply: FastifyReply)
   if (reply.statusCode === BODY_TOO_LARGE_STATUS) {
     await discardRequestBody(request.raw, {
       signal: clientDisconnectSignal(reply.raw),
-      timeoutMs: REFUSED_BODY_DISCARD_MS,
+      silenceTimeoutMs: REFUSED_BODY_SILENCE_MS,
     });
   }
 }
