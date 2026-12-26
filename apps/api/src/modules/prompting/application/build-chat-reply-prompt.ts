@@ -12,14 +12,15 @@ import {
   planContextBudget,
 } from '@immersion/domain/prompting';
 
+import { estimateImageTokens } from './image-token-estimate.js';
 import { countTokensHeuristic, type TokenCounter } from './token-counter.js';
 import { buildWorldNotesSection } from './world-notes-section.js';
 
 export type ChatReplyPromptRole = ChatMessageRole;
 
 export interface ChatReplyPromptMessage {
+  attachmentIds?: string[];
   content: string;
-  images?: string[];
   role: ChatReplyPromptRole;
 }
 
@@ -29,6 +30,7 @@ export interface ChatReplyPromptTokenEstimate extends ContextBudgetEstimate {
 
 export interface ChatReplyPromptDiagnostics {
   budgetStatus: ContextBudgetStatus;
+  imageTokens: number;
   promptSource: BasePromptAssemblyResult['source'];
   renderer: BasePromptAssemblyResult['diagnostics'];
   systemMessageIncluded: boolean;
@@ -52,7 +54,6 @@ export interface BuildChatReplyPromptInput {
   serverContextSize?: number | null;
   session: ChatSessionDto;
   settings: SettingsOverviewResponse;
-  messageImages?: ReadonlyMap<string, string[]>;
   trailingUserInstruction?: string | null;
 }
 
@@ -167,9 +168,9 @@ function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): Untrim
   }
 
   for (const message of input.session.messages) {
-    const images = input.messageImages?.get(message.id) ?? [];
+    const attachmentIds = message.attachments.map(({ id }) => id);
 
-    if (message.content.trim().length === 0 && images.length === 0) {
+    if (message.content.trim().length === 0 && attachmentIds.length === 0) {
       continue;
     }
 
@@ -178,7 +179,7 @@ function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): Untrim
       message: {
         role: message.role,
         content: message.content,
-        ...(images.length > 0 ? { images } : {}),
+        ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
       },
       messageId: message.id,
     });
@@ -203,15 +204,26 @@ function untrimmedTokenTexts(untrimmed: UntrimmedChatReplyPrompt): string[] {
   return untrimmed.worldNotesSection === null ? texts : [...texts, untrimmed.worldNotesSection];
 }
 
+function partImageTokens({ message }: ChatReplyPromptPart): number {
+  return estimateImageTokens(message.attachmentIds?.length ?? 0);
+}
+
+function sumImageTokens(parts: readonly ChatReplyPromptPart[]): number {
+  return parts.reduce((total, part) => total + partImageTokens(part), 0);
+}
+
 function toBudgetedBundle(
   input: BuildChatReplyPromptInput,
   untrimmed: UntrimmedChatReplyPrompt,
   counts: number[],
-  tokenCountMethod: TokenCountMethod,
+  textCountMethod: TokenCountMethod,
 ): ChatReplyPromptBundle {
   const fallbackCounts = countTokensHeuristic(untrimmedTokenTexts(untrimmed)).counts;
   const plan = planContextBudget(
-    untrimmed.parts.map(({ kind }, index) => ({ kind, tokens: counts[index] ?? fallbackCounts[index] ?? 1 })),
+    untrimmed.parts.map((part, index) => ({
+      kind: part.kind,
+      tokens: (counts[index] ?? fallbackCounts[index] ?? 1) + partImageTokens(part),
+    })),
     {
       contextTrimStrategy: input.samplerPreset.contextTrimStrategy,
       maxContextLength: input.samplerPreset.maxContextLength,
@@ -229,11 +241,12 @@ function toBudgetedBundle(
   return {
     diagnostics: {
       budgetStatus: plan.status,
+      imageTokens: sumImageTokens(keptParts),
       promptSource: untrimmed.basePrompt.source,
       renderer: untrimmed.basePrompt.diagnostics,
       systemMessageIncluded: untrimmed.systemMessageIncluded,
       systemPromptText: untrimmed.systemPromptText,
-      tokenCountMethod,
+      tokenCountMethod: sumImageTokens(untrimmed.parts) > 0 ? 'approximate' : textCountMethod,
       tokenEstimate: { ...plan.estimate, worldNotes: worldNotesTokens },
       trimmedMessageCount: trimmedParts.length,
       trimmedMessageIds: trimmedParts.flatMap(({ messageId }) => messageId ?? []),

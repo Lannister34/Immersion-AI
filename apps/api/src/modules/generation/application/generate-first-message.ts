@@ -10,6 +10,7 @@ import type { Clock } from '../../../platform/clock/clock.js';
 import { ChatNotFoundError, ChatTranscriptChangedError, transcriptPreconditionOf } from '../../chats/index.js';
 import type { TokenCounter } from '../../prompting/index.js';
 import { assertPromptFitsContext } from './assert-prompt-fits-context.js';
+import { attachPromptImages } from './attach-prompt-images.js';
 import type { ChatCompletionClient } from './chat-completion-client.js';
 import { ChatNotEmptyError } from './generation-errors.js';
 import type {
@@ -19,11 +20,10 @@ import type {
   PromptPlanPort,
   ProviderEndpointResolver,
 } from './generation-ports.js';
-import { toChatCompletionMessages } from './to-chat-completion-messages.js';
 
 export interface GenerateFirstMessageDependencies {
   readonly chatCompletionClient: ChatCompletionClient;
-  readonly chats: Pick<ChatSessionPort, 'appendChatMessages' | 'getChatSession'>;
+  readonly chats: Pick<ChatSessionPort, 'appendChatMessages' | 'getChatSession' | 'readChatAttachmentDataUrl'>;
   readonly clock: Clock;
   readonly prompting: Pick<PromptPlanPort, 'loadChatPromptContext' | 'resolveChatReplyGenerationPlan'>;
   readonly providers: ProviderEndpointResolver;
@@ -107,7 +107,12 @@ export async function generateFirstMessage(
   const completion = await dependencies.chatCompletionClient.completeChat({
     endpoint,
     maxTokens: generationPlan.providerRequest.maxTokens,
-    messages: toChatCompletionMessages(generationPlan.providerRequest.messages),
+    messages: await attachPromptImages(
+      command.chatId,
+      generationPlan.providerRequest.messages,
+      dependencies.chats,
+      options,
+    ),
     sampling: generationPlan.providerRequest.sampling,
     signal: options.signal,
   });

@@ -8,7 +8,7 @@ function pendingContextThatWouldHelp(contextWindow: ChatReplyGenerationPlan['con
 }
 
 export function assertPromptFitsContext(plan: ChatReplyGenerationPlan): void {
-  const { budgetStatus, tokenEstimate } = plan.prompt.diagnostics;
+  const { budgetStatus, imageTokens, tokenEstimate } = plan.prompt.diagnostics;
   const maxTokens = plan.providerRequest.maxTokens;
 
   if (maxTokens === null) {
@@ -22,6 +22,7 @@ export function assertPromptFitsContext(plan: ChatReplyGenerationPlan): void {
   throw new PromptExceedsContextError({
     contextWindow: plan.contextWindow.size,
     fixedPromptTokens: tokenEstimate.finalTotal,
+    imageTokens,
     maxTokens,
     pendingContextSize: pendingContextThatWouldHelp(plan.contextWindow),
     promptBudget: tokenEstimate.promptBudget,

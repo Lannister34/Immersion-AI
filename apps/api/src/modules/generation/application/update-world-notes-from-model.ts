@@ -2,6 +2,7 @@ import type { ChatSessionDto } from '@immersion/contracts/chats';
 
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import type { TokenCounter } from '../../prompting/index.js';
+import { attachPromptImages } from './attach-prompt-images.js';
 import type { ChatCompletionClient } from './chat-completion-client.js';
 import {
   type FittingChatReplyDependencies,
@@ -10,7 +11,6 @@ import {
 } from './chat-reply-generation.js';
 import { PromptExceedsContextError } from './generation-errors.js';
 import type { ChatSessionPort } from './generation-ports.js';
-import { toChatCompletionMessages } from './to-chat-completion-messages.js';
 import { compressWorldNotesWithModel } from './world-notes/compress-world-notes-with-model.js';
 import { requestWorldNotesCompletion } from './world-notes/request-world-notes-completion.js';
 import { resolveWorldNotesModelEdits, type WorldNotesIssue } from './world-notes/resolve-world-notes-model-edits.js';
@@ -32,8 +32,7 @@ const CHRONICLE_MIN_TOKENS = 256;
 
 export interface UpdateWorldNotesFromModelDependencies extends FittingChatReplyDependencies {
   readonly backgroundChatCompletionClient: ChatCompletionClient;
-  readonly chats: FittingChatReplyDependencies['chats'] &
-    Pick<ChatSessionPort, 'getChatSession' | 'recordModelWorldNotes'>;
+  readonly chats: Pick<ChatSessionPort, 'getChatSession' | 'readChatAttachmentDataUrl' | 'recordModelWorldNotes'>;
   readonly logger: LogPort;
 }
 
@@ -140,9 +139,10 @@ export async function updateWorldNotesFromModel(
   });
   signal.throwIfAborted();
   const plan = await planNotesUpdate(visibleSession, dependencies, instruction);
-  signal.throwIfAborted();
+  const messages = await attachPromptImages(chatId, plan.generationPlan.providerRequest.messages, dependencies.chats, {
+    signal,
+  });
   const completion = { client: dependencies.backgroundChatCompletionClient, onProgress, signal };
-  const messages = toChatCompletionMessages(plan.generationPlan.providerRequest.messages);
   const content = await requestWorldNotesCompletion(plan, messages, completion);
 
   const edits = resolveWorldNotesModelEdits(content, {
