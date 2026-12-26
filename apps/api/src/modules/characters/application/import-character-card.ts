@@ -1,6 +1,5 @@
 import type { CharacterDetailDto } from '@immersion/contracts/characters';
 
-import type { Clock } from '../../../platform/clock/clock.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import {
   InvalidCharacterCardError,
@@ -20,7 +19,6 @@ export interface ImportCharacterCardInput {
 export interface ImportCharacterCardDependencies {
   readonly characterAvatars: Pick<CharacterAvatarStore, 'versionOf' | 'write'>;
   readonly characterCards: Pick<CharacterCardStore, 'create' | 'delete' | 'read'>;
-  readonly clock: Clock;
   readonly logger: LogPort;
 }
 
@@ -40,7 +38,7 @@ async function removeCardWithoutAvatar(
 
 export async function importCharacterCard(
   input: ImportCharacterCardInput,
-  { characterAvatars, characterCards, clock, logger }: ImportCharacterCardDependencies,
+  { characterAvatars, characterCards, logger }: ImportCharacterCardDependencies,
 ): Promise<CharacterDetailDto> {
   const lower = input.fileName.toLowerCase();
   if (!lower.endsWith('.png')) {
@@ -56,19 +54,16 @@ export async function importCharacterCard(
   assertWritableCharacterTemplates(card, null);
   const avatarBytes = stripPngCharacterCardChunks(pngBuffer);
 
-  const created = await characterCards.create(
-    {
-      description: card.description,
-      exampleDialogue: card.exampleDialogue,
-      firstMessage: card.firstMessage,
-      name: card.name,
-      personality: card.personality,
-      scenario: card.scenario,
-      systemPrompt: card.systemPrompt,
-      tags: card.tags,
-    },
-    clock.now().toISOString(),
-  );
+  const created = await characterCards.create({
+    description: card.description,
+    exampleDialogue: card.exampleDialogue,
+    firstMessage: card.firstMessage,
+    name: card.name,
+    personality: card.personality,
+    scenario: card.scenario,
+    systemPrompt: card.systemPrompt,
+    tags: card.tags,
+  });
 
   try {
     await characterAvatars.write(created.id, avatarBytes, '.png');

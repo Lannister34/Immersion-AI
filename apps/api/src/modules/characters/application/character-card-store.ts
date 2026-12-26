@@ -15,13 +15,11 @@ export interface CharacterRecord extends CharacterFields {
   updatedAt: string;
 }
 
-export type CharacterCardSummary = Pick<CharacterRecord, 'id' | 'name' | 'updatedAt'>;
-
 export interface CharacterCardStore {
-  list(): Promise<CharacterCardSummary[]>;
-  findSummary(id: string): Promise<CharacterCardSummary | null>;
+  list(): Promise<CharacterRecord[]>;
+  resolveId(id: string): Promise<string | null>;
   read(id: string): Promise<CharacterRecord | null>;
-  create(fields: CharacterFields, savedAt: string): Promise<CharacterRecord>;
-  replace(id: string, fields: CharacterFields, savedAt: string): Promise<CharacterRecord>;
+  create(fields: CharacterFields): Promise<CharacterRecord>;
+  update(id: string, change: (stored: CharacterFields) => CharacterFields): Promise<CharacterRecord | null>;
   delete(id: string): Promise<boolean>;
 }

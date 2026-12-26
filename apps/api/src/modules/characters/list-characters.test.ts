@@ -1,11 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
-import type { CharacterCardSummary } from './application/character-card-store.js';
+import type { CharacterRecord } from './application/character-card-store.js';
 import type { CharacterChatUsageRecord } from './application/character-chat-stats.js';
 import { listCharacters, resolveCharacterChatUsage } from './application/list-characters.js';
 
 function usage(chatCount: number, lastChatAt: string | null): CharacterChatUsageRecord {
   return { chatCount, lastChatAt };
+}
+
+function record(id: string, name: string, updatedAt: string): CharacterRecord {
+  return {
+    createdAt: null,
+    description: 'Текст карточки.',
+    exampleDialogue: '',
+    firstMessage: '',
+    id,
+    name,
+    personality: '',
+    scenario: '',
+    systemPrompt: '',
+    tags: [],
+    updatedAt,
+  };
 }
 
 describe('resolveCharacterChatUsage', () => {
@@ -34,9 +50,9 @@ describe('resolveCharacterChatUsage', () => {
 
 describe('listCharacters', () => {
   it('merges chat counts and last chat time into the list', async () => {
-    const stored: CharacterCardSummary[] = [
-      { id: 'Лена.json', name: 'Лена', updatedAt: '2026-11-02T10:00:00.000Z' },
-      { id: 'Ember.json', name: 'Ember', updatedAt: '2026-11-01T10:00:00.000Z' },
+    const stored = [
+      record('Лена.json', 'Лена', '2026-11-02T10:00:00.000Z'),
+      record('Ember.json', 'Ember', '2026-11-01T10:00:00.000Z'),
     ];
     const stats = new Map([['Лена.png', usage(3, '2026-11-03T10:00:00.000Z')]]);
 
@@ -47,8 +63,22 @@ describe('listCharacters', () => {
     });
 
     expect(response.items).toEqual([
-      { ...stored[0], avatarUrl: null, chatCount: 3, lastChatAt: '2026-11-03T10:00:00.000Z' },
-      { ...stored[1], avatarUrl: '/api/characters/Ember.json/avatar?v=1', chatCount: 0, lastChatAt: null },
+      {
+        avatarUrl: null,
+        chatCount: 3,
+        id: 'Лена.json',
+        lastChatAt: '2026-11-03T10:00:00.000Z',
+        name: 'Лена',
+        updatedAt: '2026-11-02T10:00:00.000Z',
+      },
+      {
+        avatarUrl: '/api/characters/Ember.json/avatar?v=1',
+        chatCount: 0,
+        id: 'Ember.json',
+        lastChatAt: null,
+        name: 'Ember',
+        updatedAt: '2026-11-01T10:00:00.000Z',
+      },
     ]);
   });
 });

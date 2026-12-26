@@ -140,6 +140,21 @@ describe('createJsonFileCollection', () => {
     expect(await collection.read('Мир.json')).toEqual({ kind: 'damaged' });
   });
 
+  it('has a document whose file is there, readable or not', async () => {
+    await seed('Мир.json', 'null');
+    await fs.mkdir(filePath('Папка.json'));
+    await seed('заметка.txt', '{ "text": "текст" }');
+    const collection = createCollection();
+
+    expect(await collection.has('Мир.json')).toBe(true);
+    for (const id of ['Нет.json', 'Папка.json', 'заметка.txt', '../заметки/Мир.json']) {
+      expect(await collection.has(id)).toBe(false);
+    }
+
+    failFileStatOf('Мир.json', 'EBUSY');
+    await expect(collection.has('Мир.json')).rejects.toMatchObject({ code: 'EBUSY' });
+  });
+
   it('an id with another extension, a path or a leading dot names nothing', async () => {
     await seed('заметка.txt', '{ "text": "текст" }');
     await fs.writeFile(path.join(dataRoot(), 'снаружи.json'), '{ "text": "снаружи" }', 'utf8');
@@ -178,6 +193,21 @@ describe('createJsonFileCollection', () => {
     expect(second.id).toMatch(/^Мир-[0-9a-f]{8}\.json$/u);
     expect(await collection.read('Мир.json')).toEqual({ document: first, kind: 'found' });
     expect(await collection.read(second.id)).toEqual({ document: second, kind: 'found' });
+  });
+
+  it('a create passes over a name whose reserved sibling is taken', async () => {
+    await seed('Мир.txt', 'занято');
+    const collection = createJsonFileCollection({
+      clock: createManualClock(),
+      directory: directory(),
+      fallbackBaseName: 'note',
+      logger: createCapturingLogger().logger,
+      reservedSiblings: (fileName) => [fileName.replace(/\.json$/u, '.txt')],
+      storedSchema: NoteSchema,
+      writeQueue: createKeyedSerialQueue(),
+    });
+
+    expect((await collection.create('Мир', { text: 'первый' })).id).toMatch(/^Мир-[0-9a-f]{8}\.json$/u);
   });
 
   it('refuses to store fields its own schema could not read back', async () => {

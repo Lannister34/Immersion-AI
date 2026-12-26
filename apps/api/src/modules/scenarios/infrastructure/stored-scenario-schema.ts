@@ -1,12 +1,12 @@
 import { z } from 'zod';
 
-const StoredTextSchema = z.string().optional().catch(undefined);
+import { StoredListSchema, StoredTextSchema } from '../../../platform/storage/stored-field-schemas.js';
 
 export const StoredScenarioSchema = z.object({
   concept: StoredTextSchema,
   content: StoredTextSchema,
   firstMessage: StoredTextSchema,
   name: StoredTextSchema,
-  tags: z.array(z.unknown()).optional().catch(undefined),
+  tags: StoredListSchema,
 });
 export type StoredScenario = z.infer<typeof StoredScenarioSchema>;

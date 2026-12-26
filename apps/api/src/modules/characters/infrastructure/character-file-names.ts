@@ -8,6 +8,10 @@ export function isCardFileName(fileName: string): boolean {
   return fileName.toLowerCase().endsWith(CARD_FILE_EXTENSION);
 }
 
+export function isPngFileName(fileName: string): boolean {
+  return imageMimeTypeOfFileName(fileName) === 'image/png';
+}
+
 export function isAvatarFileName(fileName: string): boolean {
   return imageMimeTypeOfFileName(fileName) !== null;
 }

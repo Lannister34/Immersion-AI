@@ -99,7 +99,12 @@ describe('createApiDependencies', () => {
     const visionProbe: VisionProbe = { getVisionSupport: () => Promise.resolve('supported') };
     const tokenCounter: TargetedTokenCounter = { countTokens: (texts) => heuristicTokenCounter.countTokens(texts) };
     const charactersDirectory = path.join(projectRoot, 'персонажи');
-    const characterCards = createFileCharacterCardStore({ directory: charactersDirectory, logger });
+    const characterCards = createFileCharacterCardStore({
+      clock,
+      directory: charactersDirectory,
+      logger,
+      writeQueue: createKeyedSerialQueue(),
+    });
     const characterAvatars = createFileCharacterAvatarStore({ directory: charactersDirectory, logger });
     const lorebookStore = createFileLorebookStore({
       clock,

@@ -81,7 +81,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     log: logger,
     resolveTarget: () => providers.resolveTokenizeTarget(),
   });
-  const characters = createCharactersModule({ characterAvatars, characterCards, chatStats: chatIndex, clock, logger });
+  const characters = createCharactersModule({ characterAvatars, characterCards, chatStats: chatIndex, logger });
   const lorebooks = createLorebooksModule({ lorebookStore });
   const scenarios = createScenariosModule({ scenarioStore });
   const promptLibrary = createPromptLibraryModule({ clock, libraryPromptStore });

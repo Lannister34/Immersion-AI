@@ -3,12 +3,16 @@ import { createProblemTable, type ProblemTable, problemFor } from '../../../../p
 import {
   CharacterAvatarNotFoundError,
   CharacterNotFoundError,
+  CharacterUnreadableError,
   InvalidAvatarImageError,
 } from '../../application/character-errors.js';
 import { InvalidCharacterCardError } from '../../domain/png-character-card.js';
 
 export const charactersProblems: ProblemTable = createProblemTable(
   problemFor(CharacterNotFoundError, () => problem(404, 'character_not_found', 'Персонаж не найден.')),
+  problemFor(CharacterUnreadableError, () =>
+    problem(500, 'character_unreadable', 'Файл персонажа повреждён, поэтому он не читается и не перезаписывается.'),
+  ),
   problemFor(CharacterAvatarNotFoundError, () =>
     problem(404, 'avatar_not_found', 'У персонажа нет загруженного аватара.'),
   ),

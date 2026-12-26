@@ -4,19 +4,19 @@ import { CharacterAvatarNotFoundError, CharacterNotFoundError } from './characte
 
 export interface DeleteCharacterAvatarDependencies {
   readonly characterAvatars: Pick<CharacterAvatarStore, 'delete'>;
-  readonly characterCards: Pick<CharacterCardStore, 'findSummary'>;
+  readonly characterCards: Pick<CharacterCardStore, 'resolveId'>;
 }
 
 export async function deleteCharacterAvatar(
   characterId: string,
   { characterAvatars, characterCards }: DeleteCharacterAvatarDependencies,
 ): Promise<void> {
-  const summary = await characterCards.findSummary(characterId);
-  if (!summary) {
+  const cardId = await characterCards.resolveId(characterId);
+  if (cardId === null) {
     throw new CharacterNotFoundError(characterId);
   }
 
-  const removed = await characterAvatars.delete(summary.id);
+  const removed = await characterAvatars.delete(cardId);
   if (!removed) {
     throw new CharacterAvatarNotFoundError(characterId);
   }
