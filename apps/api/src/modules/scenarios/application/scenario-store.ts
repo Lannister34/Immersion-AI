@@ -1,5 +1,3 @@
-import type { ScenarioDetailDto, ScenarioSummaryDto } from '@immersion/contracts/scenarios';
-
 export interface ScenarioFields {
   concept: string;
   content: string;
@@ -8,10 +6,16 @@ export interface ScenarioFields {
   tags: string[];
 }
 
+export interface ScenarioRecord extends ScenarioFields {
+  createdAt: string | null;
+  id: string;
+  updatedAt: string;
+}
+
 export interface ScenarioStore {
-  listScenarios(): Promise<ScenarioSummaryDto[]>;
-  readScenarioDetail(id: string): Promise<ScenarioDetailDto | null>;
-  createScenario(fields: ScenarioFields, savedAt: string): Promise<ScenarioDetailDto>;
-  writeScenario(id: string, fields: ScenarioFields, savedAt: string): Promise<ScenarioDetailDto>;
-  deleteScenario(id: string): Promise<boolean>;
+  list(): Promise<ScenarioRecord[]>;
+  read(id: string): Promise<ScenarioRecord | null>;
+  create(fields: ScenarioFields): Promise<ScenarioRecord>;
+  update(id: string, change: (stored: ScenarioFields) => ScenarioFields): Promise<ScenarioRecord | null>;
+  delete(id: string): Promise<boolean>;
 }

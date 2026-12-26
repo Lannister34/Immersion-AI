@@ -5,16 +5,19 @@ import { renderWithProviders } from '../../../test-support/render-with-providers
 import { DEFAULT_MESSAGE_FORMATTING } from '../view-models/message-content';
 import { StreamingReply } from './streaming-reply';
 
+const JOB_ID = 'job-1';
+const STREAMED = { jobId: JOB_ID, reasoning: '', reply: 'Свет маяка погас' };
+
 async function renderReply(isStreamLost: boolean): Promise<void> {
   await renderWithProviders(
     <StreamingReply
       avatarUrl={null}
       formatting={DEFAULT_MESSAGE_FORMATTING}
       isStreamLost={isStreamLost}
-      reasoning=""
+      jobId={JOB_ID}
       showReasoning
+      source={{ read: () => STREAMED, subscribe: () => () => undefined }}
       startedAt={null}
-      text="Свет маяка погас"
       who="Смотритель"
     />,
   );

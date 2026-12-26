@@ -1,5 +1,6 @@
 import type { ChatMessageMutationResponse } from '@immersion/contracts/chats';
 import { useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
 
 import { deleteChatMessage } from '../api/delete-chat-message';
 import { applyChatSessionSnapshot } from '../queries/chat-session-cache';
@@ -18,24 +19,26 @@ export interface DeleteChatMessage {
 
 export function useDeleteChatMessage(chatId: string): DeleteChatMessage {
   const queryClient = useQueryClient();
-  const mutationKey = chatMessageMutationKey(chatId);
 
-  const mutation = useOptimisticChatSessionMutation({
+  const { isPending, mutateAsync } = useOptimisticChatSessionMutation({
     applyOptimistic: (session, { messageIndex }: DeleteChatMessageVariables) =>
       removeOptimisticMessageAtIndex(session, messageIndex),
     applyResponse: (client, response: ChatMessageMutationResponse, sentFrom) =>
       applyChatSessionSnapshot(client, response.session, sentFrom),
     chatId,
     mutationFn: ({ messageIndex }) => deleteChatMessage(chatId, messageIndex),
-    mutationKey,
+    mutationKey: chatMessageMutationKey(chatId),
   });
 
-  const deleteMessage = async (messageIndex: number): Promise<void> => {
-    if (queryClient.isMutating({ mutationKey }) > 0) {
-      return;
-    }
-    await mutation.mutateAsync({ messageIndex });
-  };
+  const deleteMessage = useCallback(
+    async (messageIndex: number): Promise<void> => {
+      if (queryClient.isMutating({ mutationKey: chatMessageMutationKey(chatId) }) > 0) {
+        return;
+      }
+      await mutateAsync({ messageIndex });
+    },
+    [chatId, mutateAsync, queryClient],
+  );
 
-  return { deleteMessage, isPending: mutation.isPending };
+  return { deleteMessage, isPending };
 }

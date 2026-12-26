@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+import { CreateChatResponseSchema } from '@immersion/contracts/chats';
+import { ApiProblemSchema } from '@immersion/contracts/problems';
 import {
   type ScenarioDetailDto,
   ScenarioDetailResponseSchema,
@@ -8,6 +10,7 @@ import {
 } from '@immersion/contracts/scenarios';
 import { describe, expect, it } from 'vitest';
 
+import type { LogLine } from '../../../../test-support/capturing-logger.js';
 import { useTestApi } from '../../../../test-support/use-test-api.js';
 
 const EMOJI = '\u{1F409}';
@@ -132,21 +135,6 @@ describe('scenario routes: file names as ids', () => {
     expect((await listedIds()).sort()).toEqual([first.id, second.id].sort());
   });
 
-  it('saving over a file that holds a bare JSON string stamps the save time as its creation time', async () => {
-    await fs.mkdir(scenariosDirectory(), { recursive: true });
-    await fs.writeFile(path.join(scenariosDirectory(), 'Строка.json'), '""', 'utf8');
-
-    const saved = await api().app.inject({
-      method: 'PUT',
-      url: scenarioUrl('Строка.json'),
-      payload: { concept: '', content: 'Сохранено', name: 'Строка', tags: [] },
-    });
-
-    expect(saved.statusCode).toBe(200);
-    const scenario = ScenarioDetailResponseSchema.parse(saved.json()).scenario;
-    expect(scenario.createdAt).toBe(scenario.updatedAt);
-  });
-
   it('the first create into a data root without the directory succeeds', async () => {
     await expect(fs.access(scenariosDirectory())).rejects.toMatchObject({ code: 'ENOENT' });
 
@@ -155,4 +143,149 @@ describe('scenario routes: file names as ids', () => {
     expect(created.id).toBe('Эля.json');
     expect(await fs.readdir(scenariosDirectory())).toEqual(['Эля.json']);
   });
+});
+
+describe('scenario routes: stored files', () => {
+  const api = useTestApi();
+
+  const scenarioUrl = (id: string): string => `/api/scenarios/${encodeURIComponent(id)}`;
+  const scenarioPath = (fileName: string): string => path.join(api().dataRoot, 'scenarios', fileName);
+
+  async function seedFile(fileName: string, text: string): Promise<void> {
+    await fs.mkdir(path.dirname(scenarioPath(fileName)), { recursive: true });
+    await fs.writeFile(scenarioPath(fileName), text, 'utf8');
+  }
+
+  async function listedIds(): Promise<string[]> {
+    const response = await api().app.inject({ method: 'GET', url: '/api/scenarios' });
+    expect(response.statusCode).toBe(200);
+    return ScenarioListResponseSchema.parse(response.json()).items.map((item) => item.id);
+  }
+
+  function linesAt(level: string): LogLine[] {
+    return api().logs.lines.filter((line) => line.level === level);
+  }
+
+  const save = (id: string) =>
+    api().app.inject({
+      method: 'PUT',
+      url: scenarioUrl(id),
+      payload: { concept: '', content: 'Новый текст', name: 'Новое имя', tags: [] },
+    });
+
+  const startChat = (scenarioId: string) =>
+    api().app.inject({ method: 'POST', url: '/api/chats', payload: { scenarioId } });
+
+  it('a file holding JSON null is skipped with one warning, and the other scenarios are listed', async () => {
+    await seedFile('Пустой.json', 'null');
+    await seedFile('Целый.json', JSON.stringify({ content: '', name: 'Целый' }));
+
+    expect(await listedIds()).toEqual(['Целый.json']);
+    expect(await listedIds()).toEqual(['Целый.json']);
+    expect(linesAt('warn')).toEqual([
+      expect.objectContaining({ directory: path.dirname(scenarioPath('Пустой.json')), fileName: 'Пустой.json' }),
+    ]);
+  });
+
+  it.each([
+    ['cut-off JSON', '{ "name": "Порт", "tags": ['],
+    ['JSON null', 'null'],
+    ['a bare JSON string', '""'],
+    ['a top-level list', '[{ "content": "Маяк погас." }]'],
+  ])('%s answers a logged 500 to a read and a save, stays untouched and can be deleted', async (_case, text) => {
+    await seedFile('Порт.json', text);
+
+    const read = await api().app.inject({ method: 'GET', url: scenarioUrl('Порт.json') });
+    const saved = await save('Порт.json');
+
+    for (const response of [read, saved]) {
+      expect(response.statusCode).toBe(500);
+      expect(ApiProblemSchema.parse(response.json()).code).toBe('scenario_unreadable');
+    }
+    expect(linesAt('error').map((line) => line.code)).toEqual(['scenario_unreadable', 'scenario_unreadable']);
+    expect(await fs.readFile(scenarioPath('Порт.json'), 'utf8')).toBe(text);
+
+    const deleted = await api().app.inject({ method: 'DELETE', url: scenarioUrl('Порт.json') });
+    expect(deleted.statusCode).toBe(204);
+  });
+
+  it('a create and a save answer the texts as sent, so the editor sees nothing left to save', async () => {
+    const blank = { concept: ' ', content: '\n', firstMessage: '', name: 'Порт', tags: [] };
+
+    const created = await api().app.inject({ method: 'POST', url: '/api/scenarios', payload: blank });
+    const saved = await api().app.inject({ method: 'PUT', url: scenarioUrl('Порт.json'), payload: blank });
+
+    expect(ScenarioDetailResponseSchema.parse(created.json()).scenario).toMatchObject(blank);
+    expect(ScenarioDetailResponseSchema.parse(saved.json()).scenario).toMatchObject(blank);
+  });
+
+  it('a read, a save and a delete of a file that is not .json answer 404 and leave the file', async () => {
+    await seedFile('заметки.txt', '{ "name": "Заметки" }');
+
+    const statuses = [
+      (await api().app.inject({ method: 'GET', url: scenarioUrl('заметки.txt') })).statusCode,
+      (await save('заметки.txt')).statusCode,
+      (await api().app.inject({ method: 'DELETE', url: scenarioUrl('заметки.txt') })).statusCode,
+    ];
+
+    expect(statuses).toEqual([404, 404, 404]);
+    expect(await fs.readFile(scenarioPath('заметки.txt'), 'utf8')).toBe('{ "name": "Заметки" }');
+  });
+
+  it('a save issued after a delete answers 404 and does not recreate the file', async () => {
+    await seedFile('Порт.json', JSON.stringify({ content: '', name: 'Порт' }));
+
+    const [deleted, saved] = await Promise.all([
+      api().app.inject({ method: 'DELETE', url: scenarioUrl('Порт.json') }),
+      save('Порт.json'),
+    ]);
+
+    expect([deleted.statusCode, saved.statusCode]).toEqual([204, 404]);
+    expect(await listedIds()).toEqual([]);
+  });
+
+  it('a chat cannot be started from a damaged scenario, which answers 404 like a deleted one', async () => {
+    await seedFile('Порт.json', '{ "name": "Порт"');
+
+    const refused = await startChat('Порт.json');
+
+    expect(refused.statusCode).toBe(404);
+    expect(ApiProblemSchema.parse(refused.json()).code).toBe('scenario_not_found');
+  });
+
+  it('a chat whose scenario file was damaged later still gets its prompt, without the scenario', async () => {
+    await seedFile('Порт.json', JSON.stringify({ content: 'Маяк погас.', name: 'Порт' }));
+    const { chat } = CreateChatResponseSchema.parse((await startChat('Порт.json')).json());
+    const previewPrompt = () =>
+      api().app.inject({
+        method: 'POST',
+        url: '/api/generation/chat-reply-preview',
+        payload: { chatId: chat.id, draftUserMessage: 'Привет' },
+      });
+    expect((await previewPrompt()).body).toContain('Маяк погас.');
+
+    await seedFile('Порт.json', 'null');
+    const preview = await previewPrompt();
+
+    expect(preview.statusCode).toBe(200);
+    expect(preview.body).not.toContain('Маяк погас.');
+  });
+
+  it.runIf(process.platform === 'win32')(
+    'an id that differs from the file name only in letter case opens the file and binds a chat to that id',
+    async () => {
+      await seedFile('Порт.json', JSON.stringify({ content: '', firstMessage: 'Кто здесь?', name: 'Порт' }));
+
+      const read = await api().app.inject({ method: 'GET', url: scenarioUrl('порт.JSON') });
+      const { chat } = CreateChatResponseSchema.parse((await startChat('порт.JSON')).json());
+
+      expect(ScenarioDetailResponseSchema.parse(read.json()).scenario).toMatchObject({ id: 'порт.JSON', name: 'Порт' });
+      expect(chat).toMatchObject({
+        lastMessagePreview: 'Кто здесь?',
+        scenarioId: 'порт.JSON',
+        scenarioName: 'Порт',
+      });
+      expect(await listedIds()).toEqual(['Порт.json']);
+    },
+  );
 });

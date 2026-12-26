@@ -1,510 +1,226 @@
 import type { ChatMessageDto } from '@immersion/contracts/chats';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { type CSSProperties, type FormEvent, type KeyboardEvent, useState } from 'react';
+import { type CSSProperties, useState } from 'react';
 
-import { isApiProblem } from '../../../shared/api/api-error';
-import { apiClient } from '../../../shared/api/app-api-client';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
-import { useDebouncedValue } from '../../../shared/hooks/use-debounced-value';
 import { useMediaQuery } from '../../../shared/hooks/use-media-query';
-import { useStickToBottom } from '../../../shared/hooks/use-stick-to-bottom';
-import { NARROW_VIEWPORT_QUERY, TOUCH_ONLY_QUERY } from '../../../shared/lib/media-queries';
-import { ConfirmDeleteControl } from '../../../shared/ui/confirm-delete-control';
-import { ErrorBanner } from '../../../shared/ui/error-banner';
-import { DownloadIcon, SparkleIcon } from '../../../shared/ui/icons';
+import { NARROW_VIEWPORT_QUERY } from '../../../shared/lib/media-queries';
 import { Topbar } from '../../../shared/ui/topbar';
 import {
   chatReplyPromptPreviewQueryOptions,
   useChatReplyGeneration,
-  useGenerateChatTitle,
   useGenerateFirstMessage,
   useGenerationReadiness,
 } from '../../generation';
 import { settingsOverviewQueryOptions } from '../../settings';
-import { BubbleMessage } from '../components/bubble-message';
-import { ChatActionsMenu } from '../components/chat-actions-menu';
+import { ChatComposerSection } from '../components/chat-composer-section';
 import { ChatHeader } from '../components/chat-header';
-import { ChatPhoneTitle } from '../components/chat-phone-title';
-import { ChatTitleEditor } from '../components/chat-title-editor';
-import { Composer } from '../components/composer';
-import { ImageDropZone } from '../components/image-drop-zone';
+import { ChatPhoneHeading } from '../components/chat-phone-heading';
+import { ChatSessionActions } from '../components/chat-session-actions';
+import { ChatSessionNotice } from '../components/chat-session-notice';
+import { ChatTranscript } from '../components/chat-transcript';
 import { RightPanel } from '../components/right-panel';
-import { StreamingReply } from '../components/streaming-reply';
 import { useNarrowChatSheet } from '../components/use-narrow-chat-sheet';
-import { useBranchChat } from '../mutations/use-branch-chat';
-import { SEND_FAILED_MESSAGE, useChatDraft } from '../mutations/use-chat-draft';
+import { useChatDraftSelection } from '../drafts/use-chat-draft-selection';
+import { useChatMessageChanges } from '../mutations/use-chat-message-changes';
+import { useChatTitle } from '../mutations/use-chat-title';
 import { useDeleteChat } from '../mutations/use-delete-chat';
-import { useDeleteChatMessage } from '../mutations/use-delete-chat-message';
 import { usePendingContextApply } from '../mutations/use-pending-context-apply';
-import { useUpdateChatMessage } from '../mutations/use-update-chat-message';
-import { useUpdateChatTitle } from '../mutations/use-update-chat-title';
+import { useTranscriptReplyRequest } from '../mutations/use-transcript-reply-request';
 import { useWorldNotesEditor } from '../mutations/use-world-notes-editor';
 import { chatSessionQueryOptions } from '../queries/chat-session-query';
 import { useChatPanelStore } from '../store/chat-panel-store';
-import { deriveComposerActions } from '../view-models/composer-actions';
-import { isSendKeystroke } from '../view-models/composer-keystroke';
 import { toContextStats } from '../view-models/context-stats';
 import { DISABLED_WORLD_NOTES } from '../view-models/disabled-world-notes';
 import { deriveMessageActions } from '../view-models/message-actions';
 import { DEFAULT_MESSAGE_FORMATTING } from '../view-models/message-content';
-import {
-  hasSubmittedContent,
-  type MessageEditTarget,
-  recordSubmittedContent,
-  startMessageEdit,
-} from '../view-models/message-edit-target';
+import { hasSubmittedContent } from '../view-models/message-edit-target';
 
 export interface ChatSessionScreenProps {
   chatId: string;
 }
 
-function formatTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-  return date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-}
-
-function describeGenerateTitleError(error: unknown): string | null {
-  if (!error) {
-    return null;
-  }
-  if (isApiProblem(error, 'chat_title_conflict')) {
-    return 'Чат уже переименовали вручную — оставили ваш вариант.';
-  }
-  return getApiErrorMessage(error, 'Не удалось сгенерировать название.');
-}
-
-const ignoreErrorShownByGenerationState = (): void => undefined;
 const NO_MESSAGES: ChatMessageDto[] = [];
-const TRANSCRIPT_BOTTOM_THRESHOLD_PX = 80;
 
 export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
-  const [editing, setEditing] = useState<MessageEditTarget | null>(null);
-  const draft = useChatDraft(chatId);
-  const draftMessage = draft.text;
-  const [dropNotice, setDropNotice] = useState<string | null>(null);
-  const debouncedDraftMessage = useDebouncedValue(draftMessage, 400);
-  const panelTab = useChatPanelStore((state) => state.tab);
-  const setPanelTab = useChatPanelStore((state) => state.setTab);
-  const isPanelOpen = useChatPanelStore((state) => state.isOpen);
-  const closePanel = useChatPanelStore((state) => state.close);
-  const openPanelTab = useChatPanelStore((state) => state.open);
-  const panelWidth = useChatPanelStore((state) => state.width);
-  const isNarrowViewport = useMediaQuery(NARROW_VIEWPORT_QUERY);
-  const isPanelDocked = isPanelOpen && !isNarrowViewport;
-  const isTouchOnly = useMediaQuery(TOUCH_ONLY_QUERY);
-  useNarrowChatSheet({ close: closePanel, isNarrowViewport, isOpen: isPanelOpen });
   const navigate = useNavigate();
+  const isNarrowViewport = useMediaQuery(NARROW_VIEWPORT_QUERY);
+  const panel = useChatPanelStore();
+  useNarrowChatSheet({ close: panel.close, isNarrowViewport, isOpen: panel.isOpen });
 
   const chatSessionQuery = useQuery(chatSessionQueryOptions(chatId));
-  const { availability: generationAvailability, vision } = useGenerationReadiness();
+  const settingsOverviewQuery = useQuery(settingsOverviewQueryOptions());
   const promptPreviewQuery = useQuery(chatReplyPromptPreviewQueryOptions(chatId));
-  const draftPromptPreviewQuery = useQuery(chatReplyPromptPreviewQueryOptions(chatId, debouncedDraftMessage));
+  const { availability, vision } = useGenerationReadiness();
+
+  const [attachmentsNotice, setAttachmentsNotice] = useState<string | null>(null);
+  const [isEditingPhoneTitle, setIsEditingPhoneTitle] = useState(false);
+  const chatTitle = useChatTitle(chatId);
+  const messageChanges = useChatMessageChanges(chatId);
+  const chatDeletion = useDeleteChat(chatId, {
+    onSuccess: async () => {
+      await navigate({ to: '/chat' });
+    },
+  });
+  const firstMessage = useGenerateFirstMessage(chatId);
+  const generation = useChatReplyGeneration(chatId);
+  const requestTranscriptReply = useTranscriptReplyRequest(chatId, generation.request);
+  const isSendingDraft = useChatDraftSelection(chatId, (draft) => draft.isSending);
   const pendingContextApply = usePendingContextApply(
     promptPreviewQuery.data?.diagnostics.contextWindow,
     chatSessionQuery.data?.generationSettings,
   );
-  const settingsOverviewQuery = useQuery(settingsOverviewQueryOptions());
   const worldNotesEditor = useWorldNotesEditor(
     chatId,
     chatSessionQuery.data?.worldNotes ?? DISABLED_WORLD_NOTES,
     chatSessionQuery.data?.messages ?? NO_MESSAGES,
   );
-  const updateMessageMutation = useUpdateChatMessage(chatId);
-  const messageDeletion = useDeleteChatMessage(chatId);
-  const branchChatMutation = useBranchChat(chatId, {
-    onSuccess: async (response) => {
-      await navigate({ to: '/chat/$chatId', params: { chatId: response.chat.id } });
-    },
-  });
-  const deleteChatMutation = useDeleteChat(chatId, {
-    onSuccess: async () => {
-      await navigate({ to: '/chat' });
-    },
-  });
-  const [isEditingPhoneTitle, setIsEditingPhoneTitle] = useState(false);
-  const renameChatMutation = useUpdateChatTitle(chatId);
-  const chatReplyGeneration = useChatReplyGeneration(chatId);
-  const generateTitleMutation = useGenerateChatTitle(chatId);
-  const generateFirstMessageMutation = useGenerateFirstMessage(chatId);
-
-  const transcript = useStickToBottom(TRANSCRIPT_BOTTOM_THRESHOLD_PX);
 
   if (chatSessionQuery.isLoading) {
-    return (
-      <main className="main">
-        <Topbar
-          crumbs={[
-            { label: 'Чаты', to: '/chat' },
-            { label: 'Загрузка…', strong: true },
-          ]}
-        />
-        <div className="empty empty--screen">
-          <h2>Загрузка чата</h2>
-          <p>Получаем сохранённую сессию из backend.</p>
-        </div>
-      </main>
-    );
+    return <ChatSessionNotice crumb="Загрузка…" text="Получаем сохранённую сессию из backend." title="Загрузка чата" />;
   }
 
   if (chatSessionQuery.isError || !chatSessionQuery.data) {
     return (
-      <main className="main">
-        <Topbar
-          crumbs={[
-            { label: 'Чаты', to: '/chat' },
-            { label: 'Чат не найден', strong: true },
-          ]}
-        />
-        <div className="empty empty--screen">
-          <h2>Не удалось открыть чат</h2>
-          <p>Чат не найден или backend не смог прочитать его файл.</p>
-        </div>
-      </main>
+      <ChatSessionNotice
+        crumb="Чат не найден"
+        text="Чат не найден или backend не смог прочитать его файл."
+        title="Не удалось открыть чат"
+      />
     );
   }
 
   const session = chatSessionQuery.data;
-  const jobErrorMessage =
-    chatReplyGeneration.latestJob?.status === 'failed' ? chatReplyGeneration.latestJob.error?.message : undefined;
-  const generationErrorMessage = chatReplyGeneration.error
-    ? getApiErrorMessage(chatReplyGeneration.error, SEND_FAILED_MESSAGE)
-    : (draft.sendError ?? jobErrorMessage);
-  const renameChatErrorMessage = renameChatMutation.error
-    ? getApiErrorMessage(renameChatMutation.error, 'Не удалось переименовать чат.')
-    : null;
-  const generateTitleErrorMessage = describeGenerateTitleError(generateTitleMutation.error);
-  const generateFirstMessageErrorMessage = generateFirstMessageMutation.error
-    ? getApiErrorMessage(generateFirstMessageMutation.error, 'Не удалось сгенерировать первое сообщение.')
-    : null;
-
-  const blockReason = generationAvailability.blockReason;
-  const isStreaming = Boolean(chatReplyGeneration.activeJob);
-  const isSendingMessage = draft.isSending || chatReplyGeneration.isSendingMessage;
-  const isReplyStarting = chatReplyGeneration.isPending || draft.isSending;
-  const showReasoning = settingsOverviewQuery.data?.profile.thinkingEnabled ?? true;
+  const { chat } = session;
+  const messageCount = session.messages.length;
+  const characterDisplay = chat.characterName ?? 'Свободный чат';
+  const { activeJob } = generation;
+  const isStreaming = activeJob !== undefined;
+  const isReplyStarting = generation.isPending || isSendingDraft;
   const messageActions = deriveMessageActions({
-    blockReason,
-    editing,
+    blockReason: availability.blockReason,
+    editing: messageChanges.editing,
     hasActiveJob: isStreaming,
-    isGeneratingFirstMessage: generateFirstMessageMutation.isPending,
-    isMutatingMessages: updateMessageMutation.isPending || messageDeletion.isPending || branchChatMutation.isPending,
+    isGeneratingFirstMessage: firstMessage.isPending,
+    isMutatingMessages: messageChanges.isPending,
     isReplyStarting,
     messages: session.messages,
   });
-  const composerActions = deriveComposerActions({
-    attachmentCount: draft.attachments.length,
-    blockReason,
-    hasActiveJob: isStreaming,
-    isEditingMessage: editing !== null,
-    isGeneratingFirstMessage: generateFirstMessageMutation.isPending,
-    isReplyStarting,
-    isSendingMessage,
-    isUploadingAttachment: draft.uploadingCount > 0,
-    modelAcceptsImages: vision.allowsImages,
-    text: draftMessage,
-  });
-  const { canAnswer, canContinue } = messageActions;
-  const { canAttachImages, canSend } = composerActions;
-
-  const onSubmit = async (event?: FormEvent) => {
-    event?.preventDefault();
-    if (!canSend) return;
-    setDropNotice(null);
-    await draft.send((message, attachments) => chatReplyGeneration.request({ attachments, kind: 'reply', message }));
-  };
-
-  const requestReply = async (kind: 'answer' | 'continue' | 'regenerate') => {
-    draft.dismissSendError();
-    await chatReplyGeneration.request({ kind }).catch(ignoreErrorShownByGenerationState);
-  };
-
-  const attachFiles = (files: readonly File[]) => {
-    setDropNotice(null);
-    draft.attach(files);
-  };
-  const attachmentsUnavailableReason = vision.allowsImages ? 'Дождитесь отправки сообщения.' : vision.hint;
-
-  const onContinue = async () => {
-    if (!canContinue) return;
-    await requestReply('continue');
-  };
-
-  const onAnswer = async () => {
-    if (!canAnswer) return;
-    await requestReply('answer');
-  };
-
-  const onComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (isSendKeystroke(event, isTouchOnly)) {
-      event.preventDefault();
-      void onSubmit();
-    }
-  };
-
-  const characterDisplay = session.characterName ?? 'Свободный чат';
-  const messageCount = session.messages.length;
-  const lastUpdated = session.chat.updatedAt;
-  const tokenStats = toContextStats(promptPreviewQuery.data);
-  const hasDraftEstimate = draftMessage.trim().length > 0 && debouncedDraftMessage.trim().length > 0;
-  const draftTokenStats = hasDraftEstimate ? toContextStats(draftPromptPreviewQuery.data) : undefined;
-  const assembledPrompt = promptPreviewQuery.data?.diagnostics.systemPromptText ?? undefined;
-  const exportUrl = apiClient.url(`/api/chats/${encodeURIComponent(chatId)}/export`);
-  const canGenerateTitle = !isStreaming && !generationAvailability.isBlocked && messageCount > 0;
-  const generateTitle = () => {
-    if (!generateTitleMutation.isPending) {
-      generateTitleMutation.mutate();
-    }
-  };
-  const renameChat = (title: string) => renameChatMutation.mutate({ title });
-
-  const renderTranscriptMessages = () => {
-    const baseTitle = session.chat.title.trim();
-    const defaultBranchTitle = baseTitle.endsWith(' (ветка)') ? baseTitle : `${baseTitle || 'Новая ветка'} (ветка)`;
-    return session.messages.map((message, index) => {
-      const messageIndex = index + 1;
-      return (
-        <BubbleMessage
-          branchTitleDefault={defaultBranchTitle}
-          canChangeMessages={messageActions.canChangeMessages}
-          canRegenerate={messageIndex === messageActions.regenerableMessageIndex}
-          characterAvatarUrl={session.characterAvatarUrl}
-          formatting={settingsOverviewQuery.data?.profile.messageFormatting ?? DEFAULT_MESSAGE_FORMATTING}
-          hasSubmittedEdit={hasSubmittedContent(editing)}
-          isEditing={messageIndex === messageActions.editingMessageIndex}
-          key={message.id}
-          message={message}
-          onBranch={async (title) => {
-            await branchChatMutation.mutateAsync({
-              throughMessageIndex: messageIndex,
-              ...(title ? { title } : {}),
-            });
-          }}
-          onDelete={() => messageDeletion.deleteMessage(messageIndex)}
-          onEndEdit={() => setEditing(null)}
-          onRegenerate={() => requestReply('regenerate')}
-          onSave={async (content) => {
-            setEditing((current) => current && recordSubmittedContent(current, content));
-            await updateMessageMutation.mutateAsync({
-              command: { content },
-              messageIndex,
-            });
-          }}
-          onStartEdit={() => setEditing(startMessageEdit(messageIndex, message.content))}
-          showReasoning={showReasoning}
-          time={formatTime(message.createdAt)}
-          who={message.role === 'user' ? session.userName : characterDisplay}
-        />
-      );
-    });
-  };
+  const canGenerateTitle = !isStreaming && !availability.isBlocked && messageCount > 0;
+  const profile = settingsOverviewQuery.data?.profile;
+  const promptPreview = promptPreviewQuery.data;
+  const stats = toContextStats(promptPreview);
+  const isPanelDocked = panel.isOpen && !isNarrowViewport;
 
   return (
     <div
       className={isPanelDocked ? 'chat-screen chat-screen--docked' : 'chat-screen'}
-      style={isPanelDocked ? ({ '--chat-panel-width': `${panelWidth}px` } as CSSProperties) : undefined}
+      style={isPanelDocked ? ({ '--chat-panel-width': `${panel.width}px` } as CSSProperties) : undefined}
     >
       <main className="main">
         <Topbar
+          actions={
+            <ChatSessionActions
+              chatId={chatId}
+              deletion={chatDeletion}
+              isNarrowViewport={isNarrowViewport}
+              onRename={() => setIsEditingPhoneTitle(true)}
+              stats={stats}
+            />
+          }
           crumbs={[
             { label: 'Чаты', to: '/chat' },
             { label: characterDisplay, strong: true },
           ]}
           heading={
             isNarrowViewport ? (
-              <ChatPhoneTitle
-                avatarUrl={session.characterAvatarUrl}
-                characterName={characterDisplay}
-                draftStats={draftTokenStats}
-                editor={
-                  isEditingPhoneTitle ? (
-                    <ChatTitleEditor
-                      canGenerateTitle={canGenerateTitle}
-                      isGeneratingTitle={generateTitleMutation.isPending}
-                      isRenaming={renameChatMutation.isPending}
-                      onClose={() => setIsEditingPhoneTitle(false)}
-                      onGenerateTitle={generateTitle}
-                      onRename={renameChat}
-                      title={session.chat.title}
-                    />
-                  ) : null
-                }
-                errorMessage={renameChatErrorMessage ?? generateTitleErrorMessage}
+              <ChatPhoneHeading
+                canGenerateTitle={canGenerateTitle}
+                characterDisplay={characterDisplay}
+                chat={chat}
+                chatTitle={chatTitle}
+                isEditing={isEditingPhoneTitle}
                 messageCount={messageCount}
-                stats={tokenStats}
-                title={session.chat.title}
+                onCloseEditor={() => setIsEditingPhoneTitle(false)}
+                stats={stats}
               />
             ) : undefined
           }
-          actions={
-            isNarrowViewport ? (
-              <ChatActionsMenu
-                deleteError={deleteChatMutation.error}
-                exportUrl={exportUrl}
-                isDeleting={deleteChatMutation.isPending}
-                onCancelDelete={deleteChatMutation.reset}
-                onDelete={() => deleteChatMutation.mutate()}
-                onOpenContext={() => openPanelTab('context')}
-                onOpenSettings={() => openPanelTab('model')}
-                onRename={() => setIsEditingPhoneTitle(true)}
-                stats={tokenStats}
-              />
-            ) : (
-              <>
-                <a className="btn" download href={exportUrl} title="Скачать JSONL-снимок чата">
-                  <DownloadIcon size={14} /> <span className="btn__label">Экспорт</span>
-                </a>
-                <ConfirmDeleteControl
-                  cancelText="Отменить"
-                  confirmLabel="Да, удалить"
-                  error={deleteChatMutation.error}
-                  errorFallback="Не удалось удалить чат."
-                  isPending={deleteChatMutation.isPending}
-                  onCancel={deleteChatMutation.reset}
-                  onConfirm={() => deleteChatMutation.mutate()}
-                  question="удалить весь чат?"
-                  triggerLabel="Удалить"
-                  triggerTitle="Удалить чат"
-                  variant="toolbar"
-                />
-              </>
-            )
-          }
         />
-        <ImageDropZone
-          canAttachImages={canAttachImages}
-          className="chat-screen__session"
-          onAttachFiles={attachFiles}
-          onNotice={setDropNotice}
-          unavailableReason={attachmentsUnavailableReason}
+        <ChatComposerSection
+          attachmentsNotice={attachmentsNotice}
+          blockReason={availability.blockReason}
+          canAnswer={messageActions.canAnswer}
+          canContinue={messageActions.canContinue}
+          chatId={chatId}
+          generation={generation}
+          isEditingMessage={messageChanges.editing !== null}
+          isEditStale={messageActions.isEditStale}
+          isGeneratingFirstMessage={firstMessage.isPending}
+          isNarrowViewport={isNarrowViewport}
+          isReplyStarting={isReplyStarting}
+          onAttachmentsNotice={setAttachmentsNotice}
+          onCloseStaleEdit={messageChanges.handlers.endEdit}
+          onRequestReply={requestTranscriptReply}
+          vision={vision}
         >
           {isNarrowViewport ? null : (
             <ChatHeader
-              avatarUrl={session.characterAvatarUrl}
+              avatarUrl={chat.characterAvatarUrl}
               canGenerateTitle={canGenerateTitle}
               characterName={characterDisplay}
-              errorMessage={renameChatErrorMessage ?? generateTitleErrorMessage}
-              isGeneratingTitle={generateTitleMutation.isPending}
-              isRenaming={renameChatMutation.isPending}
+              errorMessage={chatTitle.errorMessage}
+              isGeneratingTitle={chatTitle.isGenerating}
+              isRenaming={chatTitle.isRenaming}
               messageCount={messageCount}
-              onGenerateTitle={generateTitle}
-              onRename={renameChat}
-              stats={tokenStats}
-              title={session.chat.title}
-              updatedAt={lastUpdated}
+              onGenerateTitle={chatTitle.generate}
+              onRename={chatTitle.rename}
+              stats={stats}
+              title={chat.title}
+              updatedAt={chat.updatedAt}
             />
           )}
-          <div className="chat-screen__transcript" ref={transcript.containerRef}>
-            <div className="chat-screen__transcript-column" ref={transcript.contentRef}>
-              {session.messages.length === 0 ? (
-                <div className="empty">
-                  <h2>В этом чате пока нет сообщений</h2>
-                  <p>
-                    {session.characterName
-                      ? `Напишите ${session.characterName} первое сообщение — модель ответит в роли персонажа.`
-                      : 'Свободный чат: модель отвечает без привязки к персонажу или сценарию.'}
-                  </p>
-                  {!isStreaming ? (
-                    <>
-                      <button
-                        className="btn mt-12"
-                        disabled={generateFirstMessageMutation.isPending || generationAvailability.isBlocked}
-                        onClick={() => {
-                          if (!generateFirstMessageMutation.isPending) {
-                            generateFirstMessageMutation.mutate();
-                          }
-                        }}
-                        type="button"
-                      >
-                        <SparkleIcon size={14} />{' '}
-                        {generateFirstMessageMutation.isPending ? 'Генерируем…' : 'Сгенерировать первое сообщение'}
-                      </button>
-                      {generateFirstMessageErrorMessage ? (
-                        <p className="empty__error">{generateFirstMessageErrorMessage}</p>
-                      ) : null}
-                    </>
-                  ) : null}
-                </div>
-              ) : (
-                renderTranscriptMessages()
-              )}
-              {isStreaming ? (
-                <StreamingReply
-                  avatarUrl={session.characterAvatarUrl}
-                  formatting={settingsOverviewQuery.data?.profile.messageFormatting ?? DEFAULT_MESSAGE_FORMATTING}
-                  isStreamLost={chatReplyGeneration.isStreamLost}
-                  reasoning={chatReplyGeneration.streamedReasoning}
-                  showReasoning={showReasoning}
-                  startedAt={
-                    chatReplyGeneration.activeJob?.startedAt ?? chatReplyGeneration.activeJob?.createdAt ?? null
-                  }
-                  text={chatReplyGeneration.streamedReply}
-                  who={characterDisplay}
-                />
-              ) : null}
-            </div>
-          </div>
-          <div className="chat-screen__dock">
-            <div className="chat-screen__dock-column">
-              {generationErrorMessage ? <ErrorBanner tone="soft">{generationErrorMessage}</ErrorBanner> : null}
-              {messageActions.isEditStale ? (
-                <div className="card row gap-8 chat-screen__stale-edit" role="alert">
-                  <span className="muted chat-screen__stale-edit-text">Сообщение изменилось, правка не сохранена</span>
-                  <button className="btn btn--xs btn--ghost-bordered" onClick={() => setEditing(null)} type="button">
-                    Закрыть
-                  </button>
-                </div>
-              ) : null}
-              <Composer
-                attachments={draft.attachments}
-                attachmentsError={draft.attachmentsError}
-                attachmentsHint={vision.hint}
-                attachmentsNotice={dropNotice}
-                attachmentsUnavailableReason={attachmentsUnavailableReason}
-                autoGrow={isNarrowViewport}
-                blockReason={blockReason}
-                canAttachImages={canAttachImages}
-                isUploadingAttachment={draft.uploadingCount > 0}
-                onAttachFiles={attachFiles}
-                onAttachmentsNotice={setDropNotice}
-                onRemoveAttachment={draft.remove}
-                canAnswer={canAnswer}
-                canContinue={canContinue}
-                canSend={canSend}
-                draftStats={draftTokenStats}
-                isStreaming={isStreaming}
-                onCancel={chatReplyGeneration.cancel}
-                onChange={(event) => draft.setText(event.currentTarget.value)}
-                onAnswer={() => void onAnswer()}
-                onContinue={() => void onContinue()}
-                onKeyDown={onComposerKeyDown}
-                onOpenContext={() => openPanelTab('context')}
-                onOpenSettings={() => openPanelTab('model')}
-                onSubmit={onSubmit}
-                sendRefusal={composerActions.sendRefusal}
-                value={draftMessage}
-              />
-            </div>
-          </div>
-        </ImageDropZone>
+          <ChatTranscript
+            activeJobId={activeJob?.id}
+            activeJobStartedAt={activeJob?.startedAt ?? activeJob?.createdAt ?? null}
+            canChangeMessages={messageActions.canChangeMessages}
+            characterDisplay={characterDisplay}
+            editingMessageIndex={messageActions.editingMessageIndex}
+            firstMessageError={
+              firstMessage.error
+                ? getApiErrorMessage(firstMessage.error, 'Не удалось сгенерировать первое сообщение.')
+                : null
+            }
+            formatting={profile?.messageFormatting ?? DEFAULT_MESSAGE_FORMATTING}
+            handlers={messageChanges.handlers}
+            hasSubmittedEdit={hasSubmittedContent(messageChanges.editing)}
+            isGeneratingFirstMessage={firstMessage.isPending}
+            isGenerationBlocked={availability.isBlocked}
+            isStreamLost={generation.isStreamLost}
+            onGenerateFirstMessage={firstMessage.mutate}
+            onRequestReply={requestTranscriptReply}
+            regenerableMessageIndex={messageActions.regenerableMessageIndex}
+            session={session}
+            showReasoning={profile?.thinkingEnabled ?? true}
+            streamedReply={generation.streamedReply}
+          />
+        </ChatComposerSection>
       </main>
-      {isPanelOpen ? (
+      {panel.isOpen ? (
         <RightPanel
-          assembledPrompt={assembledPrompt}
-          characterAvatarUrl={session.characterAvatarUrl}
-          characterId={session.characterId}
-          characterName={session.characterName}
+          assembledPrompt={promptPreview?.diagnostics.systemPromptText ?? undefined}
+          characterAvatarUrl={chat.characterAvatarUrl}
+          characterId={chat.characterId}
+          characterName={chat.characterName}
           chatId={chatId}
-          effectiveSampling={promptPreviewQuery.data?.effectiveSettings.sampling}
+          effectiveSampling={promptPreview?.effectiveSettings.sampling}
           generationSettings={session.generationSettings}
-          ignoredPresetId={promptPreviewQuery.data?.effectiveSettings.ignoredChatSamplerPresetId ?? null}
-          lorebookIds={session.lorebookIds}
-          modelBindingPresetId={promptPreviewQuery.data?.effectiveSettings.modelBindingPresetId ?? null}
-          onClose={closePanel}
-          onTabChange={setPanelTab}
+          ignoredPresetId={promptPreview?.effectiveSettings.ignoredChatSamplerPresetId ?? null}
+          lorebookIds={chat.lorebookIds}
+          modelBindingPresetId={promptPreview?.effectiveSettings.modelBindingPresetId ?? null}
+          onClose={panel.close}
+          onTabChange={panel.setTab}
           pendingContext={
             pendingContextApply && {
               ...pendingContextApply,
@@ -512,9 +228,9 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
               isPreviewFetching: promptPreviewQuery.isFetching,
             }
           }
-          scenarioName={session.scenarioName}
+          scenarioName={chat.scenarioName}
           settingsOverview={settingsOverviewQuery.data}
-          tab={panelTab}
+          tab={panel.tab}
           worldNotes={worldNotesEditor}
         />
       ) : null}

@@ -2,6 +2,7 @@ import type { MessageFormatting } from '@immersion/contracts/settings';
 import { useEffect, useState } from 'react';
 
 import { Avatar } from '../../../shared/ui/avatar';
+import { type StreamedReplySource, useStreamedReply } from '../../generation';
 import { renderMessageContent } from '../view-models/message-content';
 import { ReasoningBlock } from './reasoning-block';
 
@@ -9,10 +10,10 @@ export interface StreamingReplyProps {
   avatarUrl: string | null;
   formatting: MessageFormatting;
   isStreamLost: boolean;
-  reasoning: string;
+  jobId: string;
   showReasoning: boolean;
+  source: StreamedReplySource;
   startedAt: string | null;
-  text: string;
   who: string;
 }
 
@@ -28,12 +29,13 @@ export function StreamingReply({
   avatarUrl,
   formatting,
   isStreamLost,
-  reasoning,
+  jobId,
   showReasoning,
+  source,
   startedAt,
-  text,
   who,
 }: StreamingReplyProps) {
+  const { reasoning, reply } = useStreamedReply(source, jobId);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   useEffect(() => {
@@ -56,7 +58,7 @@ export function StreamingReply({
           <span className="mono tnum">{formatElapsed(elapsedSeconds)}</span>
         </div>
         {showReasoning && reasoning.length > 0 ? <ReasoningBlock defaultOpen text={reasoning} /> : null}
-        {text.length > 0 ? <div className="bubble">{renderMessageContent(text, formatting)}</div> : null}
+        {reply.length > 0 ? <div className="bubble">{renderMessageContent(reply, formatting)}</div> : null}
         {isStreamLost ? (
           <p className="muted bubble-row__stream-lost" role="status">
             Связь с потоком ответа потеряна — ответ появится после завершения.

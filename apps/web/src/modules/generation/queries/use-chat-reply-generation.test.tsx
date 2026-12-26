@@ -21,6 +21,7 @@ import {
 } from './generation-jobs-query';
 import { useChatReplyGeneration } from './use-chat-reply-generation';
 import { useGenerationReadiness } from './use-generation-readiness';
+import { useStreamedReply } from './use-streamed-reply';
 
 const CHAT_ID = 'chat-1';
 const OTHER_CHAT_ID = 'chat-2';
@@ -49,12 +50,14 @@ function serveChat(jobs: GenerationJobDto[] = []): ReplyJobServer {
 }
 
 function useChat(chatId: string) {
+  const generation = useChatReplyGeneration(chatId);
   return {
-    generation: useChatReplyGeneration(chatId),
+    generation,
     jobs: useQuery(chatGenerationJobsQueryOptions(chatId)),
     preview: useQuery(chatReplyPromptPreviewQueryOptions(chatId)),
     readiness: useGenerationReadiness(),
     session: useQuery(chatSessionQueryOptions(chatId)),
+    streamed: useStreamedReply(generation.streamedReply, generation.activeJob?.id),
   };
 }
 
@@ -72,6 +75,7 @@ async function renderChat(chatId = CHAT_ID, queryClient?: QueryClient) {
   return {
     ...rendered,
     generation: () => result.current.generation,
+    streamed: () => result.current.streamed,
     messages: () => result.current.session.data?.messages.map((message) => message.content),
     previewedMessageCount: () => result.current.preview.data?.diagnostics.transcriptMessageCount,
     refetchJobs: () => act(() => rendered.queryClient.invalidateQueries({ queryKey: generationJobsQueryKey })),
@@ -321,7 +325,7 @@ describe('useChatReplyGeneration streamed reply', () => {
     await waitFor(() => expect(chat.previewedMessageCount()).toBe(3));
     expect(server.reads(SESSION_PATH)).toBe(1);
     expect(chat.generation().activeJob).toBeUndefined();
-    expect(chat.generation().streamedReply).toBe('');
+    expect(chat.streamed().reply).toBe('');
   });
 
   it('a stale jobs answer that calls a finished job running does not bring its text back', async () => {
@@ -337,8 +341,8 @@ describe('useChatReplyGeneration streamed reply', () => {
     await chat.refetchJobs();
     await waitFor(() => expect(chat.generation().activeJob?.id).toBe(FIRST_JOB.id));
 
-    expect(chat.generation().streamedReply).toBe('');
-    expect(chat.generation().streamedReasoning).toBe('');
+    expect(chat.streamed().reply).toBe('');
+    expect(chat.streamed().reasoning).toBe('');
   });
 
   it('a reply after an API restart does not start with the text of the lost job', async () => {
@@ -347,7 +351,7 @@ describe('useChatReplyGeneration streamed reply', () => {
     const chat = await renderStreamingChat(eventSources);
     chat.streamDelta(FIRST_JOB, 'Старая мысль', 'reasoning');
     chat.streamDelta(FIRST_JOB, 'Старый обрывок');
-    expect(chat.generation().streamedReply).toBe('Старый обрывок');
+    expect(chat.streamed().reply).toBe('Старый обрывок');
 
     server.jobs = [];
     act(() => eventSources.latest().fail());
@@ -357,8 +361,8 @@ describe('useChatReplyGeneration streamed reply', () => {
     await waitFor(() => expect(eventSources.opened).toHaveLength(2));
     chat.streamDelta(NEXT_JOB, 'Новый ответ');
 
-    expect(chat.generation().streamedReply).toBe('Новый ответ');
-    expect(chat.generation().streamedReasoning).toBe('');
+    expect(chat.streamed().reply).toBe('Новый ответ');
+    expect(chat.streamed().reasoning).toBe('');
   });
 
   it('a regenerate after a cancel streams only its own text and leaves the old reply in the transcript', async () => {
@@ -374,10 +378,10 @@ describe('useChatReplyGeneration streamed reply', () => {
     server.jobs = [];
     const job = start.accept();
     await waitFor(() => expect(eventSources.opened).toHaveLength(2));
-    expect(chat.generation().streamedReply).toBe('');
+    expect(chat.streamed().reply).toBe('');
     chat.streamDelta(job, 'Другой ответ');
 
-    expect(chat.generation().streamedReply).toBe('Другой ответ');
+    expect(chat.streamed().reply).toBe('Другой ответ');
     expect(chat.messages()).toEqual(TRANSCRIPT);
   });
 
