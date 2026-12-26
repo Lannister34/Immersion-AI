@@ -1,17 +1,22 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-
+import { fileURLToPath } from 'node:url';
+import { CreateChatResponseSchema } from '@immersion/contracts/chats';
+import { ChatReplyPromptPreviewResponseSchema } from '@immersion/contracts/generation';
 import {
   type LorebookDetailDto,
   LorebookDetailResponseSchema,
   LorebookListResponseSchema,
 } from '@immersion/contracts/lorebooks';
 import { ApiProblemSchema } from '@immersion/contracts/problems';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { LogLine } from '../../../../test-support/capturing-logger.js';
 import { useTestApi } from '../../../../test-support/use-test-api.js';
 
+const SILLYTAVERN_WORLD = fileURLToPath(
+  new URL('../../../../../testdata/library/sillytavern-world.json', import.meta.url),
+);
 const EMOJI = '\u{1F409}';
 
 describe('lorebook routes: file names as ids', () => {
@@ -228,5 +233,102 @@ describe('lorebook routes: stored files', () => {
 
     expect([deleted.statusCode, saved.statusCode]).toEqual([204, 404]);
     expect(await listedIds()).toEqual([]);
+  });
+});
+
+describe('lorebook routes: a SillyTavern world', () => {
+  const api = useTestApi({ fixture: 'smoke' });
+  const WORLD_ID = 'Мыс.json';
+  const worldUrl = `/api/lorebooks/${encodeURIComponent(WORLD_ID)}`;
+  const worldPath = (): string => path.join(api().dataRoot, 'worlds', WORLD_ID);
+
+  beforeEach(async () => {
+    await fs.mkdir(path.dirname(worldPath()), { recursive: true });
+    await fs.copyFile(SILLYTAVERN_WORLD, worldPath());
+  });
+
+  async function readWorld(): Promise<LorebookDetailDto> {
+    const response = await api().app.inject({ method: 'GET', url: worldUrl });
+    expect(response.statusCode, response.body).toBe(200);
+    return LorebookDetailResponseSchema.parse(response.json()).lorebook;
+  }
+
+  async function saveWorld(payload: object): Promise<LorebookDetailDto> {
+    const response = await api().app.inject({ method: 'PUT', payload, url: worldUrl });
+    expect(response.statusCode, response.body).toBe(200);
+    return LorebookDetailResponseSchema.parse(response.json()).lorebook;
+  }
+
+  async function storedEntries(filePath: string): Promise<unknown> {
+    return (JSON.parse(await fs.readFile(filePath, 'utf8')) as { entries: unknown }).entries;
+  }
+
+  it('reads with its disabled entry off and its order as the priority', async () => {
+    expect((await readWorld()).entries).toEqual([
+      expect.objectContaining({ enabled: true, id: '0', priority: 100 }),
+      expect.objectContaining({ enabled: false, id: '1', priority: 120 }),
+      expect.objectContaining({ enabled: true, id: '2', priority: 150 }),
+    ]);
+  });
+
+  it('keeps every entry as it was when it is read and saved unchanged', async () => {
+    const { entries, name, tags } = await readWorld();
+
+    await saveWorld({ entries, name, tags });
+
+    expect(await storedEntries(worldPath())).toEqual(await storedEntries(SILLYTAVERN_WORLD));
+  });
+
+  it('saving twice with the ids of the first answer keeps one copy of a new entry', async () => {
+    const { entries, name, tags } = await readWorld();
+    const added = { content: 'Грот затоплен.', enabled: true, id: null, keys: ['грот'], priority: 0 };
+
+    const first = await saveWorld({ entries: [...entries, added], name, tags });
+    const second = await saveWorld({ entries: first.entries, name, tags });
+
+    expect(first.entries.map(({ id }) => id)).toEqual(['0', '1', '2', '3']);
+    expect(second.entries).toEqual(first.entries);
+  });
+
+  it.each([
+    ['an empty id', { id: '' }],
+    ['an id over 64 characters', { id: '1'.repeat(65) }],
+    ['a priority outside the range', { priority: 1_000_000_001 }],
+  ])('refuses %s with 400 and leaves the file', async (_case, patch) => {
+    const before = await fs.readFile(worldPath(), 'utf8');
+
+    const response = await api().app.inject({
+      method: 'PUT',
+      payload: { entries: [{ content: 'Маяк', ...patch }], name: 'Мыс', tags: [] },
+      url: worldUrl,
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(await fs.readFile(worldPath(), 'utf8')).toBe(before);
+  });
+
+  it('gives a prompt its enabled entries by order, and never the disabled one', async () => {
+    const { app, settings } = api();
+    await settings.useExternalProvider({ url: 'http://127.0.0.1:6031' });
+    const created = await app.inject({ method: 'POST', payload: { title: 'Мыс' }, url: '/api/chats' });
+    const chatId = CreateChatResponseSchema.parse(created.json()).chat.id;
+    const bound = await app.inject({
+      method: 'PUT',
+      payload: { lorebookIds: [WORLD_ID] },
+      url: `/api/chats/${chatId}/lorebooks`,
+    });
+    expect(bound.statusCode, bound.body).toBe(200);
+
+    const response = await app.inject({
+      method: 'POST',
+      payload: { chatId, draftUserMessage: 'Где маяк?' },
+      url: '/api/generation/chat-reply-preview',
+    });
+
+    expect(response.statusCode, response.body).toBe(200);
+    const prompt = ChatReplyPromptPreviewResponseSchema.parse(response.json()).diagnostics.systemPromptText ?? '';
+    expect(prompt).toContain('Порт живёт рыбой');
+    expect(prompt.indexOf('Порт живёт рыбой')).toBeLessThan(prompt.indexOf('Маяк на мысе погас'));
+    expect(prompt).not.toContain('спрятан вход в грот');
   });
 });

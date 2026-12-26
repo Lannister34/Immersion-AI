@@ -1,3 +1,5 @@
+import { LOREBOOK_ENTRY_PRIORITY_MAX, LOREBOOK_ENTRY_PRIORITY_MIN } from '@immersion/contracts/fields';
+
 import { Field } from '../../../shared/ui/field';
 import { TrashIcon } from '../../../shared/ui/icons';
 import { TemplateTextarea } from '../../../shared/ui/template-textarea';
@@ -31,6 +33,8 @@ export function LorebookEntryCard({ busy, entry, index, onChange, onRemove }: Lo
             autoComplete="off"
             className="input lorebook-entry__priority"
             disabled={busy}
+            max={LOREBOOK_ENTRY_PRIORITY_MAX}
+            min={LOREBOOK_ENTRY_PRIORITY_MIN}
             onChange={(event) => {
               const next = Number(event.currentTarget.value);
               onChange({ priority: Number.isFinite(next) ? next : 0 });

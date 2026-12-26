@@ -5,7 +5,7 @@ import { LorebookNotFoundError } from './lorebook-errors.js';
 import type { LorebookFields, LorebookStore } from './lorebook-store.js';
 
 export interface UpdateLorebookDependencies {
-  readonly lorebookStore: Pick<LorebookStore, 'replace'>;
+  readonly lorebookStore: Pick<LorebookStore, 'update'>;
 }
 
 export interface CreateLorebookDependencies {
@@ -17,7 +17,7 @@ export async function updateLorebook(
   fields: LorebookFields,
   { lorebookStore }: UpdateLorebookDependencies,
 ): Promise<LorebookDetailDto> {
-  const record = await lorebookStore.replace(id, fields);
+  const record = await lorebookStore.update(id, fields);
   if (!record) {
     throw new LorebookNotFoundError(id);
   }
