@@ -25,7 +25,7 @@ export interface FilterChipsProps {
   className?: string;
   onClear: () => void;
   onToggle: (option: string) => void;
-  options: readonly (readonly [option: string, count: number])[];
+  options: readonly (readonly [option: string, count: number, label?: string])[];
 }
 
 export function FilterChips({ active, className, onClear, onToggle, options }: FilterChipsProps) {
@@ -36,9 +36,9 @@ export function FilterChips({ active, className, onClear, onToggle, options }: F
       <FilterChip isActive={active.length === 0} onClick={onClear}>
         Все
       </FilterChip>
-      {options.map(([option, count]) => (
+      {options.map(([option, count, label = option]) => (
         <FilterChip isActive={active.includes(option)} key={option} onClick={() => onToggle(option)}>
-          {option} <span className="dim">{count}</span>
+          {label} <span className="dim">{count}</span>
         </FilterChip>
       ))}
     </div>

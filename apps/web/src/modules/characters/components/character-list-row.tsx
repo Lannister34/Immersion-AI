@@ -25,7 +25,7 @@ export function CharacterListRow({ character }: CharacterListRowProps) {
       </td>
       <td className="char-row__chats">
         {character.chatCount > 0 ? (
-          <Link search={{ character: character.name }} title="Показать чаты с этим персонажем" to="/chat">
+          <Link search={{ characterId: character.id }} title="Показать чаты с этим персонажем" to="/chat">
             {characterChatsLabel(character.chatCount)}
             {character.lastChatAt ? ` · ${formatRelative(character.lastChatAt)}` : ''}
           </Link>

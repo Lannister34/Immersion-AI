@@ -2,6 +2,7 @@ import {
   type CharacterListResponse,
   CharacterListResponseSchema,
   type CharacterSummaryDto,
+  characterCardIdOf,
 } from '@immersion/contracts/characters';
 
 import type { CharacterAvatarStore } from './character-avatar-store.js';
@@ -9,22 +10,21 @@ import type { CharacterCardStore } from './character-card-store.js';
 import type { CharacterChatStatsPort, CharacterChatUsageRecord } from './character-chat-stats.js';
 import { toCharacterSummaryDto } from './character-dto.js';
 
-export function resolveCharacterChatUsage(
-  stats: ReadonlyMap<string, CharacterChatUsageRecord>,
-  characterId: string,
-): CharacterChatUsageRecord {
-  const legacyId = `${characterId.replace(/\.json$/iu, '')}.png`;
-  const records = [stats.get(characterId), stats.get(legacyId)].filter(
-    (record): record is CharacterChatUsageRecord => record !== undefined,
-  );
+const NO_CHATS: CharacterChatUsageRecord = { chatCount: 0, lastChatAt: null };
 
-  return {
-    chatCount: records.reduce((total, record) => total + record.chatCount, 0),
-    lastChatAt: records.reduce<string | null>(
-      (latest, record) => (record.lastChatAt && (!latest || record.lastChatAt > latest) ? record.lastChatAt : latest),
-      null,
-    ),
-  };
+export function chatUsageByCard(
+  stats: ReadonlyMap<string, CharacterChatUsageRecord>,
+): ReadonlyMap<string, CharacterChatUsageRecord> {
+  const usageByCard = new Map<string, CharacterChatUsageRecord>();
+  for (const [characterId, { chatCount, lastChatAt }] of stats) {
+    const cardId = characterCardIdOf(characterId);
+    const known = usageByCard.get(cardId) ?? NO_CHATS;
+    usageByCard.set(cardId, {
+      chatCount: known.chatCount + chatCount,
+      lastChatAt: lastChatAt && (!known.lastChatAt || lastChatAt > known.lastChatAt) ? lastChatAt : known.lastChatAt,
+    });
+  }
+  return usageByCard;
 }
 
 export interface ListCharactersDependencies {
@@ -40,10 +40,15 @@ export async function listCharacters({
 }: ListCharactersDependencies): Promise<CharacterListResponse> {
   const [records, stats] = await Promise.all([characterCards.list(), chatStats.getCharacterChatStats()]);
 
+  const usageByCard = chatUsageByCard(stats);
   const avatarVersions = await characterAvatars.versionsOf(records.map(({ id }) => id));
 
   const items: CharacterSummaryDto[] = records.map((record) =>
-    toCharacterSummaryDto(record, avatarVersions.get(record.id) ?? null, resolveCharacterChatUsage(stats, record.id)),
+    toCharacterSummaryDto(
+      record,
+      avatarVersions.get(record.id) ?? null,
+      usageByCard.get(characterCardIdOf(record.id)) ?? NO_CHATS,
+    ),
   );
   return CharacterListResponseSchema.parse({ items });
 }
