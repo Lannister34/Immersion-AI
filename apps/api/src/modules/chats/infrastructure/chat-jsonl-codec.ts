@@ -1,15 +1,19 @@
 import { isPlainFileName } from '@immersion/contracts/file-names';
-
+import { blankTranscriptHeader } from '../domain/blank-transcript-header.js';
 import type { ChatMessageAttachmentRecord } from '../domain/chat-attachment-record.js';
 import { MalformedChatFileError, type MalformedChatFileReason } from '../domain/chat-errors.js';
-import type { AppendChatMessageInput, ChatMessageRoleRecord } from '../domain/chat-records.js';
+import type { ChatMessageRoleRecord } from '../domain/chat-records.js';
 import type {
   ChatTranscript,
   ChatTranscriptHeader,
   ChatTranscriptMessage,
   StoredFields,
 } from '../domain/chat-transcript.js';
-import { decodeStoredChatGenerationSettings } from './stored-chat-generation-settings.js';
+import { trimmedOrNull } from '../domain/trimmed-or-null.js';
+import {
+  decodeStoredChatGenerationSettings,
+  encodeStoredChatGenerationSettings,
+} from './stored-chat-generation-settings.js';
 import {
   StoredChatAttachmentSchema,
   StoredChatHeaderSchema,
@@ -18,7 +22,7 @@ import {
   StoredChatMetadataSchema,
   StoredChatRecordSchema,
 } from './stored-chat-line-schema.js';
-import { parseStoredWorldNotes } from './stored-world-notes.js';
+import { parseStoredWorldNotes, serializeWorldNotes } from './stored-world-notes.js';
 
 export interface ChatTranscriptDamage {
   readonly damagedWorldNotesChronicleRanges: number;
@@ -28,8 +32,14 @@ export interface ChatTranscriptDamage {
   readonly skippedAttachmentFiles: readonly string[];
 }
 
+export interface StoredTranscriptSource {
+  readonly header: ChatTranscriptHeader | null;
+  readonly messageLines: ReadonlyMap<ChatTranscriptMessage, string>;
+}
+
 export interface ParsedChatTranscript {
   readonly damage: ChatTranscriptDamage;
+  readonly source: StoredTranscriptSource;
   readonly transcript: ChatTranscript;
 }
 
@@ -39,10 +49,7 @@ export interface LenientlyParsedChatTranscript extends ParsedChatTranscript {
 
 export type ChatFileCheck = { readonly ok: true } | { readonly ok: false; readonly reason: MalformedChatFileReason };
 
-export interface StoredChatLines {
-  readonly header: StoredFields | null;
-  readonly messageLines: string[];
-}
+type HeaderTextKey = 'characterId' | 'characterName' | 'scenarioId' | 'scenarioName' | 'title' | 'userName';
 
 interface StoredLine {
   readonly lineNumber: number;
@@ -50,7 +57,7 @@ interface StoredLine {
 }
 
 type StoredLineRead =
-  | { readonly lineNumber: number; readonly record: StoredFields }
+  | { readonly lineNumber: number; readonly record: StoredFields; readonly text: string }
   | { readonly lineNumber: number; readonly reason: 'invalid-json' | 'not-an-object' };
 
 interface DamageCollector {
@@ -62,6 +69,8 @@ interface DamageCollector {
 }
 
 type ParseMode = 'lenient' | 'strict';
+
+const NOTHING_STORED: StoredTranscriptSource = { header: null, messageLines: new Map() };
 
 function storedLinesOf(text: string): StoredLine[] {
   return text.split(/\r?\n/u).flatMap((line, index) => {
@@ -80,7 +89,7 @@ function readStoredLine({ lineNumber, text }: StoredLine): StoredLineRead {
   }
 
   const parsed = StoredChatRecordSchema.safeParse(value);
-  return parsed.success ? { lineNumber, record: parsed.data } : { lineNumber, reason: 'not-an-object' };
+  return parsed.success ? { lineNumber, record: parsed.data, text } : { lineNumber, reason: 'not-an-object' };
 }
 
 function isStoredHeaderRecord(record: StoredFields): boolean {
@@ -90,11 +99,6 @@ function isStoredHeaderRecord(record: StoredFields): boolean {
 function storedFieldsOf(value: unknown): StoredFields {
   const parsed = StoredChatRecordSchema.safeParse(value);
   return parsed.success ? parsed.data : {};
-}
-
-function trimmedOrNull(value: string | null): string | null {
-  const trimmed = value?.trim() ?? '';
-  return trimmed.length > 0 ? trimmed : null;
 }
 
 function attachmentsOf(values: readonly unknown[], damage: DamageCollector): ChatMessageAttachmentRecord[] {
@@ -149,6 +153,7 @@ function toTranscriptHeader(
   messages: readonly ChatTranscriptMessage[] | null,
   damage: DamageCollector,
 ): ChatTranscriptHeader {
+  let worldNotesUnreadable = false;
   const header = StoredChatHeaderSchema.parse(record);
   const storedMetadataFields = storedFieldsOf(record.chat_metadata);
   const metadata = StoredChatMetadataSchema.parse(storedMetadataFields);
@@ -167,7 +172,7 @@ function toTranscriptHeader(
     scenarioName: trimmedOrNull(header.scenario_name),
     storedFields: record,
     storedMetadataFields,
-    title: trimmedOrNull(metadata.title),
+    title: metadata.title?.trim() ?? null,
     updatedAt: metadata.updatedAt,
     userName: trimmedOrNull(header.user_name),
     worldNotes: parseStoredWorldNotes(
@@ -180,11 +185,13 @@ function toTranscriptHeader(
           damage.damagedWorldNotesHistorySnapshots += skippedSnapshots;
         },
         onMalformed: () => {
+          worldNotesUnreadable = true;
           damage.malformedWorldNotes = true;
         },
       },
       messages,
     ),
+    worldNotesUnreadable,
   };
 }
 
@@ -205,6 +212,7 @@ function parseTranscript(chatId: string, text: string, mode: ParseMode): Lenient
   const [first] = reads;
   const headerRecord = first && 'record' in first && isStoredHeaderRecord(first.record) ? first.record : null;
   const messages: ChatTranscriptMessage[] = [];
+  const messageLines = new Map<ChatTranscriptMessage, string>();
   let skippedLines = 0;
 
   for (const read of headerRecord ? reads.slice(1) : reads) {
@@ -216,18 +224,22 @@ function parseTranscript(chatId: string, text: string, mode: ParseMode): Lenient
       }
       skippedLines += 1;
     } else if ('record' in read) {
-      messages.push(toTranscriptMessage(read.record, damage));
+      const message = toTranscriptMessage(read.record, damage);
+      messages.push(message);
+      messageLines.set(message, read.text);
     }
   }
 
-  const header = headerRecord ? toTranscriptHeader(headerRecord, mode === 'strict' ? messages : null, damage) : null;
+  const header = headerRecord
+    ? toTranscriptHeader(headerRecord, mode === 'strict' ? messages : null, damage)
+    : blankTranscriptHeader();
 
-  return { damage, skippedLines, transcript: { chatId, header, messages } };
+  return { damage, skippedLines, source: { header, messageLines }, transcript: { chatId, header, messages } };
 }
 
 export function parseChatTranscript(chatId: string, text: string): ParsedChatTranscript {
-  const { damage, transcript } = parseTranscript(chatId, text, 'strict');
-  return { damage, transcript };
+  const { damage, source, transcript } = parseTranscript(chatId, text, 'strict');
+  return { damage, source, transcript };
 }
 
 export function parseChatTranscriptLeniently(chatId: string, text: string): LenientlyParsedChatTranscript {
@@ -246,19 +258,15 @@ export function checkChatFileText(text: string): ChatFileCheck {
   }
 }
 
-export function toStoredChatLine(message: AppendChatMessageInput): StoredFields {
+function newStoredMessage(message: ChatTranscriptMessage): StoredFields {
   if (message.role === 'system') {
     return { extra: { type: 'system' }, is_user: false, mes: message.content, send_date: message.createdAt };
   }
 
-  const attachments = (message.attachments ?? []).map((attachment) => ({
-    file: attachment.id,
-    mime: attachment.mimeType,
-  }));
-  const reasoning = message.reasoning?.trim() ? message.reasoning : null;
+  const attachments = message.attachments.map(({ id, mimeType }) => ({ file: id, mime: mimeType }));
   const extra = {
     ...(attachments.length > 0 ? { attachments } : {}),
-    ...(reasoning ? { reasoning } : {}),
+    ...(message.reasoning ? { reasoning: message.reasoning } : {}),
     ...(message.stoppedAtTokenLimit ? { stopped_at_token_limit: true } : {}),
   };
 
@@ -270,23 +278,65 @@ export function toStoredChatLine(message: AppendChatMessageInput): StoredFields 
   };
 }
 
-// TODO: stop exporting the record helpers once every mutation goes through the store's mutate (CH-06)
-export function parseStoredRecord(chatId: string, line: string, lineNumber: number): StoredFields {
-  const read = readStoredLine({ lineNumber, text: line.trim() });
-
-  if ('reason' in read) {
-    throw new MalformedChatFileError(chatId, read.reason, lineNumber);
+function editedStoredExtra(storedExtra: unknown, message: ChatTranscriptMessage): unknown {
+  if (storedExtra !== undefined && !StoredChatRecordSchema.safeParse(storedExtra).success) {
+    return storedExtra;
   }
 
-  return read.record;
+  const { stopped_at_token_limit: _previous, ...rest } = message.storedExtraFields;
+  const extra = message.stoppedAtTokenLimit ? { ...rest, stopped_at_token_limit: true } : rest;
+
+  return Object.keys(extra).length > 0 ? extra : undefined;
 }
 
-// TODO: stop exporting the record helpers once every mutation goes through the store's mutate (CH-06)
-export function readStoredChatLines(chatId: string, text: string): StoredChatLines {
-  const lines = storedLinesOf(text);
-  const [first] = lines;
-  const firstRecord = first ? parseStoredRecord(chatId, first.text, first.lineNumber) : null;
-  const header = firstRecord && isStoredHeaderRecord(firstRecord) ? firstRecord : null;
+function editedStoredMessage(message: ChatTranscriptMessage, storedFields: StoredFields): StoredFields {
+  const { extra: storedExtra, ...stored } = storedFields;
+  const extra = editedStoredExtra(storedExtra, message);
 
-  return { header, messageLines: lines.slice(header ? 1 : 0).map(({ text: line }) => line) };
+  return { ...stored, ...(extra !== undefined ? { extra } : {}), mes: message.content };
+}
+
+function toStoredMessage(message: ChatTranscriptMessage): StoredFields {
+  return message.storedFields === null ? newStoredMessage(message) : editedStoredMessage(message, message.storedFields);
+}
+
+function toStoredHeader(header: ChatTranscriptHeader, sourceHeader: ChatTranscriptHeader | null): StoredFields {
+  const { storedFields, storedMetadataFields } = header;
+  const storedText = (key: HeaderTextKey, stored: unknown): string =>
+    typeof stored === 'string' && header[key] === sourceHeader?.[key] ? stored : (header[key] ?? '');
+  const keepsStoredLorebooks =
+    Array.isArray(storedFields.lorebook_ids) && header.lorebookIds === sourceHeader?.lorebookIds;
+
+  return {
+    ...storedFields,
+    chat_metadata: {
+      ...storedMetadataFields,
+      createdAt: header.createdAt,
+      title: storedText('title', storedMetadataFields.title),
+      updatedAt: header.updatedAt,
+    },
+    character_id: storedText('characterId', storedFields.character_id),
+    character_name: storedText('characterName', storedFields.character_name),
+    scenario_id: storedText('scenarioId', storedFields.scenario_id),
+    scenario_name: storedText('scenarioName', storedFields.scenario_name),
+    lorebook_ids: keepsStoredLorebooks ? storedFields.lorebook_ids : header.lorebookIds,
+    generation_settings: encodeStoredChatGenerationSettings(
+      header.generationSettings,
+      storedFields.generation_settings,
+    ),
+    user_name: storedText('userName', storedFields.user_name),
+    ...(header.worldNotes === sourceHeader?.worldNotes ? {} : { world_notes: serializeWorldNotes(header.worldNotes) }),
+  };
+}
+
+export function serializeChatTranscript(
+  { header, messages }: ChatTranscript,
+  source: StoredTranscriptSource = NOTHING_STORED,
+): string {
+  const lines = [
+    JSON.stringify(toStoredHeader(header, source.header)),
+    ...messages.map((message) => source.messageLines.get(message) ?? JSON.stringify(toStoredMessage(message))),
+  ];
+
+  return `${lines.join('\n')}\n`;
 }

@@ -92,7 +92,6 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
   });
   const chats = createChatsModule({
     chatAttachmentStore: chatRepository,
-    chatRepository,
     clock,
     chatIndex,
     characters,
@@ -100,6 +99,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     scenarios,
     profile: settings,
     samplerPresets: settings,
+    transcripts: chatRepository,
     logger,
   });
 

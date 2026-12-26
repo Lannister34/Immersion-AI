@@ -17,7 +17,7 @@ import type { Clock } from '../../../../platform/clock/clock.js';
 import { parseRequest } from '../../../../platform/http/parse-request.js';
 import { branchChat } from '../../application/branch-chat.js';
 import type { ChatAttachmentStore } from '../../application/chat-attachment-store.js';
-import type { ChatRepository } from '../../application/chat-repository.js';
+import type { ChatTranscriptStore } from '../../application/chat-transcript-store.js';
 import type {
   ChatCharacterReader,
   ChatLibraryPromptReader,
@@ -57,12 +57,12 @@ export interface ChatsRoutesDependencies {
   readonly characters: ChatCharacterReader;
   readonly chatAttachmentStore: ChatAttachmentStore;
   readonly chatIndex: ChatListIndexPort;
-  readonly chatRepository: ChatRepository;
   readonly clock: Clock;
   readonly libraryPrompts: ChatLibraryPromptReader;
   readonly profile: ProfileUserNameSource & ProfileUserPersonaSource;
   readonly samplerPresets: SamplerPresetReader;
   readonly scenarios: ChatScenarioReader;
+  readonly transcripts: ChatTranscriptStore;
 }
 
 export function createChatsRoutes(dependencies: ChatsRoutesDependencies): FastifyPluginAsync {

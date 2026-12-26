@@ -1,8 +1,4 @@
-import type {
-  ChatWorldNotesRecord,
-  WorldNotesCoverageRecord,
-  WorldNotesSnapshotRecord,
-} from '../domain/chat-records.js';
+import type { ChatWorldNotesRecord, WorldNotesCoverageRecord, WorldNotesSnapshotRecord } from './chat-records.js';
 
 export const WORLD_NOTES_HISTORY_MAX_SNAPSHOTS = 100;
 export const WORLD_NOTES_HISTORY_MAX_TEXT_LENGTH = 80_000;

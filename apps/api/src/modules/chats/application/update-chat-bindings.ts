@@ -1,9 +1,9 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import { ChatNotFoundError } from '../domain/chat-errors.js';
-import type { ChatRepository, GenericChatBindingsUpdate } from './chat-repository.js';
+import { type ChatBindingsPatch, rebindTranscript, touchTranscript } from '../domain/transcript-header-edits.js';
 import { toChatSessionResponse } from './chat-session-response.js';
+import type { ChatTranscriptStore } from './chat-transcript-store.js';
 import type { ChatCharacterReader, ChatScenarioReader, ProfileUserNameSource } from './chats-ports.js';
 
 export interface UpdateChatBindingsInput {
@@ -14,17 +14,17 @@ export interface UpdateChatBindingsInput {
 
 export interface UpdateChatBindingsDependencies {
   readonly characters: ChatCharacterReader;
-  readonly chatRepository: Pick<ChatRepository, 'updateGenericChatBindings'>;
   readonly clock: Clock;
   readonly profile: ProfileUserNameSource;
   readonly scenarios: ChatScenarioReader;
+  readonly transcripts: Pick<ChatTranscriptStore, 'mutate'>;
 }
 
 export async function updateChatBindings(
   input: UpdateChatBindingsInput,
-  { characters, chatRepository, clock, profile, scenarios }: UpdateChatBindingsDependencies,
+  { characters, clock, profile, scenarios, transcripts }: UpdateChatBindingsDependencies,
 ): Promise<ChatSessionDto> {
-  const updates: GenericChatBindingsUpdate = {};
+  const updates: ChatBindingsPatch = {};
 
   if (input.characterId !== undefined) {
     if (input.characterId === null || input.characterId === '') {
@@ -48,9 +48,10 @@ export async function updateChatBindings(
     }
   }
 
-  const session = await chatRepository.updateGenericChatBindings(input.chatId, updates, clock.now().toISOString());
-  if (!session) {
-    throw new ChatNotFoundError(input.chatId);
-  }
+  const updatedAt = clock.now().toISOString();
+  const session = await transcripts.mutate(input.chatId, (transcript) =>
+    touchTranscript(rebindTranscript(transcript, updates), updatedAt),
+  );
+
   return toChatSessionResponse(session, profile);
 }

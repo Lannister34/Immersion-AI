@@ -7,9 +7,9 @@ import {
   createDefaultChatGenerationSettings,
   createDefaultChatWorldNotes,
 } from '../domain/chat-records.js';
+import { worldNotesCoverageOf } from '../domain/world-notes-coverage.js';
+import { recordWorldNotesSnapshot } from '../domain/world-notes-history.js';
 import { chatSessionPrefixOf } from './chat-session-prefix.js';
-import { worldNotesCoverageOf } from './world-notes-coverage.js';
-import { recordWorldNotesSnapshot } from './world-notes-history.js';
 
 const STAMP = '2026-12-07T09:00:00.000Z';
 

@@ -1,9 +1,9 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import { ChatNotFoundError } from '../domain/chat-errors.js';
-import type { ChatRepository } from './chat-repository.js';
+import { changeTranscriptWorldNotes, touchChangedTranscript } from '../domain/transcript-header-edits.js';
 import { toChatSessionResponse } from './chat-session-response.js';
+import type { ChatTranscriptStore } from './chat-transcript-store.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
 
 export interface SetChatWorldNotesEnabledInput {
@@ -12,24 +12,23 @@ export interface SetChatWorldNotesEnabledInput {
 }
 
 export interface SetChatWorldNotesEnabledDependencies {
-  readonly chatRepository: Pick<ChatRepository, 'updateGenericChatWorldNotes'>;
   readonly clock: Clock;
   readonly profile: ProfileUserNameSource;
+  readonly transcripts: Pick<ChatTranscriptStore, 'mutate'>;
 }
 
 export async function setChatWorldNotesEnabled(
   { chatId, enabled }: SetChatWorldNotesEnabledInput,
-  { chatRepository, clock, profile }: SetChatWorldNotesEnabledDependencies,
+  { clock, profile, transcripts }: SetChatWorldNotesEnabledDependencies,
 ): Promise<ChatSessionDto> {
-  const session = await chatRepository.updateGenericChatWorldNotes(
-    chatId,
-    (current) => (current.enabled === enabled ? current : { ...current, enabled }),
-    clock.now().toISOString(),
-  );
+  const updatedAt = clock.now().toISOString();
+  const session = await transcripts.mutate(chatId, (transcript) => {
+    const switched = changeTranscriptWorldNotes(transcript, (current) =>
+      current.enabled === enabled ? current : { ...current, enabled },
+    );
 
-  if (!session) {
-    throw new ChatNotFoundError(chatId);
-  }
+    return touchChangedTranscript(transcript, switched, updatedAt);
+  });
 
   return toChatSessionResponse(session, profile);
 }
