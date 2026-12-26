@@ -9,6 +9,10 @@
   font-weight: 500;
 }
 
+.field__required {
+  color: var(--danger);
+}
+
 .input,
 .textarea,
 .select {
@@ -26,6 +30,10 @@
 .textarea:focus,
 .select:focus {
   border-color: var(--accent);
+}
+
+.input--with-button {
+  flex: 1;
 }
 
 .textarea {

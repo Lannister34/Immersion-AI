@@ -56,39 +56,24 @@ export function LibraryPromptRow({ chatStarter, prompt }: LibraryPromptRowProps)
     <div className="card card-hover scenario-row">
       <Link
         aria-label={`Открыть промпт: ${prompt.name}`}
+        className="cover-link"
         params={{ promptId: prompt.id }}
-        style={{ position: 'absolute', inset: 0, zIndex: 1, cursor: 'pointer' }}
         to="/prompts/$promptId"
       />
-      <div style={{ minWidth: 0, display: 'grid', gap: 6 }}>
-        <div className="row gap-8" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
-          <strong style={{ fontSize: 'var(--fz-md)', overflowWrap: 'anywhere' }}>{prompt.name}</strong>
+      <div className="scenario-row__text">
+        <div className="row gap-8 row--wrapping">
+          <strong>{prompt.name}</strong>
           {prompt.builtIn ? <span className="tag">встроенный</span> : null}
         </div>
-        <div
-          className="muted"
-          style={{
-            fontSize: 'var(--fz-sm)',
-            lineHeight: 1.5,
-            display: '-webkit-box',
-            WebkitLineClamp: 3,
-            WebkitBoxOrient: 'vertical',
-            overflow: 'hidden',
-            overflowWrap: 'anywhere',
-          }}
-        >
-          {prompt.preview}
-        </div>
+        <div className="muted scenario-row__preview">{prompt.preview}</div>
         {errorText ? (
-          <div role="alert" style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)' }}>
+          <div className="error-line" role="alert">
             {errorText}
           </div>
         ) : null}
       </div>
       <div className="col scenario-row__side">
-        <span className="muted mono" style={{ fontSize: 'var(--fz-xs)' }}>
-          {prompt.updatedAt ? formatRelative(prompt.updatedAt) : 'в приложении'}
-        </span>
+        <span className="note mono">{prompt.updatedAt ? formatRelative(prompt.updatedAt) : 'в приложении'}</span>
         <div className="row gap-4 scenario-row__actions">
           {prompt.builtIn ? (
             libraryActions

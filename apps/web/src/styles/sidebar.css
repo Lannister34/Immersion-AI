@@ -103,10 +103,6 @@
   place-items: center;
 }
 
-.sb__spacer {
-  flex: 1;
-}
-
 .sb__footer {
   border-top: 1px solid var(--hairline);
   padding: 10px;
@@ -172,6 +168,16 @@
 
 .sb__user:hover {
   background: var(--surface);
+}
+
+.sb__user-name {
+  font-size: var(--fz-sm);
+  font-weight: 600;
+}
+
+.sb__user-note {
+  color: var(--muted-dim);
+  font-size: var(--fz-2xs);
 }
 
 .sb__avatar {

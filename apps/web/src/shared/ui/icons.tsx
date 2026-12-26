@@ -1,18 +1,17 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 export interface IconProps {
   size?: number;
   stroke?: string;
   fill?: string;
   className?: string;
-  style?: CSSProperties;
 }
 
 interface BaseIconProps extends IconProps {
   children: ReactNode;
 }
 
-function BaseIcon({ size = 16, stroke = 'currentColor', fill = 'none', className, style, children }: BaseIconProps) {
+function BaseIcon({ size = 16, stroke = 'currentColor', fill = 'none', className, children }: BaseIconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -23,7 +22,6 @@ function BaseIcon({ size = 16, stroke = 'currentColor', fill = 'none', className
       strokeLinecap="round"
       strokeLinejoin="round"
       strokeWidth={1.7}
-      style={style}
       viewBox="0 0 24 24"
       width={size}
     >

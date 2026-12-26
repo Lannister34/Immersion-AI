@@ -6,3 +6,7 @@
 .error-line--small {
   font-size: var(--fz-2xs);
 }
+
+.error-line--unbroken {
+  overflow-wrap: anywhere;
+}

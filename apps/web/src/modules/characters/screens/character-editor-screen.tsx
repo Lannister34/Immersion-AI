@@ -288,7 +288,7 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
 
   const fieldErrorFor = (field: CharacterDraftFieldName) =>
     fieldMutation.isError && fieldMutation.variables === field ? (
-      <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)' }}>
+      <div className="error-line">
         {getApiErrorMessage(fieldMutation.error, 'Не удалось сгенерировать поле. Попробуйте ещё раз.')}
       </div>
     ) : null;
@@ -407,7 +407,7 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
                   onDiscard={discardDraft}
                   onDismiss={editorDraft.dismissNotice}
                 />
-                <div className="card col gap-8" style={{ padding: 12 }}>
+                <div className="card col gap-8 editor-columns__panel">
                   <Field
                     hint={
                       generationAvailability.blockReason ??
@@ -419,13 +419,12 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
                     <div className="row gap-8">
                       <input
                         autoComplete="off"
-                        className="input"
+                        className="input input--with-button"
                         disabled={draftMutation.isPending}
                         id="character-draft-concept"
                         maxLength={2000}
                         onChange={(event) => setDraftConcept(event.currentTarget.value)}
                         placeholder="Например: скромная керамистка из приморского городка"
-                        style={{ flex: 1 }}
                         value={draftConcept}
                       />
                       <button
@@ -445,9 +444,7 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
                       </button>
                     </div>
                   </Field>
-                  {draftGenerationError ? (
-                    <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)' }}>{draftGenerationError}</div>
-                  ) : null}
+                  {draftGenerationError ? <div className="error-line">{draftGenerationError}</div> : null}
                 </div>
                 <Field id="character-name" label="Имя" required>
                   <input
@@ -526,8 +523,8 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
                 </Field>
                 <div className="divider" />
                 <div>
-                  <h3 style={{ margin: 0, fontSize: 'var(--fz-md)', fontWeight: 600 }}>Базовый сценарий</h3>
-                  <div className="muted" style={{ fontSize: 'var(--fz-xs)', marginTop: 2 }}>
+                  <h3 className="heading">Базовый сценарий</h3>
+                  <div className="note heading__note">
                     Сцена и приветствие по умолчанию. Если при создании чата выбран отдельный сценарий, он имеет
                     приоритет, а приветствие карточки не вставляется.
                   </div>
@@ -566,8 +563,8 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
                 {fieldErrorFor('firstMessage')}
                 <div className="divider" />
                 <div>
-                  <h3 style={{ margin: 0, fontSize: 'var(--fz-md)', fontWeight: 600 }}>Продвинутое</h3>
-                  <div className="muted" style={{ fontSize: 'var(--fz-xs)', marginTop: 2 }}>
+                  <h3 className="heading">Продвинутое</h3>
+                  <div className="note heading__note">
                     Стилевые мета-инструкции карточки — действуют во всех чатах с персонажем. Для разового
                     переопределения используйте настройки конкретного чата.
                   </div>
@@ -589,17 +586,15 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
                 {errorMessage ? <ErrorBanner>{errorMessage}</ErrorBanner> : null}
               </form>
               <aside className="col gap-12">
-                <div className="card" style={{ padding: 12 }}>
-                  <div className="muted" style={{ fontSize: 'var(--fz-xs)', marginBottom: 8 }}>
-                    Аватар
-                  </div>
+                <div className="card editor-columns__panel">
+                  <div className="note editor-columns__panel-title">Аватар</div>
                   <CharacterAvatarUploader
                     characterId={characterId}
                     detail={detail}
                     onPendingFileChange={setPendingAvatar}
                     pendingFile={pendingAvatar}
                   />
-                  <div className="col gap-8" style={{ marginTop: 10 }}>
+                  <div className="col gap-8 editor-columns__avatar-prompt">
                     <button
                       className="btn btn--xs"
                       disabled={avatarPromptMutation.isPending || generationAvailability.isBlocked}
@@ -621,10 +616,9 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
                         <textarea
                           autoComplete="off"
                           aria-label="Промпт для аватара"
-                          className="textarea"
+                          className="textarea editor-columns__prompt-text"
                           readOnly
                           rows={5}
-                          style={{ fontSize: 'var(--fz-2xs)' }}
                           value={avatarPromptMutation.data.prompt}
                         />
                         <button className="btn btn--xs" onClick={() => void copyAvatarPrompt()} type="button">
@@ -632,9 +626,7 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
                         </button>
                       </>
                     ) : null}
-                    {avatarPromptError ? (
-                      <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-2xs)' }}>{avatarPromptError}</div>
-                    ) : null}
+                    {avatarPromptError ? <div className="error-line error-line--small">{avatarPromptError}</div> : null}
                   </div>
                 </div>
               </aside>

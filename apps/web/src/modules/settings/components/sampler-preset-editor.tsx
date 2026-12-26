@@ -137,7 +137,7 @@ export function SamplerPresetEditor({ actions, onCancelCreate, onCreated, preset
         unlimitedRegistration={form.register('maxTokens.unlimited', { deps: ['maxTokens.limit'] })}
       />
       {saveError ? <ErrorBanner>{getApiErrorMessage(saveError, 'Не удалось сохранить preset.')}</ErrorBanner> : null}
-      <div className="row gap-8 sampler-card__footer" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+      <div className="row gap-8 sampler-card__footer">
         <div className="row gap-8">{actions}</div>
         <div className="row gap-8">
           <button

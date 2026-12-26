@@ -29,10 +29,10 @@ export function RuntimeStatusCard({
 
   return (
     <section className="card runtime-status">
-      <span className={dotClass} style={{ width: 14, height: 14 }} />
+      <span className={`${dotClass} runtime-status__dot`} />
       <div className="col gap-4">
         <div className="row gap-12 runtime-status__title">
-          <strong style={{ fontSize: 'var(--fz-xl)' }}>{model ?? RUNTIME_WITHOUT_MODEL_LABEL}</strong>
+          <strong className="runtime-status__model">{model ?? RUNTIME_WITHOUT_MODEL_LABEL}</strong>
           <span className={pillClass}>{label}</span>
           {status === 'running' ? (
             <span className={vision.tone === 'ok' ? 'pill pill--ok' : 'pill'} title={vision.hint}>
@@ -54,9 +54,8 @@ export function RuntimeStatusCard({
       </div>
       <div className="row gap-8 runtime-status__actions">
         <button
-          className="btn btn--ghost-bordered"
+          className={areParamsOpen ? 'btn btn--ghost-bordered runtime-status__params--open' : 'btn btn--ghost-bordered'}
           onClick={onToggleParams}
-          style={areParamsOpen ? { background: 'var(--surface-2)' } : undefined}
           type="button"
         >
           <SlidersIcon size={13} /> Параметры

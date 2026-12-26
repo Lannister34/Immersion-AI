@@ -11,6 +11,24 @@
   text-transform: uppercase;
 }
 
+.heading {
+  margin: 0;
+  font-size: var(--fz-md);
+  font-weight: 600;
+}
+
+.heading--card {
+  font-size: var(--fz-xl);
+}
+
+.heading--minor {
+  font-size: var(--fz-sm);
+}
+
+.heading__note {
+  margin-top: 2px;
+}
+
 .divider {
   height: 1px;
   background: var(--hairline);

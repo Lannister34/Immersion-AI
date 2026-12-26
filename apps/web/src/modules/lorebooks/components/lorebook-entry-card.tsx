@@ -13,12 +13,10 @@ interface LorebookEntryCardProps {
 
 export function LorebookEntryCard({ busy, entry, index, onChange, onRemove }: LorebookEntryCardProps) {
   return (
-    <div className="card" style={{ padding: 12, display: 'grid', gap: 8 }}>
-      <div className="row gap-8" style={{ alignItems: 'center' }}>
-        <span className="muted mono" style={{ fontSize: 'var(--fz-xs)' }}>
-          #{index + 1}
-        </span>
-        <label className="row gap-4" style={{ alignItems: 'center', fontSize: 'var(--fz-xs)' }}>
+    <div className="card lorebook-entry">
+      <div className="row gap-8">
+        <span className="note mono">#{index + 1}</span>
+        <label className="row gap-4 lorebook-entry__option">
           <input
             checked={entry.enabled}
             disabled={busy}
@@ -27,22 +25,21 @@ export function LorebookEntryCard({ busy, entry, index, onChange, onRemove }: Lo
           />
           включена
         </label>
-        <label className="row gap-4" style={{ alignItems: 'center', fontSize: 'var(--fz-xs)' }}>
+        <label className="row gap-4 lorebook-entry__option">
           приоритет
           <input
             autoComplete="off"
-            className="input"
+            className="input lorebook-entry__priority"
             disabled={busy}
             onChange={(event) => {
               const next = Number(event.currentTarget.value);
               onChange({ priority: Number.isFinite(next) ? next : 0 });
             }}
-            style={{ width: 80 }}
             type="number"
             value={entry.priority}
           />
         </label>
-        <div style={{ flex: 1 }} />
+        <div className="spacer" />
         <button
           className="btn btn--xs btn--icon"
           disabled={busy}

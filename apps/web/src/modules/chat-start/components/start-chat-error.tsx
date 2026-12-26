@@ -8,7 +8,7 @@ export function StartChatError({ message }: StartChatErrorProps) {
   }
 
   return (
-    <div className="error-line mt-4 start-chat-error" role="alert">
+    <div className="error-line error-line--unbroken mt-4" role="alert">
       {message}
     </div>
   );

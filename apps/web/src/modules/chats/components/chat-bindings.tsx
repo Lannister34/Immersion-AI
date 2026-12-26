@@ -28,7 +28,7 @@ function BindingRow({ icon, label, value }: BindingRowProps) {
   return (
     <div className="rp-binding">
       {icon}
-      <span className="rp-binding__text">
+      <span className="fill">
         <span className="rp-binding__label">{label}</span>
         <span className="dim truncate rp-binding__value">{value}</span>
       </span>

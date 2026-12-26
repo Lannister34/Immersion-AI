@@ -28,13 +28,13 @@ export function SettingsScreen() {
   let body: ReactNode;
   if (settingsQuery.isLoading) {
     body = (
-      <div className="card" style={{ padding: 18 }}>
+      <div className="card settings-layout__state">
         <div className="muted">Загружаем профиль…</div>
       </div>
     );
   } else if (settingsQuery.isError || !data) {
     body = (
-      <div className="card" style={{ padding: 18 }}>
+      <div className="card settings-layout__state">
         <div className="muted">Не удалось получить настройки. Проверьте rewrite API.</div>
       </div>
     );

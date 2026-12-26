@@ -54,7 +54,7 @@ export function ChatPhoneTitle({
   return (
     <div className="chat-phone-title">
       <Avatar name={characterName} size={32} url={avatarUrl} />
-      <div className="chat-phone-title__text">
+      <div className="fill">
         <h1 className="chat-phone-title__name">{title}</h1>
         {errorMessage ? (
           <p className="chat-phone-title__error" role="alert">

@@ -21,12 +21,10 @@ export function PromptTemplateCard({ disabled }: PromptTemplateCardProps) {
   const trimmedLength = field.value.trim().length;
 
   return (
-    <section className="card" id="prompts" style={{ padding: 18, display: 'grid', gap: 14 }}>
+    <section className="card settings-card" id="prompts">
       <div className="between settings-card__head">
-        <h2 style={{ margin: 0, fontSize: 'var(--fz-xl)', fontWeight: 600 }}>System Prompt</h2>
-        <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-          {trimmedLength > 0 ? `${trimmedLength} символов` : 'шаблон не задан'}
-        </span>
+        <h2 className="heading heading--card">System Prompt</h2>
+        <span className="note">{trimmedLength > 0 ? `${trimmedLength} символов` : 'шаблон не задан'}</span>
       </div>
       <textarea
         aria-describedby={error ? fieldErrorId(TEMPLATE_ID) : undefined}
@@ -45,7 +43,7 @@ export function PromptTemplateCard({ disabled }: PromptTemplateCardProps) {
         value={field.value}
       />
       {error ? <FieldError fieldId={TEMPLATE_ID}>{error}</FieldError> : null}
-      <div className="muted" style={{ fontSize: 'var(--fz-2xs)' }}>
+      <div className="note note--small">
         Шаблон применяется ко всем чатам, у которых не задан собственный system prompt.
       </div>
     </section>

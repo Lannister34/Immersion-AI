@@ -41,7 +41,7 @@ export function ChatHeader({
   return (
     <div className="row gap-12 chat-header">
       <Avatar name={characterName} size={36} url={avatarUrl} />
-      <div className="chat-header__text">
+      <div className="fill">
         {isEditingTitle ? (
           <ChatTitleEditor
             canGenerateTitle={canGenerateTitle}

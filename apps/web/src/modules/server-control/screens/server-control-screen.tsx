@@ -64,13 +64,13 @@ export function ServerControlScreen() {
         </div>
       </ErrorBanner>
     ) : (
-      <div className="empty" style={{ padding: 60 }}>
+      <div className="empty runtime-page__state">
         <p>Загрузка настроек провайдера…</p>
       </div>
     );
   } else if (activeMode === 'builtin') {
     runtimeFallback = (
-      <div className="empty" style={{ padding: 60 }}>
+      <div className="empty runtime-page__state">
         <h2>{runtimeOverviewQuery.isError ? RUNTIME_LOAD_FAILED_LABEL : RUNTIME_LOADING_LABEL}</h2>
         <p>
           {runtimeOverviewQuery.isError
@@ -95,14 +95,17 @@ export function ServerControlScreen() {
               <h1 className="page__title">LLM-runtime</h1>
               <div className="page__sub">{runtimeSubtitle}</div>
             </div>
-            <div className="row gap-2 card" style={{ padding: 2 }}>
+            <div className="row gap-2 card btn-group">
               {ProviderModeSchema.options.map((mode) => (
                 <button
-                  className="btn btn--xs"
+                  className={
+                    activeMode === mode
+                      ? 'btn btn--xs runtime-page__mode runtime-page__mode--active'
+                      : 'btn btn--xs runtime-page__mode'
+                  }
                   disabled={!snapshot || providerControls.isSaving}
                   key={mode}
                   onClick={() => void providerControls.changeMode(mode)}
-                  style={{ background: activeMode === mode ? 'var(--surface-2)' : 'transparent' }}
                   type="button"
                 >
                   {PROVIDER_MODE_LABELS[mode]}

@@ -6,8 +6,21 @@
   align-items: center;
 }
 
+.runtime-status__dot {
+  width: 14px;
+  height: 14px;
+}
+
+.runtime-status__model {
+  font-size: var(--fz-xl);
+}
+
 .runtime-status__facts {
   font-size: var(--fz-xs);
+}
+
+.runtime-status__params--open {
+  background: var(--surface-2);
 }
 
 .runtime-status__error {

@@ -1,0 +1,25 @@
+.launch-params__numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.launch-params__flag {
+  font-size: var(--fz-sm);
+}
+
+.launch-params__restart {
+  padding: 10px;
+  border-color: var(--warn);
+}
+
+.launch-params__restart-text {
+  flex: 1;
+  font-size: var(--fz-xs);
+}
+
+.launch-params__error {
+  padding: 10px;
+  border-color: var(--danger);
+  color: var(--danger);
+}

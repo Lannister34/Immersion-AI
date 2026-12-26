@@ -5,12 +5,6 @@
   overflow: hidden;
 }
 
-.char-card__link {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-}
-
 .char-card__picture {
   position: relative;
   aspect-ratio: 3 / 4;

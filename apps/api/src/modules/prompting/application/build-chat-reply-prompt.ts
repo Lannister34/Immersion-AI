@@ -1,19 +1,15 @@
 import type { ChatMessageRole, ChatSessionDto } from '@immersion/contracts/chats';
-import type { ContextBudgetStatus, TokenCountMethod } from '@immersion/contracts/generation';
-import type {
-  ContextTrimStrategy,
-  ResponseLanguage,
-  SamplerPresetSummary,
-  SettingsOverviewResponse,
-} from '@immersion/contracts/settings';
+import type { TokenCountMethod } from '@immersion/contracts/generation';
+import type { ResponseLanguage, SamplerPresetSummary, SettingsOverviewResponse } from '@immersion/contracts/settings';
 import {
   assembleBasePrompt,
   type BasePromptAssemblyResult,
   buildPromptInputSnapshot,
-  computePromptBudget,
-  type PromptBudget,
+  type ContextBudgetEstimate,
+  type ContextBudgetStatus,
   type PromptCharacterSnapshot,
-  trimTranscript,
+  type PromptPartKind,
+  planContextBudget,
 } from '@immersion/domain/prompting';
 
 import { countTokensHeuristic, type TokenCounter } from './token-counter.js';
@@ -27,13 +23,7 @@ export interface ChatReplyPromptMessage {
   role: ChatReplyPromptRole;
 }
 
-export interface ChatReplyPromptTokenEstimate {
-  finalTotal: number;
-  promptBudget: number;
-  replyReservation: number;
-  system: number;
-  transcriptAfterTrim: number;
-  transcriptBeforeTrim: number;
+export interface ChatReplyPromptTokenEstimate extends ContextBudgetEstimate {
   worldNotes: number;
 }
 
@@ -99,137 +89,6 @@ export function promptMessageTokenText(message: ChatReplyPromptMessage): string 
   return `${message.role}\n${message.content}`;
 }
 
-interface CountedPromptMessage {
-  message: ChatReplyPromptMessage;
-  tokens: number;
-}
-
-interface CountedPrompt {
-  system: CountedPromptMessage[];
-  transcript: CountedPromptMessage[];
-}
-
-function sumTokens(messages: CountedPromptMessage[]) {
-  return messages.reduce((total, counted) => total + counted.tokens, 0);
-}
-
-function toMessages(counted: CountedPromptMessage[]) {
-  return counted.map((entry) => entry.message);
-}
-
-type BudgetedTokenEstimate = Omit<ChatReplyPromptTokenEstimate, 'worldNotes'>;
-
-interface BudgetedTranscript {
-  budgetStatus: ContextBudgetStatus;
-  messages: ChatReplyPromptMessage[];
-  tokenEstimate: BudgetedTokenEstimate;
-  trimmedMessageCount: number;
-}
-
-function keepAll(
-  prompt: CountedPrompt,
-  budgetStatus: ContextBudgetStatus,
-  promptBudget: number,
-  replyReservation: number,
-): BudgetedTranscript {
-  const systemTokens = sumTokens(prompt.system);
-  const transcriptTokens = sumTokens(prompt.transcript);
-
-  return {
-    budgetStatus,
-    messages: toMessages([...prompt.system, ...prompt.transcript]),
-    tokenEstimate: {
-      finalTotal: systemTokens + transcriptTokens,
-      promptBudget,
-      replyReservation,
-      system: systemTokens,
-      transcriptAfterTrim: transcriptTokens,
-      transcriptBeforeTrim: transcriptTokens,
-    },
-    trimmedMessageCount: 0,
-  };
-}
-
-function keepFixedParts(
-  prompt: CountedPrompt,
-  budgetStatus: ContextBudgetStatus,
-  promptBudget: number,
-  replyReservation: number,
-  pinnedTailCount: number,
-): BudgetedTranscript {
-  const pinnedTail = prompt.transcript.slice(-pinnedTailCount);
-  const systemTokens = sumTokens(prompt.system);
-  const pinnedTokens = sumTokens(pinnedTail);
-
-  return {
-    budgetStatus,
-    messages: toMessages([...prompt.system, ...pinnedTail]),
-    tokenEstimate: {
-      finalTotal: systemTokens + pinnedTokens,
-      promptBudget,
-      replyReservation,
-      system: systemTokens,
-      transcriptAfterTrim: pinnedTokens,
-      transcriptBeforeTrim: sumTokens(prompt.transcript),
-    },
-    trimmedMessageCount: prompt.transcript.length - pinnedTail.length,
-  };
-}
-
-function trimTranscriptToContextBudget(
-  prompt: CountedPrompt,
-  budget: PromptBudget,
-  trimStrategy: ContextTrimStrategy,
-  pinnedTailCount: number,
-): BudgetedTranscript {
-  if (budget.kind === 'unbounded') {
-    return keepAll(prompt, 'unlimited', 0, 0);
-  }
-
-  if (budget.kind === 'reply-exceeds-context') {
-    return keepFixedParts(prompt, 'reply-exceeds-context', 0, budget.maxTokens, pinnedTailCount);
-  }
-
-  const { promptBudget, replyReservation } = budget;
-  const systemTokens = sumTokens(prompt.system);
-  const transcriptBeforeTrimTokens = sumTokens(prompt.transcript);
-  const fixedTokens = systemTokens + sumTokens(prompt.transcript.slice(-pinnedTailCount));
-
-  if (fixedTokens > promptBudget) {
-    return keepFixedParts(prompt, 'system-exceeds-budget', promptBudget, replyReservation, pinnedTailCount);
-  }
-
-  if (systemTokens + transcriptBeforeTrimTokens <= promptBudget) {
-    return keepAll(prompt, 'fits', promptBudget, replyReservation);
-  }
-
-  const transcriptBudget = Math.max(1, promptBudget - systemTokens);
-  const keptIndexes = new Set(
-    trimTranscript(
-      prompt.transcript.map((counted) => counted.tokens),
-      transcriptBudget,
-      { pinnedTailCount, strategy: trimStrategy },
-    ),
-  );
-  const trimmedTranscript = prompt.transcript.filter((_, index) => keptIndexes.has(index));
-  const transcriptAfterTrimTokens = sumTokens(trimmedTranscript);
-  const trimmedMessageCount = prompt.transcript.length - trimmedTranscript.length;
-
-  return {
-    budgetStatus: trimmedMessageCount > 0 ? 'trimmed' : 'fits',
-    messages: toMessages([...prompt.system, ...trimmedTranscript]),
-    tokenEstimate: {
-      finalTotal: systemTokens + transcriptAfterTrimTokens,
-      promptBudget,
-      replyReservation,
-      system: systemTokens,
-      transcriptAfterTrim: transcriptAfterTrimTokens,
-      transcriptBeforeTrim: transcriptBeforeTrimTokens,
-    },
-    trimmedMessageCount,
-  };
-}
-
 function resolveDefaultSystemPromptTemplate(
   shouldUseContextualPromptSettings: boolean,
   character: PromptCharacterSnapshot | null,
@@ -241,10 +100,15 @@ function resolveDefaultSystemPromptTemplate(
   return character !== null ? CHARACTER_SYSTEM_PROMPT_TEMPLATE : DEFAULT_SYSTEM_PROMPT_TEMPLATE;
 }
 
+interface ChatReplyPromptPart {
+  kind: PromptPartKind;
+  message: ChatReplyPromptMessage;
+  messageId: string | null;
+}
+
 interface UntrimmedChatReplyPrompt {
   basePrompt: BasePromptAssemblyResult;
-  messageIds: ReadonlyMap<ChatReplyPromptMessage, string>;
-  messages: ChatReplyPromptMessage[];
+  parts: ChatReplyPromptPart[];
   systemMessageIncluded: boolean;
   systemPromptText: string | null;
   worldNotesSection: string | null;
@@ -288,17 +152,17 @@ function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): Untrim
           input.session.generationSettings.additionalInstructions,
         ]
   ).filter((section): section is string => section !== null && section.trim().length > 0);
-  const messages: ChatReplyPromptMessage[] = [];
-  const messageIds = new Map<ChatReplyPromptMessage, string>();
+  const parts: ChatReplyPromptPart[] = [];
   const systemPromptText = systemSections.length > 0 ? systemSections.join('\n\n') : null;
   const worldNotesSection = buildWorldNotesSection(input.session.worldNotes);
   const systemContent = [systemPromptText, worldNotesSection].filter((part): part is string => part !== null);
   const systemMessageIncluded = systemContent.length > 0;
 
   if (systemMessageIncluded) {
-    messages.push({
-      role: 'system',
-      content: systemContent.join('\n\n'),
+    parts.push({
+      kind: 'system',
+      message: { role: 'system', content: systemContent.join('\n\n') },
+      messageId: null,
     });
   }
 
@@ -309,29 +173,32 @@ function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): Untrim
       continue;
     }
 
-    const promptMessage: ChatReplyPromptMessage = {
-      role: message.role,
-      content: message.content,
-      ...(images.length > 0 ? { images } : {}),
-    };
-    messages.push(promptMessage);
-    messageIds.set(promptMessage, message.id);
+    parts.push({
+      kind: 'transcript',
+      message: {
+        role: message.role,
+        content: message.content,
+        ...(images.length > 0 ? { images } : {}),
+      },
+      messageId: message.id,
+    });
   }
 
   const trailingUserInstruction = input.trailingUserInstruction?.trim();
 
   if (trailingUserInstruction) {
-    messages.push({
-      role: 'user',
-      content: trailingUserInstruction,
+    parts.push({
+      kind: 'instruction',
+      message: { role: 'user', content: trailingUserInstruction },
+      messageId: null,
     });
   }
 
-  return { basePrompt, messageIds, messages, systemMessageIncluded, systemPromptText, worldNotesSection };
+  return { basePrompt, parts, systemMessageIncluded, systemPromptText, worldNotesSection };
 }
 
 function untrimmedTokenTexts(untrimmed: UntrimmedChatReplyPrompt): string[] {
-  const texts = untrimmed.messages.map(promptMessageTokenText);
+  const texts = untrimmed.parts.map((part) => promptMessageTokenText(part.message));
 
   return untrimmed.worldNotesSection === null ? texts : [...texts, untrimmed.worldNotesSection];
 }
@@ -343,49 +210,35 @@ function toBudgetedBundle(
   tokenCountMethod: TokenCountMethod,
 ): ChatReplyPromptBundle {
   const fallbackCounts = countTokensHeuristic(untrimmedTokenTexts(untrimmed)).counts;
-  const countedMessages = untrimmed.messages.map((message, index) => ({
-    message,
-    tokens: counts[index] ?? fallbackCounts[index] ?? 1,
-  }));
-  const transcriptStart = untrimmed.systemMessageIncluded ? 1 : 0;
-  const countedPrompt: CountedPrompt = {
-    system: countedMessages.slice(0, transcriptStart),
-    transcript: countedMessages.slice(transcriptStart),
-  };
-  const pinnedTailCount = input.trailingUserInstruction?.trim() ? 2 : 1;
-  const budget = computePromptBudget({
-    maxContextLength: input.samplerPreset.maxContextLength,
-    maxTokens: input.samplerPreset.maxTokens,
-    serverContextSize: input.serverContextSize ?? null,
-  });
-  const budgetedPrompt = trimTranscriptToContextBudget(
-    countedPrompt,
-    budget,
-    input.samplerPreset.contextTrimStrategy,
-    pinnedTailCount,
+  const plan = planContextBudget(
+    untrimmed.parts.map(({ kind }, index) => ({ kind, tokens: counts[index] ?? fallbackCounts[index] ?? 1 })),
+    {
+      contextTrimStrategy: input.samplerPreset.contextTrimStrategy,
+      maxContextLength: input.samplerPreset.maxContextLength,
+      maxTokens: input.samplerPreset.maxTokens,
+      serverContextSize: input.serverContextSize ?? null,
+    },
   );
-  const keptMessages = new Set(budgetedPrompt.messages);
-  const trimmedMessageIds = untrimmed.messages.flatMap((message) => {
-    const id = untrimmed.messageIds.get(message);
-    return id !== undefined && !keptMessages.has(message) ? [id] : [];
-  });
-  const worldNotesIndex = untrimmed.messages.length;
+  const keptIndexes = new Set(plan.keptIndexes);
+  const keptParts = untrimmed.parts.filter((_, index) => keptIndexes.has(index));
+  const trimmedParts = untrimmed.parts.filter((_, index) => !keptIndexes.has(index));
+  const worldNotesIndex = untrimmed.parts.length;
   const worldNotesTokens =
     untrimmed.worldNotesSection === null ? 0 : (counts[worldNotesIndex] ?? fallbackCounts[worldNotesIndex] ?? 1);
 
   return {
     diagnostics: {
-      budgetStatus: budgetedPrompt.budgetStatus,
+      budgetStatus: plan.status,
       promptSource: untrimmed.basePrompt.source,
       renderer: untrimmed.basePrompt.diagnostics,
       systemMessageIncluded: untrimmed.systemMessageIncluded,
       systemPromptText: untrimmed.systemPromptText,
       tokenCountMethod,
-      tokenEstimate: { ...budgetedPrompt.tokenEstimate, worldNotes: worldNotesTokens },
-      trimmedMessageCount: budgetedPrompt.trimmedMessageCount,
-      trimmedMessageIds,
+      tokenEstimate: { ...plan.estimate, worldNotes: worldNotesTokens },
+      trimmedMessageCount: trimmedParts.length,
+      trimmedMessageIds: trimmedParts.flatMap(({ messageId }) => messageId ?? []),
     },
-    messages: budgetedPrompt.messages,
+    messages: keptParts.map((part) => part.message),
   };
 }
 

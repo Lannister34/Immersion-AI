@@ -6,6 +6,22 @@
   margin: 0 auto;
 }
 
+.editor-columns__panel {
+  padding: 12px;
+}
+
+.editor-columns__panel-title {
+  margin-bottom: 8px;
+}
+
+.editor-columns__avatar-prompt {
+  margin-top: 10px;
+}
+
+.editor-columns__prompt-text {
+  font-size: var(--fz-2xs);
+}
+
 @media (max-width: 767px) {
   .editor-columns {
     grid-template-columns: minmax(0, 1fr);

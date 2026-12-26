@@ -45,9 +45,9 @@ const SCENARIO_SKELETON_CARD_COUNT = 3;
 
 function ScenariosListSkeleton() {
   return (
-    <div style={{ display: 'grid', gap: 10 }}>
+    <div className="card-stack">
       {Array.from({ length: SCENARIO_SKELETON_CARD_COUNT }, (_, index) => (
-        <div className="card" key={index} style={{ height: 110, background: 'var(--surface)' }} />
+        <div className="card scenario-row-skeleton" key={index} />
       ))}
     </div>
   );

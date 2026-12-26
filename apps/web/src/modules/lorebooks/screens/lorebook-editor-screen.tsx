@@ -310,10 +310,9 @@ export function LorebookEditorScreen({ lorebookId }: LorebookEditorScreenProps) 
             </div>
           ) : (
             <form
-              className="col gap-12"
+              className="col gap-12 editor-form editor-form--wide"
               id="lorebook-editor-form"
               onSubmit={handleSubmit}
-              style={{ maxWidth: 1100, margin: '0 auto' }}
             >
               <DraftRestoredNotice
                 busy={saveMutation.isPending || deleteMutation.isPending}
@@ -321,8 +320,8 @@ export function LorebookEditorScreen({ lorebookId }: LorebookEditorScreenProps) 
                 onDiscard={discardDraft}
                 onDismiss={editorDraft.dismissNotice}
               />
-              <div className="row gap-12" style={{ alignItems: 'flex-start' }}>
-                <div style={{ flex: 1 }}>
+              <div className="row gap-12 lorebook-editor__naming">
+                <div className="lorebook-editor__field">
                   <Field id="lorebook-name" label="Название" required>
                     <input
                       autoComplete="off"
@@ -336,7 +335,7 @@ export function LorebookEditorScreen({ lorebookId }: LorebookEditorScreenProps) 
                     />
                   </Field>
                 </div>
-                <div style={{ flex: 1 }}>
+                <div className="lorebook-editor__field">
                   <Field id="lorebook-tags" label="Теги" hint="Через запятую.">
                     <input
                       autoComplete="off"
@@ -362,13 +361,12 @@ export function LorebookEditorScreen({ lorebookId }: LorebookEditorScreenProps) 
                 <div className="row gap-8">
                   <input
                     autoComplete="off"
-                    className="input"
+                    className="input input--with-button"
                     disabled={saveMutation.isPending || generateEntriesMutation.isPending}
                     id="lorebook-draft-concept"
                     maxLength={2000}
                     onChange={(event) => setDraftConcept(event.currentTarget.value)}
                     placeholder="Например: портовый город на краю штормового моря"
-                    style={{ flex: 1 }}
                     value={draftConcept}
                   />
                   <button
@@ -393,20 +391,18 @@ export function LorebookEditorScreen({ lorebookId }: LorebookEditorScreenProps) 
                   </button>
                 </div>
               </Field>
-              {generateEntriesError ? (
-                <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)' }}>{generateEntriesError}</div>
-              ) : null}
+              {generateEntriesError ? <div className="error-line">{generateEntriesError}</div> : null}
 
-              <div className="between" style={{ marginTop: 8 }}>
-                <strong style={{ fontSize: 'var(--fz-md)' }}>Записи</strong>
+              <div className="between mt-8">
+                <strong>Записи</strong>
                 <button className="btn btn--xs" onClick={addEntry} type="button">
                   <PlusIcon size={12} /> Добавить запись
                 </button>
               </div>
 
               {form.entries.length === 0 ? (
-                <div className="card" style={{ padding: 18, textAlign: 'center' }}>
-                  <p className="muted" style={{ fontSize: 'var(--fz-sm)' }}>
+                <div className="card lorebook-editor__empty">
+                  <p className="note note--large">
                     Записей пока нет. Каждая запись срабатывает, когда в контексте встречается одно из её ключевых слов.
                   </p>
                 </div>

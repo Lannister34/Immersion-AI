@@ -1,3 +1,15 @@
+.sampler-card__preset {
+  outline: none;
+}
+
+.sampler-card__preset--selected {
+  outline: 1px solid var(--accent);
+}
+
+.sampler-card__preset--draft {
+  outline: 1px dashed var(--accent);
+}
+
 .sampler-card__naming {
   display: grid;
   grid-template-columns: 2fr 1fr;
@@ -8,6 +20,14 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 10px;
+}
+
+.sampler-card__reply-limit {
+  max-width: 260px;
+}
+
+.sampler-card__footer {
+  justify-content: space-between;
 }
 
 @media (max-width: 767px) {

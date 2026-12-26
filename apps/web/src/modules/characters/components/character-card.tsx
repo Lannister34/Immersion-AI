@@ -19,7 +19,7 @@ export function CharacterCard({ character }: CharacterCardProps) {
     <div className="card card-hover char-card">
       <Link
         aria-label={`Открыть карточку: ${character.name}`}
-        className="char-card__link"
+        className="cover-link"
         params={{ characterId: character.id }}
         to="/characters/$characterId"
       />

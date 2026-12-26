@@ -3,6 +3,18 @@
   border-bottom: 1px solid var(--hairline);
 }
 
+.runtime-models__row--active {
+  background: var(--accent-soft);
+}
+
+.runtime-models__action {
+  text-align: right;
+}
+
+.runtime-models__empty {
+  padding: 20px;
+}
+
 @media (max-width: 767px) {
   .runtime-models__head {
     flex-wrap: wrap;

@@ -117,7 +117,7 @@ export function ModelTab({
             Предустановка
           </label>
           {hasOverrides ? <MarkDot title="Есть значения, изменённые в этом чате" /> : null}
-          <span className="model-tab__preset-spacer" />
+          <span className="spacer" />
           {hasOverrides ? (
             <button className="btn btn--xs btn--ghost-bordered" onClick={form.resetModelOverrides} type="button">
               Сбросить изменения
