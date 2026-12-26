@@ -6,7 +6,7 @@ import { NEW_IMAGE_FILE_EXTENSION } from '../../../platform/images/image-file-ex
 import type { CharacterAvatarStore } from './character-avatar-store.js';
 import type { CharacterCardStore } from './character-card-store.js';
 import { CharacterNotFoundError, InvalidAvatarImageError } from './character-errors.js';
-import { findCharacter } from './find-character.js';
+import { getCharacter } from './get-character.js';
 
 const AVATAR_REFUSAL_MESSAGES: ImageUploadRefusalMessages = {
   empty: 'Файл аватара пуст.',
@@ -15,7 +15,7 @@ const AVATAR_REFUSAL_MESSAGES: ImageUploadRefusalMessages = {
 
 export interface UploadCharacterAvatarDependencies {
   readonly characterAvatars: Pick<CharacterAvatarStore, 'versionOf' | 'write'>;
-  readonly characterCards: Pick<CharacterCardStore, 'findSummary' | 'read'>;
+  readonly characterCards: Pick<CharacterCardStore, 'read'>;
 }
 
 export async function uploadCharacterAvatar(
@@ -23,8 +23,8 @@ export async function uploadCharacterAvatar(
   command: UploadCharacterAvatarCommand,
   { characterAvatars, characterCards }: UploadCharacterAvatarDependencies,
 ): Promise<CharacterDetailDto> {
-  const summary = await characterCards.findSummary(characterId);
-  if (!summary) {
+  const card = await characterCards.read(characterId);
+  if (!card) {
     throw new CharacterNotFoundError(characterId);
   }
 
@@ -33,11 +33,7 @@ export async function uploadCharacterAvatar(
     throw new InvalidAvatarImageError(image.message);
   }
 
-  await characterAvatars.write(summary.id, image.bytes, NEW_IMAGE_FILE_EXTENSION[image.mimeType]);
+  await characterAvatars.write(card.id, image.bytes, NEW_IMAGE_FILE_EXTENSION[image.mimeType]);
 
-  const detail = await findCharacter(summary.id, { characterAvatars, characterCards });
-  if (!detail) {
-    throw new CharacterNotFoundError(characterId);
-  }
-  return detail;
+  return getCharacter(card.id, { characterAvatars, characterCards });
 }

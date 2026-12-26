@@ -1,141 +1,96 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import { isPlainFileName } from '@immersion/contracts/file-names';
 
-import { hasErrnoCode } from '../../../platform/errno.js';
+import type { Clock } from '../../../platform/clock/clock.js';
+import type { KeyedSerialQueue } from '../../../platform/concurrency/keyed-serial-queue.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
-import { writeJsonFileAtomically } from '../../../platform/storage/atomic-file.js';
-import { resolveContainedFilePath } from '../../../platform/storage/contained-path.js';
-import { claimFileName } from '../../../platform/storage/exclusive-file.js';
-import { fileBaseNameFrom } from '../../../platform/storage/file-base-name.js';
-import { fileNameCandidates } from '../../../platform/storage/file-name-candidates.js';
-import { jsonFileText } from '../../../platform/storage/json-file-text.js';
-import { createListedFileNameFilter } from '../../../platform/storage/listed-file-name-filter.js';
-import type { CharacterCardStore, CharacterCardSummary } from '../application/character-card-store.js';
+import { createJsonFileCollection, type StoredDocumentRead } from '../../../platform/storage/json-file-collection.js';
+import type { CharacterCardStore, CharacterRecord } from '../application/character-card-store.js';
+import { CharacterUnreadableError } from '../application/character-errors.js';
 import {
   avatarFileNamesOf,
   baseNameOf,
   CARD_FILE_EXTENSION,
   isAvatarFileName,
   isCardFileName,
+  isPngFileName,
 } from './character-file-names.js';
-import { migrateLegacyPngCharacterCards } from './legacy-png-card-migration.js';
-import {
-  type StoredCharacter,
-  storedCreatedAtOf,
-  toCharacterCardSummary,
-  toCharacterRecord,
-  toStoredCharacter,
-} from './stored-character.js';
+import { createLegacyPngCardMigration } from './legacy-png-card-migration.js';
+import { toCharacterFields, toCharacterRecord, toStoredCharacter } from './stored-character.js';
+import { type StoredCharacter, StoredCharacterSchema } from './stored-character-schema.js';
 
 export interface FileCharacterCardStoreOptions {
+  readonly clock: Clock;
   readonly directory: string;
   readonly logger: LogPort;
+  readonly writeQueue: KeyedSerialQueue<string>;
 }
 
-async function readStoredCharacter(filePath: string): Promise<StoredCharacter | null> {
-  try {
-    return JSON.parse(await fs.readFile(filePath, 'utf8')) as StoredCharacter;
-  } catch {
-    return null;
-  }
+function recordFrom(id: string, result: StoredDocumentRead<StoredCharacter>): CharacterRecord | null {
+  if (result.kind === 'damaged') throw new CharacterUnreadableError(id);
+  return result.kind === 'found' ? toCharacterRecord(result.document) : null;
 }
 
-export function createFileCharacterCardStore({ directory, logger }: FileCharacterCardStoreOptions): CharacterCardStore {
-  const isListed = createListedFileNameFilter({ directory, logger });
+export function createFileCharacterCardStore({
+  clock,
+  directory,
+  logger,
+  writeQueue,
+}: FileCharacterCardStoreOptions): CharacterCardStore {
+  const cards = createJsonFileCollection({
+    clock,
+    directory,
+    fallbackBaseName: 'character',
+    logger,
+    reservedSiblings: avatarFileNamesOf,
+    storedSchema: StoredCharacterSchema,
+    writeQueue,
+  });
+  const migration = createLegacyPngCardMigration({ directory, logger });
 
-  async function list(): Promise<CharacterCardSummary[]> {
-    let entries: string[];
-    try {
-      entries = await fs.readdir(directory);
-    } catch (error) {
-      if (hasErrnoCode(error, 'ENOENT')) {
-        return [];
-      }
-      throw error;
+  async function cardIdOfImage(imageId: string): Promise<string | null> {
+    const base = baseNameOf(imageId);
+    const cardId = `${base}${CARD_FILE_EXTENSION}`;
+    if (!isPlainFileName(imageId) || !isPlainFileName(cardId)) return null;
+
+    if (!(await cards.has(cardId))) {
+      await migration.migrateOne(isPngFileName(imageId) ? imageId : `${base}.png`);
     }
-
-    const migrated = await migrateLegacyPngCharacterCards(directory, entries, isListed, logger);
-    const summaries: CharacterCardSummary[] = [];
-
-    for (const entry of [...entries, ...migrated]) {
-      if (!isCardFileName(entry) || !isListed(entry)) continue;
-
-      const filePath = path.join(directory, entry);
-      let stats: Awaited<ReturnType<typeof fs.stat>>;
-      try {
-        stats = await fs.stat(filePath);
-      } catch {
-        continue;
-      }
-      if (!stats.isFile()) continue;
-
-      const stored = await readStoredCharacter(filePath);
-      summaries.push(toCharacterCardSummary(entry, stored, stats.mtime.toISOString()));
-    }
-
-    return summaries.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+    return cardId;
   }
 
-  async function findSummary(id: string): Promise<CharacterCardSummary | null> {
-    const summaries = await list();
-    const direct = summaries.find((summary) => summary.id === id);
-    if (direct) return direct;
-    if (!isAvatarFileName(id)) return null;
-
-    const migratedId = `${baseNameOf(id)}${CARD_FILE_EXTENSION}`;
-    return summaries.find((summary) => summary.id === migratedId) ?? null;
+  async function cardIdOf(id: string): Promise<string | null> {
+    if (isCardFileName(id)) return id;
+    return isAvatarFileName(id) ? cardIdOfImage(id) : null;
   }
 
   return {
-    list,
-    findSummary,
+    async list() {
+      await migration.migrateAll();
+      return (await cards.list()).map(toCharacterRecord);
+    },
+
+    async resolveId(id) {
+      const cardId = await cardIdOf(id);
+      return cardId !== null && (await cards.has(cardId)) ? cardId : null;
+    },
 
     async read(id) {
-      const summary = await findSummary(id);
-      if (!summary) return null;
-
-      const filePath = path.join(directory, summary.id);
-      let stats: Awaited<ReturnType<typeof fs.stat>>;
-      try {
-        stats = await fs.stat(filePath);
-      } catch {
-        return null;
-      }
-
-      const stored = await readStoredCharacter(filePath);
-      return stored ? toCharacterRecord(summary.id, stored, stats.mtime.toISOString()) : null;
+      const cardId = await cardIdOf(id);
+      return cardId === null ? null : recordFrom(cardId, await cards.read(cardId));
     },
 
-    async create(fields, savedAt) {
-      const base = fileBaseNameFrom(fields.name, 'character');
-      const id = await claimFileName({
-        candidates: fileNameCandidates(base, CARD_FILE_EXTENSION),
-        content: jsonFileText(toStoredCharacter(fields, savedAt, savedAt)),
-        directory,
-        logger,
-        reservedSiblings: avatarFileNamesOf,
-      });
-      return { ...fields, createdAt: savedAt, id, updatedAt: savedAt };
+    create: async (fields) => toCharacterRecord(await cards.create(fields.name, toStoredCharacter(fields))),
+
+    async update(id, change) {
+      const cardId = await cardIdOf(id);
+      if (cardId === null) return null;
+
+      const result = await cards.update(cardId, (stored) =>
+        toStoredCharacter(change(toCharacterFields(cardId, stored))),
+      );
+      return recordFrom(cardId, result);
     },
 
-    async replace(id, fields, savedAt) {
-      await fs.mkdir(directory, { recursive: true });
-      const filePath = resolveContainedFilePath(directory, id);
-
-      const createdAt = storedCreatedAtOf(await readStoredCharacter(filePath)) ?? savedAt;
-      await writeJsonFileAtomically(filePath, toStoredCharacter(fields, createdAt, savedAt));
-
-      return { ...fields, createdAt, id, updatedAt: savedAt };
-    },
-
-    async delete(id) {
-      try {
-        await fs.unlink(resolveContainedFilePath(directory, id));
-      } catch (error) {
-        if (hasErrnoCode(error, 'ENOENT')) return false;
-        throw error;
-      }
-      return true;
-    },
+    delete: (id) => cards.delete(id),
   };
 }

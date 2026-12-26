@@ -5,6 +5,13 @@ export class CharacterNotFoundError extends Error {
   }
 }
 
+export class CharacterUnreadableError extends Error {
+  constructor(characterId: string) {
+    super(`Character ${characterId} is stored in a form that cannot be read, so it is not overwritten.`);
+    this.name = 'CharacterUnreadableError';
+  }
+}
+
 export class CharacterAvatarNotFoundError extends Error {
   constructor(characterId: string) {
     super(`Character has no avatar: ${characterId}`);

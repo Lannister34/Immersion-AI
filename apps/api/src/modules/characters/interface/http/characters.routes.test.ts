@@ -7,9 +7,12 @@ import {
   CharacterListResponseSchema,
   characterAvatarUrl,
 } from '@immersion/contracts/characters';
+import { CreateChatResponseSchema } from '@immersion/contracts/chats';
+import { ApiProblemSchema } from '@immersion/contracts/problems';
 import { describe, expect, it } from 'vitest';
 
 import { buildCharacterCardPng } from '../../../../test-support/character-card-png.js';
+import { buildPng } from '../../../../test-support/png-image.js';
 import { useTestApi } from '../../../../test-support/use-test-api.js';
 
 const EMOJI = '\u{1F409}';
@@ -258,27 +261,40 @@ describe('character routes: cards and avatars', () => {
     return (await fs.readdir(charactersDirectory())).sort();
   }
 
-  it('a card that is not JSON is listed under its file name and answers 404, while its avatar is served and deleted', async () => {
-    await writeStoredFile('Сломанный.json', '{');
-    await writeStoredFile('Сломанный.webp', 'image');
+  it.each([
+    ['cut-off JSON', '{ "name": "Ирис", "tags": ['],
+    ['JSON null', 'null'],
+    ['a bare JSON string', '"Ирис"'],
+    ['a top-level list', '[{ "name": "Ирис" }]'],
+    ['text that is not UTF-8', Buffer.from('7b226e616d65223a22c8f0e8f1227d', 'hex')],
+  ])('a card holding %s is not listed and answers a logged 500 to a read, a save and an upload', async (_case, content) => {
+    await writeStoredFile('Ирис.json', content);
+    const upload = { contentBase64: buildPng().toString('base64'), mimeType: 'image/png' };
 
     const list = await api().app.inject({ method: 'GET', url: '/api/characters' });
-    const [listed] = CharacterListResponseSchema.parse(list.json()).items;
-    expect(listed).toMatchObject({ id: 'Сломанный.json', name: 'Сломанный' });
-    expect(listed?.avatarUrl).toMatch(
-      new RegExp(`^/api/characters/${encodeURIComponent('Сломанный.json')}/avatar\\?v=\\d+$`, 'u'),
-    );
+    expect(CharacterListResponseSchema.parse(list.json()).items).toEqual([]);
 
-    const detail = await api().app.inject({ method: 'GET', url: characterUrl('Сломанный.json') });
-    expect(detail.statusCode).toBe(404);
-    const saved = await api().app.inject({
-      method: 'PUT',
-      url: characterUrl('Сломанный.json'),
-      payload: { name: 'Замена' },
-    });
-    expect(saved.statusCode).toBe(404);
+    const refused = [
+      await api().app.inject({ method: 'GET', url: characterUrl('Ирис.json') }),
+      await api().app.inject({ method: 'PUT', url: characterUrl('Ирис.json'), payload: { name: 'Замена' } }),
+      await api().app.inject({ method: 'PUT', url: `${characterUrl('Ирис.json')}/avatar`, payload: upload }),
+    ];
 
+    for (const response of refused) {
+      expect(response.statusCode).toBe(500);
+      expect(ApiProblemSchema.parse(response.json()).code).toBe('character_unreadable');
+    }
+    const errors = api().logs.lines.filter((line) => line.level === 'error');
+    expect(errors.map((line) => line.code)).toEqual(refused.map(() => 'character_unreadable'));
+    expect(await storedFileNames()).toEqual(['Ирис.json']);
+    expect(await fs.readFile(path.join(charactersDirectory(), 'Ирис.json'))).toEqual(Buffer.from(content));
+  });
+
+  it('the avatar of a damaged card is served and deleted, and the card is then deleted', async () => {
+    await writeStoredFile('Сломанный.json', '{');
+    await writeStoredFile('Сломанный.webp', 'image');
     const avatarUrl = `${characterUrl('Сломанный.json')}/avatar`;
+
     const avatar = await api().app.inject({ method: 'GET', url: avatarUrl });
     expect(avatar.statusCode).toBe(200);
     expect(avatar.body).toBe('image');
@@ -287,7 +303,34 @@ describe('character routes: cards and avatars', () => {
       code: 'avatar_not_found',
     });
     expect(await storedFileNames()).toEqual(['Сломанный.json']);
+
+    expect((await api().app.inject({ method: 'DELETE', url: characterUrl('Сломанный.json') })).statusCode).toBe(204);
+    expect(await storedFileNames()).toEqual([]);
   });
+
+  it.runIf(process.platform === 'win32')(
+    'an id that differs from the file name only in letter case opens, saves and deletes the card',
+    async () => {
+      await writeStoredFile('Ирис.json', JSON.stringify({ name: 'Ирис' }));
+
+      const read = await api().app.inject({ method: 'GET', url: characterUrl('ирис.JSON') });
+      expect(CharacterDetailResponseSchema.parse(read.json()).character).toMatchObject({
+        id: 'ирис.JSON',
+        name: 'Ирис',
+      });
+      const saved = await api().app.inject({
+        method: 'PUT',
+        url: characterUrl('ирис.JSON'),
+        payload: { name: 'Ирис II' },
+      });
+      expect(saved.statusCode).toBe(200);
+      const list = await api().app.inject({ method: 'GET', url: '/api/characters' });
+      expect(CharacterListResponseSchema.parse(list.json()).items).toHaveLength(1);
+
+      expect((await api().app.inject({ method: 'DELETE', url: characterUrl('ирис.JSON') })).statusCode).toBe(204);
+      expect(await storedFileNames()).toEqual([]);
+    },
+  );
 
   it('a save answers with the submitted fields and the avatar the card already has', async () => {
     await writeStoredFile('Ирис.json', JSON.stringify({ createdAt: '2026-11-01T10:00:00.000Z', name: 'Ирис' }));
@@ -319,6 +362,68 @@ describe('character routes: cards and avatars', () => {
     expect((await api().app.inject({ method: 'DELETE', url: characterUrl('Ирис.json') })).statusCode).toBe(204);
     expect((await api().app.inject({ method: 'DELETE', url: characterUrl('Чужая.json') })).statusCode).toBe(404);
     expect(await storedFileNames()).toEqual(['Чужая.webp']);
+  });
+});
+
+describe('character routes: cards of chats', () => {
+  const api = useTestApi();
+
+  async function writeCard(content: string): Promise<void> {
+    await fs.mkdir(path.join(api().dataRoot, 'characters'), { recursive: true });
+    await fs.writeFile(path.join(api().dataRoot, 'characters', 'Ирис.json'), content);
+  }
+
+  const startChat = (characterId: string) =>
+    api().app.inject({ method: 'POST', url: '/api/chats', payload: { characterId } });
+
+  async function startedChatId(): Promise<string> {
+    return CreateChatResponseSchema.parse((await startChat('Ирис.json')).json()).chat.id;
+  }
+
+  const previewPrompt = (chatId: string) =>
+    api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-preview',
+      payload: { chatId, draftUserMessage: 'Привет' },
+    });
+
+  it('a chat cannot be started from a damaged card, which answers 404 like a deleted one', async () => {
+    await writeCard('{ "name": "Ирис"');
+
+    const refused = await startChat('Ирис.json');
+
+    expect(refused.statusCode).toBe(404);
+    expect(ApiProblemSchema.parse(refused.json()).code).toBe('character_not_found');
+  });
+
+  it('a chat whose card was damaged later still gets its prompt, without the card', async () => {
+    await writeCard(JSON.stringify({ description: 'Ведьма с болот.', name: 'Ирис' }));
+    const chatId = await startedChatId();
+    expect((await previewPrompt(chatId)).body).toContain('Ведьма с болот.');
+
+    await writeCard('null');
+    const preview = await previewPrompt(chatId);
+
+    expect(preview.statusCode).toBe(200);
+    expect(preview.body).not.toContain('Ведьма с болот.');
+  });
+
+  it.each([
+    'Ирис.png',
+    'Ирис.jpg',
+    'Ирис.jpeg',
+    'Ирис.webp',
+  ])('a chat stored with the image id %s from before the JSON cards gets the card into its prompt', async (imageId) => {
+    await writeCard(JSON.stringify({ description: 'Ведьма с болот.', name: 'Ирис' }));
+    const chatId = await startedChatId();
+    const chatPath = path.join(api().dataRoot, 'chats', '_no_character_', `${chatId}.jsonl`);
+    const stored = await fs.readFile(chatPath, 'utf8');
+    expect(stored).toContain('"Ирис.json"');
+    await fs.writeFile(chatPath, stored.replaceAll('"Ирис.json"', JSON.stringify(imageId)), 'utf8');
+
+    const session = await api().app.inject({ method: 'GET', url: `/api/chats/${chatId}` });
+    expect(session.json()).toMatchObject({ characterId: imageId });
+    expect((await previewPrompt(chatId)).body).toContain('Ведьма с болот.');
   });
 });
 

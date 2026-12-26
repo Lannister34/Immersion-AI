@@ -4,20 +4,20 @@ import { CharacterNotFoundError } from './character-errors.js';
 
 export interface DeleteCharacterDependencies {
   readonly characterAvatars: Pick<CharacterAvatarStore, 'delete'>;
-  readonly characterCards: Pick<CharacterCardStore, 'delete' | 'findSummary'>;
+  readonly characterCards: Pick<CharacterCardStore, 'delete' | 'resolveId'>;
 }
 
 export async function deleteCharacter(
   id: string,
   { characterAvatars, characterCards }: DeleteCharacterDependencies,
 ): Promise<void> {
-  const summary = await characterCards.findSummary(id);
-  if (!summary) {
+  const cardId = await characterCards.resolveId(id);
+  if (cardId === null) {
     throw new CharacterNotFoundError(id);
   }
 
-  await characterAvatars.delete(summary.id);
-  const removed = await characterCards.delete(summary.id);
+  await characterAvatars.delete(cardId);
+  const removed = await characterCards.delete(cardId);
   if (!removed) {
     throw new CharacterNotFoundError(id);
   }

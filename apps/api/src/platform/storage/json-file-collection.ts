@@ -40,10 +40,12 @@ export interface JsonFileCollectionOptions<T> {
   readonly clock: Clock;
   readonly logger: LogPort;
   readonly writeQueue: KeyedSerialQueue<string>;
+  readonly reservedSiblings?: (fileName: string) => readonly string[];
 }
 
 export interface JsonFileCollection<T> {
   list(): Promise<StoredDocument<T>[]>;
+  has(id: string): Promise<boolean>;
   read(id: string): Promise<StoredDocumentRead<T>>;
   create(name: string, fields: FileContent): Promise<StoredDocument<T>>;
   update(id: string, change: (current: T) => FileContent): Promise<StoredDocumentRead<T>>;
@@ -68,6 +70,7 @@ export function createJsonFileCollection<T>({
   directory,
   fallbackBaseName,
   logger,
+  reservedSiblings = () => [],
   storedSchema,
   writeQueue,
 }: JsonFileCollectionOptions<T>): JsonFileCollection<T> {
@@ -144,6 +147,17 @@ export function createJsonFileCollection<T>({
       return documents.sort(newestFirst);
     },
 
+    async has(id) {
+      if (!isOwnId(id)) return false;
+
+      try {
+        return (await fs.stat(resolveContainedFilePath(directory, id))).isFile();
+      } catch (error) {
+        if (hasErrnoCode(error, 'ENOENT')) return false;
+        throw error;
+      }
+    },
+
     async read(id) {
       if (!isOwnId(id)) return { kind: 'missing' };
 
@@ -161,6 +175,7 @@ export function createJsonFileCollection<T>({
         content: jsonFileText(content),
         directory,
         logger,
+        reservedSiblings,
       });
       return documentOf(id, content, stored, savedAt);
     },
