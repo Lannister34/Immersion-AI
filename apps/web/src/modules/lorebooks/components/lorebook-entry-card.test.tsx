@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { offeredVariables } from '../../../test-support/offered-variables';
+import { newEditorEntry } from '../forms/editor-entry';
 import { LorebookEntryCard } from './lorebook-entry-card';
 
 describe('LorebookEntryCard', () => {
@@ -9,7 +10,7 @@ describe('LorebookEntryCard', () => {
     const { container } = render(
       <LorebookEntryCard
         busy={false}
-        entry={{ content: '{{user}} ждёт {{char}}.', enabled: true, keysText: 'маяк', priority: 0 }}
+        entry={newEditorEntry('{{user}} ждёт {{char}}.', ['маяк'])}
         index={0}
         onChange={vi.fn()}
         onRemove={vi.fn()}
