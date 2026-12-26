@@ -14,6 +14,7 @@ import { createDeferred } from '../../../test-support/deferred.js';
 import { waitForSettledGenerationJob } from '../../../test-support/generation-jobs.js';
 import { InMemoryChatSessions } from '../../../test-support/in-memory-chat-sessions.js';
 import { createManualClock } from '../../../test-support/manual-clock.js';
+import { captureProcessWarnings } from '../../../test-support/process-warning-capture.js';
 import { ChatNotFoundError } from '../../chats/index.js';
 import { ProviderGenerationError } from '../application/generation-errors.js';
 import type { InMemoryGenerationJobRegistry } from './in-memory-generation-job-registry.js';
@@ -220,8 +221,7 @@ describe('InMemoryGenerationJobRegistry failures', () => {
   });
 
   it('settles the job and tells its subscribers when the log itself fails', async () => {
-    const emitWarning = vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
-    onTestFinished(() => emitWarning.mockRestore());
+    const warnings = captureProcessWarnings();
     const refuse = () => {
       throw new Error('Лог закрыт.');
     };
@@ -232,7 +232,7 @@ describe('InMemoryGenerationJobRegistry failures', () => {
 
     expect(job).toMatchObject({ error: UNEXPECTED_FAILURE, status: 'failed' });
     expect(events.at(-1)).toEqual({ job, type: 'generation.job.updated' });
-    expect(emitWarning).toHaveBeenCalledWith('The API log refused a line: Generation job failed');
+    expect(warnings).toEqual(['The API log refused a line: Generation job failed']);
   });
 
   it('describes a job failed from outside as a failed run is, and leaves the log line to the caller', () => {
