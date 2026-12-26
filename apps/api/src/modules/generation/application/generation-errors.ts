@@ -32,6 +32,7 @@ export class ProviderStreamMalformedError extends ProviderGenerationError {
 export interface PromptExceedsContextDetails {
   readonly contextWindow: number;
   readonly fixedPromptTokens: number;
+  readonly imageTokens: number;
   readonly maxTokens: number;
   readonly pendingContextSize: number | null;
   readonly promptBudget: number;
@@ -53,7 +54,13 @@ function describePromptExceedsContext(details: PromptExceedsContextDetails): str
     return `Лимит ответа (${details.maxTokens}) не меньше окна контекста (${details.contextWindow}): для истории чата не остаётся места. Уменьшите лимит ответа, выберите «Без лимита» или увеличьте контекст.${pending}`;
   }
 
-  return `Системный промпт и последнее сообщение (${details.fixedPromptTokens} токенов) не помещаются в бюджет промпта: окно контекста ${details.contextWindow} − лимит ответа ${details.maxTokens} = ${details.promptBudget}. Уменьшите лимит ответа или системный промпт, выберите «Без лимита» или увеличьте контекст.${pending}`;
+  const imageShare = details.imageTokens > 0 ? `, из них изображения — примерно ${details.imageTokens}` : '';
+  const reducible =
+    details.imageTokens > 0
+      ? 'лимит ответа, число изображений или системный промпт'
+      : 'лимит ответа или системный промпт';
+
+  return `Системный промпт и последнее сообщение (${details.fixedPromptTokens} токенов${imageShare}) не помещаются в бюджет промпта: окно контекста ${details.contextWindow} − лимит ответа ${details.maxTokens} = ${details.promptBudget}. Уменьшите ${reducible}, выберите «Без лимита» или увеличьте контекст.${pending}`;
 }
 
 export class PromptExceedsContextError extends Error {

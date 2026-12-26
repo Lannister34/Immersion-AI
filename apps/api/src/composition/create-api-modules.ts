@@ -134,6 +134,7 @@ export function createApiModules(dependencies: ApiDependencies): ApiModules {
     }),
     openAiCompat: createOpenAiCompatModule({
       chatCompletionClient: trackedCompletions,
+      chatCompletionsBodyLimitMebibytes: config.openAiCompatBodyLimitMebibytes,
       clock,
       providers,
       settings: {

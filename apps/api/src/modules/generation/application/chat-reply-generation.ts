@@ -9,7 +9,12 @@ import type { ReplyChannel } from '@immersion/domain/generation';
 import { InvalidPromptTemplateError } from '@immersion/domain/prompting';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import { ChatTranscriptChangedError, transcriptPreconditionOf } from '../../chats/index.js';
+import {
+  attachmentRecordOf,
+  ChatTranscriptChangedError,
+  toChatMessageAttachmentDto,
+  transcriptPreconditionOf,
+} from '../../chats/index.js';
 import {
   type ChatReplyGenerationPlan,
   describeInvalidPromptTemplate,
@@ -18,6 +23,7 @@ import {
 } from '../../prompting/index.js';
 import { GenerationProviderUnavailableError } from '../../providers/index.js';
 import { assertPromptFitsContext } from './assert-prompt-fits-context.js';
+import { attachPromptImages } from './attach-prompt-images.js';
 import type { ChatCompletionClient, ChatCompletionEndpoint, ChatCompletionResponse } from './chat-completion-client.js';
 import {
   ChatReplyGenerationFailedError,
@@ -35,7 +41,6 @@ import type {
   PromptPlanPort,
   ProviderEndpointResolver,
 } from './generation-ports.js';
-import { toChatCompletionMessages } from './to-chat-completion-messages.js';
 import type { WorldNotesUpdater } from './world-notes-updater.js';
 
 export interface ChatReplyGenerationDependencies {
@@ -59,7 +64,6 @@ export interface ChatReplyGenerationDependencies {
 }
 
 export interface FittingChatReplyDependencies {
-  readonly chats: Pick<ChatSessionPort, 'readChatAttachmentDataUrl'>;
   readonly prompting: Pick<PromptPlanPort, 'loadChatPromptContext' | 'resolveChatReplyGenerationPlan'>;
   readonly providers: ProviderEndpointResolver;
   readonly settings: GenerationSettingsSource;
@@ -126,12 +130,10 @@ export async function planFittingChatReply(
   const endpoint = await dependencies.providers.resolveGenerationProviderEndpoint();
   const settings = dependencies.settings.getSettingsOverview();
   const characterContext = await dependencies.prompting.loadChatPromptContext(session);
-  const messageImages = await loadMessageImages(session, dependencies.chats);
   const generationPlan = await dependencies.prompting.resolveChatReplyGenerationPlan({
     character: characterContext.character,
     characterScenarioContent: characterContext.characterScenarioContent,
     lorebookSections: characterContext.lorebookSections,
-    messageImages,
     providerContextSize: endpoint.contextSize,
     providerModelName: endpoint.model,
     session,
@@ -156,17 +158,19 @@ export async function refuseNewChatReplyThatCannotFit(
   session: ChatSessionDto,
   dependencies: FittingChatReplyDependencies & Pick<ChatReplyGenerationDependencies, 'clock'>,
 ): Promise<void> {
-  const pendingUserMessage: ChatMessageDto = {
-    attachments: [],
-    content: command.message,
-    createdAt: dependencies.clock.now().toISOString(),
-    id: `pending:${session.chat.id}`,
-    reasoning: null,
-    role: 'user',
-    stoppedAtTokenLimit: false,
-  };
-
   try {
+    const pendingUserMessage: ChatMessageDto = {
+      attachments: (command.attachmentIds ?? []).map((attachmentId) =>
+        toChatMessageAttachmentDto(session.chat.id, attachmentRecordOf(attachmentId)),
+      ),
+      content: command.message,
+      createdAt: dependencies.clock.now().toISOString(),
+      id: `pending:${session.chat.id}`,
+      reasoning: null,
+      role: 'user',
+      stoppedAtTokenLimit: false,
+    };
+
     await planFittingChatReply({ ...session, messages: [...session.messages, pendingUserMessage] }, dependencies);
   } catch (error) {
     if (error instanceof PromptExceedsContextError) {
@@ -189,11 +193,17 @@ async function runChatCompletionForSession(
       dependencies,
       buildTrailingInstruction,
     );
+    const messages = await attachPromptImages(
+      session.chat.id,
+      generationPlan.providerRequest.messages,
+      dependencies.chats,
+      options,
+    );
     const streamingDelta = settings.profile.streamingEnabled ? options.onDelta : undefined;
     const completion = await dependencies.chatCompletionClient.completeChat({
       endpoint,
       maxTokens: generationPlan.providerRequest.maxTokens,
-      messages: toChatCompletionMessages(generationPlan.providerRequest.messages),
+      messages,
       ...(streamingDelta ? { onDelta: streamingDelta } : {}),
       sampling: generationPlan.providerRequest.sampling,
       signal: options.signal,
@@ -205,35 +215,6 @@ async function runChatCompletionForSession(
   } catch (error) {
     throw mapChatReplyGenerationError(error, session);
   }
-}
-
-async function loadMessageImages(
-  session: ChatSessionDto,
-  chats: Pick<ChatSessionPort, 'readChatAttachmentDataUrl'>,
-): Promise<ReadonlyMap<string, string[]>> {
-  const images = new Map<string, string[]>();
-
-  for (const message of session.messages) {
-    if (message.attachments.length === 0) {
-      continue;
-    }
-
-    const dataUrls: string[] = [];
-
-    for (const attachment of message.attachments) {
-      const dataUrl = await chats.readChatAttachmentDataUrl(session.chat.id, attachment.id);
-
-      if (dataUrl) {
-        dataUrls.push(dataUrl);
-      }
-    }
-
-    if (dataUrls.length > 0) {
-      images.set(message.id, dataUrls);
-    }
-  }
-
-  return images;
 }
 
 async function saveOntoTranscriptRead(

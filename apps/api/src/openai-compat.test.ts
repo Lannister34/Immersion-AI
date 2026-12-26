@@ -558,28 +558,17 @@ describe('OpenAI-compatible endpoint', () => {
     });
   });
 
-  it('answers a body type it cannot read with 415 and a body over the limit with 413, both in the OpenAI envelope', async () => {
+  it('answers a body type it cannot read with 415 in the OpenAI envelope', async () => {
     const xml = await api().app.inject({
       headers: { 'content-type': 'application/xml' },
       method: 'POST',
       payload: '<messages/>',
       url: '/v1/chat/completions',
     });
-    const oversized = await api().app.inject({
-      headers: { 'content-type': 'application/json' },
-      method: 'POST',
-      payload: `{"messages": [], "padding": "${'ж'.repeat(8 * 1024 * 1024)}"}`,
-      url: '/v1/chat/completions',
-    });
 
     expect(xml.statusCode).toBe(415);
     expect(OpenAiErrorFixtureSchema.parse(xml.json()).error).toMatchObject({
       code: 'unsupported_media_type',
-      type: 'invalid_request_error',
-    });
-    expect(oversized.statusCode).toBe(413);
-    expect(OpenAiErrorFixtureSchema.parse(oversized.json()).error).toMatchObject({
-      code: 'request_too_large',
       type: 'invalid_request_error',
     });
   });

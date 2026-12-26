@@ -34,7 +34,6 @@ export interface ResolveChatReplyGenerationPlanInput {
   character?: PromptCharacterSnapshot | null;
   characterScenarioContent?: string | null;
   lorebookSections?: string[];
-  messageImages?: ReadonlyMap<string, string[]>;
   providerContextSize: number | null;
   providerModelName: string | null;
   session: ChatSessionDto;
@@ -77,7 +76,6 @@ export async function resolveChatReplyGenerationPlan(
       character: input.character ?? null,
       characterScenarioContent: input.characterScenarioContent ?? null,
       lorebookSections: input.lorebookSections ?? [],
-      ...(input.messageImages ? { messageImages: input.messageImages } : {}),
       samplerPreset: toPromptSamplerPreset(effectiveSettings),
       serverContextSize: input.providerContextSize,
       session: input.session,

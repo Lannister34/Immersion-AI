@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ProviderGenerationError } from '../../../generation/index.js';
 import { GenerationProviderUnavailableError } from '../../../providers/index.js';
-import { openAiCompatProblems, toUnexpectedOpenAiProblem } from './openai-compat-problems.js';
+import { createOpenAiCompatProblems, toUnexpectedOpenAiProblem } from './openai-compat-problems.js';
 
 class ProviderReplyCutShortError extends ProviderGenerationError {
   constructor() {
@@ -10,20 +10,22 @@ class ProviderReplyCutShortError extends ProviderGenerationError {
   }
 }
 
-describe('openAiCompatProblems', () => {
+describe('createOpenAiCompatProblems', () => {
+  const problems = createOpenAiCompatProblems({ chatCompletionsBodyLimitMebibytes: 256 });
+
   it('maps a subclass of the provider failure, such as a reply cut at the token limit, as provider_failed', () => {
-    expect(openAiCompatProblems.map(new ProviderReplyCutShortError())).toEqual({
+    expect(problems.map(new ProviderReplyCutShortError())).toEqual({
       body: { code: 'provider_failed', message: 'Ответ модели упёрся в лимит токенов и оборвался.' },
       statusCode: 502,
     });
   });
 
   it('answers a provider error with an empty message under a fallback text instead of failing to build the problem', () => {
-    expect(openAiCompatProblems.map(new ProviderGenerationError(''))).toEqual({
+    expect(problems.map(new ProviderGenerationError(''))).toEqual({
       body: { code: 'provider_failed', message: 'The provider failed to generate a reply.' },
       statusCode: 502,
     });
-    expect(openAiCompatProblems.map(new GenerationProviderUnavailableError(''))).toEqual({
+    expect(problems.map(new GenerationProviderUnavailableError(''))).toEqual({
       body: { code: 'provider_unavailable', message: 'The provider is unavailable.' },
       statusCode: 503,
     });

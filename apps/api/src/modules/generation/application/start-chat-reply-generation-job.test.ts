@@ -1,3 +1,5 @@
+import { setImmediate } from 'node:timers/promises';
+
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 import { describe, expect, it } from 'vitest';
 
@@ -167,6 +169,38 @@ describe('startChatReplyGenerationJob', () => {
       content: 'Начало ответа и продолжение.',
       role: 'assistant',
     });
+  });
+
+  it('stops reading images and never asks the provider once the job is canceled', async () => {
+    const client = new FakeChatCompletionClient().reply({ content: 'Не должно прийти.' });
+    const { chats, dependencies } = createInMemoryPorts(client);
+    const attachmentIds = ['1.png', '2.png', '3.png', '4.png', '5.png', '6.png'];
+    const firstReads = createDeferred();
+    const held = createDeferred();
+    let readCount = 0;
+    chats.readChatAttachmentDataUrl = async () => {
+      readCount += 1;
+      if (readCount === 4) {
+        firstReads.resolve();
+      }
+      await held.promise;
+
+      return 'data:image/png;base64,AAAA';
+    };
+
+    const started = await startChatReplyGenerationJob(
+      { attachmentIds, chatId: CHAT_ID, message: 'Что на картинках?', mode: 'reply' },
+      dependencies,
+    );
+    const settled = waitForSettledGenerationJob(dependencies.generationJobs, started.job.id);
+    await firstReads.promise;
+    dependencies.generationJobs.cancel(started.job.id);
+    held.resolve();
+
+    expect(await settled).toMatchObject({ status: 'canceled' });
+    await setImmediate();
+    expect(readCount).toBe(4);
+    expect(client.requests).toEqual([]);
   });
 
   it('appends the reply and completes the job', async () => {

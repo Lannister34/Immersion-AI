@@ -34,6 +34,17 @@ function userMessage(id: string, content: string): ChatSessionDto['messages'][nu
   };
 }
 
+function imageMessage(id: string, content: string, imageCount = 1): ChatSessionDto['messages'][number] {
+  return {
+    ...userMessage(id, content),
+    attachments: Array.from({ length: imageCount }, (_, index) => ({
+      id: `${id}-${index + 1}.png`,
+      mimeType: 'image/png' as const,
+      url: `/api/chats/chat-1/attachments/${id}-${index + 1}.png`,
+    })),
+  };
+}
+
 interface RecordingTokenCounter extends TokenCounter {
   calls: string[][];
 }
@@ -513,6 +524,82 @@ describe('context budgeting without a reply limit', () => {
 
     expect(bundle.diagnostics.budgetStatus).toBe('reply-exceeds-context');
     expect(bundle.messages.map((message) => message.content)).toEqual(['SYSCUSTOM prompt', 'LATEST']);
+  });
+});
+
+describe('images in the budget', () => {
+  const costs = { LATEST: 10, OLDEST: 10, RECENT: 10, SYSCUSTOM: 5 };
+
+  it('images push the transcript over budget and the oldest image turn is trimmed', async () => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: {
+          ...defaultSamplerPreset,
+          contextTrimStrategy: 'trim_start',
+          maxContextLength: 3000,
+          maxTokens: 500,
+        },
+        session: buildSession(
+          [imageMessage('m1', 'OLDEST'), imageMessage('m2', 'RECENT'), imageMessage('m3', 'LATEST')],
+          'SYSCUSTOM prompt',
+        ),
+        settings,
+      },
+      buildFakeTokenCounter(costs),
+    );
+
+    expect(bundle.messages).toEqual([
+      { content: 'SYSCUSTOM prompt', role: 'system' },
+      { attachmentIds: ['m2-1.png'], content: 'RECENT', role: 'user' },
+      { attachmentIds: ['m3-1.png'], content: 'LATEST', role: 'user' },
+    ]);
+    expect(bundle.diagnostics).toMatchObject({
+      budgetStatus: 'trimmed',
+      imageTokens: 2048,
+      tokenEstimate: { finalTotal: 2073, system: 5, transcriptAfterTrim: 2068, transcriptBeforeTrim: 3102 },
+      trimmedMessageIds: ['m1'],
+    });
+  });
+
+  it('charges every image of the last message, so its images alone can exceed the budget', async () => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: { ...defaultSamplerPreset, maxContextLength: 3000, maxTokens: 500 },
+        session: buildSession([userMessage('m1', 'OLDEST'), imageMessage('m2', '', 3)]),
+        settings,
+      },
+      buildFakeTokenCounter(costs),
+    );
+
+    expect(bundle.messages).toEqual([
+      { attachmentIds: ['m2-1.png', 'm2-2.png', 'm2-3.png'], content: '', role: 'user' },
+    ]);
+    expect(bundle.diagnostics).toMatchObject({
+      budgetStatus: 'system-exceeds-budget',
+      imageTokens: 3072,
+      tokenEstimate: { finalTotal: 3073, promptBudget: 2500 },
+    });
+  });
+
+  it.each([
+    ['kept', 32_768, 'fits'],
+    ['trimmed', 1500, 'trimmed'],
+  ] as const)('image tokens make the count approximate when the image turn is %s', async (_label, maxContextLength, budgetStatus) => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: {
+          ...defaultSamplerPreset,
+          contextTrimStrategy: 'trim_start',
+          maxContextLength,
+          maxTokens: 500,
+        },
+        session: buildSession([imageMessage('m1', 'OLDEST'), userMessage('m2', 'LATEST')]),
+        settings,
+      },
+      buildFakeTokenCounter(costs),
+    );
+
+    expect(bundle.diagnostics).toMatchObject({ budgetStatus, tokenCountMethod: 'approximate' });
   });
 });
 

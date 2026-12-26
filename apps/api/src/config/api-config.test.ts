@@ -1,3 +1,4 @@
+import { constants } from 'node:buffer';
 import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -33,6 +34,7 @@ describe('parseApiConfig', () => {
       projectRoot,
       dataRoot: path.join(projectRoot, 'data'),
       logLevel: 'info',
+      openAiCompatBodyLimitMebibytes: 256,
     });
   });
 
@@ -50,6 +52,7 @@ describe('parseApiConfig', () => {
       IMMERSION_WEB_ORIGINS: '\t',
       IMMERSION_DATA_ROOT: ' ',
       IMMERSION_LOG_LEVEL: '',
+      IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB: ' ',
     };
 
     expect(parseApiConfig(blankEnvironment, projectRoot)).toEqual(parseApiConfig({}, projectRoot));
@@ -252,6 +255,32 @@ describe('parseApiConfig', () => {
     ]);
   });
 
+  it('reads the /v1 body limit in MiB, from 1 to 500', () => {
+    for (const [value, mebibytes] of [
+      ['1', 1],
+      [' 64 ', 64],
+      ['500', 500],
+    ] as const) {
+      expect(
+        parseApiConfig({ IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB: value }, projectRoot).openAiCompatBodyLimitMebibytes,
+      ).toBe(mebibytes);
+    }
+  });
+
+  it('rejects a /v1 body limit outside 1-500 or with anything but digits, naming the key', () => {
+    for (const value of ['0', '501', '256.5', '256MB', '-1', '1e2', '0x10', '٢٥٦']) {
+      expect(issuesOf({ IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB: value })).toEqual([
+        'IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB: must be a whole number of MiB from 1 to 500',
+      ]);
+    }
+  });
+
+  it('keeps the largest /v1 body limit under the longest string V8 holds, because Fastify collects a JSON body into one string', () => {
+    const largest = parseApiConfig({ IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB: '500' }, projectRoot);
+
+    expect(largest.openAiCompatBodyLimitMebibytes * 1024 * 1024).toBeLessThan(constants.MAX_STRING_LENGTH);
+  });
+
   it('lists every invalid key in one error', () => {
     const environment = {
       IMMERSION_API_HOST: '0.0.0.0',
@@ -259,6 +288,7 @@ describe('parseApiConfig', () => {
       IMMERSION_WEB_PORT: '0',
       IMMERSION_WEB_ORIGINS: 'http://localhost:4788/chat',
       IMMERSION_LOG_LEVEL: 'verbose',
+      IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB: '0',
     };
 
     expect(issuesOf(environment).map((issue) => issue.slice(0, issue.indexOf(':')))).toEqual([
@@ -267,9 +297,10 @@ describe('parseApiConfig', () => {
       'IMMERSION_WEB_PORT',
       'IMMERSION_WEB_ORIGINS',
       'IMMERSION_LOG_LEVEL',
+      'IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB',
     ]);
     expect(() => parseApiConfig(environment, projectRoot)).toThrow(
-      /^Invalid API configuration:\n {2}IMMERSION_API_HOST: .+\n {2}IMMERSION_API_PORT: .+\n {2}IMMERSION_WEB_PORT: .+\n {2}IMMERSION_WEB_ORIGINS: .+\n {2}IMMERSION_LOG_LEVEL: .+$/u,
+      /^Invalid API configuration:\n {2}IMMERSION_API_HOST: .+\n {2}IMMERSION_API_PORT: .+\n {2}IMMERSION_WEB_PORT: .+\n {2}IMMERSION_WEB_ORIGINS: .+\n {2}IMMERSION_LOG_LEVEL: .+\n {2}IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB: .+$/u,
     );
   });
 
@@ -297,6 +328,7 @@ describe('parseApiConfig', () => {
       projectRoot,
       dataRoot: pm2DataRoot,
       logLevel: 'info',
+      openAiCompatBodyLimitMebibytes: 256,
     });
   });
 });

@@ -11,6 +11,7 @@ export interface ApiConfig {
   readonly projectRoot: string;
   readonly dataRoot: string;
   readonly logLevel: ApiLogLevel;
+  readonly openAiCompatBodyLimitMebibytes: number;
 }
 
 export type ApiEnvironment = Readonly<Record<string, string | undefined>>;
@@ -57,5 +58,6 @@ export function parseApiConfig(env: ApiEnvironment, projectRoot: string): ApiCon
     projectRoot,
     dataRoot: path.resolve(projectRoot, environment.IMMERSION_DATA_ROOT),
     logLevel: environment.IMMERSION_LOG_LEVEL,
+    openAiCompatBodyLimitMebibytes: environment.IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB,
   };
 }

@@ -15,6 +15,14 @@ const PortSchema = z
   .transform(Number)
   .refine((port) => port >= 1 && port <= 65_535, PORT_RULE);
 
+const BODY_LIMIT_RULE = 'must be a whole number of MiB from 1 to 500';
+
+const BodyLimitMebibytesSchema = z
+  .string()
+  .regex(/^\d+$/u, BODY_LIMIT_RULE)
+  .transform(Number)
+  .refine((mebibytes) => mebibytes >= 1 && mebibytes <= 500, BODY_LIMIT_RULE);
+
 function isWebOrigin(entry: string): boolean {
   if (!URL.canParse(entry)) {
     return false;
@@ -60,4 +68,5 @@ export const ApiEnvironmentSchema = z.object({
   IMMERSION_WEB_ORIGINS: WebOriginsSchema.optional(),
   IMMERSION_DATA_ROOT: z.string().default('data'),
   IMMERSION_LOG_LEVEL: z.enum(API_LOG_LEVELS, { error: `must be one of ${API_LOG_LEVELS.join(', ')}` }).default('info'),
+  IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB: BodyLimitMebibytesSchema.default(256),
 });
