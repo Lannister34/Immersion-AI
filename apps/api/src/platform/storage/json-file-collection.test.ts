@@ -154,6 +154,20 @@ describe('createJsonFileCollection', () => {
     expect(await fs.readFile(path.join(dataRoot(), 'снаружи.json'), 'utf8')).toBe('{ "text": "снаружи" }');
   });
 
+  it('warns once about an id that is not a plain file name, but not about such a name of a foreign file', async () => {
+    await seed(`${'a'.repeat(200)}.txt`, '{ "text": "текст" }');
+    const logs = createCapturingLogger();
+    const collection = createCollection(logs);
+
+    await collection.list();
+    expect(warningsOf(logs)).toEqual([]);
+
+    for (const id of ['Мир.json:поток', 'Мир.json:поток']) {
+      expect(await collection.read(id)).toEqual({ kind: 'missing' });
+    }
+    expect(warningsOf(logs)).toEqual([expect.objectContaining({ fileName: 'Мир.json:поток' })]);
+  });
+
   it('a create stamps both times from the clock and gives a clashing name a suffix', async () => {
     const collection = createCollection();
 

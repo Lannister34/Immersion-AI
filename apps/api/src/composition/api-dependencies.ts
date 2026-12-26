@@ -163,7 +163,12 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
       }),
     scenarioStore:
       overrides.scenarioStore ??
-      createFileScenarioStore({ directory: path.join(config.dataRoot, 'scenarios'), logger }),
+      createFileScenarioStore({
+        clock,
+        directory: path.join(config.dataRoot, 'scenarios'),
+        logger,
+        writeQueue: createKeyedSerialQueue(),
+      }),
     libraryPromptStore:
       overrides.libraryPromptStore ??
       createFileLibraryPromptStore({ directory: path.join(config.dataRoot, 'prompts'), logger }),

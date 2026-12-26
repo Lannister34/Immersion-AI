@@ -1,17 +1,9 @@
-import path from 'node:path';
-
 import type { StoredDocument } from '../../../platform/storage/json-file-collection.js';
-import { nonBlankText } from '../../../platform/storage/non-blank-text.js';
+import { storedDocumentName } from '../../../platform/storage/stored-document-name.js';
 import { isStoredObject } from '../../../platform/storage/stored-object.js';
+import { trimmedTexts } from '../../../platform/storage/trimmed-texts.js';
 import type { LorebookEntryFields, LorebookFields, LorebookRecord } from '../application/lorebook-store.js';
 import type { StoredLorebook } from './stored-lorebook-schema.js';
-
-function trimmedTexts(values: readonly unknown[]): string[] {
-  return values.flatMap((value) => {
-    const text = nonBlankText(value);
-    return text === null ? [] : [text.trim()];
-  });
-}
 
 function storedKeysOf(entry: Record<string, unknown>): readonly unknown[] {
   if (Array.isArray(entry.keys)) return entry.keys;
@@ -35,7 +27,7 @@ export function toLorebookRecord({ createdAt, id, stored, updatedAt }: StoredDoc
       .filter(isStoredObject)
       .map(toEntryFields),
     id,
-    name: nonBlankText(stored.name) ?? path.basename(id, path.extname(id)),
+    name: storedDocumentName(id, stored.name),
     tags: trimmedTexts(stored.tags ?? []),
     updatedAt,
   };

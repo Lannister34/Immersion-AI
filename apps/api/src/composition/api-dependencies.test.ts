@@ -107,7 +107,12 @@ describe('createApiDependencies', () => {
       logger,
       writeQueue: createKeyedSerialQueue(),
     });
-    const scenarioStore = createFileScenarioStore({ directory: path.join(projectRoot, 'сценарии'), logger });
+    const scenarioStore = createFileScenarioStore({
+      clock,
+      directory: path.join(projectRoot, 'сценарии'),
+      logger,
+      writeQueue: createKeyedSerialQueue(),
+    });
     const userSettings = createInMemoryUserSettings();
     const llamaServerHost = new FakeLlamaServerHost();
     const { runtimeProcess } = createApiDependencies(parseApiConfig({}, projectRoot), { llamaServerHost, logger });
@@ -470,7 +475,7 @@ describe('createApiDependencies', () => {
 
     expect((await dependencies.characterCards.list()).map((item) => item.id)).toEqual(['Ирис.json']);
     expect((await dependencies.lorebookStore.list()).map((item) => item.id)).toEqual(['Мир.json']);
-    expect((await dependencies.scenarioStore.listScenarios()).map((item) => item.id)).toEqual(['Порт.json']);
+    expect((await dependencies.scenarioStore.list()).map((item) => item.id)).toEqual(['Порт.json']);
     expect((await dependencies.libraryPromptStore.listLibraryPrompts()).map((item) => item.id)).toEqual([
       'Ведущий.json',
     ]);

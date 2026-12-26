@@ -75,7 +75,7 @@ export function createJsonFileCollection<T>({
   const skippedFiles = createSkippedFileLog({ directory, logger });
 
   function isOwnId(id: string): boolean {
-    return isJsonFileName(id) && isListed(id);
+    return isListed(id) && isJsonFileName(id);
   }
 
   function inWriteOrder<R>(id: string, operation: () => Promise<R>): Promise<R> {
@@ -137,7 +137,7 @@ export function createJsonFileCollection<T>({
       }
 
       const documents: StoredDocument<T>[] = [];
-      for (const fileName of fileNames.filter(isOwnId)) {
+      for (const fileName of fileNames.filter((name) => isJsonFileName(name) && isListed(name))) {
         const document = await readListedDocument(fileName);
         if (document) documents.push(document);
       }
