@@ -18,6 +18,7 @@ describe('worldNotesUpdateFailureMessage', () => {
       new PromptExceedsContextError({
         contextWindow: 4096,
         fixedPromptTokens: 5000,
+        imageTokens: 0,
         maxTokens: 512,
         pendingContextSize: null,
         promptBudget: 3584,
