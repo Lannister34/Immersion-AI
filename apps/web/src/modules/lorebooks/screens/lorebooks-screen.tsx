@@ -1,12 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useMemo, useState } from 'react';
 
-import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { useLibraryImport } from '../../../shared/hooks/use-library-import';
 import { buildTagCloud, filterByTags, toggleTag } from '../../../shared/lib/catalog-tags';
-import { findImportFileRefusal } from '../../../shared/lib/import-file-refusal';
 import { pluralRu } from '../../../shared/lib/plural';
-import { readImportFile } from '../../../shared/lib/read-import-file';
 import { FileImportButton } from '../../../shared/ui/file-import-button';
 import { FilterChips } from '../../../shared/ui/filter-chips';
 import { PlusIcon, SearchIcon } from '../../../shared/ui/icons';
@@ -45,22 +43,14 @@ export function LorebooksScreen() {
   const [search, setSearch] = useState('');
   const [activeTags, setActiveTags] = useState<readonly string[]>([]);
   const [sortMode, setSortMode] = useState<LorebookSortMode>('updated');
-  const [importError, setImportError] = useState<string | null>(null);
-  const importMutation = useMutation({
-    mutationFn: async (file: File) => importLorebook(await readImportFile(file)),
-    onSuccess: async (response) => {
+  const libraryImport = useLibraryImport({
+    failureMessage: 'Не удалось импортировать лорбук.',
+    onImported: async (response) => {
       await queryClient.invalidateQueries({ queryKey: lorebookListQueryKey });
       await navigate({ to: '/lorebooks/$lorebookId', params: { lorebookId: response.lorebook.id } });
     },
+    sendImport: importLorebook,
   });
-  const handleImportFile = (file: File) => {
-    const refusal = findImportFileRefusal(file);
-    setImportError(refusal);
-    if (refusal !== null) return;
-    importMutation.mutate(file, {
-      onError: (error) => setImportError(getApiErrorMessage(error, 'Не удалось импортировать лорбук.')),
-    });
-  };
 
   const items = query.data?.items ?? [];
   const tagCloud = useMemo(() => buildTagCloud(items), [items]);
@@ -138,8 +128,8 @@ export function LorebooksScreen() {
           <>
             <FileImportButton
               accept=".json,application/json"
-              isPending={importMutation.isPending}
-              onFile={handleImportFile}
+              isPending={libraryImport.isPending}
+              onFile={libraryImport.importFile}
               title="Импорт .json-лорбука"
             />
             <Link className="btn btn--primary" to="/lorebooks/new">
@@ -155,7 +145,7 @@ export function LorebooksScreen() {
             <div>
               <h1 className="page__title">Лорбуки</h1>
               <div className="page__sub">{subtitle}</div>
-              {importError ? <div className="page__error">{importError}</div> : null}
+              {libraryImport.errorMessage ? <div className="page__error">{libraryImport.errorMessage}</div> : null}
             </div>
             <div className="row gap-8 page__actions">
               <div className="search search--wide">
