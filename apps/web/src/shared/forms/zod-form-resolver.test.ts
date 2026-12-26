@@ -50,4 +50,25 @@ describe('zodFormResolver', () => {
 
     expect(result).toEqual({ errors: {}, values: { limit: { amount: 600, unlimited: false }, name: 'Маяк' } });
   });
+
+  it('puts an issue inside the list a text field parses to on that text field', async () => {
+    const schema = z.object({
+      tagsText: z
+        .string()
+        .transform((text) => text.split(','))
+        .pipe(z.array(z.string().max(4)).max(2)),
+    });
+
+    const longItem = await zodFormResolver(schema)({ tagsText: 'нуар,гавань' }, undefined, {
+      fields: {},
+      shouldUseNativeValidation: false,
+    });
+    const extraItem = await zodFormResolver(schema)({ tagsText: 'а,б,в' }, undefined, {
+      fields: {},
+      shouldUseNativeValidation: false,
+    });
+
+    expect(longItem.errors).toEqual({ tagsText: { message: 'Не длиннее 4 символов', type: 'too_big' } });
+    expect(extraItem.errors).toEqual({ tagsText: { message: 'Не больше 2 элементов', type: 'too_big' } });
+  });
 });

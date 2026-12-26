@@ -1,4 +1,5 @@
 import {
+  type CreateLibraryPromptCommand,
   LIBRARY_PROMPT_NAME_MAX_LENGTH,
   LIBRARY_PROMPT_TEXT_MAX_LENGTH,
   type LibraryPromptDetailDto,
@@ -7,18 +8,22 @@ import {
 import { TEMPLATE_VARIABLE_ALIASES } from '@immersion/contracts/templates';
 import { type UseMutationResult, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Controller } from 'react-hook-form';
 
-import { useEditorDraft } from '../../../shared/drafts/use-editor-draft';
+import type { EditorDraft } from '../../../shared/drafts/use-editor-draft';
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { ConfirmDeleteControl } from '../../../shared/ui/confirm-delete-control';
 import { DraftRestoredNotice } from '../../../shared/ui/draft-restored-notice';
+import { EditorFormActions } from '../../../shared/ui/editor-form-actions';
+import { EditorPage } from '../../../shared/ui/editor-page';
 import { ErrorBanner } from '../../../shared/ui/error-banner';
 import { Field } from '../../../shared/ui/field';
 import { ChatIcon, CopyIcon, DownloadIcon } from '../../../shared/ui/icons';
-import { TemplateTextarea } from '../../../shared/ui/template-textarea';
-import { Topbar } from '../../../shared/ui/topbar';
+import { TemplateField } from '../../../shared/ui/template-field';
+import { TextField } from '../../../shared/ui/text-field';
 import { createLibraryPrompt, overwriteLibraryPrompt, updateLibraryPrompt } from '../api/library-prompt-requests';
+import { type LibraryPromptDraft, useLibraryPromptForm } from '../hooks/use-library-prompt-form';
 import { isLibraryPromptConflict, libraryPromptErrorMessage } from '../lib/library-prompt-errors';
 import { libraryPromptFileName, serializeLibraryPromptFile } from '../lib/library-prompt-file';
 import {
@@ -27,6 +32,13 @@ import {
   libraryPromptListQueryKey,
 } from '../queries/library-prompt-queries';
 import type { LibraryPromptChatStarter } from '../view-models/library-prompt-chat-starter';
+
+const FORM_ID = 'library-prompt-editor-form';
+const TEXT_ID = 'library-prompt-text';
+const TEXT_LABEL = 'Текст промпта';
+const TEXT_HINT =
+  'Уходит в модель вместо собранного промпта: лорбуки в него не добавляются, персонаж и сценарий — только через переменные. В чате без персонажа и сценария подставляется только {{user}}.';
+const TEXT_ROWS = 18;
 
 export interface LibraryPromptEntityActions {
   chatStarter: LibraryPromptChatStarter;
@@ -40,71 +52,31 @@ export interface SavedLibraryPrompt {
 }
 
 export interface LibraryPromptFormProps {
+  draft: EditorDraft<LibraryPromptDraft>;
   saved: SavedLibraryPrompt | null;
 }
 
-interface LibraryPromptFormState {
-  baseRevision: string | null;
-  keepWorldNotes: boolean;
-  name: string;
-  text: string;
+interface SaveRequest {
+  command: CreateLibraryPromptCommand;
+  overwrite: boolean;
 }
 
-const EMPTY_FORM: LibraryPromptFormState = { baseRevision: null, keepWorldNotes: false, name: '', text: '' };
-
-function formStateOf(prompt: LibraryPromptDetailDto): LibraryPromptFormState {
-  return { baseRevision: prompt.revision, keepWorldNotes: prompt.keepWorldNotes, name: prompt.name, text: prompt.text };
-}
-
-function sameContent(left: LibraryPromptFormState, right: LibraryPromptFormState): boolean {
-  return (
-    left.name.trim() === right.name.trim() && left.text === right.text && left.keepWorldNotes === right.keepWorldNotes
-  );
-}
-
-export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
+export function LibraryPromptForm({ draft, saved }: LibraryPromptFormProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const detail = saved?.detail ?? null;
   const isReadOnly = detail?.builtIn ?? false;
-
-  const initialState = useMemo<LibraryPromptFormState>(() => (detail ? formStateOf(detail) : EMPTY_FORM), [detail]);
-  const editorDraft = useEditorDraft<LibraryPromptFormState>({
-    entityId: detail?.id ?? null,
-    kind: 'library-prompt',
-    savedVersion: detail?.updatedAt ?? null,
-  });
-  const [form, setForm] = useState<LibraryPromptFormState>(() =>
-    editorDraft.restored ? { ...initialState, ...editorDraft.restored } : initialState,
-  );
-  const appliedInitialStateRef = useRef(initialState);
-
-  useEffect(() => {
-    const previous = appliedInitialStateRef.current;
-    appliedInitialStateRef.current = initialState;
-    setForm((current) =>
-      sameContent(current, previous) || sameContent(current, initialState) ? initialState : current,
-    );
-  }, [initialState]);
-
-  const isDirty = !isReadOnly && !sameContent(form, initialState);
-  const { track: trackDraft } = editorDraft;
-
-  useEffect(() => {
-    if (!isReadOnly) trackDraft(form, !isDirty);
-  }, [form, isDirty, isReadOnly, trackDraft]);
+  const { adopt, baseRevision, discard, form, isDirty, rebase, submit } = useLibraryPromptForm({ detail, draft });
 
   const saveMutation = useMutation({
-    mutationFn: async ({ overwrite }: { overwrite: boolean }) => {
-      const command = { keepWorldNotes: form.keepWorldNotes, name: form.name.trim(), text: form.text };
+    mutationFn: async ({ command, overwrite }: SaveRequest) => {
       if (detail === null) return createLibraryPrompt(command);
       if (overwrite) return overwriteLibraryPrompt(detail.id, command);
-      if (form.baseRevision === null) throw new Error('Промпт ещё не загружен.');
-      return updateLibraryPrompt(detail.id, { ...command, expectedRevision: form.baseRevision });
+      if (baseRevision === null) throw new Error('Промпт ещё не загружен.');
+      return updateLibraryPrompt(detail.id, { ...command, expectedRevision: baseRevision });
     },
     onSuccess: async (response) => {
-      editorDraft.markSaved();
-      setForm((current) => ({ ...current, baseRevision: response.prompt.revision }));
+      rebase(response.prompt);
       queryClient.setQueryData(libraryPromptDetailQueryKey(response.prompt.id), response);
       await queryClient.invalidateQueries({ queryKey: libraryPromptListQueryKey });
       if (detail === null) {
@@ -118,22 +90,25 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
       queryClient.fetchQuery({ ...libraryPromptDetailQueryOptions(promptId), staleTime: 0 }),
     onSuccess: (response) => {
       saveMutation.reset();
-      setForm(formStateOf(response.prompt));
-      editorDraft.discard();
+      adopt(response.prompt);
     },
   });
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!isDirty || form.name.trim().length === 0 || form.text.trim().length === 0) return;
+  const onSave = submit((command) => {
     reloadMutation.reset();
-    saveMutation.mutate({ overwrite: false });
+    saveMutation.mutate({ command, overwrite: false });
+  });
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    if (isReadOnly) event.preventDefault();
+    else void onSave(event);
   };
+  const onOverwrite = submit((command) => saveMutation.mutate({ command, overwrite: true }));
 
   const duplicateError = saved?.actions.duplicate.error ?? null;
   const chatStarter = saved?.actions.chatStarter ?? null;
   const startChatError = detail && chatStarter?.failedPromptId === detail.id ? chatStarter.error : null;
-  const busy = saveMutation.isPending || reloadMutation.isPending || (saved?.actions.remove.isPending ?? false);
+  const isLocked = reloadMutation.isPending || (saved?.actions.remove.isPending ?? false);
+  const busy = saveMutation.isPending || isLocked;
   const hasConflict = isLibraryPromptConflict(saveMutation.error);
 
   const savedActions = saved ? (
@@ -175,185 +150,153 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
   else if (detail?.updatedAt) subtitle = `Сохранён ${formatRelative(detail.updatedAt)} · ${detail.id}`;
 
   const title = detail?.name ?? 'Новый промпт';
-  let saveLabel = detail ? 'Сохранить' : 'Создать';
-  if (saveMutation.isPending) saveLabel = 'Сохраняем…';
+
+  const actions =
+    saved && isReadOnly ? (
+      savedActions
+    ) : (
+      <EditorFormActions
+        disabled={busy}
+        formId={FORM_ID}
+        isDirty={isDirty}
+        isNew={saved === null}
+        isSaving={saveMutation.isPending}
+        onCancel={discard}
+      >
+        {saved ? (
+          <ConfirmDeleteControl
+            actionsBefore={savedActions}
+            confirmLabel="Да, удалить"
+            describeError={libraryPromptErrorMessage}
+            disabled={busy}
+            error={saved.actions.remove.error}
+            errorFallback="Не удалось удалить промпт."
+            isPending={saved.actions.remove.isPending}
+            onCancel={saved.actions.remove.reset}
+            onConfirm={() => saved.actions.remove.mutate()}
+            question="удалить промпт?"
+            triggerLabel="Удалить"
+            triggerTitle="Удалить промпт"
+            variant="toolbar"
+          />
+        ) : null}
+      </EditorFormActions>
+    );
 
   return (
-    <main className="main">
-      <Topbar
-        actions={
-          <>
-            {isReadOnly ? null : (
-              <button className="btn" disabled={busy || !isDirty} onClick={() => setForm(initialState)} type="button">
-                Отменить
-              </button>
-            )}
-            {saved && isReadOnly ? savedActions : null}
-            {saved && !isReadOnly ? (
-              <ConfirmDeleteControl
-                actionsBefore={savedActions}
-                confirmLabel="Да, удалить"
-                describeError={libraryPromptErrorMessage}
-                disabled={busy}
-                error={saved.actions.remove.error}
-                errorFallback="Не удалось удалить промпт."
-                isPending={saved.actions.remove.isPending}
-                onCancel={saved.actions.remove.reset}
-                onConfirm={() => saved.actions.remove.mutate()}
-                question="удалить промпт?"
-                triggerLabel="Удалить"
-                triggerTitle="Удалить промпт"
-                variant="toolbar"
-              />
-            ) : null}
-            {isReadOnly ? null : (
-              <button
-                className="btn btn--primary"
-                disabled={busy || !isDirty || form.name.trim().length === 0 || form.text.trim().length === 0}
-                form="library-prompt-editor-form"
-                type="submit"
-              >
-                {saveLabel}
-              </button>
-            )}
-          </>
-        }
-        crumbs={[
-          { label: 'Промпты', to: '/prompts' },
-          { label: title, strong: true },
-        ]}
-      />
-      <div className="page">
-        <div className="page__head">
-          <div className="page__title-row">
-            <div className="page__heading">
-              <h1 className="page__title">{title}</h1>
-              <div className="page__sub">{subtitle}</div>
-            </div>
-          </div>
-        </div>
-        <div className="page__body">
-          <form className="col gap-12 editor-form" id="library-prompt-editor-form" onSubmit={handleSubmit}>
-            <DraftRestoredNotice
-              busy={busy}
-              notice={editorDraft.notice}
-              onDiscard={() => {
-                setForm(initialState);
-                editorDraft.discard();
-              }}
-              onDismiss={editorDraft.dismissNotice}
-            />
-            <Field id="library-prompt-name" label="Название" required>
-              <input
-                autoComplete="off"
-                className="input"
-                disabled={busy}
-                id="library-prompt-name"
-                maxLength={LIBRARY_PROMPT_NAME_MAX_LENGTH}
-                onChange={(event) => {
-                  const { value } = event.currentTarget;
-                  setForm((current) => ({ ...current, name: value }));
-                }}
-                placeholder="Например: Ведущий детектива"
-                readOnly={isReadOnly}
-                value={form.name}
-              />
-            </Field>
-            <Field
-              hint="Уходит в модель вместо собранного промпта: лорбуки в него не добавляются, персонаж и сценарий — только через переменные. В чате без персонажа и сценария подставляется только {{user}}."
-              id="library-prompt-text"
-              label="Текст промпта"
+    <EditorPage
+      actions={actions}
+      crumbs={[
+        { label: 'Промпты', to: '/prompts' },
+        { label: title, strong: true },
+      ]}
+      subtitle={subtitle}
+      title={title}
+    >
+      <form className="col gap-12 editor-form" id={FORM_ID} noValidate onSubmit={onSubmit}>
+        <DraftRestoredNotice busy={busy} notice={draft.notice} onDiscard={discard} onDismiss={draft.dismissNotice} />
+        <Controller
+          control={form.control}
+          name="name"
+          render={({ field, fieldState }) => (
+            <TextField
+              disabled={isLocked}
+              error={fieldState.error?.message}
+              field={field}
+              id="library-prompt-name"
+              label="Название"
+              maxLength={LIBRARY_PROMPT_NAME_MAX_LENGTH}
+              placeholder="Например: Ведущий детектива"
+              readOnly={isReadOnly}
               required
-            >
-              {isReadOnly ? (
-                <textarea
-                  autoComplete="off"
-                  className="textarea library-prompt-form__fixed-text"
-                  id="library-prompt-text"
-                  readOnly
-                  rows={18}
-                  value={form.text}
-                />
-              ) : (
-                <TemplateTextarea
-                  disabled={busy}
-                  id="library-prompt-text"
-                  maxLength={LIBRARY_PROMPT_TEXT_MAX_LENGTH}
-                  onChange={(text) => setForm((current) => ({ ...current, text }))}
-                  rows={18}
-                  value={form.text}
-                  variables={TEMPLATE_VARIABLE_ALIASES}
-                />
-              )}
-            </Field>
-            <div className="col gap-4">
-              <label className="row gap-8" htmlFor="library-prompt-keep-world-notes">
-                <input
-                  aria-describedby="library-prompt-keep-world-notes-hint"
-                  checked={form.keepWorldNotes}
-                  disabled={busy || isReadOnly}
-                  id="library-prompt-keep-world-notes"
-                  onChange={(event) => {
-                    const { checked } = event.currentTarget;
-                    setForm((current) => ({ ...current, keepWorldNotes: checked }));
-                  }}
-                  type="checkbox"
-                />
-                <span className="library-prompt-form__option">Вести заметки мира</span>
-              </label>
-              <span
-                className="note note--small library-prompt-form__option-hint"
-                id="library-prompt-keep-world-notes-hint"
-              >
-                В чате с этим промптом модель сама записывает мир, персонажей, места и сюжетные линии и сверяется с ними
-                в каждом ответе.
-              </span>
-            </div>
-            {hasConflict && detail ? (
-              <ErrorBanner>
-                <div className="col gap-8">
-                  <span>
-                    Промпт в библиотеке изменился, пока он был открыт здесь (например, его сохранили из чата).
-                    Перезаписать библиотечную версию этим текстом?
-                  </span>
-                  <div className="row gap-8 row--wrapping">
-                    <button
-                      className="btn btn--xs btn--danger"
-                      disabled={busy}
-                      onClick={() => saveMutation.mutate({ overwrite: true })}
-                      type="button"
-                    >
-                      Перезаписать
-                    </button>
-                    <button
-                      className="btn btn--xs"
-                      disabled={busy}
-                      onClick={() => reloadMutation.mutate(detail.id)}
-                      type="button"
-                    >
-                      Взять версию из библиотеки
-                    </button>
-                  </div>
-                </div>
-              </ErrorBanner>
-            ) : null}
-            {saveMutation.error && !hasConflict ? (
-              <ErrorBanner>{libraryPromptErrorMessage(saveMutation.error, 'Не удалось сохранить промпт.')}</ErrorBanner>
-            ) : null}
-            {reloadMutation.error ? (
-              <ErrorBanner>
-                {libraryPromptErrorMessage(reloadMutation.error, 'Не удалось взять версию из библиотеки.')}
-              </ErrorBanner>
-            ) : null}
-            {startChatError ? (
-              <ErrorBanner>{libraryPromptErrorMessage(startChatError, 'Не удалось начать чат.')}</ErrorBanner>
-            ) : null}
-            {duplicateError ? (
-              <ErrorBanner>{libraryPromptErrorMessage(duplicateError, 'Не удалось сделать копию.')}</ErrorBanner>
-            ) : null}
-          </form>
+            />
+          )}
+        />
+        {detail && isReadOnly ? (
+          <Field hint={TEXT_HINT} id={TEXT_ID} label={TEXT_LABEL} required>
+            <textarea
+              autoComplete="off"
+              className="textarea library-prompt-form__fixed-text"
+              id={TEXT_ID}
+              readOnly
+              rows={TEXT_ROWS}
+              value={detail.text}
+            />
+          </Field>
+        ) : (
+          <Controller
+            control={form.control}
+            name="text"
+            render={({ field, fieldState }) => (
+              <TemplateField
+                disabled={isLocked}
+                error={fieldState.error?.message}
+                field={field}
+                hint={TEXT_HINT}
+                id={TEXT_ID}
+                label={TEXT_LABEL}
+                maxLength={LIBRARY_PROMPT_TEXT_MAX_LENGTH}
+                required
+                rows={TEXT_ROWS}
+                variables={TEMPLATE_VARIABLE_ALIASES}
+              />
+            )}
+          />
+        )}
+        <div className="col gap-4">
+          <label className="row gap-8" htmlFor="library-prompt-keep-world-notes">
+            <input
+              {...form.register('keepWorldNotes')}
+              aria-describedby="library-prompt-keep-world-notes-hint"
+              disabled={isLocked || isReadOnly}
+              id="library-prompt-keep-world-notes"
+              type="checkbox"
+            />
+            <span className="library-prompt-form__option">Вести заметки мира</span>
+          </label>
+          <span className="note note--small library-prompt-form__option-hint" id="library-prompt-keep-world-notes-hint">
+            В чате с этим промптом модель сама записывает мир, персонажей, места и сюжетные линии и сверяется с ними в
+            каждом ответе.
+          </span>
         </div>
-      </div>
-    </main>
+        {hasConflict && detail ? (
+          <ErrorBanner>
+            <div className="col gap-8">
+              <span>
+                Промпт в библиотеке изменился, пока он был открыт здесь (например, его сохранили из чата). Перезаписать
+                библиотечную версию этим текстом?
+              </span>
+              <div className="row gap-8 row--wrapping">
+                <button className="btn btn--xs btn--danger" disabled={busy} onClick={onOverwrite} type="button">
+                  Перезаписать
+                </button>
+                <button
+                  className="btn btn--xs"
+                  disabled={busy}
+                  onClick={() => reloadMutation.mutate(detail.id)}
+                  type="button"
+                >
+                  Взять версию из библиотеки
+                </button>
+              </div>
+            </div>
+          </ErrorBanner>
+        ) : null}
+        {saveMutation.error && !hasConflict ? (
+          <ErrorBanner>{libraryPromptErrorMessage(saveMutation.error, 'Не удалось сохранить промпт.')}</ErrorBanner>
+        ) : null}
+        {reloadMutation.error ? (
+          <ErrorBanner>
+            {libraryPromptErrorMessage(reloadMutation.error, 'Не удалось взять версию из библиотеки.')}
+          </ErrorBanner>
+        ) : null}
+        {startChatError ? (
+          <ErrorBanner>{libraryPromptErrorMessage(startChatError, 'Не удалось начать чат.')}</ErrorBanner>
+        ) : null}
+        {duplicateError ? (
+          <ErrorBanner>{libraryPromptErrorMessage(duplicateError, 'Не удалось сделать копию.')}</ErrorBanner>
+        ) : null}
+      </form>
+    </EditorPage>
   );
 }
