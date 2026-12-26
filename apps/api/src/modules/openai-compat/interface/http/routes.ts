@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 
 import type { Clock } from '../../../../platform/clock/clock.js';
 import {
   clientDisconnectSignal,
   handledAsClientDisconnect,
 } from '../../../../platform/http/client-disconnect-signal.js';
+import { discardRequestBody } from '../../../../platform/http/discard-request-body.js';
 import { parseRequest } from '../../../../platform/http/parse-request.js';
 import { installNotFoundHandler, installProblemHandler } from '../../../../platform/http/problem-handler.js';
 import { openSseStream, type SseStream } from '../../../../platform/http/sse-stream.js';
@@ -28,12 +29,17 @@ import type {
 } from '../../domain/openai-chat-completion-response-schema.js';
 import type { OpenAiModelList } from '../../domain/openai-model-list-schema.js';
 import { requestsStreamUsage } from '../../domain/requests-stream-usage.js';
-import { openAiCompatProblems, toUnexpectedOpenAiProblem } from './openai-compat-problems.js';
+import { createOpenAiCompatProblems, toUnexpectedOpenAiProblem } from './openai-compat-problems.js';
 import { type OpenAiErrorEnvelope, toOpenAiErrorEnvelope } from './openai-error-envelope.js';
+
+const BYTES_PER_MEBIBYTE = 1024 * 1024;
+const BODY_TOO_LARGE_STATUS = 413;
+const REFUSED_BODY_DISCARD_MS = 10_000;
 
 export interface OpenAiCompatRoutesDependencies extends OpenAiChatCompletionDependencies {
   readonly providers: OpenAiCompatProvidersPort;
   readonly clock: Clock;
+  readonly chatCompletionsBodyLimitMebibytes: number;
 }
 
 interface CompletionIdentity {
@@ -119,14 +125,25 @@ function unixSecondsOf(clock: Clock): number {
   return Math.floor(clock.now().getTime() / 1000);
 }
 
+async function finishRefusedUpload(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  if (reply.statusCode === BODY_TOO_LARGE_STATUS) {
+    await discardRequestBody(request.raw, {
+      signal: clientDisconnectSignal(reply.raw),
+      timeoutMs: REFUSED_BODY_DISCARD_MS,
+    });
+  }
+}
+
 export function createOpenAiCompatRoutes(dependencies: OpenAiCompatRoutesDependencies): FastifyPluginAsync {
-  const { clock, providers } = dependencies;
+  const { chatCompletionsBodyLimitMebibytes, clock, providers } = dependencies;
+  const bodyLimit = chatCompletionsBodyLimitMebibytes * BYTES_PER_MEBIBYTE;
+  const problems = createOpenAiCompatProblems({ chatCompletionsBodyLimitMebibytes });
 
   return async (app) => {
     installProblemHandler(app, {
       render: toOpenAiErrorEnvelope,
       renderUnexpected: toUnexpectedOpenAiProblem,
-      table: openAiCompatProblems,
+      table: problems,
     });
     installNotFoundHandler(app, toOpenAiErrorEnvelope);
 
@@ -149,7 +166,7 @@ export function createOpenAiCompatRoutes(dependencies: OpenAiCompatRoutesDepende
       } satisfies OpenAiModelList;
     });
 
-    app.post('/chat/completions', async (request, reply) => {
+    app.post('/chat/completions', { bodyLimit, onSend: finishRefusedUpload }, async (request, reply) => {
       const identity: CompletionIdentity = { created: unixSecondsOf(clock), id: `chatcmpl-${randomUUID()}` };
       const command = parseRequest(OpenAiChatCompletionRequestSchema, request.body);
       const signal = clientDisconnectSignal(reply.raw);
@@ -217,10 +234,7 @@ export function createOpenAiCompatRoutes(dependencies: OpenAiCompatRoutesDepende
 
         if (!handledAsClientDisconnect(error, reply)) {
           request.log.error({ err: error }, 'OpenAI-compatible chat completion failed after its stream opened');
-          sendPayload(
-            opened.stream,
-            toOpenAiErrorEnvelope(openAiCompatProblems.map(error) ?? toUnexpectedOpenAiProblem(error)),
-          );
+          sendPayload(opened.stream, toOpenAiErrorEnvelope(problems.map(error) ?? toUnexpectedOpenAiProblem(error)));
         }
       } finally {
         opened.stream?.send({ data: '[DONE]' });

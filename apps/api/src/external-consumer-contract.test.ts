@@ -75,6 +75,10 @@ function pngDataUrl(width: number, height: number): string {
   return `data:image/png;base64,${buildPng({ height, width }).toString('base64')}`;
 }
 
+function fullSizeFrameDataUrl(filler: string): string {
+  return `data:image/png;base64,${filler.repeat(900 * 1024)}`;
+}
+
 function imagePart(url: string): ContentPart {
   return { image_url: { url }, type: 'image_url' };
 }
@@ -317,6 +321,23 @@ describe('ComfyUI node pack replay in external mode: success shapes change only 
         seed: 2_147_483_647,
         temperature: 0.7,
       });
+    });
+
+    it('completes the request h3_prompter sends for nine references and a video, 18 MiB of frames that /api would refuse, each frame whole and in order', async () => {
+      api().http.on('POST', PROVIDER_CHAT_URL, () => openAiChatCompletion('Танец под дождём.'));
+      const frames = [...'ABCDEFGHIJKLMNOPQRSTU'].map(fullSizeFrameDataUrl);
+      const body = h3PrompterBody([...frames.map(imagePart), textPart('Idea: танец под дождём')]);
+
+      const completion = readAsTheNode(
+        await callAsTheNode('POST', '/v1/chat/completions', body),
+        OpenAiChatCompletionFixtureSchema,
+      );
+      const delivered = imageUrlsOf(userPartsOf(readProviderChatRequest(api().http)));
+
+      expect(frames.join('').length).toBeGreaterThan(18 * 1024 * 1024);
+      expect(completion.choices[0].message.content).toBe('Танец под дождём.');
+      expect(delivered).toHaveLength(frames.length);
+      expect(frames.filter((frame, index) => delivered[index] !== frame)).toHaveLength(0);
     });
 
     it('delivers the interleaved request of an h3_prompter image mode with each image right after the text that names it', async () => {

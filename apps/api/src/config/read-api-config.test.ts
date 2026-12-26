@@ -19,6 +19,7 @@ describe('readApiConfig', () => {
       'IMMERSION_WEB_ORIGINS',
       'IMMERSION_DATA_ROOT',
       'IMMERSION_LOG_LEVEL',
+      'IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB',
     ]) {
       vi.stubEnv(key, '');
     }
