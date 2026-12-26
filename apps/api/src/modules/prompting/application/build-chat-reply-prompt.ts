@@ -58,7 +58,7 @@ export interface BuildChatReplyPromptInput {
   serverContextSize?: number | null;
   session: ChatSessionDto;
   settings: SettingsOverviewResponse;
-  subject?: PromptSubject;
+  subject: PromptSubject;
   trailingUserInstruction?: string | null;
 }
 
@@ -85,7 +85,7 @@ function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): Untrim
     chatSystemPrompt: input.session.generationSettings.systemPrompt,
     lorebookSections: input.lorebookSections ?? [],
     profile: input.settings.profile,
-    subject: input.subject ?? { mode: 'plain' },
+    subject: input.subject,
     userName: input.session.userName,
   });
   const parts: ChatReplyPromptPart[] = [];

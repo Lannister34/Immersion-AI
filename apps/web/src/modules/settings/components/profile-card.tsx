@@ -97,7 +97,7 @@ export function ProfileCard({ data }: ProfileCardProps) {
             >
               <option value="ru">RU</option>
               <option value="en">EN</option>
-              <option value="none">не задавать</option>
+              <option value="none">как у пользователя</option>
             </select>
           </Field>
         </div>

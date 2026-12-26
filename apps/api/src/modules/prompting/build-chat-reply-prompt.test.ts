@@ -54,6 +54,7 @@ describe('buildChatReplyPrompt', () => {
         'Chat-level system prompt for {{user}}.',
       ),
       settings,
+      subject: { mode: 'plain' },
     });
 
     expect(prompt[0]).toMatchObject({
@@ -147,6 +148,7 @@ describe('buildChatReplyPrompt', () => {
           userPersona: 'RP persona that must not leak into plain chats.',
         },
       },
+      subject: { mode: 'plain' },
     });
 
     expect(prompt).toEqual([
@@ -190,6 +192,7 @@ describe('buildChatReplyPrompt', () => {
         },
       ]),
       settings,
+      subject: { mode: 'plain' },
     });
 
     expect(prompt).toContainEqual(expect.objectContaining({ content: 'Здравствуй.', role: 'assistant' }));
@@ -229,6 +232,7 @@ describe('buildChatReplyPrompt', () => {
         },
       ]),
       settings,
+      subject: { mode: 'plain' },
     });
 
     expect(prompt).toEqual([
@@ -266,6 +270,7 @@ describe('buildChatReplyPrompt', () => {
         },
       ]),
       settings,
+      subject: { mode: 'plain' },
     });
 
     expect(prompt.map((message) => message.content).join('\n')).not.toContain('old message');
@@ -310,6 +315,7 @@ describe('buildChatReplyPrompt', () => {
         },
       ]),
       settings,
+      subject: { mode: 'plain' },
     });
     const content = prompt.map((message) => message.content).join('\n');
 
@@ -347,6 +353,7 @@ describe('buildChatReplyPrompt', () => {
         },
       ]),
       settings,
+      subject: { mode: 'plain' },
     });
     const content = bundle.messages.map((message) => message.content).join('\n');
 

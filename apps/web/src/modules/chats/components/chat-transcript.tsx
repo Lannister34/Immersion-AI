@@ -74,6 +74,7 @@ export const ChatTranscript = memo(function ChatTranscript({
             isGenerationBlocked={isGenerationBlocked}
             isReplyStreaming={activeJobId !== undefined}
             onGenerateFirstMessage={onGenerateFirstMessage}
+            scenarioName={chat.scenarioName}
           />
         ) : (
           messages.map((message, index) => {

@@ -7,6 +7,19 @@ export interface EmptyTranscriptProps {
   isGenerationBlocked: boolean;
   isReplyStreaming: boolean;
   onGenerateFirstMessage: () => void;
+  scenarioName: string | null;
+}
+
+function openingHint(characterName: string | null, scenarioName: string | null): string {
+  if (characterName) {
+    return `Напишите ${characterName} первое сообщение — модель ответит в роли персонажа.`;
+  }
+
+  if (scenarioName) {
+    return `Сценарий «${scenarioName}»: напишите первое сообщение или попросите модель открыть сцену.`;
+  }
+
+  return 'Свободный чат: модель отвечает без привязки к персонажу или сценарию.';
 }
 
 export function EmptyTranscript({
@@ -16,15 +29,12 @@ export function EmptyTranscript({
   isGenerationBlocked,
   isReplyStreaming,
   onGenerateFirstMessage,
+  scenarioName,
 }: EmptyTranscriptProps) {
   return (
     <div className="empty">
       <h2>В этом чате пока нет сообщений</h2>
-      <p>
-        {characterName
-          ? `Напишите ${characterName} первое сообщение — модель ответит в роли персонажа.`
-          : 'Свободный чат: модель отвечает без привязки к персонажу или сценарию.'}
-      </p>
+      <p>{openingHint(characterName, scenarioName)}</p>
       {!isReplyStreaming ? (
         <>
           <button
