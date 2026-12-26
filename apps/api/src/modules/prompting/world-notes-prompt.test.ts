@@ -65,16 +65,20 @@ describe('world notes in the chat prompt', () => {
 
   it('adds the notes after the whole assembled prompt in the constructor mode', () => {
     const bundle = buildChatReplyPromptBundle({
-      character: {
-        description: 'Смотритель маяка.',
-        mesExample: null,
-        name: 'Ингрид',
-        personality: null,
-        systemPrompt: null,
-      },
       samplerPreset: preset,
       session: session(NOTES, TRANSCRIPT, null),
       settings,
+      subject: {
+        character: {
+          description: 'Смотритель маяка.',
+          mesExample: null,
+          name: 'Ингрид',
+          personality: null,
+          systemPrompt: null,
+        },
+        mode: 'character',
+        scene: null,
+      },
     });
     const system = bundle.messages[0]?.content ?? '';
 

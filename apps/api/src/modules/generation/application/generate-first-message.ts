@@ -4,7 +4,6 @@ import {
   type GenerateFirstMessageResponse,
   GenerateFirstMessageResponseSchema,
 } from '@immersion/contracts/generation';
-import type { ResponseLanguage } from '@immersion/contracts/settings';
 
 import type { Clock } from '../../../platform/clock/clock.js';
 import { ChatNotFoundError, ChatTranscriptChangedError, transcriptPreconditionOf } from '../../chats/index.js';
@@ -20,6 +19,7 @@ import type {
   PromptPlanPort,
   ProviderEndpointResolver,
 } from './generation-ports.js';
+import { buildOpeningInstruction } from './opening-instruction.js';
 
 export interface GenerateFirstMessageDependencies {
   readonly chatCompletionClient: ChatCompletionClient;
@@ -29,45 +29,6 @@ export interface GenerateFirstMessageDependencies {
   readonly providers: ProviderEndpointResolver;
   readonly settings: GenerationSettingsSource;
   readonly tokenCounter: TokenCounter;
-}
-
-interface OpeningLanguageSentences {
-  readonly characterChat: string;
-  readonly freeChat: string | null;
-}
-
-const OPENING_LANGUAGE_SENTENCES: Record<ResponseLanguage, OpeningLanguageSentences> = {
-  en: { characterChat: 'Write it in English.', freeChat: 'Write it in English.' },
-  none: {
-    characterChat: 'Write it in the same language as the character and scenario description.',
-    freeChat: null,
-  },
-  ru: { characterChat: 'Write it in Russian.', freeChat: 'Write it in Russian.' },
-};
-
-function buildOpeningInstruction(
-  session: ChatSessionDto,
-  characterName: string | null,
-  responseLanguage: ResponseLanguage,
-): string {
-  const sentences =
-    characterName !== null
-      ? [
-          `Begin the role-play now. Write ${characterName}'s opening message to ${session.userName}: set the scene in character and invite a response.`,
-          'Write only the message itself, with no preamble or commentary.',
-        ]
-      : [
-          'Start the conversation: write a short, friendly opening message that invites the user to talk.',
-          'Write only the message itself, with no preamble or commentary.',
-        ];
-  const languageSentence =
-    OPENING_LANGUAGE_SENTENCES[responseLanguage][characterName !== null ? 'characterChat' : 'freeChat'];
-
-  if (languageSentence) {
-    sentences.push(languageSentence);
-  }
-
-  return sentences.join(' ');
 }
 
 export async function generateFirstMessage(
@@ -87,22 +48,21 @@ export async function generateFirstMessage(
 
   const endpoint = await dependencies.providers.resolveGenerationProviderEndpoint();
   const settings = dependencies.settings.getSettingsOverview();
-  const characterContext = await dependencies.prompting.loadChatPromptContext(session);
+  const promptContext = await dependencies.prompting.loadChatPromptContext(session);
   const generationPlan = await dependencies.prompting.resolveChatReplyGenerationPlan({
-    character: characterContext.character,
-    characterScenarioContent: characterContext.characterScenarioContent,
-    lorebookSections: characterContext.lorebookSections,
+    lorebookSections: promptContext.lorebookSections,
     providerContextSize: endpoint.contextSize,
     providerModelName: endpoint.model,
     session,
     settings,
     signal: options.signal,
+    subject: promptContext.subject,
     tokenCounter: dependencies.tokenCounter,
-    trailingUserInstruction: buildOpeningInstruction(
-      session,
-      characterContext.character?.name ?? null,
-      settings.profile.responseLanguage,
-    ),
+    trailingUserInstruction: buildOpeningInstruction({
+      responseLanguage: settings.profile.responseLanguage,
+      subject: promptContext.subject,
+      userName: session.userName,
+    }),
   });
   assertPromptFitsContext(generationPlan);
   const completion = await dependencies.chatCompletionClient.completeChat({

@@ -44,7 +44,8 @@ export function PromptTemplateCard({ disabled }: PromptTemplateCardProps) {
       />
       {error ? <FieldError fieldId={TEMPLATE_ID}>{error}</FieldError> : null}
       <div className="note note--small">
-        Шаблон применяется ко всем чатам, у которых не задан собственный system prompt.
+        Шаблон применяется к чатам с персонажем или сценарием, у которых нет собственного system prompt ни в чате, ни в
+        карточке. Без шаблона такие чаты получают встроенный промпт: роль персонажа, а для сценария — роль рассказчика.
       </div>
     </section>
   );

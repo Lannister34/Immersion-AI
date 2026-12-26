@@ -834,7 +834,7 @@ describe('generation routes', () => {
     );
   });
 
-  it('injects scenario content into the prompt for a scenario-bound chat', async () => {
+  it('narrates a scenario-bound chat with its content once', async () => {
     await api().settings.patch({ systemPromptTemplate: '' });
     const scenariosDir = path.join(api().dataRoot, 'scenarios');
     await fs.mkdir(scenariosDir, { recursive: true });
@@ -866,7 +866,14 @@ describe('generation routes', () => {
     });
     const preview = ChatReplyPromptPreviewResponseSchema.parse(previewResponse.json());
     const systemMessage = preview.request.messages.find((m) => m.role === 'system');
-    expect(systemMessage?.content).toContain('figure skater practises quads');
+    expect(systemMessage?.content).toBe(
+      [
+        'You are the narrator of an immersive role-play with Тестер. Voice every character the scene needs and never speak or act for Тестер.',
+        'Инженер, который проверяет rewrite.',
+        'A figure skater practises quads under the watchful coach Daniil Markovich.',
+        'Answer in Russian unless the user explicitly asks for another language.',
+      ].join('\n\n'),
+    );
   });
 
   it('injects matching lorebook entries into the prompt when keys are mentioned', async () => {

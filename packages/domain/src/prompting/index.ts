@@ -1,4 +1,7 @@
-export { assembleBasePrompt, type BasePromptAssemblyResult } from './assemble-base-prompt.js';
+export {
+  type AssembledSystemPrompt,
+  assembleSystemPrompt,
+} from './assemble-system-prompt.js';
 export { assertWritablePromptTemplate } from './assert-writable-prompt-template.js';
 export { resolveContextWindowSize, resolvePendingContextSize } from './context-budget.js';
 export { findUncountedParts } from './find-uncounted-parts.js';
@@ -9,16 +12,15 @@ export {
   type ContextBudgetStatus,
   planContextBudget,
 } from './plan-context-budget.js';
-export {
-  buildPromptInputSnapshot,
-  type PromptCharacterSnapshot,
-} from './prompt-input-snapshot.js';
+export type { PromptMode } from './prompt-mode.js';
 export type { PromptPartKind } from './prompt-sections.js';
 export type { PromptTemplateSourceKind } from './prompt-source.js';
+export { type PromptSubject, resolvePromptSubject } from './prompt-subject.js';
 export type { PromptTemplateDefect } from './prompt-template-parse-error.js';
 export { buildPromptVariableValues, type PromptVariableSource } from './prompt-variable-values.js';
 export { type PromptTemplateDiagnostics, renderPromptTemplate } from './render-prompt-template.js';
 export { type ReplyBudgetSettings, replyLimitExceedsContext } from './reply-limit-exceeds-context.js';
 export type { ReplyTokenLimit } from './reply-token-limit.js';
+export type { PromptResponseLanguage } from './response-language-instructions.js';
 export type { PromptContextTrimStrategy } from './trim-transcript.js';
 export { withPromptTemplateField } from './with-prompt-template-field.js';

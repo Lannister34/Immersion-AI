@@ -89,4 +89,42 @@ describe('chat reply preview route', () => {
     expect(preview.diagnostics.tokenEstimate.transcriptAfterTrim).toBeGreaterThan(1024);
     expect(logs.lines.filter((line) => line.level === 'warn')).toEqual([]);
   });
+
+  it('a chat whose card was deleted keeps playing the stored character name', async () => {
+    const { app, dataRoot, settings } = api();
+    await settings.patch({ responseLanguage: 'ru', systemPromptTemplate: '', userName: 'Вера', userPersona: '' });
+    const charactersDir = path.join(dataRoot, 'characters');
+    await fs.mkdir(charactersDir, { recursive: true });
+    await fs.writeFile(
+      path.join(charactersDir, 'Ингрид.json'),
+      JSON.stringify({ description: 'Смотрительница маяка.', name: 'Ингрид' }),
+      'utf8',
+    );
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/chats',
+      payload: { characterId: 'Ингрид.json' },
+    });
+    const { id } = CreateChatResponseSchema.parse(created.json()).chat;
+    const deleted = await app.inject({
+      method: 'DELETE',
+      url: `/api/characters/${encodeURIComponent('Ингрид.json')}`,
+    });
+    expect(deleted.statusCode, deleted.body).toBeLessThan(300);
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-preview',
+      payload: { chatId: id, draftUserMessage: 'Ты здесь?' },
+    });
+
+    expect(response.statusCode, response.body).toBe(200);
+    expect(ChatReplyPromptPreviewResponseSchema.parse(response.json()).diagnostics.systemPromptText).toBe(
+      [
+        'You are Ингрид, a character in an immersive role-play with Вера.',
+        'Stay fully in character as Ингрид. Reply in first person and never refer to yourself as an AI or assistant.',
+        'Answer in Russian unless the user explicitly asks for another language.',
+      ].join('\n\n'),
+    );
+  });
 });

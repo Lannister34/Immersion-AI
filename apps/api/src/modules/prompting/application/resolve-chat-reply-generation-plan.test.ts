@@ -41,10 +41,11 @@ function settingsWithReplyLimit(maxTokens: number, maxContextLength = 8192): Set
 
 describe('resolveChatReplyGenerationPlan', () => {
   const session = new InMemoryChatSessions().create('chat-plan', '2026-04-01T11:00:00.000Z');
+  const subject = { mode: 'plain' } as const;
 
   it('reads the settings from its settings source when the input carries none', async () => {
     const plan = await resolveChatReplyGenerationPlan(
-      { providerContextSize: null, providerModelName: null, session },
+      { providerContextSize: null, providerModelName: null, session, subject },
       { settings: { getSettingsOverview: () => settingsWithReplyLimit(321) } },
     );
 
@@ -53,7 +54,7 @@ describe('resolveChatReplyGenerationPlan', () => {
 
   it('plans with the settings snapshot the caller passes instead of its settings source', async () => {
     const plan = await resolveChatReplyGenerationPlan(
-      { providerContextSize: null, providerModelName: null, session, settings: settingsWithReplyLimit(456) },
+      { providerContextSize: null, providerModelName: null, session, settings: settingsWithReplyLimit(456), subject },
       { settings: { getSettingsOverview: () => settingsWithReplyLimit(321) } },
     );
 
@@ -74,11 +75,11 @@ describe('resolveChatReplyGenerationPlan', () => {
     const settings = settingsWithReplyLimit(512, 32_256);
 
     const clamped = await resolveChatReplyGenerationPlan(
-      { providerContextSize: 8192, providerModelName: null, session: longSession, settings },
+      { providerContextSize: 8192, providerModelName: null, session: longSession, settings, subject },
       { settings: { getSettingsOverview: () => settings } },
     );
     const unclamped = await resolveChatReplyGenerationPlan(
-      { providerContextSize: null, providerModelName: null, session: longSession, settings },
+      { providerContextSize: null, providerModelName: null, session: longSession, settings, subject },
       { settings: { getSettingsOverview: () => settings } },
     );
 

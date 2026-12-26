@@ -1,5 +1,5 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
-import type { PromptCharacterSnapshot } from '@immersion/domain/prompting';
+import type { PromptSubject } from '@immersion/domain/prompting';
 import { describe, expect, it } from 'vitest';
 import { chatSessionFixture } from '../../test-support/chat-session-fixture.js';
 import { samplerPresetFixture } from '../../test-support/sampler-preset-fixture.js';
@@ -8,15 +8,24 @@ import { buildChatReplyPrompt, buildChatReplyPromptBundle } from './application/
 
 const settings = settingsOverviewFixture({ profile: { systemPromptTemplate: 'Global system prompt.' } });
 
-const roleplayCharacter: PromptCharacterSnapshot = {
-  description: 'Дракон-книжник из Виндхолла.',
-  mesExample: null,
-  name: 'Эмбер',
-  personality: 'Добродушный, любопытный.',
-  systemPrompt: null,
+type CharacterPromptSubject = Extract<PromptSubject, { mode: 'character' }>;
+type PromptCharacterSnapshot = CharacterPromptSubject['character'];
+
+const roleplaySubject: CharacterPromptSubject = {
+  character: {
+    description: 'Дракон-книжник из Виндхолла.',
+    mesExample: null,
+    name: 'Эмбер',
+    personality: 'Добродушный, любопытный.',
+    systemPrompt: null,
+  },
+  mode: 'character',
+  scene: 'Ночь, метель, постоялый двор.',
 };
 
 const defaultSamplerPreset = samplerPresetFixture();
+
+const LANGUAGE_RULE = 'Reply in the same language as the user.';
 
 function buildSession(
   messages: ChatSessionDto['messages'],
@@ -56,8 +65,6 @@ describe('buildChatReplyPrompt', () => {
 
   it('appends chat additional instructions to the end of the assembled system prompt', () => {
     const prompt = buildChatReplyPrompt({
-      character: roleplayCharacter,
-      characterScenarioContent: 'Ночь, метель, постоялый двор.',
       lorebookSections: ['Виндхолл — город на скале.'],
       samplerPreset: defaultSamplerPreset,
       session: buildSession(
@@ -76,6 +83,7 @@ describe('buildChatReplyPrompt', () => {
         'Отвечай короче обычного.',
       ),
       settings,
+      subject: roleplaySubject,
     });
     const systemContent = prompt[0]?.content ?? '';
 
@@ -86,8 +94,6 @@ describe('buildChatReplyPrompt', () => {
 
   it('lets a manual chat prompt replace the whole assembled system message', () => {
     const prompt = buildChatReplyPrompt({
-      character: roleplayCharacter,
-      characterScenarioContent: 'Ночь, метель, постоялый двор.',
       lorebookSections: ['Виндхолл — город на скале.'],
       samplerPreset: defaultSamplerPreset,
       session: buildSession(
@@ -109,6 +115,7 @@ describe('buildChatReplyPrompt', () => {
         ...settings,
         profile: { ...settings.profile, responseLanguage: 'ru' },
       },
+      subject: roleplaySubject,
     });
 
     expect(prompt[0]).toEqual({
@@ -384,11 +391,10 @@ describe('buildChatReplyPromptBundle character data', () => {
 
   function systemContentFor(systemPromptTemplate: string, character: PromptCharacterSnapshot = cardCharacter) {
     const bundle = buildChatReplyPromptBundle({
-      character,
-      characterScenarioContent: cardScenario,
       samplerPreset: defaultSamplerPreset,
       session: buildSession([userMessage]),
       settings: { ...settings, profile: { ...settings.profile, systemPromptTemplate } },
+      subject: { character, mode: 'character', scene: cardScenario },
     });
     const systemMessage = bundle.messages.find((message) => message.role === 'system');
 
@@ -428,7 +434,7 @@ describe('buildChatReplyPromptBundle character data', () => {
   it('carries the example dialogue only through a template that references it', () => {
     const { content } = systemContentFor('Пиши как {{char}} и не говори за {{user}}.');
 
-    expect(content).toBe('Пиши как Эмбер и не говори за Tester.');
+    expect(content).toBe(`Пиши как Эмбер и не говори за Tester.\n\n${LANGUAGE_RULE}`);
     expect(content).not.toContain('Что читаешь?');
     expect(content).not.toContain('Example dialogue');
   });
@@ -447,7 +453,7 @@ describe('buildChatReplyPromptBundle character data', () => {
       description: 'Ёжик в тумане {{unknown}} — «ёлка», {{char}}.',
     });
 
-    expect(content).toBe('Ёжик в тумане {{unknown}} — «ёлка», Эмбер.');
+    expect(content).toBe(`Ёжик в тумане {{unknown}} — «ёлка», Эмбер.\n\n${LANGUAGE_RULE}`);
     expect(occurrences(content, '{{unknown}}')).toBe(1);
     expect(bundle.diagnostics.renderer.unresolvedVariables).toEqual(['unknown']);
   });

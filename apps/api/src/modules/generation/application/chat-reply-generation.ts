@@ -129,16 +129,15 @@ export async function planFittingChatReply(
 ): Promise<FittingChatReplyPlan> {
   const endpoint = await dependencies.providers.resolveGenerationProviderEndpoint();
   const settings = dependencies.settings.getSettingsOverview();
-  const characterContext = await dependencies.prompting.loadChatPromptContext(session);
+  const promptContext = await dependencies.prompting.loadChatPromptContext(session);
   const generationPlan = await dependencies.prompting.resolveChatReplyGenerationPlan({
-    character: characterContext.character,
-    characterScenarioContent: characterContext.characterScenarioContent,
-    lorebookSections: characterContext.lorebookSections,
+    lorebookSections: promptContext.lorebookSections,
     providerContextSize: endpoint.contextSize,
     providerModelName: endpoint.model,
     session,
     settings,
     signal,
+    subject: promptContext.subject,
     tokenCounter: dependencies.tokenCounter,
     trailingUserInstruction: buildTrailingInstruction ? buildTrailingInstruction(settings) : null,
   });
