@@ -391,10 +391,7 @@ describe('createApiDependencies', () => {
     const clock: Clock = { now: () => new Date('2026-10-15T09:00:00.000Z') };
     const dependencies = createApiDependencies(parseApiConfig({}, projectRoot), { clock });
 
-    const job = dependencies.generationJobs.createChatReplyJob({
-      chatId: 'chat-1',
-      command: { chatId: 'chat-1', message: 'Привет.', mode: 'reply' },
-    });
+    const job = dependencies.generationJobs.createChatReplyJob({ chatId: 'chat-1' });
 
     expect(job.createdAt).toBe('2026-10-15T09:00:00.000Z');
   });

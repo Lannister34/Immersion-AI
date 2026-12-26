@@ -111,16 +111,6 @@ export const RegenerateChatReplyCommandSchema = z.object({
 });
 export type RegenerateChatReplyCommand = z.infer<typeof RegenerateChatReplyCommandSchema>;
 
-export const ChatReplyGenerationResponseSchema = z.object({
-  session: ChatSessionDtoSchema,
-});
-export type ChatReplyGenerationResponse = z.infer<typeof ChatReplyGenerationResponseSchema>;
-
-export const ChatReplyGenerationErrorResponseSchema = ApiProblemSchema.extend({
-  session: ChatSessionDtoSchema,
-});
-export type ChatReplyGenerationErrorResponse = z.infer<typeof ChatReplyGenerationErrorResponseSchema>;
-
 export const ChatReplyPromptPreviewMessageOverrideSchema = z.object({
   content: z.string().min(1).max(20_000),
   messageIndex: z.number().int().positive(),

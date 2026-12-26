@@ -15,11 +15,15 @@ import { FilterChips } from '../../../shared/ui/filter-chips';
 import { PlusIcon, SearchIcon, SortIcon } from '../../../shared/ui/icons';
 import { ListState } from '../../../shared/ui/list-state';
 import { Topbar } from '../../../shared/ui/topbar';
+import { characterListQueryOptions } from '../../characters';
 import { useStartChat } from '../../chat-start';
 import { importChat } from '../api/import-chat';
 import { ChatListRow } from '../components/chat-list-row';
 import { NewChatPromptSelect } from '../components/new-chat-prompt-select';
 import { chatListQueryKey, chatListQueryOptions } from '../queries/chat-list-query';
+import { buildCharacterChips } from '../view-models/character-chips';
+import { characterNamesById } from '../view-models/character-names';
+import { type ChatListFilter, chatListFilterKey, filterChats } from '../view-models/chat-list-filter';
 
 const CREATE_CHAT_FAILED_MESSAGE = 'Не удалось создать чат. Проверьте, что API запущен, и попробуйте ещё раз.';
 
@@ -78,21 +82,20 @@ function ChatListSkeleton() {
 }
 
 interface ChatListScreenProps {
-  characterFilter: string | null;
+  filter: ChatListFilter;
+  onFilterChange: (filter: ChatListFilter) => void;
 }
 
-export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
+export function ChatListScreen({ filter, onFilterChange }: ChatListScreenProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [sortMode, setSortMode] = useState<ChatSortMode>('updated');
-
-  const applyCharacterFilter = (name: string | null) => {
-    void navigate({ to: '/chat', search: name === null ? {} : { character: name } });
-  };
   const [importNotice, setImportNotice] = useState<ImportNotice | null>(null);
   const deferredSearch = useDeferredValue(search);
   const chatListQuery = useQuery(chatListQueryOptions(deferredSearch));
+  const everyChatQuery = useQuery(chatListQueryOptions());
+  const characterListQuery = useQuery(characterListQueryOptions());
   const startChat = useStartChat();
   const importMutation = useMutation({
     mutationFn: async (file: File) => {
@@ -121,23 +124,27 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
     importMutation.mutate(file);
   };
 
-  const allItems = chatListQuery.data?.items ?? [];
+  const foundItems = chatListQuery.data?.items;
+  const allItems = foundItems ?? [];
+  const everyChat = everyChatQuery.data?.items;
+  const characters = characterListQuery.data?.items;
 
-  const characterCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const item of allItems) {
-      const key = item.characterName ?? 'Свободный';
-      map.set(key, (map.get(key) ?? 0) + 1);
-    }
-    return Array.from(map.entries()).slice(0, 6);
-  }, [allItems]);
+  const characterChips = useMemo(() => {
+    if (foundItems === undefined) return [];
+    const characterNames = characterNamesById([...(everyChat ?? []), ...foundItems], characters ?? []);
+    return buildCharacterChips(foundItems, filter, characterNames);
+  }, [characters, everyChat, filter, foundItems]);
 
-  const filtered = useMemo(() => {
-    const filteredItems = characterFilter
-      ? allItems.filter((item) => (item.characterName ?? 'Свободный') === characterFilter)
-      : allItems;
-    return [...filteredItems].sort(CHAT_ORDER[sortMode]);
-  }, [allItems, characterFilter, sortMode]);
+  const filtered = useMemo(
+    () => [...filterChats(foundItems ?? [], filter)].sort(CHAT_ORDER[sortMode]),
+    [filter, foundItems, sortMode],
+  );
+
+  const activeChipKey = chatListFilterKey(filter);
+  const handleToggleChip = (key: string) => {
+    const chip = characterChips.find((candidate) => candidate.key === key);
+    if (chip) onFilterChange(key === activeChipKey ? { kind: 'all' } : chip.filter);
+  };
 
   const lastUpdated = allItems[0]?.updatedAt;
 
@@ -272,10 +279,10 @@ export function ChatListScreen({ characterFilter }: ChatListScreenProps) {
             </div>
           </div>
           <FilterChips
-            active={characterFilter === null ? [] : [characterFilter]}
-            onClear={() => applyCharacterFilter(null)}
-            onToggle={(name) => applyCharacterFilter(characterFilter === name ? null : name)}
-            options={characterCounts}
+            active={filter.kind === 'all' ? [] : [activeChipKey]}
+            onClear={() => onFilterChange({ kind: 'all' })}
+            onToggle={handleToggleChip}
+            options={characterChips.map(({ count, key, label }) => [key, count, label])}
           />
         </div>
         <div className="page__body">

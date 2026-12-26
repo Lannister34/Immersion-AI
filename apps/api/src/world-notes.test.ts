@@ -21,6 +21,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { waitForGenerationJob } from './test-support/generation-jobs.js';
 import { readProviderChatRequest } from './test-support/provider-chat-request.js';
+import { runChatReplyJob } from './test-support/run-chat-reply-job.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
 const PROVIDER_URL = 'http://127.0.0.1:6006';
@@ -191,18 +192,13 @@ describe('chat world notes', () => {
     const chatId = await createChat({ systemPromptId: BUILT_IN_ID });
     await writeNotes(chatId);
 
-    const reply = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId, message: 'Я стучу в дверь маяка.' },
-    });
+    await runChatReplyJob(api(), { chatId, message: 'Я стучу в дверь маяка.' });
     const preview = ChatReplyPromptPreviewResponseSchema.parse(
       (
         await api().app.inject({ method: 'POST', url: '/api/generation/chat-reply-preview', payload: { chatId } })
       ).json(),
     );
 
-    expect(reply.statusCode).toBe(200);
     const system = readProviderChatRequest(api().http).messages[0];
     expect(system?.role).toBe('system');
     expect(system?.content).toContain(`Pinned by the user:\n${PINNED_TEXT}\n\nNotes:\n${NOTES_TEXT}`);
@@ -212,11 +208,7 @@ describe('chat world notes', () => {
 
   it('builds a regenerate prompt without the notes written after the reply it replaces', async () => {
     const chatId = await createChat();
-    const first = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId, message: 'Я стучу в дверь маяка.' },
-    });
+    await runChatReplyJob(api(), { chatId, message: 'Я стучу в дверь маяка.' });
     await writeNotes(chatId);
 
     const regenerate = await api().app.inject({
@@ -227,7 +219,6 @@ describe('chat world notes', () => {
     const started = StartChatReplyGenerationJobResponseSchema.parse(regenerate.json());
     await waitForGenerationJob(api(), started.job.id, 'completed');
 
-    expect(first.statusCode).toBe(200);
     expect(regenerate.statusCode).toBe(202);
     expect(started.session.worldNotes).toMatchObject({ pinned: PINNED_TEXT, text: '' });
     const system = readProviderChatRequest(api().http, 1).messages[0];
@@ -237,11 +228,7 @@ describe('chat world notes', () => {
 
   it('copies the notes into a branch and through an export and import', async () => {
     const chatId = await createChat();
-    await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId, message: 'Начнём.' },
-    });
+    await runChatReplyJob(api(), { chatId, message: 'Начнём.' });
     const saved = await writeNotes(chatId);
 
     const branch = BranchChatResponseSchema.parse(

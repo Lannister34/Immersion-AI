@@ -9,6 +9,7 @@ import { IMAGE_UPLOAD_MAX_BYTES } from '../fields/upload-limits.js';
 import { createFileIdSchema } from '../file-ids/file-id-schema.js';
 
 export { characterAvatarUrl } from './character-avatar-url.js';
+export { characterCardIdOf } from './character-card-id.js';
 
 export const CharacterIdSchema = createFileIdSchema('Character id');
 export type CharacterId = z.infer<typeof CharacterIdSchema>;

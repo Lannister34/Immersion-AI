@@ -12,23 +12,19 @@ import {
   WORLD_NOTES_PINNED_MAX_LENGTH,
   WORLD_NOTES_TEXT_MAX_LENGTH,
 } from '@immersion/contracts/chats';
-import {
-  StartChatReplyGenerationJobResponseSchema,
-  type WorldNotesUpdateStatusDto,
-  WorldNotesUpdateStatusResponseSchema,
-} from '@immersion/contracts/generation';
+import { type WorldNotesUpdateStatusDto, WorldNotesUpdateStatusResponseSchema } from '@immersion/contracts/generation';
 import { LorebookDetailResponseSchema } from '@immersion/contracts/lorebooks';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { createDeferred } from './test-support/deferred.js';
-import { waitForGenerationJob } from './test-support/generation-jobs.js';
 import { createManualTimers, type ManualTimers } from './test-support/manual-timers.js';
 import { buildPng } from './test-support/png-image.js';
 import type { ProviderChatRequestFixture } from './test-support/provider-chat-request-fixture-schema.js';
 import { ProviderChatRequestFixtureSchema } from './test-support/provider-chat-request-fixture-schema.js';
 import { openAiChatStream } from './test-support/provider-responses.js';
 import type { RecordedHttpRequest } from './test-support/recorded-http-request.js';
+import { runChatReplyJob, runChatReplyRegenerationJob } from './test-support/run-chat-reply-job.js';
 import { storedSamplerPreset } from './test-support/stored-sampler-preset.js';
 import type { TestApi } from './test-support/test-api.js';
 import { useTestApi } from './test-support/use-test-api.js';
@@ -164,12 +160,7 @@ function chatHelpers(api: () => TestApi) {
   }
 
   async function sendMessage(chatId: string, message: string, attachmentIds: string[] = []): Promise<void> {
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { attachmentIds, chatId, message },
-    });
-    expect(response.statusCode).toBe(200);
+    await runChatReplyJob(api(), { attachmentIds, chatId, message });
   }
 
   async function readSession(chatId: string): Promise<ChatSessionDto> {
@@ -191,20 +182,12 @@ function chatHelpers(api: () => TestApi) {
     return api().http.requests.filter(isNotesRequest);
   }
 
-  async function runReplyJob(url: string, payload: Record<string, unknown>): Promise<void> {
-    const response = await api().app.inject({ method: 'POST', url, payload });
-    expect(response.statusCode).toBe(202);
-    const { job } = StartChatReplyGenerationJobResponseSchema.parse(response.json());
-    await waitForGenerationJob(api(), job.id, 'completed');
-  }
-
-  return { createChat, notesRequests, readSession, readStatus, runReplyJob, sendMessage, waitForUpdate };
+  return { createChat, notesRequests, readSession, readStatus, sendMessage, waitForUpdate };
 }
 
 describe('automatic world notes updates', () => {
   const { answers, api } = useWorldNotesApi();
-  const { createChat, notesRequests, readSession, readStatus, runReplyJob, sendMessage, waitForUpdate } =
-    chatHelpers(api);
+  const { createChat, notesRequests, readSession, readStatus, sendMessage, waitForUpdate } = chatHelpers(api);
 
   async function chatWithFirstNotes(): Promise<string> {
     const chatId = await createChat();
@@ -264,14 +247,17 @@ describe('automatic world notes updates', () => {
   });
 
   it.each([
-    { mode: 'a reply job', url: '/api/generation/chat-reply-jobs', payload: { message: 'Я поднимаюсь по лестнице.' } },
-    { mode: 'a continuation', url: '/api/generation/chat-reply-jobs', payload: { mode: 'continue' } },
-    { mode: 'a regeneration', url: '/api/generation/chat-reply-jobs/regenerate', payload: {} },
-  ])('updates the notes after $mode', async ({ payload, url }) => {
+    {
+      mode: 'a reply job',
+      run: (chatId: string) => runChatReplyJob(api(), { chatId, message: 'Я поднимаюсь по лестнице.' }),
+    },
+    { mode: 'a continuation', run: (chatId: string) => runChatReplyJob(api(), { chatId, mode: 'continue' }) },
+    { mode: 'a regeneration', run: (chatId: string) => runChatReplyRegenerationJob(api(), chatId) },
+  ])('updates the notes after $mode', async ({ run }) => {
     const chatId = await chatWithFirstNotes();
     answers().push(() => completion(SECOND_ANSWER));
 
-    await runReplyJob(url, { ...payload, chatId });
+    await run(chatId);
     const status = await waitForUpdate(chatId);
 
     expect(status).toMatchObject({ error: null, state: 'idle' });
@@ -576,7 +562,7 @@ function answerAfterReply(reply: number): string {
 
 describe('world notes following the transcript', () => {
   const { answers, api } = useWorldNotesApi();
-  const { createChat, notesRequests, readSession, runReplyJob, sendMessage, waitForUpdate } = chatHelpers(api);
+  const { createChat, notesRequests, readSession, sendMessage, waitForUpdate } = chatHelpers(api);
 
   async function chatWithNotesAfterReplies(replies: number): Promise<string> {
     const chatId = await createChat();
@@ -691,7 +677,7 @@ describe('world notes following the transcript', () => {
     const chatId = await chatWithNotesAfterReplies(3);
     answers().push(() => completion('ADD Нити\n- Новый ответ.'));
 
-    await runReplyJob('/api/generation/chat-reply-jobs/regenerate', { chatId });
+    await runChatReplyRegenerationJob(api(), chatId);
     await waitForUpdate(chatId);
 
     const replies = api().http.requests.filter((request) => !isNotesRequest(request));

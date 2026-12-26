@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 
 import {
   type ChatMessageDto,
@@ -11,8 +12,6 @@ import {
 } from '@immersion/contracts/chats';
 import {
   ActiveGenerationJobProblemSchema,
-  ChatReplyGenerationErrorResponseSchema,
-  ChatReplyGenerationResponseSchema,
   ChatReplyPromptPreviewResponseSchema,
   GenerationJobResponseSchema,
   GenerationReadinessResponseSchema,
@@ -25,13 +24,13 @@ import { z } from 'zod';
 
 import type { ChatCompletionClient } from './modules/generation/index.js';
 import type { VisionProbe } from './modules/providers/index.js';
-import { CLIENT_DISCONNECT_LOG_MESSAGE, clientDisconnectOutcome } from './test-support/client-disconnect-outcome.js';
 import { createDeferred } from './test-support/deferred.js';
 import { waitForGenerationJob } from './test-support/generation-jobs.js';
 import { seedRunningLlamaServer } from './test-support/llama-server-seeding.js';
 import { openSocketRequest } from './test-support/open-socket-request.js';
 import { readProviderChatRequest } from './test-support/provider-chat-request.js';
 import { openAiChatCompletion, openAiChatStream, providerFailure } from './test-support/provider-responses.js';
+import { runChatReplyJob } from './test-support/run-chat-reply-job.js';
 import { createTestApi, type TestApi } from './test-support/test-api.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
@@ -377,11 +376,7 @@ describe('generation routes', () => {
     const chat = await createChat();
 
     const preview = await readPreview(chat.id);
-    await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId: chat.id, message: 'Привет.' },
-    });
+    await runChatReplyJob(api(), { chatId: chat.id, message: 'Привет.' });
     const completionIndex = api().http.requestLines().indexOf(`POST ${CHAT_COMPLETIONS_URL}`);
 
     expect(preview.provider).toEqual({ contextSize: 12_288, model, readiness: await readReadiness() });
@@ -582,17 +577,7 @@ describe('generation routes', () => {
     answerWith('<think>Сначала прикину тон.</think>Привет! Чем помочь?');
     const chat = await createChat();
 
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId: chat.id, message: 'Привет.' },
-    });
-    const payload = ChatReplyGenerationResponseSchema.parse(response.json());
-    const assistantMessage = payload.session.messages.at(-1);
-
-    expect(response.statusCode).toBe(200);
-    expect(assistantMessage?.content).toBe('Привет! Чем помочь?');
-    expect(assistantMessage?.reasoning).toBe('Сначала прикину тон.');
+    await runChatReplyJob(api(), { chatId: chat.id, message: 'Привет.' });
 
     const sessionResponse = await api().app.inject({ method: 'GET', url: `/api/chats/${chat.id}` });
     const stored = GetChatSessionResponseSchema.parse(sessionResponse.json()).messages.at(-1);
@@ -615,13 +600,8 @@ describe('generation routes', () => {
     });
     const attachmentId = UploadChatAttachmentResponseSchema.parse(uploadResponse.json()).attachment.id;
 
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { attachmentIds: [attachmentId], chatId: chat.id, message: 'Что на картинке?' },
-    });
+    await runChatReplyJob(api(), { attachmentIds: [attachmentId], chatId: chat.id, message: 'Что на картинке?' });
 
-    expect(response.statusCode).toBe(200);
     expect(api().http.requestLines()).toEqual([`POST ${CHAT_COMPLETIONS_URL}`]);
 
     const userMessage = sentBody().messages.find((message) => message.role === 'user');
@@ -632,38 +612,34 @@ describe('generation routes', () => {
     ]);
   });
 
-  it('refuses an attachment the chat does not have before storing the user message', async () => {
+  it('refuses an attachment the chat does not have without storing the user message, and fails the job it reserved', async () => {
     answerWith('Не должно вызываться.');
     const chat = await createChat();
 
     const response = await api().app.inject({
       method: 'POST',
-      url: '/api/generation/chat-reply',
+      url: '/api/generation/chat-reply-jobs',
       payload: { attachmentIds: ['missing.png'], chatId: chat.id, message: 'Что на картинке?' },
     });
-    const sessionResponse = await api().app.inject({ method: 'GET', url: `/api/chats/${chat.id}` });
+    const jobsResponse = await api().app.inject({ method: 'GET', url: `/api/generation/jobs?chatId=${chat.id}` });
 
     expect(response.statusCode).toBe(404);
     expect(response.json()).toMatchObject({ code: 'chat_attachment_not_found' });
-    expect(GetChatSessionResponseSchema.parse(sessionResponse.json()).messages).toEqual([]);
+    expect(ListGenerationJobsResponseSchema.parse(jobsResponse.json()).items).toEqual([
+      expect.objectContaining({ chatId: chat.id, status: 'failed' }),
+    ]);
+    expect(await readTranscript(chat.id)).toEqual([]);
     expect(api().http.requestLines()).toEqual([]);
   });
 
   it('calls the active provider without streaming and persists the user message with the assistant reply', async () => {
+    await api().settings.patch({ streamingEnabled: false });
     answerWith('Assistant reply from provider.');
     const chat = await createChat();
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: {
-        chatId: chat.id,
-        message: 'Hello model.',
-      },
-    });
-    const payload = ChatReplyGenerationResponseSchema.parse(response.json());
 
-    expect(response.statusCode).toBe(200);
-    expect(getMessagesByRole(payload.session.messages)).toEqual([
+    await runChatReplyJob(api(), { chatId: chat.id, message: 'Hello model.' });
+
+    expect(await readTranscript(chat.id)).toEqual([
       {
         role: 'user',
         content: 'Hello model.',
@@ -691,7 +667,6 @@ describe('generation routes', () => {
     );
 
     expect(submittedMessages).toHaveLength(1);
-    expect(await readTranscript(chat.id)).toEqual(getMessagesByRole(payload.session.messages));
   });
 
   it('previews a generic chat reply without leaking global RP prompt context or persisting the draft', async () => {
@@ -935,13 +910,8 @@ describe('generation routes', () => {
     await fs.writeFile(path.join(chatsDir, 'foreign-links.jsonl'), `${JSON.stringify(header)}\n`, 'utf8');
     answerWith('Ответ.');
 
-    const reply = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId: 'foreign-links', message: 'Расскажи про Меандр.' },
-    });
+    await runChatReplyJob(api(), { chatId: 'foreign-links', message: 'Расскажи про Меандр.' });
 
-    expect(reply.statusCode).toBe(200);
     expect(JSON.stringify(sentBody().messages)).toContain('Студия керамики.');
     expect(api().logs.lines.filter((line) => line.level === 'warn')).toEqual([
       expect.objectContaining({ fileName: 'notes.json:hidden' }),
@@ -972,15 +942,7 @@ describe('generation routes', () => {
     answerWith('Setup reply.');
     const chat = await createChat();
 
-    const firstReplyResponse = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: {
-        chatId: chat.id,
-        message: 'Original prompt.',
-      },
-    });
-    expect(firstReplyResponse.statusCode).toBe(200);
+    await runChatReplyJob(api(), { chatId: chat.id, message: 'Original prompt.' });
 
     const previewResponse = await api().app.inject({
       method: 'POST',
@@ -1029,18 +991,10 @@ describe('generation routes', () => {
       },
     });
     const preview = ChatReplyPromptPreviewResponseSchema.parse(previewResponse.json());
-    const generationResponse = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: {
-        chatId: chat.id,
-        message: 'Compare preview to generation.',
-      },
-    });
+    await runChatReplyJob(api(), { chatId: chat.id, message: 'Compare preview to generation.' });
     const generationRequest = sentBody();
 
     expect(previewResponse.statusCode).toBe(200);
-    expect(generationResponse.statusCode).toBe(200);
     expect(generationRequest.messages).toEqual(preview.request.messages);
     expect(generationRequest.max_tokens).toBe(preview.request.maxTokens);
     expect(generationRequest).toMatchObject({
@@ -1063,16 +1017,8 @@ describe('generation routes', () => {
     });
     answerWith('Assistant reply without global prompt.');
     const chat = await createChat();
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: {
-        chatId: chat.id,
-        message: 'Plain chat message.',
-      },
-    });
+    await runChatReplyJob(api(), { chatId: chat.id, message: 'Plain chat message.' });
 
-    expect(response.statusCode).toBe(200);
     const requestBody = sentBody();
     const submittedContent = requestBody.messages.map((message) => message.content).join('\n');
 
@@ -1307,44 +1253,7 @@ describe('generation routes', () => {
     ]);
   });
 
-  it('aborts the provider call of a chat reply when the client disconnects mid-generation', async () => {
-    const provider = api().http.hold('POST', CHAT_COMPLETIONS_URL);
-    const chat = await createChat();
-    const client = openSocketRequest(`${await api().listen()}/api/generation/chat-reply`, {
-      chatId: chat.id,
-      message: 'Answer while I am still connected.',
-    });
-    const providerRequest = await provider.started;
-
-    expect(providerRequest.signal?.aborted).toBe(false);
-
-    await client.disconnect();
-    await provider.aborted;
-
-    expect(providerRequest.signal?.aborted).toBe(true);
-  });
-
-  it('logs a client that disconnects mid-generation as a client disconnect, not as a server error', async () => {
-    const provider = api().http.hold('POST', CHAT_COMPLETIONS_URL);
-    const chat = await createChat();
-    const client = openSocketRequest(`${await api().listen()}/api/generation/chat-reply`, {
-      chatId: chat.id,
-      message: 'Answer while I am still connected.',
-    });
-    await provider.started;
-    const outcome = clientDisconnectOutcome(api().logs);
-
-    await client.disconnect();
-
-    expect(await outcome).toMatchObject({
-      level: 'info',
-      msg: CLIENT_DISCONNECT_LOG_MESSAGE,
-      reqId: expect.any(String),
-    });
-    expect(api().logs.lines.filter((line) => line.level === 'error')).toEqual([]);
-  });
-
-  it('logs a client disconnect as such when the provider reply arrives after the client left', async () => {
+  it('stores nothing and logs no error when the provider reply arrives after the job was canceled', async () => {
     const providerCalled = createDeferred();
     const lateClient: ChatCompletionClient = {
       completeChat: (request) =>
@@ -1352,9 +1261,7 @@ describe('generation routes', () => {
           request.signal?.addEventListener(
             'abort',
             () => resolve({ content: 'Too late.', finishReason: 'stop', reasoning: '', usage: null }),
-            {
-              once: true,
-            },
+            { once: true },
           );
           providerCalled.resolve();
         }),
@@ -1362,16 +1269,17 @@ describe('generation routes', () => {
     const testApi = await createTestApi({ fixture: 'smoke', overrides: { chatCompletionClient: lateClient } });
     await testApi.settings.useExternalProvider({ url: PROVIDER_URL });
     const chat = await createChat(testApi);
-    const client = openSocketRequest(`${await testApi.listen()}/api/generation/chat-reply`, {
-      chatId: chat.id,
-      message: 'Answer after I leave.',
-    });
+    const canceled = runChatReplyJob(testApi, { chatId: chat.id, message: 'Answer after I cancel.' }, 'canceled');
     await providerCalled.promise;
-    const outcome = clientDisconnectOutcome(testApi.logs);
+    const [job] = testApi.dependencies.generationJobs.list({ chatId: chat.id });
 
-    await client.disconnect();
+    await testApi.app.inject({ method: 'POST', url: `/api/generation/jobs/${job?.id}/cancel` });
 
-    expect(await outcome).toMatchObject({ level: 'info', msg: CLIENT_DISCONNECT_LOG_MESSAGE });
+    expect(await canceled).toMatchObject({ error: null, status: 'canceled' });
+    await setImmediate();
+    expect(getMessagesByRole((await testApi.modules.chats.getChatSession(chat.id))?.messages ?? [])).toEqual([
+      { role: 'user', content: 'Answer after I cancel.' },
+    ]);
     expect(testApi.logs.lines.filter((line) => line.level === 'error')).toEqual([]);
   });
 
@@ -1402,15 +1310,7 @@ describe('generation routes', () => {
     api().http.once('POST', CHAT_COMPLETIONS_URL, () => openAiChatCompletion('Regenerated reply.'));
     const chat = await createChat();
 
-    const firstResponse = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: {
-        chatId: chat.id,
-        message: 'Tell me a joke.',
-      },
-    });
-    expect(firstResponse.statusCode).toBe(200);
+    await runChatReplyJob(api(), { chatId: chat.id, message: 'Tell me a joke.' });
     expect(api().http.requestLines()).toEqual([`POST ${CHAT_COMPLETIONS_URL}`]);
 
     const regenerateResponse = await api().app.inject({
@@ -1821,7 +1721,7 @@ describe('generation routes', () => {
     ]);
   });
 
-  it('answers the synchronous reply with 409 chat_changed_during_generation and saves nothing when the chat changes', async () => {
+  it('fails the reply job with chat_changed_during_generation and saves nothing when a message arrives before the reply', async () => {
     const chat = await createChat();
     api().http.on('POST', CHAT_COMPLETIONS_URL, async () => {
       await api().modules.chats.appendChatMessages(chat.id, [
@@ -1831,14 +1731,9 @@ describe('generation routes', () => {
       return openAiChatCompletion('Потерянный ответ.');
     });
 
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId: chat.id, message: 'Расскажи про маяк.' },
-    });
+    const failedJob = await runChatReplyJob(api(), { chatId: chat.id, message: 'Расскажи про маяк.' }, 'failed');
 
-    expect(response.statusCode).toBe(409);
-    expect(ChatReplyGenerationErrorResponseSchema.parse(response.json())).toMatchObject({
+    expect(failedJob.error).toEqual({
       code: 'chat_changed_during_generation',
       message: 'Чат изменился во время генерации — ответ не был сохранён.',
     });
@@ -2225,21 +2120,13 @@ describe('generation routes', () => {
     await api().settings.useExternalProvider({ url: PROVIDER_URL, model: 'unbound-model' });
     answerWith('Assistant reply from unbound provider.');
     const chat = await createChat();
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: {
-        chatId: chat.id,
-        message: 'Use active preset.',
-      },
-    });
+    await runChatReplyJob(api(), { chatId: chat.id, message: 'Use active preset.' });
 
-    expect(response.statusCode).toBe(200);
     expect(api().http.requestLines()).toEqual([`POST ${CHAT_COMPLETIONS_URL}`]);
     expect(sentBody()).toMatchObject({
       ...(await activePresetSampling()),
       model: 'unbound-model',
-      stream: false,
+      stream: true,
     });
   });
 
@@ -2265,22 +2152,14 @@ describe('generation routes', () => {
       },
     });
 
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: {
-        chatId: chat.id,
-        message: 'Use chat settings.',
-      },
-    });
+    await runChatReplyJob(api(), { chatId: chat.id, message: 'Use chat settings.' });
 
-    expect(response.statusCode).toBe(200);
     expect(api().http.requestLines()).toEqual([`POST ${CHAT_COMPLETIONS_URL}`]);
     expect(sentBody()).toMatchObject({
       ...(await providerSamplingOf('default')),
       max_tokens: 222,
       model: 'smoke-model',
-      stream: false,
+      stream: true,
       temperature: 0.55,
     });
     const systemMessages = sentBody().messages.filter((message) => message.role === 'system');
@@ -2408,19 +2287,11 @@ describe('generation routes', () => {
       },
     });
 
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: {
-        chatId: chat.id,
-        message: 'LATEST_USER_MESSAGE stays.',
-      },
-    });
+    await runChatReplyJob(api(), { chatId: chat.id, message: 'LATEST_USER_MESSAGE stays.' });
     const submittedContent = sentBody()
       .messages.map((message) => message.content)
       .join('\n');
 
-    expect(response.statusCode).toBe(200);
     expect(submittedContent).not.toContain('OLD_CONTEXT');
     expect(submittedContent).not.toContain('OLD_ASSISTANT');
     expect(submittedContent).toContain('LATEST_USER_MESSAGE stays.');
@@ -2434,21 +2305,13 @@ describe('generation routes', () => {
     });
     answerWith('Assistant reply with active preset.');
     const chat = await createChat();
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: {
-        chatId: chat.id,
-        message: 'Ignore stale binding.',
-      },
-    });
+    await runChatReplyJob(api(), { chatId: chat.id, message: 'Ignore stale binding.' });
 
-    expect(response.statusCode).toBe(200);
     expect(api().http.requestLines()).toEqual([`POST ${CHAT_COMPLETIONS_URL}`]);
     expect(sentBody()).toMatchObject({
       ...(await activePresetSampling()),
       model: 'smoke-model',
-      stream: false,
+      stream: true,
     });
   });
 
@@ -2456,21 +2319,13 @@ describe('generation routes', () => {
     await api().settings.useExternalProvider({ url: PROVIDER_URL, model: '   ' });
     answerWith('Assistant reply with default transport model.');
     const chat = await createChat();
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: {
-        chatId: chat.id,
-        message: 'Use fallback model and active preset.',
-      },
-    });
+    await runChatReplyJob(api(), { chatId: chat.id, message: 'Use fallback model and active preset.' });
 
-    expect(response.statusCode).toBe(200);
     expect(api().http.requestLines()).toEqual([`POST ${CHAT_COMPLETIONS_URL}`]);
     expect(sentBody()).toMatchObject({
       ...(await activePresetSampling()),
       model: 'local-model',
-      stream: false,
+      stream: true,
     });
   });
 
@@ -2491,18 +2346,10 @@ describe('generation routes', () => {
     await runBuiltinServer(nestedModelPath);
     answerWith('Assistant reply from builtin runtime.');
     const chat = await createChat();
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: {
-        chatId: chat.id,
-        message: 'Use builtin canonical model.',
-      },
-    });
+    await runChatReplyJob(api(), { chatId: chat.id, message: 'Use builtin canonical model.' });
 
     const completionIndex = api().http.requestLines().indexOf(`POST ${CHAT_COMPLETIONS_URL}`);
 
-    expect(response.statusCode).toBe(200);
     expect(
       api()
         .http.requestLines()
@@ -2512,7 +2359,7 @@ describe('generation routes', () => {
     expect(sentBody(completionIndex)).toMatchObject({
       ...(await presetSamplingBoundTo('nested/secondary.gguf')),
       model: 'nested/secondary.gguf',
-      stream: false,
+      stream: true,
     });
   });
 
@@ -2537,14 +2384,9 @@ describe('generation routes', () => {
     testApi.http.on('POST', CHAT_COMPLETIONS_URL, () => openAiChatCompletion('Ответ модели.'));
     const chat = await createChat(testApi);
 
-    const response = await testApi.app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId: chat.id, message: 'Привет.' },
-    });
+    await runChatReplyJob(testApi, { chatId: chat.id, message: 'Привет.' });
     const completionIndex = testApi.http.requestLines().indexOf(`POST ${CHAT_COMPLETIONS_URL}`);
 
-    expect(response.statusCode, response.body).toBe(200);
     expect(readProviderChatRequest(testApi.http, completionIndex)).toMatchObject({ model: 'Автор/Квен-14B.gguf' });
   });
 
@@ -2560,31 +2402,15 @@ describe('generation routes', () => {
       sampling: NO_SAMPLING_OVERRIDES,
     });
 
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: {
-        chatId: chat.id,
-        message: 'Persist this before provider failure.',
-      },
-    });
-    const errorPayload = ChatReplyGenerationErrorResponseSchema.parse(response.json());
+    const failedJob = await runChatReplyJob(
+      api(),
+      { chatId: chat.id, message: 'Persist this before provider failure.' },
+      'failed',
+    );
+    const session = await api().modules.chats.getChatSession(chat.id);
 
-    expect(response.statusCode).toBe(502);
-    expect(errorPayload).toMatchObject({
-      code: 'provider_generation_failed',
-      session: {
-        messages: [
-          {
-            role: 'user',
-            content: 'Persist this before provider failure.',
-          },
-        ],
-        generationSettings: {
-          systemPrompt: 'Preserve this setting on provider failure.',
-        },
-      },
-    });
+    expect(failedJob.error).toMatchObject({ code: 'provider_generation_failed' });
+    expect(session?.generationSettings.systemPrompt).toBe('Preserve this setting on provider failure.');
     expect(api().http.requestLines()).toEqual([`POST ${CHAT_COMPLETIONS_URL}`]);
     expect(await readTranscript(chat.id)).toEqual([
       {
@@ -2600,28 +2426,13 @@ describe('generation routes', () => {
     });
     answerWith('Should not be called.');
     const chat = await createChat();
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: {
-        chatId: chat.id,
-        message: 'Keep this while provider is offline.',
-      },
-    });
-    const errorPayload = ChatReplyGenerationErrorResponseSchema.parse(response.json());
+    const failedJob = await runChatReplyJob(
+      api(),
+      { chatId: chat.id, message: 'Keep this while provider is offline.' },
+      'failed',
+    );
 
-    expect(response.statusCode).toBe(409);
-    expect(errorPayload).toMatchObject({
-      code: 'generation_provider_unavailable',
-      session: {
-        messages: [
-          {
-            role: 'user',
-            content: 'Keep this while provider is offline.',
-          },
-        ],
-      },
-    });
+    expect(failedJob.error).toMatchObject({ code: 'generation_provider_unavailable' });
     expect(api().http.requestLines()).toEqual([]);
     expect(await readTranscript(chat.id)).toEqual([
       {
@@ -2640,14 +2451,9 @@ describe('generation routes', () => {
       backendMode: 'external',
       providerConfigs: { openai: { model: 'gpt-4o', url: 'https://api.openai.com/v1' } },
     });
-    const withoutKey = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId: chat.id, message: 'Привет.' },
-    });
+    const withoutKey = await runChatReplyJob(api(), { chatId: chat.id, message: 'Привет.' }, 'failed');
 
-    expect(withoutKey.statusCode).toBe(409);
-    expect(ChatReplyGenerationErrorResponseSchema.parse(withoutKey.json())).toMatchObject({
+    expect(withoutKey.error).toMatchObject({
       code: 'generation_provider_unavailable',
       message: expect.stringContaining('API-ключ'),
     });
@@ -2655,14 +2461,9 @@ describe('generation routes', () => {
     await api().settings.patch({
       providerConfigs: { openai: { apiKey: 'sk-test', url: 'https://api.openai.com/v1' } },
     });
-    const withoutModel = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId: chat.id, message: 'Ещё раз.' },
-    });
+    const withoutModel = await runChatReplyJob(api(), { chatId: chat.id, message: 'Ещё раз.' }, 'failed');
 
-    expect(withoutModel.statusCode).toBe(409);
-    expect(ChatReplyGenerationErrorResponseSchema.parse(withoutModel.json())).toMatchObject({
+    expect(withoutModel.error).toMatchObject({
       code: 'generation_provider_unavailable',
       message: expect.stringContaining('Модель'),
     });
@@ -2673,7 +2474,7 @@ describe('generation routes', () => {
     answerWith('Should not be called.');
     const response = await api().app.inject({
       method: 'POST',
-      url: '/api/generation/chat-reply',
+      url: '/api/generation/chat-reply-jobs',
       payload: {
         chatId: 'missing-chat',
         message: 'Hello?',
