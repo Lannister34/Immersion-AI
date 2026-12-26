@@ -2,6 +2,7 @@ import { type BaseSyntheticEvent, useCallback, useMemo, useRef } from 'react';
 import { type FieldValues, type UseFormReturn, useForm } from 'react-hook-form';
 import type { z } from 'zod';
 
+import { structurallyEqual } from '../lib/structurally-equal';
 import { zodFormResolver } from './zod-form-resolver';
 
 export interface EntityFormConfig<TValues extends FieldValues, TCommand> {
@@ -10,25 +11,13 @@ export interface EntityFormConfig<TValues extends FieldValues, TCommand> {
 }
 
 export interface EntityForm<TValues extends FieldValues, TCommand> {
+  adopt: (saved: TValues) => void;
   discard: () => void;
   form: UseFormReturn<TValues, unknown, TCommand>;
   isDirty: boolean;
-  rebase: (saved: TValues) => void;
+  rebase: (saved: TValues) => TValues | null;
+  restore: (edited: TValues) => void;
   submit: (send: (command: TCommand) => void) => (event?: BaseSyntheticEvent) => Promise<void>;
-}
-
-function structurallyEqual(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
-  if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) return false;
-  if (Array.isArray(left) !== Array.isArray(right)) return false;
-
-  const leftEntries = Object.entries(left);
-  const rightRecord = right as Record<string, unknown>;
-
-  return (
-    leftEntries.length === Object.keys(right).length &&
-    leftEntries.every(([key, value]) => key in rightRecord && structurallyEqual(value, rightRecord[key]))
-  );
 }
 
 function commandsDiffer<TValues extends FieldValues, TCommand>(
@@ -85,19 +74,28 @@ export function useEntityForm<TValues extends FieldValues, TCommand>({
       }),
     [getValues, handleSubmit],
   );
+  const adopt = useCallback(
+    (saved: TValues) => {
+      submittedRef.current = null;
+      reset(saved, { keepDirtyValues: false });
+    },
+    [reset],
+  );
+  const restore = useCallback(
+    (edited: TValues) => reset(edited, { keepDefaultValues: true, keepDirtyValues: false }),
+    [reset],
+  );
   const rebase = useCallback(
     (saved: TValues) => {
       const submitted = submittedRef.current;
       const next = submitted ? (keepLaterEdits(saved, submitted, getValues()) as TValues) : saved;
-      submittedRef.current = null;
-      reset(saved, { keepDirtyValues: false });
-      if (!structurallyEqual(next, saved)) {
-        reset(next, { keepDefaultValues: true, keepDirtyValues: false });
-      }
+      adopt(saved);
+      if (!structurallyEqual(next, saved)) restore(next);
+      return commandsDiffer(schema, next, saved) ? next : null;
     },
-    [getValues, reset],
+    [adopt, getValues, restore, schema],
   );
   const discard = useCallback(() => reset(undefined, { keepDirtyValues: false }), [reset]);
 
-  return { discard, form, isDirty, rebase, submit };
+  return { adopt, discard, form, isDirty, rebase, restore, submit };
 }

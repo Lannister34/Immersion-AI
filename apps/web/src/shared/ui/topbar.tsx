@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { useMobileNavStore } from '../store/mobile-nav';
 import { ChevronRightIcon } from './icons';
 
-interface TopbarCrumb {
+export interface TopbarCrumb {
   label: string;
   strong?: boolean;
   to?: LinkProps['to'];

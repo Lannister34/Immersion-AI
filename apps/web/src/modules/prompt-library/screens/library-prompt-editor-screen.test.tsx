@@ -1,8 +1,9 @@
 import type { LibraryPromptDetailDto } from '@immersion/contracts/prompt-library';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createEditorDraftStore } from '../../../shared/drafts/editor-draft-store';
 import { apiProblemError } from '../../../test-support/api-problem-error';
+import { createDeferred } from '../../../test-support/create-deferred';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { libraryPromptDetailQueryKey } from '../queries/library-prompt-queries';
@@ -29,7 +30,7 @@ function detail(text: string, revision: string, builtIn = false): LibraryPromptD
   };
 }
 
-function serve(reads: LibraryPromptDetailDto[], putResponses: Response[]): RecordedRequest[] {
+function serve(reads: LibraryPromptDetailDto[], putResponses: (Response | Promise<Response>)[]): RecordedRequest[] {
   const requests: RecordedRequest[] = [];
   let readIndex = 0;
 
@@ -59,8 +60,8 @@ function textField(): HTMLTextAreaElement {
 
 describe('LibraryPromptEditorScreen', () => {
   it('shows a built-in prompt read-only, with a copy but no save or delete', async () => {
-    serve([detail('Встроенный текст.', '1111111111111111', true)], []);
-    await renderWithProviders(
+    const requests = serve([detail('Встроенный текст.', '1111111111111111', true)], []);
+    const { container } = await renderWithProviders(
       <LibraryPromptEditorScreen chatStarter={idleStarter()} promptId="builtin-game-master-by-image" />,
     );
 
@@ -69,6 +70,14 @@ describe('LibraryPromptEditorScreen', () => {
     expect(screen.queryByRole('button', { name: 'Сохранить' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Удалить/ })).toBeNull();
     expect(screen.getByRole('button', { name: /Копия/ })).toBeTruthy();
+
+    const form = container.querySelector('form') as HTMLFormElement;
+    let browserSubmits = true;
+    await act(async () => {
+      browserSubmits = fireEvent.submit(form);
+    });
+    expect(browserSubmits).toBe(false);
+    expect(requests.every((request) => request.method === 'GET')).toBe(true);
   });
 
   it('saves an edit with the revision it was read at', async () => {
@@ -320,5 +329,206 @@ describe('LibraryPromptEditorScreen', () => {
     expect(screen.getByRole('heading', { name: 'Загрузка…' })).toBeTruthy();
     expect(screen.queryByLabelText(/Название/)).toBeNull();
     expect(screen.queryByLabelText(/Текст промпта/)).toBeNull();
+  });
+
+  function button(name: string | RegExp): HTMLButtonElement {
+    return screen.getByRole<HTMLButtonElement>('button', { name });
+  }
+
+  function nameField(): HTMLInputElement {
+    return screen.getByLabelText<HTMLInputElement>(/Название/);
+  }
+
+  it('keeps text typed during a save unsaved and sends it with the revision that save returned', async () => {
+    const answer = createDeferred<Response>();
+    const requests = serve(
+      [detail('Первая версия.', '1111111111111111')],
+      [answer.promise, Response.json({ prompt: detail('Вторая версия. И ещё.', '3333333333333333') })],
+    );
+    const editorDraftStore = createEditorDraftStore();
+    await renderWithProviders(<LibraryPromptEditorScreen chatStarter={idleStarter()} promptId={PROMPT_ID} />, {
+      editorDraftStore,
+    });
+    await waitFor(() => expect(textField().value).toBe('Первая версия.'));
+    fireEvent.change(textField(), { target: { value: 'Вторая версия.' } });
+    fireEvent.click(button('Сохранить'));
+    await waitFor(() => expect(requests.some((request) => request.method === 'PUT')).toBe(true));
+
+    fireEvent.change(textField(), { target: { value: 'Вторая версия. И ещё.' } });
+    await act(async () => answer.resolve(Response.json({ prompt: detail('Вторая версия.', '2222222222222222') })));
+    await waitFor(() => expect(button('Сохранить').disabled).toBe(false));
+
+    expect(textField().value).toBe('Вторая версия. И ещё.');
+    expect(editorDraftStore.read('library-prompt', PROMPT_ID)?.values).toEqual({
+      baseRevision: '2222222222222222',
+      keepWorldNotes: false,
+      name: 'Ведущий',
+      text: 'Вторая версия. И ещё.',
+    });
+    fireEvent.click(button('Сохранить'));
+    await waitFor(() => expect(requests.filter((request) => request.method === 'PUT')).toHaveLength(2));
+    expect(requests.filter((request) => request.method === 'PUT')[1]?.body).toMatchObject({
+      expectedRevision: '2222222222222222',
+      text: 'Вторая версия. И ещё.',
+    });
+    await waitFor(() => expect(button(/Начать чат/).disabled).toBe(false));
+    expect(editorDraftStore.read('library-prompt', PROMPT_ID)).toBeNull();
+  });
+
+  it('keeps text typed during a save, with the new revision, when the editor is left before the answer', async () => {
+    const answer = createDeferred<Response>();
+    const requests = serve([detail('Первая версия.', '1111111111111111')], [answer.promise]);
+    const editorDraftStore = createEditorDraftStore();
+    const view = await renderWithProviders(
+      <LibraryPromptEditorScreen chatStarter={idleStarter()} promptId={PROMPT_ID} />,
+      { editorDraftStore },
+    );
+    await waitFor(() => expect(textField().value).toBe('Первая версия.'));
+    fireEvent.change(textField(), { target: { value: 'Вторая версия.' } });
+    fireEvent.click(button('Сохранить'));
+    await waitFor(() => expect(requests.some((request) => request.method === 'PUT')).toBe(true));
+    fireEvent.change(textField(), { target: { value: 'Вторая версия. И ещё.' } });
+    view.unmount();
+
+    answer.resolve(Response.json({ prompt: detail('Вторая версия.', '2222222222222222') }));
+
+    await waitFor(() =>
+      expect(editorDraftStore.read('library-prompt', PROMPT_ID)?.values).toEqual({
+        baseRevision: '2222222222222222',
+        keepWorldNotes: false,
+        name: 'Ведущий',
+        text: 'Вторая версия. И ещё.',
+      }),
+    );
+  });
+
+  it('takes the whole library version, dropping what was typed after the conflict, and saves over its revision', async () => {
+    const requests = serve(
+      [detail('Первая версия.', '1111111111111111'), detail('Версия из чата.', '3333333333333333')],
+      [
+        Response.json({ code: 'library_prompt_conflict', message: 'conflict' }, { status: 409 }),
+        Response.json({ prompt: detail('Новая правка.', '4444444444444444') }),
+      ],
+    );
+    await renderWithProviders(<LibraryPromptEditorScreen chatStarter={idleStarter()} promptId={PROMPT_ID} />);
+    await waitFor(() => expect(textField().value).toBe('Первая версия.'));
+    fireEvent.change(textField(), { target: { value: 'Моя правка.' } });
+    fireEvent.click(button('Сохранить'));
+    const take = await screen.findByRole('button', { name: 'Взять версию из библиотеки' });
+    fireEvent.change(nameField(), { target: { value: 'Другое имя' } });
+
+    fireEvent.click(take);
+
+    await waitFor(() => expect(textField().value).toBe('Версия из чата.'));
+    expect(nameField().value).toBe('Ведущий');
+    expect(screen.queryByRole('button', { name: 'Перезаписать' })).toBeNull();
+    await waitFor(() => expect(button(/Начать чат/).disabled).toBe(false));
+    fireEvent.change(textField(), { target: { value: 'Новая правка.' } });
+    fireEvent.click(button('Сохранить'));
+    await waitFor(() => expect(requests.filter((request) => request.method === 'PUT')).toHaveLength(2));
+    expect(requests.filter((request) => request.method === 'PUT')[1]?.body).toMatchObject({
+      expectedRevision: '3333333333333333',
+    });
+  });
+
+  it('keeps the revision of a name that only gained a space when a newer version arrives', async () => {
+    const renamed = { ...detail('Первая версия.', '3333333333333333'), name: 'Рассказчик' };
+    const requests = serve(
+      [detail('Первая версия.', '1111111111111111'), renamed],
+      [Response.json({ code: 'library_prompt_conflict', message: 'conflict' }, { status: 409 })],
+    );
+    const { queryClient } = await renderWithProviders(
+      <LibraryPromptEditorScreen chatStarter={idleStarter()} promptId={PROMPT_ID} />,
+    );
+    await waitFor(() => expect(textField().value).toBe('Первая версия.'));
+    fireEvent.change(nameField(), { target: { value: 'Ведущий ' } });
+
+    await act(() => queryClient.refetchQueries({ queryKey: libraryPromptDetailQueryKey(PROMPT_ID) }));
+    await waitFor(() => expect(button('Сохранить').disabled).toBe(false));
+    fireEvent.click(button('Сохранить'));
+
+    expect(await screen.findByRole('button', { name: 'Перезаписать' })).toBeTruthy();
+    expect(requests.find((request) => request.method === 'PUT')?.body).toMatchObject({
+      expectedRevision: '1111111111111111',
+    });
+  });
+
+  it('names a blank text on its field and sends nothing', async () => {
+    const requests = serve([detail('Первая версия.', '1111111111111111')], []);
+    await renderWithProviders(<LibraryPromptEditorScreen chatStarter={idleStarter()} promptId={PROMPT_ID} />);
+    await waitFor(() => expect(textField().value).toBe('Первая версия.'));
+    fireEvent.change(textField(), { target: { value: ' \n' } });
+
+    fireEvent.click(button('Сохранить'));
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Заполните поле');
+    expect(textField().getAttribute('aria-invalid')).toBe('true');
+    expect(requests.every((request) => request.method === 'GET')).toBe(true);
+  });
+
+  function worldNotesBox(): HTMLInputElement {
+    return screen.getByLabelText<HTMLInputElement>('Вести заметки мира');
+  }
+
+  it('shows that a built-in prompt keeps world notes, without letting anyone change it', async () => {
+    serve([detail('Встроенный текст.', '1111111111111111', true)], []);
+    await renderWithProviders(
+      <LibraryPromptEditorScreen chatStarter={idleStarter()} promptId="builtin-game-master-by-image" />,
+    );
+
+    await waitFor(() => expect(textField().value).toBe('Встроенный текст.'));
+
+    expect(worldNotesBox().checked).toBe(true);
+    expect(worldNotesBox().disabled).toBe(true);
+  });
+
+  it('unticks the world notes on cancel and saves them once ticked', async () => {
+    const saved = { ...detail('Первая версия.', '2222222222222222'), keepWorldNotes: true };
+    const requests = serve([detail('Первая версия.', '1111111111111111')], [Response.json({ prompt: saved })]);
+    await renderWithProviders(<LibraryPromptEditorScreen chatStarter={idleStarter()} promptId={PROMPT_ID} />);
+    await waitFor(() => expect(textField().value).toBe('Первая версия.'));
+
+    fireEvent.click(worldNotesBox());
+    fireEvent.click(button('Отменить'));
+    expect(worldNotesBox().checked).toBe(false);
+
+    fireEvent.click(worldNotesBox());
+    fireEvent.click(button('Сохранить'));
+
+    await waitFor(() => expect(button(/Начать чат/).disabled).toBe(false));
+    expect(requests.find((request) => request.method === 'PUT')?.body).toMatchObject({ keepWorldNotes: true });
+    expect(worldNotesBox().checked).toBe(true);
+  });
+
+  it('puts the world notes of the library version back when it is taken after a conflict', async () => {
+    serve(
+      [detail('Первая версия.', '1111111111111111'), detail('Версия из чата.', '3333333333333333')],
+      [Response.json({ code: 'library_prompt_conflict', message: 'conflict' }, { status: 409 })],
+    );
+    await renderWithProviders(<LibraryPromptEditorScreen chatStarter={idleStarter()} promptId={PROMPT_ID} />);
+    await waitFor(() => expect(textField().value).toBe('Первая версия.'));
+    fireEvent.click(worldNotesBox());
+    fireEvent.click(button('Сохранить'));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Взять версию из библиотеки' }));
+
+    await waitFor(() => expect(textField().value).toBe('Версия из чата.'));
+    expect(worldNotesBox().checked).toBe(false);
+  });
+
+  it('keeps no draft of a deleted prompt that had unsaved edits', async () => {
+    serve([detail('Первая версия.', '1111111111111111')], [new Response(null, { status: 204 })]);
+    const { editorDraftStore, router } = await renderWithProviders(
+      <LibraryPromptEditorScreen chatStarter={idleStarter()} promptId={PROMPT_ID} />,
+    );
+    await waitFor(() => expect(textField().value).toBe('Первая версия.'));
+    fireEvent.change(textField(), { target: { value: 'Моя правка.' } });
+    expect(editorDraftStore.read('library-prompt', PROMPT_ID)).not.toBeNull();
+
+    fireEvent.click(button('Удалить'));
+    fireEvent.click(button('Да, удалить'));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/prompts'));
+    expect(editorDraftStore.read('library-prompt', PROMPT_ID)).toBeNull();
   });
 });

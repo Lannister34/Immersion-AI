@@ -19,7 +19,7 @@ export interface TemplateTextareaProps {
   name?: string;
   onBlur?: () => void;
   onChange: (value: string) => void;
-  placeholder?: string;
+  placeholder?: string | undefined;
   ref?: Ref<HTMLTextAreaElement | null>;
   rows?: number;
   value: string;

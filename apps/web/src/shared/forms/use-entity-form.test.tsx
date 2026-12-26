@@ -158,4 +158,32 @@ describe('useEntityForm', () => {
 
     expect(submitted).toEqual([{ crew: 40, name: 'Маяк' }]);
   });
+
+  it('adopt takes the given version whole, even over edits made after a submit that failed', async () => {
+    const view = renderShipForm({ crew: '12', name: 'Маяк' });
+    act(() => view.result.current.form.setValue('name', 'Шхуна', { shouldDirty: true }));
+    await act(() => view.result.current.submit(() => {})());
+    act(() => view.result.current.form.setValue('crew', '40', { shouldDirty: true }));
+
+    act(() => view.result.current.adopt({ crew: '30', name: 'Гавань' }));
+
+    await waitFor(() => expect(view.result.current.form.getValues()).toEqual({ crew: '30', name: 'Гавань' }));
+    expect(view.result.current.isDirty).toBe(false);
+  });
+
+  it('restore shows edits over the baseline, which a refetch and a discard still return to', async () => {
+    const view = renderShipForm({ crew: '12', name: 'Маяк' });
+
+    act(() => view.result.current.restore({ crew: '12', name: '' }));
+
+    await waitFor(() => expect(view.result.current.form.getValues('name')).toBe(''));
+    expect(view.result.current.isDirty).toBe(true);
+
+    view.rerender({ values: { crew: '30', name: 'Гавань' } });
+    await waitFor(() => expect(view.result.current.form.getValues()).toEqual({ crew: '30', name: '' }));
+
+    act(() => view.result.current.discard());
+    await waitFor(() => expect(view.result.current.form.getValues()).toEqual({ crew: '30', name: 'Гавань' }));
+    expect(view.result.current.isDirty).toBe(false);
+  });
 });
