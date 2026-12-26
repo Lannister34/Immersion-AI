@@ -352,7 +352,9 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
         assertTranscriptUnchanged(chatId, currentSession.messages, options.expected);
       }
 
-      if (messages.length === 0) {
+      const lastAppended = messages.at(-1);
+
+      if (lastAppended === undefined) {
         return currentSession;
       }
 
@@ -361,9 +363,8 @@ export class FileChatRepository implements ChatRepository, ChatAttachmentStore {
         chatId,
         await fs.readFile(filePath, 'utf8'),
       );
-      const updatedAt = messages[messages.length - 1]!.createdAt;
       const nextLines = [
-        JSON.stringify(updateHeaderRecord(existingHeader, currentSession, updatedAt)),
+        JSON.stringify(updateHeaderRecord(existingHeader, currentSession, lastAppended.createdAt)),
         ...existingMessageLines,
         ...messages.map((message) => JSON.stringify(toStoredChatLine(message))),
       ];

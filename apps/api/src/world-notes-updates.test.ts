@@ -24,6 +24,7 @@ import type { ProviderChatRequestFixture } from './test-support/provider-chat-re
 import { ProviderChatRequestFixtureSchema } from './test-support/provider-chat-request-fixture-schema.js';
 import { openAiChatStream } from './test-support/provider-responses.js';
 import type { RecordedHttpRequest } from './test-support/recorded-http-request.js';
+import { recordedRequestAt } from './test-support/recorded-request-at.js';
 import { runChatReplyJob, runChatReplyRegenerationJob } from './test-support/run-chat-reply-job.js';
 import { storedSamplerPreset } from './test-support/stored-sampler-preset.js';
 import type { TestApi } from './test-support/test-api.js';
@@ -243,7 +244,7 @@ describe('automatic world notes updates', () => {
     });
     const secondReply = api().http.requests.filter((request) => !isNotesRequest(request))[1];
     expect(secondReply && systemText(secondReply)).toContain(FIRST_NOTES);
-    expect(systemText(notesRequests()[1] ?? notesRequests()[0]!)).toContain(FIRST_NOTES);
+    expect(systemText(recordedRequestAt(notesRequests(), 1))).toContain(FIRST_NOTES);
   });
 
   it.each([
@@ -342,7 +343,7 @@ describe('automatic world notes updates', () => {
     const notes = (await readSession(chatId)).worldNotes;
     expect(notes).toMatchObject({ revision: 2, text: `${USER_EDIT}\n\n${FIRST_NOTES}`, updatedBy: 'model' });
     expect(notesRequests()).toHaveLength(2);
-    expect(systemText(notesRequests()[1]!)).toContain(USER_EDIT);
+    expect(systemText(recordedRequestAt(notesRequests(), 1))).toContain(USER_EDIT);
   });
 
   async function fillNotesToTheirCaps(chatId: string): Promise<void> {
@@ -391,7 +392,7 @@ describe('automatic world notes updates', () => {
     const status = await waitForUpdate(chatId);
 
     expect(status).toMatchObject({ error: null, state: 'idle' });
-    expect(providerRequest(notesRequests()[0]!).max_tokens).toBe(512);
+    expect(providerRequest(recordedRequestAt(notesRequests(), 0)).max_tokens).toBe(512);
     expect((await readSession(chatId)).worldNotes.text).toBe(FIRST_NOTES);
   });
 

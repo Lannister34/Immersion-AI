@@ -5,11 +5,11 @@ import { assertTranscriptUnchanged } from './assert-transcript-unchanged.js';
 import type { TranscriptMessageFingerprint } from './transcript-precondition.js';
 import { transcriptPreconditionOf } from './transcript-precondition-of.js';
 
-const READ_TRANSCRIPT: readonly TranscriptMessageFingerprint[] = [
+const READ_TRANSCRIPT = [
   { content: 'Расскажи про маяк.', role: 'user' },
   { content: 'Маяк стоит на скале с 1874 года.', role: 'assistant' },
   { content: 'А кто его смотритель?', role: 'user' },
-];
+] as const satisfies readonly TranscriptMessageFingerprint[];
 
 const CHANGED_TRANSCRIPTS: ReadonlyArray<{
   readonly name: string;
@@ -21,7 +21,7 @@ const CHANGED_TRANSCRIPTS: ReadonlyArray<{
   },
   {
     name: 'a middle message was removed',
-    messages: [READ_TRANSCRIPT[0]!, READ_TRANSCRIPT[2]!],
+    messages: [READ_TRANSCRIPT[0], READ_TRANSCRIPT[2]],
   },
   {
     name: 'a message was appended',
@@ -49,12 +49,12 @@ describe('assertTranscriptUnchanged', () => {
   });
 
   it('accepts a middle edit, which the count and the last message cannot see', () => {
-    const editedMiddle = [READ_TRANSCRIPT[0]!, { content: 'Маяк стоит на скале.', role: 'assistant' as const }];
+    const editedMiddle = [READ_TRANSCRIPT[0], { content: 'Маяк стоит на скале.', role: 'assistant' as const }];
 
     expect(() =>
       assertTranscriptUnchanged(
         'маяк',
-        [...editedMiddle, READ_TRANSCRIPT[2]!],
+        [...editedMiddle, READ_TRANSCRIPT[2]],
         transcriptPreconditionOf(READ_TRANSCRIPT),
       ),
     ).not.toThrow();
@@ -70,6 +70,6 @@ describe('assertTranscriptUnchanged', () => {
     const empty = transcriptPreconditionOf([]);
 
     expect(() => assertTranscriptUnchanged('пустой', [], empty)).not.toThrow();
-    expect(() => assertTranscriptUnchanged('пустой', [READ_TRANSCRIPT[0]!], empty)).toThrow(ChatTranscriptChangedError);
+    expect(() => assertTranscriptUnchanged('пустой', [READ_TRANSCRIPT[0]], empty)).toThrow(ChatTranscriptChangedError);
   });
 });

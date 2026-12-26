@@ -29,7 +29,7 @@ describe('readProviderChatRequest', () => {
     http.on('POST', PROVIDER_URL, () => Response.json({}));
     await http.fetch(PROVIDER_URL, { body: JSON.stringify({ messages: [] }), method: 'POST' });
 
-    expect(() => readProviderChatRequest(http, 1)).toThrow('No provider request #1 was recorded; the stub saw 1.');
+    expect(() => readProviderChatRequest(http, 1)).toThrow('No request was recorded at position 1; there are 1.');
   });
 
   it('fails on a body that is not a chat request instead of handing the test a misread one', async () => {

@@ -25,13 +25,15 @@ function promptBudgetOf(promptBudget: number, overrides: Partial<ContextBudgetSe
 }
 
 function countReachable(full: readonly BudgetedPart[], settings: ContextBudgetSettings, limit: number) {
-  const partial = full.map(({ kind }) => uncounted(kind));
+  const asked = new Set<number>();
+  let partial = full.map(({ kind }) => uncounted(kind));
   let window = findUncountedParts(partial, settings, limit);
 
   while (window.length > 0) {
     for (const index of window) {
-      partial[index] = { ...full[index]!, counted: true };
+      asked.add(index);
     }
+    partial = full.map(({ kind, tokens }, index) => (asked.has(index) ? counted(kind, tokens) : uncounted(kind)));
     window = findUncountedParts(partial, settings, limit);
   }
 
