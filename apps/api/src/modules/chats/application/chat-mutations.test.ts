@@ -238,6 +238,23 @@ describe('chat mutations', () => {
     });
   });
 
+  it.each([
+    ['starts with spaces', '  Привет', 'Привет'],
+    ['has a space as the last character kept', `${'ж'.repeat(79)} маяк`, 'ж'.repeat(79)],
+  ])('answers the title the next read shows when the first message %s', async (_name, content, title) => {
+    const firstMessage = JSON.stringify({ is_user: true, mes: content, send_date: '2026-01-01T00:00:01.000Z' });
+    const untitledHeader = JSON.stringify({ chat_metadata: { note: 'моё' }, user_name: 'Вера' });
+
+    for (const lines of [[firstMessage], [untitledHeader, firstMessage]]) {
+      await storeChat(...lines);
+
+      const answered = await append('Один?');
+
+      expect(answered.chat.title).toBe(title);
+      expect((await readChat()).chat.title).toBe(title);
+    }
+  });
+
   it('appends onto the transcript it was read from and refuses one that changed since', async () => {
     await storeChat(HEADER, QUESTION, REPLY);
     const guardedAppend = () =>

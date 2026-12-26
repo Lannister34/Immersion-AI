@@ -45,7 +45,7 @@ export function storeDerivedHeaderFacts(transcript: ChatTranscript, derived: Der
 
   return withHeader(transcript, {
     createdAt: createdAt?.trim() ? createdAt : derived.createdAt,
-    title: title ?? derived.title,
+    title: title ?? derived.title.trim(),
     updatedAt: updatedAt?.trim() ? updatedAt : derived.updatedAt,
   });
 }
