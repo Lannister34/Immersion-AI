@@ -21,13 +21,6 @@ export interface ResolvedChatGenerationSettings {
   sampling: SamplingParameters;
 }
 
-export class InvalidChatGenerationSettingsResolutionError extends Error {
-  constructor(readonly samplerPresetId: string) {
-    super(`Предустановка, выбранная для чата, не найдена: ${samplerPresetId}`);
-    this.name = 'InvalidChatGenerationSettingsResolutionError';
-  }
-}
-
 interface ChatSamplerPresetResolution {
   ignoredChatSamplerPresetId: string | null;
   modelBindingPresetId: string | null;
@@ -40,17 +33,13 @@ function resolveSamplerPreset(
   modelName: string | null,
   { samplerPresetId }: ChatGenerationSettingsDto,
 ): ChatSamplerPresetResolution {
-  if (!samplerPresetId) {
+  const chatPreset = settings.sampler.presets.find((preset) => preset.id === samplerPresetId);
+
+  if (!chatPreset) {
     return {
       ...resolveSamplerPresetForModel(settings.sampler, modelName),
       ignoredChatSamplerPresetId: samplerPresetId,
     };
-  }
-
-  const chatPreset = settings.sampler.presets.find((preset) => preset.id === samplerPresetId);
-
-  if (!chatPreset) {
-    throw new InvalidChatGenerationSettingsResolutionError(samplerPresetId);
   }
 
   return {

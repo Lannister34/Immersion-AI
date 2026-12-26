@@ -99,6 +99,75 @@ describe('ModelTab', () => {
     expect(presetSelect.selectedOptions[0]?.textContent).toBe('Долгий разговор — из настроек');
   });
 
+  describe('while the preset chosen for the chat is gone', () => {
+    const FIRST = { ...DEFAULT_PRESET, id: 'pervyy', name: 'Первый' };
+    const BOUND = { ...DEFAULT_PRESET, id: 'dlya-modeli', maxTokens: 1024, name: 'Для модели' };
+    const PRESETS = [FIRST, DEFAULT_PRESET, BOUND];
+
+    async function renderWithMissingPreset(
+      modelBindingPresetId: string | null,
+      settings: SettingsOverviewResponse | undefined = {
+        ...SETTINGS,
+        sampler: { ...SETTINGS.sampler, presets: PRESETS },
+      },
+    ) {
+      const form = createForm();
+      form.draft.samplerPresetId = 'udalennyy';
+      await renderWithProviders(
+        <ModelTab
+          effectiveSampling={DEFAULT_PRESET}
+          form={form}
+          modelBindingPresetId={modelBindingPresetId}
+          settings={settings}
+        />,
+      );
+
+      return { form, select: screen.getByRole<HTMLSelectElement>('combobox', { name: 'Предустановка' }) };
+    }
+
+    it.each([
+      { modelBindingPresetId: 'dlya-modeli', replyLimit: '1024', used: '«Для модели» — от модели' },
+      { modelBindingPresetId: null, replyLimit: '512', used: '«Основной» — из настроек' },
+      { modelBindingPresetId: 'tozhe-udalennyy', replyLimit: '512', used: '«Основной» — из настроек' },
+    ])('says it was not found and shows the values of $used', async ({ modelBindingPresetId, replyLimit, used }) => {
+      const { select } = await renderWithMissingPreset(modelBindingPresetId);
+
+      expect(select.selectedOptions[0]?.textContent).toBe('Предустановка не найдена');
+      expect(
+        screen.getByText(`Предустановка, выбранная для этого чата, не найдена. Вместо неё используется ${used}.`),
+      ).toBeTruthy();
+      expect((document.getElementById('chat-sampling-maxTokens') as HTMLInputElement).value).toBe(replyLimit);
+    });
+
+    it('lets the user agree with the preset used instead', async () => {
+      const { form, select } = await renderWithMissingPreset('dlya-modeli');
+
+      fireEvent.change(select, { target: { value: INHERIT_PRESET_VALUE } });
+
+      expect(form.setSamplerPresetId).toHaveBeenCalledWith(INHERIT_PRESET_VALUE);
+    });
+
+    it('offers the name of the preset used instead for a new preset', async () => {
+      await renderWithMissingPreset('dlya-modeli');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения как предустановку' }));
+
+      expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название новой предустановки' }).value).toBe(
+        'Для модели — свой',
+      );
+    });
+  });
+
+  it('does not call the chosen preset missing before the settings are read', async () => {
+    const form = createForm();
+    form.draft.samplerPresetId = 'dolgiy';
+    await renderWithProviders(
+      <ModelTab effectiveSampling={undefined} form={form} modelBindingPresetId={null} settings={undefined} />,
+    );
+
+    expect(screen.queryByText(/не найдена/u)).toBeNull();
+  });
+
   it('steps a row by its catalog step from the inherited preset value', async () => {
     const form = createForm();
     await renderModelTab(form);

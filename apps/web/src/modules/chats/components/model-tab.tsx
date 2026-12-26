@@ -94,12 +94,15 @@ export function ModelTab({
   settings,
 }: ModelTabProps) {
   const presets = settings?.sampler.presets ?? [];
-  const inheritedPresetId = modelBindingPresetId ?? settings?.sampler.activePresetId ?? null;
-  const inheritedSuffix = modelBindingPresetId ? ' — от модели' : ' — из настроек';
+  const boundPreset = presets.find((preset) => preset.id === modelBindingPresetId);
+  const inheritedPreset = boundPreset ?? presets.find((preset) => preset.id === settings?.sampler.activePresetId);
+  const inheritedSuffix = boundPreset ? ' — от модели' : ' — из настроек';
   const pinnedPresetId = form.draft.samplerPresetId;
-  const baselinePresetId = pinnedPresetId === INHERIT_PRESET_VALUE ? inheritedPresetId : pinnedPresetId;
-  const baseline: InheritedSampling | undefined =
-    presets.find((preset) => preset.id === baselinePresetId) ?? effectiveSampling;
+  const pinnedPreset = presets.find((preset) => preset.id === pinnedPresetId);
+  const isPinnedPresetMissing =
+    pinnedPresetId !== INHERIT_PRESET_VALUE && settings !== undefined && pinnedPreset === undefined;
+  const baselinePreset = pinnedPreset ?? inheritedPreset;
+  const baseline: InheritedSampling | undefined = baselinePreset ?? effectiveSampling;
   const rows = toSamplingFieldViewModels(form.draft.sampling, form.errors, baseline);
   const contextRow = rows.find((row) => row.field.key === 'maxContextLength');
   const effectiveContextLength = Number(contextRow?.value ?? baseline?.maxContextLength ?? 0) || 0;
@@ -133,10 +136,11 @@ export function ModelTab({
             const { value } = event.currentTarget;
             form.setSamplerPresetId(value);
           }}
-          value={pinnedPresetId === inheritedPresetId ? INHERIT_PRESET_VALUE : pinnedPresetId}
+          value={pinnedPresetId === inheritedPreset?.id ? INHERIT_PRESET_VALUE : pinnedPresetId}
         >
+          {isPinnedPresetMissing ? <option value={pinnedPresetId}>Предустановка не найдена</option> : null}
           {presets.map((preset) => {
-            const isInherited = preset.id === inheritedPresetId;
+            const isInherited = preset.id === inheritedPreset?.id;
             return (
               <option key={preset.id} value={isInherited ? INHERIT_PRESET_VALUE : preset.id}>
                 {isInherited ? `${preset.name}${inheritedSuffix}` : preset.name}
@@ -144,6 +148,11 @@ export function ModelTab({
             );
           })}
         </select>
+        {isPinnedPresetMissing && inheritedPreset ? (
+          <span className="rp-param__hint rp-param__hint--warn">
+            {`Предустановка, выбранная для этого чата, не найдена. Вместо неё используется «${inheritedPreset.name}»${inheritedSuffix}.`}
+          </span>
+        ) : null}
       </div>
 
       {pendingContext ? <PendingContextNotice {...pendingContext} isDraftSaved={isContextDraftSaved} /> : null}
@@ -246,7 +255,7 @@ export function ModelTab({
       <SaveErrorLine saveError={form.saveError} />
       {hasOverrides ? (
         <SaveAsPresetForm
-          baselinePresetName={presets.find((preset) => preset.id === baselinePresetId)?.name ?? 'Набор'}
+          baselinePresetName={baselinePreset?.name ?? 'Набор'}
           effectiveSampling={effectiveSampling}
           form={form}
         />

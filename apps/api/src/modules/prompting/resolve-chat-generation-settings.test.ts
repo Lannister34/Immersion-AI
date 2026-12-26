@@ -90,13 +90,36 @@ describe('resolveChatGenerationSettings', () => {
     });
   });
 
-  it('fails when a chat references a stale sampler preset', () => {
-    expect(() =>
-      resolveChatGenerationSettings(settings, 'unbound-model', {
-        ...emptyChatSettings,
-        samplerPresetId: 'missing',
-      }),
-    ).toThrowError('Предустановка, выбранная для чата, не найдена: missing');
+  it.each([
+    { modelName: 'bound-model', presetId: 'bound', source: 'model_binding' },
+    { modelName: 'unbound-model', presetId: 'active', source: 'active_preset' },
+    { modelName: null, presetId: 'active', source: 'active_preset' },
+  ])('falls back to the $source for the model $modelName and reports the deleted chat preset', ({
+    modelName,
+    presetId,
+    source,
+  }) => {
+    const resolved = resolveChatGenerationSettings(settings, modelName, {
+      ...emptyChatSettings,
+      samplerPresetId: 'missing',
+    });
+
+    expect(resolved).toMatchObject({
+      ignoredChatSamplerPresetId: 'missing',
+      samplerPreset: { id: presetId },
+      samplerPresetSource: source,
+    });
+  });
+
+  it('reports no ignored preset when the chat chose none or its preset exists', () => {
+    const inherited = resolveChatGenerationSettings(settings, 'bound-model', emptyChatSettings);
+    const chosen = resolveChatGenerationSettings(settings, 'bound-model', {
+      ...emptyChatSettings,
+      samplerPresetId: 'chat',
+    });
+
+    expect(inherited.ignoredChatSamplerPresetId).toBeNull();
+    expect(chosen.ignoredChatSamplerPresetId).toBeNull();
   });
 
   it('applies chat sampling overrides field by field over the selected preset', () => {
