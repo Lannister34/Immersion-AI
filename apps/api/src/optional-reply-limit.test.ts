@@ -356,6 +356,7 @@ describe('optional reply limit', () => {
         'Привет.',
         'Здравствуй.',
       ]);
+      expect(api().dependencies.generationJobs.list({ chatId: chat.id })).toEqual([]);
       expect(providerCalls()).toEqual([]);
     });
 
