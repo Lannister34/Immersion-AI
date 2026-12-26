@@ -7,7 +7,7 @@ import { samplerPresetOptionValue, toSamplerPresetOptions } from './sampler-pres
 const WARM = buildSamplerPreset({ id: 'тёплый', name: 'Тёплый' });
 const NAMED_INHERIT = buildSamplerPreset({ id: 'inherit', name: 'Странный' });
 const PRESETS = [WARM, NAMED_INHERIT];
-const INHERITED = { preset: WARM, source: 'settings' } as const;
+const INHERITED = { preset: WARM, source: 'active_preset' } as const;
 
 function pinned(presetId: string): SamplerPresetChoice {
   return { kind: 'pinned', presetId };
@@ -27,7 +27,7 @@ describe('toSamplerPresetOptions', () => {
   it('gives every choice a value of its own, also for a preset whose id reads as inherit', () => {
     const options = toSamplerPresetOptions({
       choice: INHERITED_SAMPLER_PRESET,
-      inherited: { preset: NAMED_INHERIT, source: 'model' },
+      inherited: { preset: NAMED_INHERIT, source: 'model_binding' },
       presets: PRESETS,
     });
 

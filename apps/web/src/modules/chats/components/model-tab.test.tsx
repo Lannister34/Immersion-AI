@@ -1,10 +1,11 @@
+import type { InheritedSamplerPreset } from '@immersion/contracts/generation';
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { buildSamplerPreset } from '../../../test-support/sampler-preset-fixture';
-import { CONTEXT_TRIM_FIELD, SAMPLER_PARAMETER_FIELDS } from '../../settings';
+import { CONTEXT_TRIM_FIELD, DEFAULT_REPLY_TOKEN_LIMIT, SAMPLER_PARAMETER_FIELDS } from '../../settings';
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
 import { INHERITED_SAMPLER_PRESET } from '../view-models/sampler-preset-choice';
 import { createEmptySamplingDraft } from '../view-models/sampling-overrides';
@@ -25,6 +26,8 @@ const SETTINGS: SettingsOverviewResponse = {
   },
   sampler: { activePresetId: 'default', modelBindingCount: 0, modelBindings: [], presets: [DEFAULT_PRESET] },
 };
+
+const DEFAULT_INHERITED: InheritedSamplerPreset = { id: 'default', source: 'active_preset' };
 
 function createForm(): AutoSavedGenerationSettings {
   return {
@@ -50,7 +53,13 @@ function createForm(): AutoSavedGenerationSettings {
 
 async function renderModelTab(form: AutoSavedGenerationSettings) {
   return renderWithProviders(
-    <ModelTab effectiveSampling={undefined} form={form} ignoredPresetId={null} modelName={null} settings={SETTINGS} />,
+    <ModelTab
+      effectiveSampling={undefined}
+      form={form}
+      ignoredPresetId={null}
+      inheritedPreset={DEFAULT_INHERITED}
+      settings={SETTINGS}
+    />,
   );
 }
 
@@ -84,7 +93,7 @@ describe('ModelTab', () => {
         effectiveSampling={undefined}
         form={form}
         ignoredPresetId={null}
-        modelName={null}
+        inheritedPreset={{ id: chosen.id, source: 'active_preset' }}
         settings={settings}
       />,
     );
@@ -99,10 +108,12 @@ describe('ModelTab', () => {
     const BOUND = { ...DEFAULT_PRESET, id: 'dlya-modeli', maxTokens: 1024, name: 'Для модели' };
     const PRESETS = [FIRST, DEFAULT_PRESET, BOUND];
     const MISSING_ID = 'udalennyy';
-    const MODEL = 'Автор/Квен-7B.gguf';
+    const BOUND_INHERITED: InheritedSamplerPreset = { id: BOUND.id, source: 'model_binding' };
 
-    async function renderWithMissingPreset(boundPresetId: string | null, ignoredPresetId: string | null = MISSING_ID) {
-      const modelBindings = boundPresetId === null ? [] : [{ modelName: MODEL, presetId: boundPresetId }];
+    async function renderWithMissingPreset(
+      inheritedPreset: InheritedSamplerPreset,
+      ignoredPresetId: string | null = MISSING_ID,
+    ) {
       const form = createForm();
       form.draft.preset = { kind: 'pinned', presetId: MISSING_ID };
       await renderWithProviders(
@@ -110,11 +121,8 @@ describe('ModelTab', () => {
           effectiveSampling={DEFAULT_PRESET}
           form={form}
           ignoredPresetId={ignoredPresetId}
-          modelName={MODEL}
-          settings={{
-            ...SETTINGS,
-            sampler: { ...SETTINGS.sampler, modelBindingCount: modelBindings.length, modelBindings, presets: PRESETS },
-          }}
+          inheritedPreset={inheritedPreset}
+          settings={{ ...SETTINGS, sampler: { ...SETTINGS.sampler, presets: PRESETS } }}
         />,
       );
 
@@ -122,11 +130,10 @@ describe('ModelTab', () => {
     }
 
     it.each([
-      { boundPresetId: 'dlya-modeli', replyLimit: '1024', used: '«Для модели» — от модели' },
-      { boundPresetId: null, replyLimit: '512', used: '«Основной» — из настроек' },
-      { boundPresetId: 'tozhe-udalennyy', replyLimit: '512', used: '«Основной» — из настроек' },
-    ])('says it was not found and shows the values of $used', async ({ boundPresetId, replyLimit, used }) => {
-      const { select } = await renderWithMissingPreset(boundPresetId);
+      { inheritedPreset: BOUND_INHERITED, replyLimit: '1024', used: '«Для модели» — от модели' },
+      { inheritedPreset: DEFAULT_INHERITED, replyLimit: '512', used: '«Основной» — из настроек' },
+    ])('says it was not found and shows the values of $used', async ({ inheritedPreset, replyLimit, used }) => {
+      const { select } = await renderWithMissingPreset(inheritedPreset);
 
       expect(select.selectedOptions[0]?.textContent).toBe('Предустановка не найдена');
       expect(
@@ -136,14 +143,14 @@ describe('ModelTab', () => {
     });
 
     it('names no replacement while the prompt preview has not reported the preset as ignored', async () => {
-      await renderWithMissingPreset(null, null);
+      await renderWithMissingPreset(DEFAULT_INHERITED, null);
 
       expect(screen.getByText('Предустановка, выбранная для этого чата, не найдена.')).toBeTruthy();
       expect(screen.queryByText(/Вместо неё/u)).toBeNull();
     });
 
     it('lets the user agree with the preset used instead', async () => {
-      const { form, select } = await renderWithMissingPreset('dlya-modeli');
+      const { form, select } = await renderWithMissingPreset(BOUND_INHERITED);
 
       const agreed = Array.from(select.options).find((option) => option.text === 'Для модели — от модели');
       fireEvent.change(select, { target: { value: agreed?.value } });
@@ -152,7 +159,7 @@ describe('ModelTab', () => {
     });
 
     it('offers the name of the preset used instead for a new preset', async () => {
-      await renderWithMissingPreset('dlya-modeli');
+      await renderWithMissingPreset(BOUND_INHERITED);
 
       fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения как предустановку' }));
 
@@ -170,7 +177,7 @@ describe('ModelTab', () => {
         effectiveSampling={undefined}
         form={form}
         ignoredPresetId={null}
-        modelName={null}
+        inheritedPreset={undefined}
         settings={undefined}
       />,
     );
@@ -178,25 +185,22 @@ describe('ModelTab', () => {
     expect(screen.queryByText(/не найдена/u)).toBeNull();
   });
 
-  it('steps no value while the inherited one is unknown, but takes a typed one', async () => {
+  it('changes no value by a button or the checkbox while the inherited one is unknown, but takes a typed one', async () => {
     const form = createForm();
-    const settings = {
-      ...SETTINGS,
-      sampler: { ...SETTINGS.sampler, modelBindings: [{ modelName: 'Квен.gguf', presetId: 'default' }] },
-    };
     await renderWithProviders(
       <ModelTab
         effectiveSampling={undefined}
         form={form}
         ignoredPresetId={null}
-        modelName={undefined}
-        settings={settings}
+        inheritedPreset={undefined}
+        settings={SETTINGS}
       />,
     );
     const field = screen.getByRole<HTMLInputElement>('textbox', { name: /Temperature/u });
 
     fireEvent.click(screen.getByRole('button', { name: /Увеличить Temperature/u }));
     fireEvent.keyDown(field, { key: 'ArrowUp' });
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Без лимита' }).disabled).toBe(true);
     expect(form.setSampling).not.toHaveBeenCalled();
     expect(field.value).toBe('');
     expect(screen.getByRole<HTMLSelectElement>('combobox', { name: new RegExp(CONTEXT_TRIM_FIELD.label) }).value).toBe(
@@ -205,6 +209,48 @@ describe('ModelTab', () => {
 
     fireEvent.change(field, { target: { value: '0.7' } });
     expect(form.setSampling).toHaveBeenCalledWith('temperature', '0.7');
+  });
+
+  it.each([
+    ['nothing is known about the inherited one', { effectiveSampling: undefined, settings: SETTINGS }],
+    [
+      'only the limit of the chat itself is known',
+      { effectiveSampling: { ...DEFAULT_PRESET, maxTokens: 'unlimited' as const }, settings: undefined },
+    ],
+  ])('returns an unchecked no limit to the preset while %s', async (_label, known) => {
+    const form = createForm();
+    form.draft.sampling.maxTokens = 'unlimited';
+    await renderWithProviders(<ModelTab form={form} ignoredPresetId={null} inheritedPreset={undefined} {...known} />);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Без лимита' }));
+
+    expect(form.setSampling).toHaveBeenCalledExactlyOnceWith('maxTokens', '', { immediate: true });
+  });
+
+  it.each([
+    '',
+    'unlimited',
+  ])('sets the default limit when no limit is unchecked over a preset without one', async (own) => {
+    const form = createForm();
+    form.draft.sampling.maxTokens = own;
+    await renderWithProviders(
+      <ModelTab
+        effectiveSampling={undefined}
+        form={form}
+        ignoredPresetId={null}
+        inheritedPreset={DEFAULT_INHERITED}
+        settings={{
+          ...SETTINGS,
+          sampler: { ...SETTINGS.sampler, presets: [{ ...DEFAULT_PRESET, maxTokens: 'unlimited' }] },
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Без лимита' }));
+
+    expect(form.setSampling).toHaveBeenCalledExactlyOnceWith('maxTokens', String(DEFAULT_REPLY_TOKEN_LIMIT), {
+      immediate: true,
+    });
   });
 
   it('steps a row by its catalog step from the inherited preset value', async () => {

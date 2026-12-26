@@ -1,4 +1,5 @@
 import type { ChatGenerationSettingsDto } from '@immersion/contracts/chats';
+import type { InheritedSamplerPreset } from '@immersion/contracts/generation';
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 
 import { XIcon } from '../../../shared/ui/icons';
@@ -22,8 +23,8 @@ export interface RightPanelProps {
   effectiveSampling?: InheritedSampling | undefined;
   generationSettings: ChatGenerationSettingsDto;
   ignoredPresetId: string | null;
+  inheritedPreset: InheritedSamplerPreset | undefined;
   lorebookIds: string[];
-  modelName: string | null | undefined;
   onClose: () => void;
   onTabChange: (tab: ChatPanelTab) => void;
   pendingContext?: Omit<PendingContextNoticeProps, 'isDraftSaved'> | null;
@@ -47,8 +48,8 @@ export function RightPanel({
   effectiveSampling,
   generationSettings,
   ignoredPresetId,
+  inheritedPreset,
   lorebookIds,
-  modelName,
   onClose,
   onTabChange,
   pendingContext = null,
@@ -92,8 +93,8 @@ export function RightPanel({
             effectiveSampling={effectiveSampling}
             form={form}
             ignoredPresetId={ignoredPresetId}
+            inheritedPreset={inheritedPreset}
             isContextDraftSaved={isContextDraftSaved(form.draft, generationSettings)}
-            modelName={modelName}
             pendingContext={pendingContext}
             settings={settingsOverview}
           />

@@ -1,6 +1,6 @@
 import type { SamplerPresetSummary } from '@immersion/contracts/settings';
 
-import type { InheritedSamplerPreset } from './inherited-sampler-preset';
+import type { ListedInheritedPreset } from './inherited-sampler-preset';
 import { INHERITED_SAMPLER_PRESET, type SamplerPresetChoice } from './sampler-preset-choice';
 
 export interface SamplerPresetOption {
@@ -11,16 +11,16 @@ export interface SamplerPresetOption {
 
 export interface SamplerPresetOptionsInput {
   readonly choice: SamplerPresetChoice;
-  readonly inherited: InheritedSamplerPreset | null;
+  readonly inherited: ListedInheritedPreset | null;
   readonly presets: readonly SamplerPresetSummary[] | undefined;
 }
 
-const SOURCE_SUFFIXES: Readonly<Record<InheritedSamplerPreset['source'], string>> = {
-  model: ' — от модели',
-  settings: ' — из настроек',
+const SOURCE_SUFFIXES: Readonly<Record<ListedInheritedPreset['source'], string>> = {
+  active_preset: ' — из настроек',
+  model_binding: ' — от модели',
 };
 
-export function inheritedPresetSuffix({ source }: InheritedSamplerPreset): string {
+export function inheritedPresetSuffix({ source }: ListedInheritedPreset): string {
   return SOURCE_SUFFIXES[source];
 }
 

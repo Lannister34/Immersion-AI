@@ -1,11 +1,12 @@
 import { type ReplyTokenLimit, UNLIMITED_REPLY_TOKENS } from '@immersion/contracts/fields';
+import type { InheritedSamplerPreset } from '@immersion/contracts/generation';
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 import { Fragment } from 'react';
 
 import { UndoIcon } from '../../../shared/ui/icons';
 import { CONTEXT_TRIM_FIELD, DEFAULT_REPLY_TOKEN_LIMIT, describeReplyBudget } from '../../settings';
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
-import { resolveInheritedSamplerPreset } from '../view-models/inherited-sampler-preset';
+import { findInheritedSamplerPreset } from '../view-models/inherited-sampler-preset';
 import { pinnedSamplerPresetId } from '../view-models/sampler-preset-choice';
 import {
   inheritedPresetSuffix,
@@ -46,11 +47,12 @@ function UndoButton({ inheritedText, onClick }: UndoButtonProps) {
 interface ReplyLimitControlsProps {
   contextLength: number;
   inheritedLimit: ReplyTokenLimit | undefined;
+  isDisabled: boolean;
   onChange: (value: string) => void;
   row: SamplingFieldViewModel;
 }
 
-function ReplyLimitControls({ contextLength, inheritedLimit, onChange, row }: ReplyLimitControlsProps) {
+function ReplyLimitControls({ contextLength, inheritedLimit, isDisabled, onChange, row }: ReplyLimitControlsProps) {
   const parsed = Number(row.value);
   let limit: ReplyTokenLimit | null = Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 
@@ -59,13 +61,14 @@ function ReplyLimitControls({ contextLength, inheritedLimit, onChange, row }: Re
   }
 
   const hint = limit === null ? null : describeReplyBudget(contextLength, limit);
-  const restoredLimit = typeof inheritedLimit === 'number' ? '' : String(DEFAULT_REPLY_TOKEN_LIMIT);
+  const restoredLimit = inheritedLimit === UNLIMITED_REPLY_TOKENS ? String(DEFAULT_REPLY_TOKEN_LIMIT) : '';
 
   return (
     <div className="col gap-4 model-tab__reply-limit">
       <label className="row gap-6 model-tab__unlimited">
         <input
           checked={row.isUnlimited}
+          disabled={isDisabled}
           onChange={(event) => {
             onChange(event.currentTarget.checked ? UNLIMITED_REPLY_TOKENS : restoredLimit);
           }}
@@ -86,8 +89,8 @@ export interface ModelTabProps {
   effectiveSampling: InheritedSampling | undefined;
   form: AutoSavedGenerationSettings;
   ignoredPresetId: string | null;
+  inheritedPreset: InheritedSamplerPreset | undefined;
   isContextDraftSaved?: boolean;
-  modelName: string | null | undefined;
   pendingContext?: Omit<PendingContextNoticeProps, 'isDraftSaved'> | null;
   settings: SettingsOverviewResponse | undefined;
 }
@@ -96,14 +99,14 @@ export function ModelTab({
   effectiveSampling,
   form,
   ignoredPresetId,
+  inheritedPreset,
   isContextDraftSaved = true,
-  modelName,
   pendingContext = null,
   settings,
 }: ModelTabProps) {
   const { preset: presetChoice } = form.draft;
   const presets = settings?.sampler.presets;
-  const inherited = resolveInheritedSamplerPreset(settings?.sampler, modelName);
+  const inherited = findInheritedSamplerPreset(inheritedPreset, presets);
   const presetOptions = toSamplerPresetOptions({ choice: presetChoice, inherited, presets });
   const pinnedPresetId = pinnedSamplerPresetId(presetChoice);
   const pinnedPreset = presets?.find((preset) => preset.id === pinnedPresetId);
@@ -168,9 +171,9 @@ export function ModelTab({
       <div className="col">
         {rows.map((row) => {
           const { error, field, inheritedText, isOverridden, isUnlimited, value } = row;
-          const canStep = isOverridden || baseline !== undefined;
+          const isValueKnown = isOverridden || baseline !== undefined;
           const step = (direction: 1 | -1) => {
-            if (!canStep) return;
+            if (!isValueKnown) return;
             form.setSampling(field.key, stepSamplingValue(field, value, direction, baseline?.[field.key]));
           };
 
@@ -185,7 +188,7 @@ export function ModelTab({
                   <button
                     aria-label={`Уменьшить ${field.label} на ${field.step}`}
                     className="rp-param__step"
-                    disabled={!canStep}
+                    disabled={!isValueKnown}
                     onClick={() => step(-1)}
                     type="button"
                   >
@@ -213,7 +216,7 @@ export function ModelTab({
                   <button
                     aria-label={`Увеличить ${field.label} на ${field.step}`}
                     className="rp-param__step"
-                    disabled={!canStep}
+                    disabled={!isValueKnown}
                     onClick={() => step(1)}
                     type="button"
                   >
@@ -228,7 +231,8 @@ export function ModelTab({
               {field.key === 'maxTokens' ? (
                 <ReplyLimitControls
                   contextLength={effectiveContextLength}
-                  inheritedLimit={baseline?.maxTokens}
+                  inheritedLimit={isOverridden ? baselinePreset?.maxTokens : baseline?.maxTokens}
+                  isDisabled={!isValueKnown}
                   onChange={(next) => form.setSampling('maxTokens', next, { immediate: true })}
                   row={row}
                 />

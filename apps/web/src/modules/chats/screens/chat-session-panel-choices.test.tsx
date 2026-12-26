@@ -67,18 +67,19 @@ function previewOf({ bindings, settings }: PanelServer) {
   const pinned = settings.samplerPresetId !== null;
   const boundPresetId = bindings.find((binding) => binding.modelName === MODEL)?.presetId ?? null;
   const usedId = settings.samplerPresetId ?? boundPresetId ?? ACTIVE_ID;
-  const unpinnedSource = boundPresetId === null ? 'active_preset' : 'model_binding';
+  const inheritedSource = boundPresetId === null ? 'active_preset' : 'model_binding';
 
   return {
     ...preview,
     diagnostics: { ...preview.diagnostics, systemPromptText: settings.systemPrompt ?? ASSEMBLED },
     effectiveSettings: {
       ...preview.effectiveSettings,
+      inheritedSamplerPreset: { id: boundPresetId ?? ACTIVE_ID, source: inheritedSource },
       modelBindingPresetId: pinned ? null : boundPresetId,
       modelName: MODEL,
       samplerPresetId: usedId,
       samplerPresetName: PRESETS.find((preset) => preset.id === usedId)?.name ?? usedId,
-      samplerPresetSource: pinned ? 'chat_preset' : unpinnedSource,
+      samplerPresetSource: pinned ? 'chat_preset' : inheritedSource,
     },
   };
 }

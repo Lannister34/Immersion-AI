@@ -1,19 +1,15 @@
-import type { SamplerPresetSummary, SettingsSamplerOverview } from '@immersion/contracts/settings';
+import type { InheritedSamplerPreset } from '@immersion/contracts/generation';
+import type { SamplerPresetSummary } from '@immersion/contracts/settings';
 
-import { chosenSamplerPreset } from '../../settings';
-
-export interface InheritedSamplerPreset {
+export interface ListedInheritedPreset {
   readonly preset: SamplerPresetSummary;
-  readonly source: 'model' | 'settings';
+  readonly source: InheritedSamplerPreset['source'];
 }
 
-export function resolveInheritedSamplerPreset(
-  sampler: SettingsSamplerOverview | undefined,
-  modelName: string | null | undefined,
-): InheritedSamplerPreset | null {
-  if (!sampler || (modelName === undefined && sampler.modelBindings.length > 0)) return null;
-
-  const boundPresetId = sampler.modelBindings.find((binding) => binding.modelName === modelName)?.presetId ?? null;
-  const preset = chosenSamplerPreset(sampler, boundPresetId);
-  return preset && { preset, source: preset.id === boundPresetId ? 'model' : 'settings' };
+export function findInheritedSamplerPreset(
+  reported: InheritedSamplerPreset | undefined,
+  presets: readonly SamplerPresetSummary[] | undefined,
+): ListedInheritedPreset | null {
+  const preset = presets?.find(({ id }) => id === reported?.id);
+  return reported && preset ? { preset, source: reported.source } : null;
 }
