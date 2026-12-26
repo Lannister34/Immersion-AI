@@ -85,10 +85,12 @@ export function createGenerationRoutes(dependencies: GenerationRoutesDependencie
   return async (app) => {
     app.get('/readiness', async () => getGenerationReadiness(dependencies));
 
-    app.post('/chat-reply-preview', async (request) => {
+    app.post('/chat-reply-preview', async (request, reply) => {
       const command = parseRequest(ChatReplyPromptPreviewCommandSchema, request.body);
 
-      return ChatReplyPromptPreviewResponseSchema.parse(await previewChatReplyPrompt(command, dependencies));
+      return ChatReplyPromptPreviewResponseSchema.parse(
+        await previewChatReplyPrompt(command, dependencies, { signal: clientDisconnectSignal(reply.raw) }),
+      );
     });
 
     app.post('/chat-reply', async (request, reply) => {

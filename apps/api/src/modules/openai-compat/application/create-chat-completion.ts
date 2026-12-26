@@ -1,7 +1,7 @@
 import type { ReplyChannel } from '@immersion/domain/generation';
 
 import type { ChatCompletionClient, ChatCompletionUsage } from '../../generation/index.js';
-import { type TokenCounter, toProviderSampling } from '../../prompting/index.js';
+import { type TokenCounter, type TokenCountOptions, toProviderSampling } from '../../prompting/index.js';
 import { assertSupportedRequest } from '../domain/assert-supported-request.js';
 import { type NormalizedOpenAiMessage, normalizeOpenAiMessages } from '../domain/normalize-openai-messages.js';
 import {
@@ -56,10 +56,11 @@ async function countUsage(
   counter: TokenCounter,
   promptMessages: readonly NormalizedOpenAiMessage[],
   reply: string,
+  options: TokenCountOptions,
 ): Promise<ChatCompletionUsage> {
   const [promptCounts, replyCounts] = await Promise.all([
-    counter.countTokens(textsOf(promptMessages)),
-    counter.countTokens([reply]),
+    counter.countTokens(textsOf(promptMessages), options),
+    counter.countTokens([reply], options),
   ]);
 
   return {
@@ -108,6 +109,8 @@ export async function createOpenAiChatCompletion(
     finishReason: resolveFinishReason(completion),
     model,
     reasoning: completion.reasoning,
-    usage: completion.usage ?? (await countUsage(dependencies.tokenCounter, messages, completion.content)),
+    usage:
+      completion.usage ??
+      (await countUsage(dependencies.tokenCounter, messages, completion.content, { signal: options.signal })),
   };
 }

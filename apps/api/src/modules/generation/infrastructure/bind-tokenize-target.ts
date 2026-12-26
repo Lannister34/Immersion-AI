@@ -1,9 +1,9 @@
 import type { LogPort } from '../../../platform/logging/log-port.js';
-import type { TokenCounter, TokenCountResult } from '../../prompting/index.js';
+import type { TokenCounter, TokenCountOptions, TokenCountResult } from '../../prompting/index.js';
 import type { TokenizeTarget } from '../../providers/index.js';
 
 export interface TargetedTokenCounter {
-  countTokens(texts: string[], target: TokenizeTarget | null): Promise<TokenCountResult>;
+  countTokens(texts: string[], target: TokenizeTarget | null, options?: TokenCountOptions): Promise<TokenCountResult>;
 }
 
 export interface BindTokenizeTargetDependencies {
@@ -23,5 +23,5 @@ export function bindTokenizeTarget({ counter, log, resolveTarget }: BindTokenize
     }
   }
 
-  return { countTokens: async (texts) => counter.countTokens(texts, await findTarget()) };
+  return { countTokens: async (texts, options) => counter.countTokens(texts, await findTarget(), options) };
 }

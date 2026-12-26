@@ -8,7 +8,12 @@ import {
 
 import { ChatMessageNotFoundError, ChatNotFoundError, deriveLastMessagePreview } from '../../chats/index.js';
 import type { TokenCounter } from '../../prompting/index.js';
-import type { ChatSessionPort, GenerationSettingsSource, PromptPlanPort } from './generation-ports.js';
+import type {
+  ChatSessionPort,
+  GenerationOptions,
+  GenerationSettingsSource,
+  PromptPlanPort,
+} from './generation-ports.js';
 import { type GenerationReadinessDependencies, getGenerationReadiness } from './get-generation-readiness.js';
 
 export interface PreviewChatReplyPromptDependencies extends GenerationReadinessDependencies {
@@ -86,6 +91,7 @@ function withDraftUserMessage(session: ChatSessionDto, draftUserMessage: string 
 export async function previewChatReplyPrompt(
   command: ChatReplyPromptPreviewCommand,
   dependencies: PreviewChatReplyPromptDependencies,
+  options: GenerationOptions = {},
 ): Promise<ChatReplyPromptPreviewResponse> {
   const session = await dependencies.chats.getChatSession(command.chatId);
 
@@ -107,6 +113,7 @@ export async function previewChatReplyPrompt(
     providerModelName: model,
     session: sessionForPlan,
     settings: dependencies.settings.getSettingsOverview(),
+    signal: options.signal,
     tokenCounter: dependencies.tokenCounter,
   });
   const { systemMessageIncluded } = generationPlan.prompt.diagnostics;

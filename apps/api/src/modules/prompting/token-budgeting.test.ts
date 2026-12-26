@@ -168,7 +168,7 @@ describe('token-accurate context budgeting', () => {
       },
     ]);
     expect(bundle.diagnostics.tokenEstimate.transcriptAfterTrim).toBe(13);
-    expect(bundle.diagnostics.tokenEstimate.transcriptBeforeTrim).toBe(19);
+    expect(bundle.diagnostics.tokenEstimate.transcriptBeforeTrim).toBe(15);
     expect(bundle.diagnostics.trimmedMessageCount).toBe(1);
   });
 
@@ -196,7 +196,7 @@ describe('token-accurate context budgeting', () => {
     expect(bundle.messages.map((message) => message.content)).toEqual(['OLD', 'LATEST', 'CONTINUE the reply.']);
     expect(bundle.diagnostics.trimmedMessageCount).toBe(0);
     expect(bundle.diagnostics.budgetStatus).toBe('fits');
-    expect(tokenCounter.calls).toHaveLength(1);
+    expect(tokenCounter.calls.flat()).toEqual(['user\nLATEST', 'user\nCONTINUE the reply.', 'user\nOLD']);
   });
 });
 
@@ -556,7 +556,7 @@ describe('images in the budget', () => {
     expect(bundle.diagnostics).toMatchObject({
       budgetStatus: 'trimmed',
       imageTokens: 2048,
-      tokenEstimate: { finalTotal: 2073, system: 5, transcriptAfterTrim: 2068, transcriptBeforeTrim: 3102 },
+      tokenEstimate: { finalTotal: 2073, system: 5, transcriptAfterTrim: 2068, transcriptBeforeTrim: 3095 },
       trimmedMessageIds: ['m1'],
     });
   });
@@ -729,7 +729,7 @@ describe('the whole budget outcome', () => {
         replyReservation: 5,
         system: 5,
         transcriptAfterTrim: 100,
-        transcriptBeforeTrim: 130,
+        transcriptBeforeTrim: 109,
         worldNotes: 0,
       },
       trimmedMessageCount: 3,
@@ -737,7 +737,7 @@ describe('the whole budget outcome', () => {
     });
   });
 
-  it('keeps everything, an instruction included, and budgets nothing when the context is 0, even under a reply limit', async () => {
+  it('keeps everything, an instruction included, estimates it, and budgets nothing when the context is 0, even under a reply limit', async () => {
     const bundle = await buildChatReplyPromptBundleWithTokenCounter(
       {
         samplerPreset: { ...defaultSamplerPreset, maxContextLength: 0, maxTokens: 512 },
@@ -752,17 +752,18 @@ describe('the whole budget outcome', () => {
       contents: ['SYSCUSTOM prompt', 'OLDEST', 'EARLY', 'MIDDLE', 'LATEST', 'CONTINUE the reply.'],
       status: 'unlimited',
       tokenEstimate: {
-        finalTotal: 48,
+        finalTotal: 24,
         promptBudget: 0,
         replyReservation: 0,
-        system: 5,
-        transcriptAfterTrim: 43,
-        transcriptBeforeTrim: 43,
+        system: 6,
+        transcriptAfterTrim: 18,
+        transcriptBeforeTrim: 18,
         worldNotes: 0,
       },
       trimmedMessageCount: 0,
       trimmedMessageIds: [],
     });
+    expect(bundle.diagnostics.tokenCountMethod).toBe('approximate');
   });
 
   it('keeps the last message and the instruction after it, with no prompt budget, when the reply limit fills the context', async () => {
@@ -785,12 +786,13 @@ describe('the whole budget outcome', () => {
         replyReservation: 50,
         system: 5,
         transcriptAfterTrim: 13,
-        transcriptBeforeTrim: 43,
+        transcriptBeforeTrim: 22,
         worldNotes: 0,
       },
       trimmedMessageCount: 3,
       trimmedMessageIds: ['m1', 'm2', 'm3'],
     });
+    expect(bundle.diagnostics.tokenCountMethod).toBe('exact');
   });
 
   it('leaves the history one token when the system prompt takes the whole budget and the last message costs nothing', async () => {
