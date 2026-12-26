@@ -124,6 +124,7 @@ export async function previewChatReplyPrompt(
       budgetStatus: generationPlan.prompt.diagnostics.budgetStatus,
       contextWindow: generationPlan.contextWindow,
       messageCount: generationPlan.providerRequest.messages.length,
+      missingReferences: promptContext.missingReferences,
       promptSource: {
         kind: generationPlan.prompt.diagnostics.promptSource.kind,
       },

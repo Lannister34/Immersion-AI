@@ -1,6 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
 
-import type { LogPort } from '../../platform/logging/log-port.js';
 import type { ChatCompletionClient } from './application/chat-completion-client.js';
 import type { ForegroundCompletionSource } from './application/foreground-completion-listener.js';
 import { updateWorldNotesFromModel } from './application/update-world-notes-from-model.js';
@@ -16,7 +15,6 @@ import { createGenerationRoutes, type GenerationRoutesDependencies } from './int
 export interface GenerationModuleDependencies extends Omit<GenerationRoutesDependencies, 'worldNotes'> {
   readonly backgroundChatCompletionClient: ChatCompletionClient;
   readonly foregroundCompletions: ForegroundCompletionSource;
-  readonly logger: LogPort;
   readonly worldNotesTimers: UpdaterTimers;
   readonly worldNotesUpdateTiming: WorldNotesUpdateTiming;
 }

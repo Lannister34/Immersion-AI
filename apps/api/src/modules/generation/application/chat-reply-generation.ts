@@ -2,6 +2,7 @@ import type { ChatMessageDto, ChatSessionDto } from '@immersion/contracts/chats'
 import type {
   ChatReplyGenerationResponse,
   ContinueChatReplyCommand,
+  PromptMissingReferences,
   StartChatReplyCommand,
 } from '@immersion/contracts/generation';
 import type { ResponseLanguage, SettingsOverviewResponse } from '@immersion/contracts/settings';
@@ -9,6 +10,7 @@ import type { ReplyChannel } from '@immersion/domain/generation';
 import { InvalidPromptTemplateError } from '@immersion/domain/prompting';
 
 import type { Clock } from '../../../platform/clock/clock.js';
+import type { LogPort } from '../../../platform/logging/log-port.js';
 import {
   attachmentRecordOf,
   ChatTranscriptChangedError,
@@ -40,6 +42,7 @@ import type {
   PromptPlanPort,
   ProviderEndpointResolver,
 } from './generation-ports.js';
+import { warnAboutMissingReferences } from './warn-about-missing-references.js';
 import type { WorldNotesUpdater } from './world-notes-updater.js';
 
 export interface ChatReplyGenerationDependencies {
@@ -55,6 +58,7 @@ export interface ChatReplyGenerationDependencies {
   >;
   readonly clock: Clock;
   commit<T>(persist: () => Promise<T>): Promise<T>;
+  readonly logger: LogPort;
   readonly prompting: Pick<PromptPlanPort, 'loadChatPromptContext' | 'resolveChatReplyGenerationPlan'>;
   readonly providers: ProviderEndpointResolver;
   readonly settings: GenerationSettingsSource;
@@ -114,6 +118,7 @@ function mapChatReplyGenerationError(error: unknown, session: ChatSessionDto): u
 export interface FittingChatReplyPlan {
   endpoint: ChatCompletionEndpoint;
   generationPlan: ChatReplyGenerationPlan;
+  missingReferences: PromptMissingReferences;
   settings: SettingsOverviewResponse;
 }
 
@@ -143,7 +148,7 @@ export async function planFittingChatReply(
   });
   assertPromptFitsContext(generationPlan);
 
-  return { endpoint, generationPlan, settings };
+  return { endpoint, generationPlan, missingReferences: promptContext.missingReferences, settings };
 }
 
 export async function assertChatReplyFitsContext(
@@ -188,10 +193,12 @@ async function runChatCompletionForSession(
   try {
     options.signal?.throwIfAborted();
 
-    const { endpoint, generationPlan, settings } = await planFittingChatReply(session, dependencies, {
-      buildTrailingInstruction,
-      signal: options.signal,
-    });
+    const { endpoint, generationPlan, missingReferences, settings } = await planFittingChatReply(
+      session,
+      dependencies,
+      { buildTrailingInstruction, signal: options.signal },
+    );
+    warnAboutMissingReferences(session.chat.id, missingReferences, dependencies.logger);
     const messages = await attachPromptImages(
       session.chat.id,
       generationPlan.providerRequest.messages,
