@@ -12,7 +12,7 @@ const FIELDS: LorebookFields = {
 
 describe('save lorebook', () => {
   it('rejects an update of a missing lorebook', async () => {
-    const lorebookStore = { replace: vi.fn<LorebookStore['replace']>(() => Promise.resolve(null)) };
+    const lorebookStore = { update: vi.fn<LorebookStore['update']>(() => Promise.resolve(null)) };
 
     await expect(updateLorebook('Нет такого.json', FIELDS, { lorebookStore })).rejects.toBeInstanceOf(
       LorebookNotFoundError,

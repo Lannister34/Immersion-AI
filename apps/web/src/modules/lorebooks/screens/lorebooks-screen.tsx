@@ -59,12 +59,16 @@ function normalizeEntryPriority(record: Record<string, unknown>): number {
   return 0;
 }
 
+function normalizeEntryEnabled(record: Record<string, unknown>): boolean {
+  return record.enabled !== false && record.disable !== true;
+}
+
 function normalizeLorebookEntry(raw: unknown) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const record = raw as Record<string, unknown>;
   return {
     content: typeof record.content === 'string' ? record.content : '',
-    enabled: typeof record.enabled === 'boolean' ? record.enabled : true,
+    enabled: normalizeEntryEnabled(record),
     keys: normalizeEntryKeys(record),
     priority: normalizeEntryPriority(record),
   };

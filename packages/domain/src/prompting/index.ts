@@ -20,6 +20,7 @@ export type { PromptPartKind } from './prompt-sections.js';
 export type { PromptTemplateSourceKind } from './prompt-source.js';
 export { type PromptSubject, resolvePromptSubject } from './prompt-subject.js';
 export type { PromptTemplateDefect } from './prompt-template-parse-error.js';
+export { promptVariableAliases, promptVariableKeys } from './prompt-variable-registry.js';
 export { buildPromptVariableValues, type PromptVariableSource } from './prompt-variable-values.js';
 export { type PromptTemplateDiagnostics, renderPromptTemplate } from './render-prompt-template.js';
 export { type ReplyBudgetSettings, replyLimitExceedsContext } from './reply-limit-exceeds-context.js';

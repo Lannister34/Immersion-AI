@@ -1,4 +1,5 @@
 import type { SaveScenarioCommand, ScenarioDetailDto } from '@immersion/contracts/scenarios';
+import { TEMPLATE_VARIABLE_ALIASES } from '@immersion/contracts/templates';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
@@ -6,6 +7,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { useEditorDraft } from '../../../shared/drafts/use-editor-draft';
 import { formatRelative } from '../../../shared/lib/format-relative';
+import { templateVariablesExcept } from '../../../shared/lib/template-variables-except';
 import { ConfirmDeleteControl } from '../../../shared/ui/confirm-delete-control';
 import { DraftRestoredNotice } from '../../../shared/ui/draft-restored-notice';
 import { ErrorBanner } from '../../../shared/ui/error-banner';
@@ -334,7 +336,7 @@ export function ScenarioEditorScreen({ scenarioId }: ScenarioEditorScreenProps) 
               </Field>
               {draftGenerationError ? <div className="error-line">{draftGenerationError}</div> : null}
               <Field
-                hint="Полное описание сцены. Поддерживает плейсхолдеры {{user}} и {{char}}."
+                hint="Полное описание сцены. В чате без персонажа {{char}} — название сценария, {{description}} — его концепт, а {{personality}} и {{mesExample}} пусты."
                 id="scenario-content"
                 label="Сцена"
               >
@@ -345,6 +347,7 @@ export function ScenarioEditorScreen({ scenarioId }: ScenarioEditorScreenProps) 
                   onChange={(next) => setField('content', next)}
                   rows={10}
                   value={form.content}
+                  variables={templateVariablesExcept('scenario')}
                 />
               </Field>
               <Field
@@ -369,7 +372,7 @@ export function ScenarioEditorScreen({ scenarioId }: ScenarioEditorScreenProps) 
                     {firstMessageMutation.isPending ? 'Генерируем…' : 'Сгенерировать первую фразу'}
                   </button>
                 }
-                hint="Приветствие сцены — вставляется при создании чата с этим сценарием."
+                hint="Приветствие сцены — вставляется при создании чата с этим сценарием. В чате без персонажа {{char}}, {{description}}, {{personality}} и {{mesExample}} в нём пусты."
                 id="scenario-first-message"
                 label="Первая фраза"
               >
@@ -380,6 +383,7 @@ export function ScenarioEditorScreen({ scenarioId }: ScenarioEditorScreenProps) 
                   onChange={(next) => setField('firstMessage', next)}
                   rows={5}
                   value={form.firstMessage}
+                  variables={TEMPLATE_VARIABLE_ALIASES}
                 />
               </Field>
               {firstMessageGenerationError ? <div className="error-line">{firstMessageGenerationError}</div> : null}

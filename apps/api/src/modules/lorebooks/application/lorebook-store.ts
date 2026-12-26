@@ -5,14 +5,23 @@ export interface LorebookEntryFields {
   priority: number;
 }
 
+export interface LorebookEntryEdit extends LorebookEntryFields {
+  id?: string | null | undefined;
+}
+
+export interface LorebookEntryRecord extends LorebookEntryFields {
+  id: string;
+}
+
 export interface LorebookFields {
-  entries: LorebookEntryFields[];
+  entries: LorebookEntryEdit[];
   name: string;
   tags: string[];
 }
 
 export interface LorebookRecord extends LorebookFields {
   createdAt: string | null;
+  entries: LorebookEntryRecord[];
   id: string;
   updatedAt: string;
 }
@@ -21,6 +30,6 @@ export interface LorebookStore {
   list(): Promise<LorebookRecord[]>;
   read(id: string): Promise<LorebookRecord | null>;
   create(fields: LorebookFields): Promise<LorebookRecord>;
-  replace(id: string, fields: LorebookFields): Promise<LorebookRecord | null>;
+  update(id: string, fields: LorebookFields): Promise<LorebookRecord | null>;
   delete(id: string): Promise<boolean>;
 }

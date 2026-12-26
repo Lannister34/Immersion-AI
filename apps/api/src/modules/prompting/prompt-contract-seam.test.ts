@@ -5,6 +5,7 @@ import type {
   ContextBudgetStatus as ContractContextBudgetStatus,
 } from '@immersion/contracts/generation';
 import type { ContextTrimStrategy, ResponseLanguage } from '@immersion/contracts/settings';
+import type { TEMPLATE_VARIABLE_KEYS, TemplateVariableAlias } from '@immersion/contracts/templates';
 import type {
   ContextBudgetStatus as DomainContextBudgetStatus,
   ReplyTokenLimit as DomainReplyTokenLimit,
@@ -12,6 +13,7 @@ import type {
   PromptResponseLanguage,
   PromptTemplateDiagnostics,
   PromptTemplateSourceKind,
+  promptVariableAliases,
 } from '@immersion/domain/prompting';
 import { describe, expectTypeOf, it } from 'vitest';
 
@@ -38,5 +40,10 @@ describe('prompt types shared by the domain and the preview contract', () => {
 
   it('the reply token limit matches the contract: a token count or unlimited', () => {
     expectTypeOf<DomainReplyTokenLimit>().toEqualTypeOf<ContractReplyTokenLimit>();
+  });
+
+  it('the template variable names and their keys match the published vocabulary', () => {
+    expectTypeOf<keyof typeof promptVariableAliases>().toEqualTypeOf<TemplateVariableAlias>();
+    expectTypeOf<typeof promptVariableAliases>().toEqualTypeOf<typeof TEMPLATE_VARIABLE_KEYS>();
   });
 });

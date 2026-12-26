@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   LOREBOOK_ENTRY_CONTENT_MAX_LENGTH,
+  LOREBOOK_ENTRY_ID_MAX_LENGTH,
   LOREBOOK_ENTRY_KEY_MAX_COUNT,
   LOREBOOK_ENTRY_KEY_MAX_LENGTH,
   LOREBOOK_ENTRY_MAX_COUNT,
@@ -29,9 +30,13 @@ export const LorebookListResponseSchema = z.object({
 });
 export type LorebookListResponse = z.infer<typeof LorebookListResponseSchema>;
 
+export const LorebookEntryIdSchema = z.string().min(1).max(LOREBOOK_ENTRY_ID_MAX_LENGTH);
+export type LorebookEntryId = z.infer<typeof LorebookEntryIdSchema>;
+
 export const LorebookEntryDtoSchema = z.object({
   content: z.string(),
   enabled: z.boolean(),
+  id: LorebookEntryIdSchema,
   keys: z.array(z.string()),
   priority: z.number().int(),
 });
@@ -55,6 +60,7 @@ export type LorebookDetailResponse = z.infer<typeof LorebookDetailResponseSchema
 export const SaveLorebookEntryCommandSchema = z.object({
   content: z.string().max(LOREBOOK_ENTRY_CONTENT_MAX_LENGTH).default(''),
   enabled: z.boolean().default(true),
+  id: LorebookEntryIdSchema.nullish(),
   keys: z
     .array(z.string().trim().min(1).max(LOREBOOK_ENTRY_KEY_MAX_LENGTH))
     .max(LOREBOOK_ENTRY_KEY_MAX_COUNT)

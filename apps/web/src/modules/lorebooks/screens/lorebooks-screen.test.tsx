@@ -27,6 +27,38 @@ function importFile(content: string): void {
 }
 
 describe('LorebooksScreen import', () => {
+  it('keeps an entry that SillyTavern switched off switched off', async () => {
+    const imported: unknown[] = [];
+    stubFetch().mockImplementation(async (_input, init) => {
+      if (init?.method === 'POST') {
+        imported.push(JSON.parse(String(init.body)));
+        return Response.json({ code: 'lorebook_import_refused', message: 'Не сохранено.' }, { status: 409 });
+      }
+      return Response.json({ items: [] });
+    });
+    await renderWithProviders(<LorebooksScreen />);
+
+    importFile(
+      JSON.stringify({
+        entries: {
+          0: { content: 'Порт живёт рыбой.', disable: false, key: ['порт'], order: 150 },
+          1: { content: 'Смотритель и есть убийца.', disable: true, key: ['смотритель'], order: 100 },
+        },
+        name: 'Мыс',
+      }),
+    );
+
+    expect(await screen.findByText('Не сохранено.')).toBeDefined();
+    expect(imported).toMatchObject([
+      {
+        entries: [
+          { enabled: true, keys: ['порт'], priority: 150 },
+          { enabled: false, keys: ['смотритель'], priority: 100 },
+        ],
+      },
+    ]);
+  });
+
   it("shows the server's message for a problem the lorebooks module reports", async () => {
     serveImportAnswer(() =>
       Response.json({ code: 'lorebook_import_refused', message: 'Лорбук с таким именем уже есть.' }, { status: 409 }),
