@@ -140,6 +140,7 @@ export async function previewChatReplyPrompt(
     effectiveSettings: {
       appliedChatOverrides: generationPlan.effectiveSettings.appliedChatOverrides,
       ignoredChatSamplerPresetId: generationPlan.effectiveSettings.ignoredChatSamplerPresetId,
+      inheritedSamplerPreset: generationPlan.effectiveSettings.inheritedSamplerPreset,
       modelBindingPresetId: generationPlan.effectiveSettings.modelBindingPresetId,
       modelName: generationPlan.effectiveSettings.modelName,
       samplerPresetId: generationPlan.effectiveSettings.samplerPreset.id,

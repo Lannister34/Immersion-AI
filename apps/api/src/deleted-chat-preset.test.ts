@@ -173,6 +173,7 @@ describe('a chat whose sampler preset was deleted', () => {
 
     expect((await preview(chatId)).effectiveSettings).toMatchObject({
       ignoredChatSamplerPresetId: DELETED_PRESET_ID,
+      inheritedSamplerPreset: { id: 'для модели', source: 'model_binding' },
       modelBindingPresetId: 'для модели',
       samplerPresetId: 'для модели',
       samplerPresetSource: 'model_binding',
@@ -185,6 +186,7 @@ describe('a chat whose sampler preset was deleted', () => {
 
     expect((await preview(chatId)).effectiveSettings).toMatchObject({
       ignoredChatSamplerPresetId: DELETED_PRESET_ID,
+      inheritedSamplerPreset: { id: 'активный', source: 'active_preset' },
       modelBindingPresetId: null,
       modelName: null,
       samplerPresetId: 'активный',

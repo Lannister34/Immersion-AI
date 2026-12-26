@@ -5,6 +5,7 @@ import { CreateChatResponseSchema, UploadChatAttachmentResponseSchema } from '@i
 import { ChatReplyPromptPreviewResponseSchema } from '@immersion/contracts/generation';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { chatGenerationSettingsFixture } from '../../../../test-support/chat-generation-settings-fixture.js';
 import { buildPng } from '../../../../test-support/png-image.js';
 import { storedSamplerPreset } from '../../../../test-support/stored-sampler-preset.js';
 import { useTestApi } from '../../../../test-support/use-test-api.js';
@@ -54,6 +55,37 @@ describe('chat reply preview route', () => {
       trimmedMessageCount: 2,
     });
     expect(preview.request.messages.map((message) => message.content)).toEqual(['Как дела?']);
+  });
+
+  it('a chat with its own preset still names the preset bound to the model as the inherited one', async () => {
+    const model = 'Автор/Квен-7B.gguf';
+    await api().settings.patch({
+      activePresetId: 'активный',
+      modelPresetMap: { [model]: 'для модели' },
+      samplerPresets: [storedSamplerPreset('активный', 'Активный'), storedSamplerPreset('для модели', 'Для модели')],
+    });
+    await api().settings.useExternalProvider({ model, url: PROVIDER_URL });
+    const chatId = await createChatWithHistory();
+    const saved = await api().app.inject({
+      method: 'PUT',
+      url: `/api/chats/${chatId}/generation-settings`,
+      payload: { ...chatGenerationSettingsFixture({ samplerPresetId: 'активный' }) },
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+
+    const response = await api().app.inject({
+      method: 'POST',
+      url: '/api/generation/chat-reply-preview',
+      payload: { chatId },
+    });
+
+    expect(response.statusCode, response.body).toBe(200);
+    expect(ChatReplyPromptPreviewResponseSchema.parse(response.json()).effectiveSettings).toMatchObject({
+      inheritedSamplerPreset: { id: 'для модели', source: 'model_binding' },
+      modelBindingPresetId: null,
+      samplerPresetId: 'активный',
+      samplerPresetSource: 'chat_preset',
+    });
   });
 
   it('an image-only message appears in the preview and is counted approximately without reading its file', async () => {

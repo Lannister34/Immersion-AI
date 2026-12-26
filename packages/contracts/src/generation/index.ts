@@ -191,6 +191,12 @@ export const ChatReplyPromptPreviewTokenEstimateSchema = z.object({
 });
 export type ChatReplyPromptPreviewTokenEstimate = z.infer<typeof ChatReplyPromptPreviewTokenEstimateSchema>;
 
+export const InheritedSamplerPresetSchema = z.object({
+  id: z.string().min(1),
+  source: z.enum(['active_preset', 'model_binding']),
+});
+export type InheritedSamplerPreset = z.infer<typeof InheritedSamplerPresetSchema>;
+
 export const ChatReplyPromptPreviewResponseSchema = z.object({
   chatId: ChatIdSchema,
   diagnostics: z.object({
@@ -211,6 +217,7 @@ export const ChatReplyPromptPreviewResponseSchema = z.object({
   effectiveSettings: z.object({
     appliedChatOverrides: SamplingOverrideFlagsSchema,
     ignoredChatSamplerPresetId: z.string().nullable(),
+    inheritedSamplerPreset: InheritedSamplerPresetSchema,
     modelBindingPresetId: z.string().nullable(),
     modelName: z.string().nullable(),
     samplerPresetId: z.string().min(1),

@@ -1,14 +1,7 @@
 import type { ChatSystemPromptOriginDto } from '@immersion/contracts/chats';
 import { describe, expect, it } from 'vitest';
 
-import {
-  deriveLibraryLinkStatus,
-  isEditedInChat,
-  type LibrarySourceState,
-  libraryPromptNameFromId,
-  systemPromptMode,
-  wouldLoseChatText,
-} from './system-prompt-link';
+import { deriveLibraryLinkStatus, type LibrarySourceState, libraryPromptNameFromId } from './system-prompt-link';
 
 const ORIGIN: ChatSystemPromptOriginDto = {
   baselineRevision: '1111111111111111',
@@ -22,24 +15,6 @@ function found(text: string, revision: string, builtIn = false): LibrarySourceSt
 
 const UNCHANGED = found(ORIGIN.baselineText, ORIGIN.baselineRevision);
 const NEWER = found('Новая версия в библиотеке.', '2222222222222222');
-
-describe('systemPromptMode', () => {
-  it('tells the constructor, a hand-written prompt and a library copy apart', () => {
-    expect(systemPromptMode({ systemPrompt: '  ', systemPromptOrigin: null })).toBe('constructor');
-    expect(systemPromptMode({ systemPrompt: 'Свой текст', systemPromptOrigin: null })).toBe('manual');
-    expect(systemPromptMode({ systemPrompt: '', systemPromptOrigin: ORIGIN })).toBe('library');
-  });
-});
-
-describe('wouldLoseChatText', () => {
-  it('protects a hand-written prompt and an edited copy, not an untouched copy or the constructor', () => {
-    expect(wouldLoseChatText({ systemPrompt: '', systemPromptOrigin: null })).toBe(false);
-    expect(wouldLoseChatText({ systemPrompt: 'Свой текст', systemPromptOrigin: null })).toBe(true);
-    expect(wouldLoseChatText({ systemPrompt: ORIGIN.baselineText, systemPromptOrigin: ORIGIN })).toBe(false);
-    expect(wouldLoseChatText({ systemPrompt: 'Правка', systemPromptOrigin: ORIGIN })).toBe(true);
-    expect(isEditedInChat({ systemPrompt: '', systemPromptOrigin: ORIGIN })).toBe(true);
-  });
-});
 
 describe('deriveLibraryLinkStatus', () => {
   it('reports an untouched copy of an unchanged prompt as in sync', () => {

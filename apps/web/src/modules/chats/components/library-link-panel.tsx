@@ -1,25 +1,25 @@
-import type { ChatSystemPromptOriginDto } from '@immersion/contracts/chats';
 import { type ReactNode, useState } from 'react';
 
 import { isLibraryPromptConflict, libraryPromptCopyName } from '../../prompt-library';
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
 import type { LibraryPromptLinkActions } from '../mutations/use-library-prompt-link-actions';
+import type { LibrarySystemPrompt } from '../view-models/system-prompt-choice';
 import { deriveLibraryLinkStatus, type LibrarySourceState } from '../view-models/system-prompt-link';
 import { SavePromptAsNewForm } from './save-prompt-as-new-form';
 
 export interface LibraryLinkPanelProps {
   actions: LibraryPromptLinkActions;
   form: AutoSavedGenerationSettings;
-  origin: ChatSystemPromptOriginDto;
+  prompt: LibrarySystemPrompt;
   source: LibrarySourceState;
   sourceName: string;
 }
 
 const BUTTON = 'btn btn--xs btn--ghost-bordered';
 
-export function LibraryLinkPanel({ actions, form, origin, source, sourceName }: LibraryLinkPanelProps) {
+export function LibraryLinkPanel({ actions, form, prompt, source, sourceName }: LibraryLinkPanelProps) {
   const [isNaming, setIsNaming] = useState(false);
-  const chatText = form.draft.systemPrompt;
+  const { origin, text: chatText } = prompt;
   const hasText = chatText.trim().length > 0;
   const status = deriveLibraryLinkStatus(origin, chatText, source);
   const isConflict = actions.failedCommand?.kind === 'save-to-source' && isLibraryPromptConflict(actions.error);
@@ -70,7 +70,7 @@ export function LibraryLinkPanel({ actions, form, origin, source, sourceName }: 
       className={BUTTON}
       disabled={actions.isPending}
       key="drop-edits"
-      onClick={() => form.replaceSystemPrompt(origin.baselineText, origin)}
+      onClick={() => form.replaceSystemPrompt({ ...prompt, text: origin.baselineText })}
       title="Вернуть текст, который чат взял из библиотеки"
       type="button"
     >
@@ -84,10 +84,14 @@ export function LibraryLinkPanel({ actions, form, origin, source, sourceName }: 
         disabled={actions.isPending}
         key="take-from-library"
         onClick={() =>
-          form.replaceSystemPrompt(libraryPrompt.text, {
-            baselineRevision: libraryPrompt.revision,
-            baselineText: libraryPrompt.text,
-            promptId: origin.promptId,
+          form.replaceSystemPrompt({
+            kind: 'library',
+            origin: {
+              baselineRevision: libraryPrompt.revision,
+              baselineText: libraryPrompt.text,
+              promptId: origin.promptId,
+            },
+            text: libraryPrompt.text,
           })
         }
         title="Заменить текст в чате версией из библиотеки"

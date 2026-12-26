@@ -3,14 +3,31 @@ import { useState } from 'react';
 import { ChevronRightIcon } from '../../../shared/ui/icons';
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
 import { CHAT_TEXT_LIMITS } from '../view-models/chat-text-limits';
-import { type SystemPromptMode, systemPromptMode, wouldLoseChatText } from '../view-models/system-prompt-link';
+import {
+  CONSTRUCTOR_SYSTEM_PROMPT,
+  isEmptiedManualPrompt,
+  type SystemPromptChoice,
+  systemPromptText,
+  wouldLoseChatText,
+} from '../view-models/system-prompt-choice';
 import { MarkDot } from './mark-dot';
 
-const SOURCE_NOTES: Readonly<Record<SystemPromptMode, string>> = {
+const SOURCE_NOTES: Readonly<Record<SystemPromptChoice['kind'], string>> = {
   constructor: 'собран автоматически — шаблон, персонаж, сценарий, лорбуки',
   library: 'копия промпта из библиотеки — уходит как есть',
   manual: 'переопределён вручную — собирается только из этого текста',
 };
+
+const OVERRIDE_TEXTS: Readonly<Record<Exclude<SystemPromptChoice['kind'], 'constructor'>, string>> = {
+  library: 'Промпт взят из библиотеки: персонаж, сценарий и лорбуки в него не подставляются.',
+  manual: 'Промпт переопределён вручную: персонаж, сценарий и лорбуки в него больше не подставляются.',
+};
+
+const NO_PROMPT_PLACEHOLDER =
+  'Промпт пуст: в свободном чате без персонажа и шаблона системного сообщения нет. Начните печатать, чтобы задать свой.';
+const EMPTIED_PLACEHOLDER = 'Введите текст промпта.';
+const EMPTIED_NOTE = 'свой текст ещё не введён';
+const EMPTIED_HINT = 'Промпт сохранится, когда в нём появится текст';
 
 export interface FinalPromptSectionProps {
   assembledPrompt: string | undefined;
@@ -20,16 +37,14 @@ export interface FinalPromptSectionProps {
 export function FinalPromptSection({ assembledPrompt, form }: FinalPromptSectionProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [rebuildAskedFor, setRebuildAskedFor] = useState<string | null>(null);
-  const mode = systemPromptMode(form.draft);
-  const isManual = mode !== 'constructor';
-  const isLibrary = mode === 'library';
-  const value = isManual ? form.draft.systemPrompt : (assembledPrompt ?? '');
-
-  const asksBeforeRebuild = rebuildAskedFor === form.draft.systemPrompt && wouldLoseChatText(form.draft);
+  const { prompt } = form.draft;
+  const text = systemPromptText(prompt);
+  const isEmptied = isEmptiedManualPrompt(prompt);
+  const asksBeforeRebuild = rebuildAskedFor === text && wouldLoseChatText(prompt);
 
   const rebuild = () => {
     setRebuildAskedFor(null);
-    form.replaceSystemPrompt('', null);
+    form.replaceSystemPrompt(CONSTRUCTOR_SYSTEM_PROMPT);
   };
 
   return (
@@ -37,7 +52,7 @@ export function FinalPromptSection({ assembledPrompt, form }: FinalPromptSection
       <button
         className="disclosure"
         data-open={isOpen ? 'true' : 'false'}
-        data-overridden={isManual ? 'true' : 'false'}
+        data-overridden={prompt.kind === 'constructor' ? 'false' : 'true'}
         onClick={() => setIsOpen((current) => !current)}
         type="button"
       >
@@ -45,9 +60,11 @@ export function FinalPromptSection({ assembledPrompt, form }: FinalPromptSection
         <span className="fill">
           <span className="row gap-6">
             <span className="rp__section-title">Итоговый промпт</span>
-            {isManual ? <MarkDot title={isLibrary ? 'Взят из библиотеки' : 'Переопределён вручную'} /> : null}
+            {prompt.kind === 'constructor' ? null : (
+              <MarkDot title={prompt.kind === 'library' ? 'Взят из библиотеки' : 'Переопределён вручную'} />
+            )}
           </span>
-          <span className="dim disclosure__note">{SOURCE_NOTES[mode]}</span>
+          <span className="dim disclosure__note">{isEmptied ? EMPTIED_NOTE : SOURCE_NOTES[prompt.kind]}</span>
         </span>
       </button>
       {isOpen ? (
@@ -56,18 +73,16 @@ export function FinalPromptSection({ assembledPrompt, form }: FinalPromptSection
             Это то, что уходит в модель. Если начать правку — промпт перестанет собираться и всё выше перестанет на него
             влиять.
           </p>
-          {isManual ? (
+          {prompt.kind === 'constructor' ? null : (
             <div className="row gap-8 context-tab__override">
               <span className="context-tab__override-text">
-                {isLibrary
-                  ? 'Промпт взят из библиотеки: персонаж, сценарий и лорбуки в него не подставляются.'
-                  : 'Промпт переопределён вручную: персонаж, сценарий и лорбуки в него больше не подставляются.'}
+                {isEmptied ? EMPTIED_HINT : OVERRIDE_TEXTS[prompt.kind]}
               </span>
               <button
                 className="btn btn--xs btn--ghost-bordered context-tab__override-reset"
                 disabled={asksBeforeRebuild}
                 onClick={() => {
-                  if (wouldLoseChatText(form.draft)) setRebuildAskedFor(form.draft.systemPrompt);
+                  if (wouldLoseChatText(prompt)) setRebuildAskedFor(text);
                   else rebuild();
                 }}
                 type="button"
@@ -75,8 +90,8 @@ export function FinalPromptSection({ assembledPrompt, form }: FinalPromptSection
                 Собрать заново
               </button>
             </div>
-          ) : null}
-          {isManual && asksBeforeRebuild ? (
+          )}
+          {asksBeforeRebuild ? (
             <div className="alert alert--warn col gap-8 rp__confirm" role="alert">
               <span>Текст промпта в этом чате пропадёт, промпт снова соберёт конструктор.</span>
               <div className="row gap-6">
@@ -102,9 +117,9 @@ export function FinalPromptSection({ assembledPrompt, form }: FinalPromptSection
               const { value: next } = event.currentTarget;
               form.setSystemPrompt(next);
             }}
-            placeholder="Промпт пуст: в свободном чате без персонажа и шаблона системного сообщения нет. Начните печатать, чтобы задать свой."
+            placeholder={isEmptied ? EMPTIED_PLACEHOLDER : NO_PROMPT_PLACEHOLDER}
             rows={14}
-            value={value}
+            value={prompt.kind === 'constructor' ? (assembledPrompt ?? '') : text}
           />
         </>
       ) : null}

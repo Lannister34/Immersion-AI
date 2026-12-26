@@ -78,6 +78,36 @@ describe('resolveChatGenerationSettings', () => {
     });
   });
 
+  it.each([
+    { inherited: { id: 'bound', source: 'model_binding' }, modelName: 'bound-model' },
+    { inherited: { id: 'bound', source: 'model_binding' }, modelName: ' bound-model ' },
+    { inherited: { id: 'active', source: 'active_preset' }, modelName: 'model-with-deleted-preset' },
+    { inherited: { id: 'active', source: 'active_preset' }, modelName: 'unbound-model' },
+    { inherited: { id: 'active', source: 'active_preset' }, modelName: null },
+  ])('names the preset the chat would inherit for the model $modelName, whatever the chat chose', ({
+    inherited,
+    modelName,
+  }) => {
+    const withDeletedBinding = {
+      ...settings,
+      sampler: {
+        ...settings.sampler,
+        modelBindings: [
+          ...settings.sampler.modelBindings,
+          { modelName: 'model-with-deleted-preset', presetId: 'missing' },
+        ],
+      },
+    };
+
+    for (const samplerPresetId of [null, 'chat', 'missing', inherited.id]) {
+      const chosen = { ...emptyChatSettings, samplerPresetId };
+
+      expect(resolveChatGenerationSettings(withDeletedBinding, modelName, chosen).inheritedSamplerPreset).toEqual(
+        inherited,
+      );
+    }
+  });
+
   it('uses a model-bound preset before the active preset', () => {
     const resolved = resolveChatGenerationSettings(settings, 'bound-model', emptyChatSettings);
 

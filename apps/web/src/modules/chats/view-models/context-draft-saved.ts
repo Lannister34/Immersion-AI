@@ -1,10 +1,13 @@
 import type { ChatGenerationSettingsDto } from '@immersion/contracts/chats';
 
-import { type GenerationSettingsDraft, INHERIT_PRESET_VALUE } from './generation-settings-draft';
+import type { GenerationSettingsDraft } from './generation-settings-draft';
+import { pinnedSamplerPresetId } from './sampler-preset-choice';
 
 export function isContextDraftSaved(draft: GenerationSettingsDraft, saved: ChatGenerationSettingsDto): boolean {
   const savedContext = saved.sampling.maxContextLength === null ? '' : String(saved.sampling.maxContextLength);
-  const savedPresetId = saved.samplerPresetId ?? INHERIT_PRESET_VALUE;
 
-  return draft.sampling.maxContextLength.trim() === savedContext && draft.samplerPresetId === savedPresetId;
+  return (
+    draft.sampling.maxContextLength.trim() === savedContext &&
+    pinnedSamplerPresetId(draft.preset) === saved.samplerPresetId
+  );
 }

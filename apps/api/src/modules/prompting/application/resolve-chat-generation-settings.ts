@@ -1,4 +1,5 @@
 import type { ChatGenerationSettingsDto } from '@immersion/contracts/chats';
+import type { InheritedSamplerPreset } from '@immersion/contracts/generation';
 import type {
   SamplerPresetSummary,
   SamplingOverrideFlags,
@@ -14,6 +15,7 @@ type ChatSamplerPresetSource = SamplerPresetResolution['source'] | 'chat_preset'
 export interface ResolvedChatGenerationSettings {
   appliedChatOverrides: SamplingOverrideFlags;
   ignoredChatSamplerPresetId: string | null;
+  inheritedSamplerPreset: InheritedSamplerPreset;
   modelBindingPresetId: string | null;
   modelName: string | null;
   samplerPreset: SamplerPresetSummary;
@@ -23,6 +25,7 @@ export interface ResolvedChatGenerationSettings {
 
 interface ChatSamplerPresetResolution {
   ignoredChatSamplerPresetId: string | null;
+  inherited: SamplerPresetResolution;
   modelBindingPresetId: string | null;
   preset: SamplerPresetSummary;
   source: ChatSamplerPresetSource;
@@ -33,17 +36,20 @@ function resolveSamplerPreset(
   modelName: string | null,
   { samplerPresetId }: ChatGenerationSettingsDto,
 ): ChatSamplerPresetResolution {
+  const inherited = resolveSamplerPresetForModel(settings.sampler, modelName);
   const chatPreset = settings.sampler.presets.find((preset) => preset.id === samplerPresetId);
 
   if (!chatPreset) {
     return {
-      ...resolveSamplerPresetForModel(settings.sampler, modelName),
+      ...inherited,
       ignoredChatSamplerPresetId: samplerPresetId,
+      inherited,
     };
   }
 
   return {
     ignoredChatSamplerPresetId: null,
+    inherited,
     modelBindingPresetId: null,
     preset: chatPreset,
     source: 'chat_preset',
@@ -55,7 +61,7 @@ export function resolveChatGenerationSettings(
   modelName: string | null,
   chatGenerationSettings: ChatGenerationSettingsDto,
 ): ResolvedChatGenerationSettings {
-  const presetResolution = resolveSamplerPreset(settings, modelName, chatGenerationSettings);
+  const { inherited, ...presetResolution } = resolveSamplerPreset(settings, modelName, chatGenerationSettings);
   const { appliedOverrides, sampling } = mergeSamplingOverrides(
     presetResolution.preset,
     chatGenerationSettings.sampling,
@@ -64,6 +70,7 @@ export function resolveChatGenerationSettings(
   return {
     appliedChatOverrides: appliedOverrides,
     ignoredChatSamplerPresetId: presetResolution.ignoredChatSamplerPresetId,
+    inheritedSamplerPreset: { id: inherited.preset.id, source: inherited.source },
     modelBindingPresetId: presetResolution.modelBindingPresetId,
     modelName: modelName?.trim() || null,
     samplerPreset: presetResolution.preset,

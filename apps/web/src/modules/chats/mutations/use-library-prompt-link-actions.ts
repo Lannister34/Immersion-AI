@@ -11,24 +11,25 @@ import {
   overwriteLibraryPrompt,
   updateLibraryPrompt,
 } from '../../prompt-library';
-import type { SystemPromptDraft } from '../view-models/system-prompt-link';
+import {
+  type LibrarySystemPrompt,
+  type SystemPromptChoice,
+  systemPromptText,
+} from '../view-models/system-prompt-choice';
 import type { AutoSavedGenerationSettings } from './use-auto-saved-generation-settings';
 
 export type LibraryPromptLinkCommand =
-  | { readonly kind: 'pick'; readonly promptId: string; readonly startedFrom: SystemPromptDraft }
+  | { readonly kind: 'pick'; readonly promptId: string; readonly startedFrom: SystemPromptChoice }
   | {
       readonly kind: 'save-to-source';
-      readonly origin: ChatSystemPromptOriginDto;
       readonly overwrite: boolean;
-      readonly startedFrom: SystemPromptDraft;
-      readonly text: string;
+      readonly startedFrom: LibrarySystemPrompt;
     }
   | {
       readonly keepWorldNotes: boolean;
       readonly kind: 'save-as-new';
       readonly name: string;
-      readonly startedFrom: SystemPromptDraft;
-      readonly text: string;
+      readonly startedFrom: SystemPromptChoice;
     };
 
 export interface WorldNotesLink {
@@ -61,24 +62,23 @@ export function useLibraryPromptLinkActions(
         case 'pick':
           return queryClient.fetchQuery({ ...libraryPromptDetailQueryOptions(command.promptId), staleTime: 0 });
         case 'save-to-source': {
-          const { origin } = command;
-          if (command.overwrite) return overwriteLibraryPrompt(origin.promptId, { text: command.text });
-          return updateLibraryPrompt(origin.promptId, {
-            expectedRevision: origin.baselineRevision,
-            text: command.text,
-          });
+          const { origin, text } = command.startedFrom;
+          if (command.overwrite) return overwriteLibraryPrompt(origin.promptId, { text });
+          return updateLibraryPrompt(origin.promptId, { expectedRevision: origin.baselineRevision, text });
         }
         case 'save-as-new':
           return createLibraryPrompt({
             keepWorldNotes: command.keepWorldNotes,
             name: command.name,
-            text: command.text,
+            text: systemPromptText(command.startedFrom),
           });
       }
     },
     onError: async (error, command) => {
       if (command.kind === 'save-to-source' && isLibraryPromptConflict(error)) {
-        await queryClient.invalidateQueries({ queryKey: libraryPromptDetailQueryKey(command.origin.promptId) });
+        await queryClient.invalidateQueries({
+          queryKey: libraryPromptDetailQueryKey(command.startedFrom.origin.promptId),
+        });
       }
     },
     onSuccess: async (response, command) => {
@@ -95,40 +95,22 @@ export function useLibraryPromptLinkActions(
           form.relinkSystemPrompt(origin, command.startedFrom);
           return;
         }
-        form.replaceSystemPrompt(response.prompt.text, origin, command.startedFrom);
+        form.replaceSystemPrompt({ kind: 'library', origin, text: response.prompt.text }, command.startedFrom);
         if (response.prompt.keepWorldNotes && !worldNotes.enabled) worldNotes.setEnabled(true);
       },
     });
 
-  const currentPrompt = (): SystemPromptDraft => ({
-    systemPrompt: form.draft.systemPrompt,
-    systemPromptOrigin: form.draft.systemPromptOrigin,
-  });
+  const { prompt } = form.draft;
 
   return {
     error: mutation.error,
     failedCommand: mutation.isError ? (mutation.variables ?? null) : null,
     isPending: mutation.isPending,
-    pickLibraryPrompt: (promptId) => run({ kind: 'pick', promptId, startedFrom: currentPrompt() }),
+    pickLibraryPrompt: (promptId) => run({ kind: 'pick', promptId, startedFrom: prompt }),
     resetError: mutation.reset,
-    saveAsNew: (name) =>
-      run({
-        keepWorldNotes: worldNotes.enabled,
-        kind: 'save-as-new',
-        name,
-        startedFrom: currentPrompt(),
-        text: form.draft.systemPrompt,
-      }),
+    saveAsNew: (name) => run({ keepWorldNotes: worldNotes.enabled, kind: 'save-as-new', name, startedFrom: prompt }),
     saveToSource: ({ overwrite }) => {
-      const origin = form.draft.systemPromptOrigin;
-      if (origin === null) return;
-      run({
-        kind: 'save-to-source',
-        origin,
-        overwrite,
-        startedFrom: currentPrompt(),
-        text: form.draft.systemPrompt,
-      });
+      if (prompt.kind === 'library') run({ kind: 'save-to-source', overwrite, startedFrom: prompt });
     },
   };
 }

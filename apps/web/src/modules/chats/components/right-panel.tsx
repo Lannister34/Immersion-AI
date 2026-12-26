@@ -1,4 +1,5 @@
 import type { ChatGenerationSettingsDto } from '@immersion/contracts/chats';
+import type { InheritedSamplerPreset } from '@immersion/contracts/generation';
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 
 import { XIcon } from '../../../shared/ui/icons';
@@ -7,7 +8,6 @@ import type { WorldNotesEditor } from '../mutations/use-world-notes-editor';
 import type { ChatPanelTab } from '../store/create-chat-panel-store';
 import { isContextDraftSaved } from '../view-models/context-draft-saved';
 import type { InheritedSampling } from '../view-models/sampling-overrides';
-import { systemPromptMode } from '../view-models/system-prompt-link';
 import { ContextTab } from './context-tab';
 import { MarkDot } from './mark-dot';
 import { ModelTab } from './model-tab';
@@ -23,8 +23,8 @@ export interface RightPanelProps {
   effectiveSampling?: InheritedSampling | undefined;
   generationSettings: ChatGenerationSettingsDto;
   ignoredPresetId: string | null;
+  inheritedPreset: InheritedSamplerPreset | undefined;
   lorebookIds: string[];
-  modelBindingPresetId: string | null;
   onClose: () => void;
   onTabChange: (tab: ChatPanelTab) => void;
   pendingContext?: Omit<PendingContextNoticeProps, 'isDraftSaved'> | null;
@@ -48,8 +48,8 @@ export function RightPanel({
   effectiveSampling,
   generationSettings,
   ignoredPresetId,
+  inheritedPreset,
   lorebookIds,
-  modelBindingPresetId,
   onClose,
   onTabChange,
   pendingContext = null,
@@ -60,7 +60,7 @@ export function RightPanel({
 }: RightPanelProps) {
   const form = useAutoSavedGenerationSettings(chatId, generationSettings);
   const hasContextOverride =
-    systemPromptMode(form.draft) !== 'constructor' || form.draft.additionalInstructions.trim().length > 0;
+    form.promptInEffect.kind !== 'constructor' || form.draft.additionalInstructions.trim().length > 0;
 
   return (
     <aside className="rp">
@@ -93,8 +93,8 @@ export function RightPanel({
             effectiveSampling={effectiveSampling}
             form={form}
             ignoredPresetId={ignoredPresetId}
+            inheritedPreset={inheritedPreset}
             isContextDraftSaved={isContextDraftSaved(form.draft, generationSettings)}
-            modelBindingPresetId={modelBindingPresetId}
             pendingContext={pendingContext}
             settings={settingsOverview}
           />

@@ -77,6 +77,7 @@ export function buildChatReplyPromptPreview(fixture: ChatReplyPromptPreviewFixtu
     effectiveSettings: {
       appliedChatOverrides: noOverrides,
       ignoredChatSamplerPresetId: null,
+      inheritedSamplerPreset: { id: 'dolgiy', source: 'active_preset' },
       modelBindingPresetId: null,
       modelName: 'Модель-тест.gguf',
       samplerPresetId: 'dolgiy',

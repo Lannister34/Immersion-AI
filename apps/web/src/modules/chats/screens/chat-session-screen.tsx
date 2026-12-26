@@ -217,8 +217,8 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
           effectiveSampling={promptPreview?.effectiveSettings.sampling}
           generationSettings={session.generationSettings}
           ignoredPresetId={promptPreview?.effectiveSettings.ignoredChatSamplerPresetId ?? null}
+          inheritedPreset={promptPreview?.effectiveSettings.inheritedSamplerPreset}
           lorebookIds={chat.lorebookIds}
-          modelBindingPresetId={promptPreview?.effectiveSettings.modelBindingPresetId ?? null}
           onClose={panel.close}
           onTabChange={panel.setTab}
           pendingContext={

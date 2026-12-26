@@ -9,6 +9,10 @@ export function readCachedChatSession(queryClient: QueryClient, chatId: string):
   return queryClient.getQueryData<ChatSessionDto>(chatSessionQueryKey(chatId));
 }
 
+export function readCachedChatSessionVersion(queryClient: QueryClient, chatId: string): number {
+  return queryClient.getQueryState(chatSessionQueryKey(chatId))?.dataUpdateCount ?? 0;
+}
+
 export function invalidateChatSessionDerivedQueries(queryClient: QueryClient, chatId?: string): Promise<void> {
   return queryClient.invalidateQueries(
     chatId === undefined
