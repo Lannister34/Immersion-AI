@@ -279,6 +279,14 @@ describe('lorebook routes: a SillyTavern world', () => {
     expect(await storedEntries(worldPath())).toEqual(await storedEntries(SILLYTAVERN_WORLD));
   });
 
+  it('keeps every entry as it was when a client that knows no ids saves it unchanged', async () => {
+    const { entries, name, tags } = await readWorld();
+
+    await saveWorld({ entries: entries.map(({ id: _id, ...fields }) => fields), name, tags });
+
+    expect(await storedEntries(worldPath())).toEqual(await storedEntries(SILLYTAVERN_WORLD));
+  });
+
   it('saving twice with the ids of the first answer keeps one copy of a new entry', async () => {
     const { entries, name, tags } = await readWorld();
     const added = { content: 'Грот затоплен.', enabled: true, id: null, keys: ['грот'], priority: 0 };

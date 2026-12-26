@@ -2,6 +2,7 @@ import { LOREBOOK_ENTRY_PRIORITY_MAX, LOREBOOK_ENTRY_PRIORITY_MIN } from '@immer
 
 import { trimmedTexts } from '../../../platform/storage/trimmed-texts.js';
 import type { LorebookEntryFields } from '../application/lorebook-store.js';
+import { haveSameKeys } from './have-same-keys.js';
 
 export type WorldInfoDialect = 'immersion' | 'sillytavern';
 
@@ -73,10 +74,6 @@ function dialectOf(entry: StoredEntry, fallback: WorldInfoDialect): WorldInfoDia
   return usesDialect(entry, 'immersion') ? 'immersion' : fallback;
 }
 
-function sameKeys(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((key, index) => key === right[index]);
-}
-
 export interface WorldInfoEntryChange {
   readonly fallbackDialect: WorldInfoDialect;
   readonly fields: LorebookEntryFields;
@@ -98,7 +95,7 @@ export function changeWorldInfoEntry(
 
   if (fields.content !== shown.content) changed.content = fields.content;
   if (fields.enabled !== shown.enabled) write('enabled');
-  if (!sameKeys(fields.keys, shown.keys)) write('keys');
+  if (!haveSameKeys(fields.keys, shown.keys)) write('keys');
   if (fields.priority !== shown.priority) write('priority');
   return changed;
 }

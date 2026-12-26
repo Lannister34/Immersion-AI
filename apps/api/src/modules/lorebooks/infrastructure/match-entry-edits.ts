@@ -1,4 +1,5 @@
 import type { LorebookEntryEdit, LorebookEntryRecord } from '../application/lorebook-store.js';
+import { haveSameKeys } from './have-same-keys.js';
 
 export interface MatchedEntryEdits {
   readonly created: readonly LorebookEntryEdit[];
@@ -7,14 +8,10 @@ export interface MatchedEntryEdits {
 
 type Resemblance = (record: LorebookEntryRecord, edit: LorebookEntryEdit) => boolean;
 
-function hasSameKeys(record: LorebookEntryRecord, edit: LorebookEntryEdit): boolean {
-  return JSON.stringify(record.keys) === JSON.stringify(edit.keys);
-}
-
 const RESEMBLANCES: readonly Resemblance[] = [
-  (record, edit) => record.content === edit.content && hasSameKeys(record, edit),
+  (record, edit) => record.content === edit.content && haveSameKeys(record.keys, edit.keys),
   (record, edit) => edit.content.trim().length > 0 && record.content === edit.content,
-  (record, edit) => edit.keys.length > 0 && hasSameKeys(record, edit),
+  (record, edit) => edit.keys.length > 0 && haveSameKeys(record.keys, edit.keys),
 ];
 
 export function matchEntryEdits(
