@@ -9,6 +9,7 @@ import { SettingsScreen } from '../../modules/settings';
 import { CharacterEditorRouteComponent } from '../../routes/character-editor-route-component';
 import { CharacterNewRouteComponent } from '../../routes/character-new-route-component';
 import { ChatIndexRouteComponent } from '../../routes/chat-index-route-component';
+import { ChatListSearchSchema } from '../../routes/chat-list-search-schema';
 import { ChatSessionRouteComponent } from '../../routes/chat-session-route-component';
 import { LibraryPromptEditorRouteComponent } from '../../routes/library-prompt-editor-route-component';
 import { LibraryPromptNewRouteComponent } from '../../routes/library-prompt-new-route-component';
@@ -38,21 +39,11 @@ const homeRoute = createRoute({
   },
 });
 
-interface ChatListSearch {
-  character?: string;
-}
-
-function validateChatListSearch(search: Record<string, unknown>): ChatListSearch {
-  const character = typeof search.character === 'string' ? search.character.trim() : '';
-
-  return character.length > 0 ? { character } : {};
-}
-
 const chatIndexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/chat',
   component: ChatIndexRouteComponent,
-  validateSearch: validateChatListSearch,
+  validateSearch: ChatListSearchSchema,
 });
 
 const chatSessionRoute = createRoute({
