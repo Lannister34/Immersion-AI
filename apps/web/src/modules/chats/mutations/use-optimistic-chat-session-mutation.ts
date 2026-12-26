@@ -13,10 +13,16 @@ import { revertOptimisticChange } from '../view-models/optimistic-chat-session';
 
 export interface OptimisticChatSessionMutationOptions<TVariables, TResponse> {
   applyOptimistic: (session: ChatSessionDto, variables: TVariables) => ChatSessionDto;
-  applyResponse: (queryClient: QueryClient, response: TResponse, sentFrom: ChatSessionDto | undefined) => void;
+  applyResponse: (
+    queryClient: QueryClient,
+    response: TResponse,
+    sentFrom: ChatSessionDto | undefined,
+    variables: TVariables,
+  ) => void;
   chatId: string;
   mutationFn: (variables: TVariables) => Promise<TResponse>;
   mutationKey?: MutationKey;
+  refreshAfterFailure?: (queryClient: QueryClient) => void;
 }
 
 export interface OptimisticChatSessionWrite {
@@ -31,6 +37,7 @@ export function useOptimisticChatSessionMutation<TVariables, TResponse>({
   chatId,
   mutationFn,
   mutationKey,
+  refreshAfterFailure,
 }: OptimisticChatSessionMutationOptions<TVariables, TResponse>): UseMutationResult<
   TResponse,
   Error,
@@ -61,9 +68,10 @@ export function useOptimisticChatSessionMutation<TVariables, TResponse>({
         queryClient.setQueryData<ChatSessionDto>(queryKey, revertOptimisticChange(current, change));
       }
       void rereadChatSession(queryClient, chatId);
+      refreshAfterFailure?.(queryClient);
     },
-    onSuccess: (response, _variables, { interruptedRead, sentFrom }) => {
-      applyResponse(queryClient, response, sentFrom);
+    onSuccess: (response, variables, { interruptedRead, sentFrom }) => {
+      applyResponse(queryClient, response, sentFrom, variables);
       if (interruptedRead) {
         void invalidateChatTranscript(queryClient, chatId);
       }

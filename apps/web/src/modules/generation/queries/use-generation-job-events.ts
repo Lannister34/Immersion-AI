@@ -1,13 +1,17 @@
-import type { ChatSessionDto } from '@immersion/contracts/chats';
-import type { GenerationJobDto, GenerationJobEvent, ListGenerationJobsResponse } from '@immersion/contracts/generation';
+import type { GenerationJobEvent } from '@immersion/contracts/generation';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 
 import { nextPollDelay } from '../../../shared/api/poll-backoff';
-import { chatSessionQueryKey, invalidateChatTranscript } from '../../chats/data';
 import { openGenerationJobStream } from '../api/generation-job-stream';
 import type { InvalidGenerationJobEvent } from '../api/parse-generation-job-event';
-import { isActiveGenerationJob, upsertGenerationJob } from '../view-models/generation-job-state';
+import { isActiveGenerationJob } from '../view-models/generation-job-state';
+import {
+  applyChatReplyJobSettled,
+  applyChatReplySaved,
+  settleUnreportedChatReplyJob,
+  writeChatReplyJob,
+} from './chat-reply-job-cache';
 import { chatGenerationJobsQueryKey } from './generation-jobs-query';
 import type { StreamedReplyStore } from './streamed-reply-store';
 
@@ -30,30 +34,12 @@ export function useGenerationJobEvents(
       return;
     }
 
-    const jobsKey = chatGenerationJobsQueryKey(chatId);
     let closeStream: (() => void) | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let failedConnectionsInRow = 0;
     let hasSeenJobEnd = false;
+    let sessionApplied = false;
 
-    const refreshSavedReply = () => {
-      void invalidateChatTranscript(queryClient, chatId);
-    };
-    const isStillActive = () =>
-      queryClient
-        .getQueryData<ListGenerationJobsResponse>(jobsKey)
-        ?.items.some((job) => job.id === jobId && isActiveGenerationJob(job)) ?? false;
-    const updateJobCache = (job: GenerationJobDto) => {
-      queryClient.setQueryData<ListGenerationJobsResponse>(jobsKey, (current) => ({
-        items: upsertGenerationJob(current?.items ?? [], job),
-      }));
-
-      if (!isActiveGenerationJob(job)) {
-        hasSeenJobEnd = true;
-        streamedReplyStore.dispatch({ jobId: job.id, type: 'finished' });
-        refreshSavedReply();
-      }
-    };
     const handleEvent = (event: GenerationJobEvent) => {
       failedConnectionsInRow = 0;
       setLostJobId(null);
@@ -68,10 +54,17 @@ export function useGenerationJobEvents(
         return;
       }
 
-      updateJobCache(event.job);
       if (event.type === 'chat.session.updated') {
-        queryClient.setQueryData<ChatSessionDto>(chatSessionQueryKey(chatId), event.session);
+        applyChatReplySaved(queryClient, event.session);
+        sessionApplied = true;
       }
+      if (isActiveGenerationJob(event.job)) {
+        writeChatReplyJob(queryClient, event.job);
+        return;
+      }
+      hasSeenJobEnd = true;
+      streamedReplyStore.dispatch({ jobId: event.job.id, type: 'finished' });
+      applyChatReplyJobSettled(queryClient, event.job, { sessionApplied });
     };
     const reportInvalidEvent = ({ reason, type }: InvalidGenerationJobEvent) => {
       console.warn(`Skipped a malformed ${type} event of generation job ${jobId}: ${reason}.`);
@@ -80,7 +73,7 @@ export function useGenerationJobEvents(
       closeStream = openGenerationJobStream(jobId, {
         onConnectionLost: () => {
           setLostJobId(jobId);
-          void queryClient.invalidateQueries({ queryKey: jobsKey });
+          void queryClient.invalidateQueries({ queryKey: chatGenerationJobsQueryKey(chatId) });
           reconnectTimer = setTimeout(connect, nextPollDelay(failedConnectionsInRow, RECONNECT_BASE_DELAY_MS));
           failedConnectionsInRow += 1;
         },
@@ -97,8 +90,8 @@ export function useGenerationJobEvents(
         clearTimeout(reconnectTimer);
       }
       closeStream?.();
-      if (!hasSeenJobEnd && !isStillActive()) {
-        refreshSavedReply();
+      if (!hasSeenJobEnd) {
+        settleUnreportedChatReplyJob(queryClient, chatId, jobId);
       }
     };
   }, [chatId, jobId, queryClient, streamedReplyStore]);
