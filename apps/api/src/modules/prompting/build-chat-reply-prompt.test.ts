@@ -191,7 +191,6 @@ describe('buildChatReplyPrompt', () => {
 
   it('keeps a message that carries only an image and skips one with neither text nor images', () => {
     const prompt = buildChatReplyPrompt({
-      messageImages: new Map([['m2', ['data:image/png;base64,AAAA']]]),
       samplerPreset: defaultSamplerPreset,
       session: buildSession([
         {
@@ -227,7 +226,7 @@ describe('buildChatReplyPrompt', () => {
 
     expect(prompt).toEqual([
       { content: 'Смотри.', role: 'user' },
-      { content: '', images: ['data:image/png;base64,AAAA'], role: 'user' },
+      { attachmentIds: ['photo.png'], content: '', role: 'user' },
     ]);
   });
 
