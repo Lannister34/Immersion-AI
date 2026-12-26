@@ -17,6 +17,7 @@ import {
   type WorldNotesUpdateStatusDto,
   WorldNotesUpdateStatusResponseSchema,
 } from '@immersion/contracts/generation';
+import { LorebookDetailResponseSchema } from '@immersion/contracts/lorebooks';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
@@ -406,6 +407,94 @@ describe('automatic world notes updates', () => {
     expect(status).toMatchObject({ error: null, state: 'idle' });
     expect(providerRequest(notesRequests()[0]!).max_tokens).toBe(512);
     expect((await readSession(chatId)).worldNotes.text).toBe(FIRST_NOTES);
+  });
+
+  async function chatWithLorebook(doorEntryRepeats: number): Promise<string> {
+    const lorebook = await api().app.inject({
+      method: 'POST',
+      url: '/api/lorebooks',
+      payload: {
+        entries: [
+          { content: 'Маяк. '.repeat(600).trim(), keys: ['маяк'], priority: 5 },
+          { content: 'Дверь. '.repeat(doorEntryRepeats).trim(), keys: ['дверь'], priority: 1 },
+        ],
+        name: 'Гавань',
+      },
+    });
+    expect(lorebook.statusCode, lorebook.body).toBe(201);
+    return createChat({ lorebookIds: [LorebookDetailResponseSchema.parse(lorebook.json()).lorebook.id] });
+  }
+
+  async function enableNotes(chatId: string): Promise<void> {
+    const response = await api().app.inject({
+      method: 'PUT',
+      url: `/api/chats/${chatId}/world-notes/enabled`,
+      payload: { enabled: true },
+    });
+    expect(response.statusCode).toBe(200);
+  }
+
+  it('reads the messages and lorebook entries of the reply when its own answer room would cost an entry', async () => {
+    await api().settings.patch({
+      activePresetId: 'small',
+      modelPresetMap: {},
+      samplerPresets: [storedSamplerPreset('small', 'Small', { max_context_length: 6144, max_length: 512 })],
+    });
+    const chatId = await chatWithLorebook(1000);
+    for (let turn = 1; turn <= 5; turn += 1) {
+      await sendMessage(chatId, `Ход ${turn}. ${'Волна. '.repeat(230).trim()}`);
+    }
+    await enableNotes(chatId);
+    answers().push(() => completion(FIRST_ANSWER));
+
+    await sendMessage(chatId, 'Я стучу в дверь маяка.');
+    const status = await waitForUpdate(chatId);
+
+    expect(status).toMatchObject({ error: null, state: 'idle' });
+    const [replyRequest, notesRequest] = api().http.requests.slice(-2);
+    if (replyRequest === undefined || notesRequest === undefined) throw new Error('Expected two provider requests.');
+    const replyMessages = providerRequest(replyRequest).messages;
+    expect(replyMessages).toHaveLength(12);
+    expect(systemText(replyRequest)).toContain('- (дверь): Дверь.');
+    expect(isNotesRequest(notesRequest)).toBe(true);
+    expect(providerRequest(notesRequest).messages.slice(0, replyMessages.length)).toEqual(replyMessages);
+    expect(providerRequest(notesRequest).max_tokens).toBe(512);
+    expect((await readSession(chatId)).worldNotes).toMatchObject({ behindTranscript: false, coveredMessageCount: 12 });
+  });
+
+  it.each([
+    { additionalInstructions: null, entries: ['маяк'], room: 'is smaller' },
+    { additionalInstructions: 'Туман. '.repeat(2170).trim(), entries: [], room: 'cannot hold the request at all' },
+  ])('gives up lorebook entries in its own answer room when the reply room of the chat $room', async ({
+    additionalInstructions,
+    entries,
+  }) => {
+    await api().settings.patch({
+      activePresetId: 'long-replies',
+      modelPresetMap: {},
+      samplerPresets: [
+        storedSamplerPreset('long-replies', 'Long replies', { max_context_length: 8192, max_length: 4096 }),
+      ],
+    });
+    const chatId = await chatWithLorebook(2800);
+    const { generationSettings } = await readSession(chatId);
+    const saved = await api().app.inject({
+      method: 'PUT',
+      url: `/api/chats/${chatId}/generation-settings`,
+      payload: { ...generationSettings, additionalInstructions },
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    await enableNotes(chatId);
+    answers().push(() => completion(FIRST_ANSWER));
+
+    await sendMessage(chatId, 'Я стучу в дверь маяка.');
+    const status = await waitForUpdate(chatId);
+
+    expect(status).toMatchObject({ error: null, state: 'idle' });
+    const [notesRequest] = notesRequests();
+    if (notesRequest === undefined) throw new Error('Expected a notes request.');
+    expect(['маяк', 'дверь'].filter((key) => systemText(notesRequest).includes(`- (${key}): `))).toEqual(entries);
+    expect(providerRequest(notesRequest).max_tokens).toBe(3072);
   });
 
   it('refreshes on request even when the notes cover the whole transcript', async () => {

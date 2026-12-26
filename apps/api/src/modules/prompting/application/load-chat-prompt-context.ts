@@ -1,10 +1,10 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 import type { PromptMissingReferences } from '@immersion/contracts/generation';
 import {
-  buildLorebookSections,
   type PromptSubject,
   resolvePromptSubject,
   selectTriggeredLorebooks,
+  type TriggeredLorebook,
 } from '@immersion/domain/prompting';
 
 import { mapWithConcurrency } from '../../../platform/concurrency/map-with-concurrency.js';
@@ -17,9 +17,9 @@ import type {
 } from './prompting-ports.js';
 
 export interface ChatPromptContext {
-  lorebookSections: string[];
   missingReferences: PromptMissingReferences;
   subject: PromptSubject;
+  triggeredLorebooks: TriggeredLorebook[];
 }
 
 export interface LoadChatPromptContextDependencies {
@@ -68,12 +68,12 @@ export async function loadChatPromptContext(
   const missingLorebookIds = session.lorebookIds.filter((_, index) => boundLorebooks[index] === null);
 
   return {
-    lorebookSections: buildLorebookSections(selectTriggeredLorebooks(loadedLorebooks, session.messages)),
     missingReferences: {
       characterId: card ? null : session.characterId || null,
       lorebookIds: [...new Set(missingLorebookIds)],
       scenarioId: scenario ? null : session.scenarioId || null,
     },
     subject: toPromptSubject(card, scenario, session.characterName),
+    triggeredLorebooks: selectTriggeredLorebooks(loadedLorebooks, session.messages),
   };
 }

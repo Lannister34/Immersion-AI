@@ -30,7 +30,7 @@ function estimatePartTokens({ imageTokens, text }: CountablePromptPart): number 
   return estimateTokensHeuristic(text) + imageTokens;
 }
 
-export function estimatePromptTokens({ parts, worldNotesSection }: CountablePrompt): PromptTokenCounts {
+function estimatePromptTokens({ parts, worldNotesSection }: CountablePrompt): PromptTokenCounts {
   return {
     method: 'approximate',
     partTokens: parts.map(estimatePartTokens),

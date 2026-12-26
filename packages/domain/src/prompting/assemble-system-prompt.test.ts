@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { type AssembleSystemPromptInput, assembleSystemPrompt } from './assemble-system-prompt.js';
-import { buildLorebookSections } from './build-lorebook-sections.js';
 import type { PromptSubject } from './prompt-subject.js';
+import type { TriggeredLorebook } from './select-triggered-lorebooks.js';
 
 const CHARACTER: PromptSubject = {
   character: {
@@ -23,11 +23,21 @@ const SCENARIO: PromptSubject = {
   scene: 'Пикник у реки.',
 };
 
+const WORLD: TriggeredLorebook = {
+  entries: [
+    { content: 'Маяк погас.', keys: ['маяк'], priority: 5 },
+    { content: 'Река замёрзла.', keys: ['река'], priority: 0 },
+  ],
+  name: 'Мир',
+};
+
+const WORLD_CONTEXT = 'World context:\nLorebook «Мир»:\n- (маяк): Маяк погас.\n- (река): Река замёрзла.';
+
 function assemble(input: Partial<AssembleSystemPromptInput>): ReturnType<typeof assembleSystemPrompt> {
   return assembleSystemPrompt({
     additionalInstructions: null,
     chatSystemPrompt: null,
-    lorebookSections: [],
+    lorebooks: [],
     profile: { responseLanguage: 'none', systemPromptTemplate: '', userPersona: '' },
     subject: { mode: 'plain' },
     userName: 'Вера',
@@ -37,17 +47,19 @@ function assemble(input: Partial<AssembleSystemPromptInput>): ReturnType<typeof 
 
 describe('assembleSystemPrompt', () => {
   it('puts the lorebooks first, then the template, the language rule and the additional instructions', () => {
-    const { source, text } = assemble({
+    const { lorebookEntryCount, source, text } = assemble({
       additionalInstructions: 'Коротко.',
-      lorebookSections: [' Маяк погас. ', '  ', 'Река замёрзла.'],
+      lorebooks: [WORLD, { entries: [{ content: 'Чайки спят.', keys: ['чайка'], priority: 9 }], name: 'Мир' }],
       profile: { responseLanguage: 'ru', systemPromptTemplate: '  Веди {{char}}.  ', userPersona: '' },
       subject: SCENARIO,
     });
 
     expect(source.kind).toBe('settings-template');
+    expect(lorebookEntryCount).toBe(3);
     expect(text).toBe(
       [
-        'World context:\nМаяк погас.\n\nРека замёрзла.',
+        WORLD_CONTEXT,
+        'Lorebook «Мир»:\n- (чайка): Чайки спят.',
         'Веди Пикник.',
         'Answer in Russian unless the user explicitly asks for another language.',
         'Коротко.',
@@ -58,19 +70,22 @@ describe('assembleSystemPrompt', () => {
   it('keeps the lorebooks and the additional instructions in a plain chat, without the profile', () => {
     const { source, text } = assemble({
       additionalInstructions: 'Коротко.',
-      lorebookSections: ['Маяк погас.'],
+      lorebooks: [WORLD],
       profile: { responseLanguage: 'ru', systemPromptTemplate: 'Веди {{char}}.', userPersona: 'Археолог.' },
     });
 
     expect(source).toEqual({ kind: 'default-template', template: '' });
-    expect(text).toBe('World context:\nМаяк погас.\n\nКоротко.');
+    expect(text).toBe(`${WORLD_CONTEXT}\n\nКоротко.`);
   });
 
   it('sends nothing beside a prompt written in the chat, blank or not', () => {
-    const input = { additionalInstructions: 'Коротко.', lorebookSections: ['Маяк погас.'], subject: SCENARIO };
+    const input = { additionalInstructions: 'Коротко.', lorebooks: [WORLD], subject: SCENARIO };
 
-    expect(assemble({ ...input, chatSystemPrompt: 'Свой: {{scenario}}' }).text).toBe('Свой: Пикник у реки.');
-    expect(assemble({ ...input, chatSystemPrompt: ' ' }).text).toBeNull();
+    expect(assemble({ ...input, chatSystemPrompt: 'Свой: {{scenario}}' })).toMatchObject({
+      lorebookEntryCount: 0,
+      text: 'Свой: Пикник у реки.',
+    });
+    expect(assemble({ ...input, chatSystemPrompt: ' ' })).toMatchObject({ lorebookEntryCount: 0, text: null });
   });
 
   it('keeps a card field with a broken condition as written in the built-in prompt and reports it', () => {
@@ -86,7 +101,7 @@ describe('assembleSystemPrompt', () => {
     '{{#if user}}не закрыт',
   ])('keeps %j in a lorebook entry as written, beside a template that renders', (content) => {
     const { diagnostics, text } = assemble({
-      lorebookSections: buildLorebookSections([{ entries: [{ content, keys: ['маяк'], priority: 0 }], name: 'Мир' }]),
+      lorebooks: [{ entries: [{ content, keys: ['маяк'], priority: 0 }], name: 'Мир' }],
       profile: { responseLanguage: 'none', systemPromptTemplate: '{{user}} ведёт {{char}}.', userPersona: '' },
       subject: SCENARIO,
     });

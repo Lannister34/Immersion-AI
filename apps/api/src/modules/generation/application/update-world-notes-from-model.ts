@@ -6,6 +6,7 @@ import { attachPromptImages } from './attach-prompt-images.js';
 import type { ChatCompletionClient } from './chat-completion-client.js';
 import {
   type FittingChatReplyDependencies,
+  type FittingChatReplyOptions,
   type FittingChatReplyPlan,
   planFittingChatReply,
 } from './chat-reply-generation.js';
@@ -58,6 +59,23 @@ function withNotesReplyBudget(session: ChatSessionDto): ChatSessionDto {
   };
 }
 
+function promptBudgetOf({ generationPlan }: FittingChatReplyPlan): number {
+  return generationPlan.prompt.diagnostics.tokenEstimate.promptBudget;
+}
+
+async function planUnlessItExceedsContext(
+  session: ChatSessionDto,
+  dependencies: UpdateWorldNotesFromModelDependencies,
+  options: FittingChatReplyOptions,
+): Promise<FittingChatReplyPlan | null> {
+  try {
+    return await planFittingChatReply(session, dependencies, options);
+  } catch (error) {
+    if (error instanceof PromptExceedsContextError) return null;
+    throw error;
+  }
+}
+
 async function planNotesUpdate(
   session: ChatSessionDto,
   dependencies: UpdateWorldNotesFromModelDependencies,
@@ -65,16 +83,18 @@ async function planNotesUpdate(
   signal: AbortSignal,
 ): Promise<FittingChatReplyPlan> {
   const options = { buildTrailingInstruction: () => instruction, signal };
-  try {
-    return await planFittingChatReply(withNotesReplyBudget(session), dependencies, options);
-  } catch (error) {
-    if (!(error instanceof PromptExceedsContextError)) throw error;
-    return planFittingChatReply(session, dependencies, options);
-  }
+  const notesRoomPlan = await planUnlessItExceedsContext(withNotesReplyBudget(session), dependencies, options);
+  if (notesRoomPlan === null) return planFittingChatReply(session, dependencies, options);
+  if (notesRoomPlan.generationPlan.prompt.diagnostics.droppedLorebookEntryCount === 0) return notesRoomPlan;
+
+  const replyRoomPlan = await planUnlessItExceedsContext(session, dependencies, options);
+  return replyRoomPlan !== null && promptBudgetOf(replyRoomPlan) > promptBudgetOf(notesRoomPlan)
+    ? replyRoomPlan
+    : notesRoomPlan;
 }
 
 function chronicleTokenBudget(storyPlan: FittingChatReplyPlan): number {
-  const { promptBudget } = storyPlan.generationPlan.prompt.diagnostics.tokenEstimate;
+  const promptBudget = promptBudgetOf(storyPlan);
   if (promptBudget <= 0) return CHRONICLE_TOKENS_WITHOUT_BUDGET;
   return Math.max(CHRONICLE_MIN_TOKENS, Math.floor(promptBudget * CHRONICLE_SHARE_OF_PROMPT));
 }

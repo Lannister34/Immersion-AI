@@ -53,7 +53,6 @@ export async function generateFirstMessage(
   const settings = dependencies.settings.getSettingsOverview();
   const promptContext = await dependencies.prompting.loadChatPromptContext(session);
   const generationPlan = await dependencies.prompting.resolveChatReplyGenerationPlan({
-    lorebookSections: promptContext.lorebookSections,
     providerContextSize: endpoint.contextSize,
     providerModelName: endpoint.model,
     session,
@@ -66,6 +65,7 @@ export async function generateFirstMessage(
       subject: promptContext.subject,
       userName: session.userName,
     }),
+    triggeredLorebooks: promptContext.triggeredLorebooks,
   });
   assertPromptFitsContext(generationPlan);
   warnAboutMissingReferences(command.chatId, promptContext.missingReferences, dependencies.logger);
