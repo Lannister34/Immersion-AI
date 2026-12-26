@@ -353,6 +353,9 @@ describe('generation utility routes', () => {
       const FREE_CHAT_OPENING =
         'Start the conversation: write a short, friendly opening message that invites the user to talk. Write only the message itself, with no preamble or commentary.';
 
+      const NARRATOR_OPENING =
+        'Begin the role-play now. Write the opening message to Тестер as the narrator: set the scene and invite a response. Write only the message itself, with no preamble or commentary.';
+
       async function openingInstruction(responseLanguage: string, chatBindings: object): Promise<unknown> {
         await api().settings.patch({ responseLanguage });
         answerWith('Привет!');
@@ -380,12 +383,48 @@ describe('generation utility routes', () => {
         expect(await openingInstruction(responseLanguage, { characterId: 'Aria.json' })).toBe(instruction);
       });
 
+      it('asks the stored character to open a chat whose card was deleted', async () => {
+        const cardPath = path.join(api().dataRoot, 'characters', 'Aria.json');
+        await fs.mkdir(path.dirname(cardPath), { recursive: true });
+        await fs.writeFile(cardPath, JSON.stringify({ name: 'Ария' }), 'utf8');
+        answerWith('Привет!');
+        const chat = await createChat({ characterId: 'Aria.json' });
+        await fs.rm(cardPath);
+
+        const response = await api().app.inject({
+          method: 'POST',
+          url: '/api/generation/first-message',
+          payload: { chatId: chat.id },
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(readProviderChatRequest(api().http).messages.at(-1)?.content).toBe(
+          `${CHARACTER_OPENING} Write it in Russian.`,
+        );
+      });
+
       it.each([
         ['ru', `${FREE_CHAT_OPENING} Write it in Russian.`],
         ['en', `${FREE_CHAT_OPENING} Write it in English.`],
         ['none', FREE_CHAT_OPENING],
       ])('asks for a friendly opener in a free chat: %s', async (responseLanguage, instruction) => {
         expect(await openingInstruction(responseLanguage, { title: 'Свободный чат' })).toBe(instruction);
+      });
+
+      it.each([
+        ['ru', `${NARRATOR_OPENING} Write it in Russian.`],
+        ['en', `${NARRATOR_OPENING} Write it in English.`],
+        ['none', `${NARRATOR_OPENING} Write it in the same language as the scenario description.`],
+      ])('asks the narrator to open a scenario-only chat: %s', async (responseLanguage, instruction) => {
+        const scenariosDir = path.join(api().dataRoot, 'scenarios');
+        await fs.mkdir(scenariosDir, { recursive: true });
+        await fs.writeFile(
+          path.join(scenariosDir, 'Пикник.json'),
+          JSON.stringify({ content: 'Пикник у реки.', name: 'Пикник' }),
+          'utf8',
+        );
+
+        expect(await openingInstruction(responseLanguage, { scenarioId: 'Пикник.json' })).toBe(instruction);
       });
     });
 

@@ -104,16 +104,15 @@ export async function previewChatReplyPrompt(
   const { contextSize, model } = usability.ok ? usability.endpoint : { contextSize: null, model: null };
   const sessionWithOverrides = withMessageOverrides(session, command.messageOverrides);
   const sessionForPlan = withDraftUserMessage(sessionWithOverrides, command.draftUserMessage);
-  const characterContext = await dependencies.prompting.loadChatPromptContext(sessionForPlan);
+  const promptContext = await dependencies.prompting.loadChatPromptContext(sessionForPlan);
   const generationPlan = await dependencies.prompting.resolveChatReplyGenerationPlan({
-    character: characterContext.character,
-    characterScenarioContent: characterContext.characterScenarioContent,
-    lorebookSections: characterContext.lorebookSections,
+    lorebookSections: promptContext.lorebookSections,
     providerContextSize: contextSize,
     providerModelName: model,
     session: sessionForPlan,
     settings: dependencies.settings.getSettingsOverview(),
     signal: options.signal,
+    subject: promptContext.subject,
     tokenCounter: dependencies.tokenCounter,
   });
   const { systemMessageIncluded } = generationPlan.prompt.diagnostics;

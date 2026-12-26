@@ -94,6 +94,7 @@ describe('token-accurate context budgeting', () => {
           'SYSCUSTOM prompt',
         ),
         settings,
+        subject: { mode: 'plain' },
       },
       tokenCounter,
     );
@@ -127,6 +128,7 @@ describe('token-accurate context budgeting', () => {
         },
         session: buildSession([userMessage('m1', 'FIRST'), userMessage('m2', 'MIDDLE'), userMessage('m3', 'LATEST')]),
         settings,
+        subject: { mode: 'plain' },
       },
       tokenCounter,
     );
@@ -153,6 +155,7 @@ describe('token-accurate context budgeting', () => {
         session: buildSession([userMessage('m1', 'OLD'), userMessage('m2', 'LATEST')]),
         settings,
         trailingUserInstruction: 'CONTINUE the reply.',
+        subject: { mode: 'plain' },
       },
       tokenCounter,
     );
@@ -189,6 +192,7 @@ describe('token-accurate context budgeting', () => {
         session: buildSession([userMessage('m1', 'OLD'), userMessage('m2', 'LATEST')]),
         settings,
         trailingUserInstruction: 'CONTINUE the reply.',
+        subject: { mode: 'plain' },
       },
       tokenCounter,
     );
@@ -219,6 +223,7 @@ describe('trim_middle past an oversized message', () => {
           userMessage('m4', 'LATEST'),
         ]),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter({ EARLY: 20, GREETING: 500, LATEST: 10, RECENT: 10 }),
     );
@@ -251,6 +256,7 @@ describe('imported system lines in the transcript', () => {
         },
         session: buildSession(importedChat, 'SYSCUSTOM prompt'),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter(costs),
     );
@@ -281,6 +287,7 @@ describe('imported system lines in the transcript', () => {
         },
         session: buildSession([systemLine('m1', 'NARRATOR'), userMessage('m2', 'RECENT'), userMessage('m3', 'LATEST')]),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter(costs),
     );
@@ -302,6 +309,7 @@ describe('imported system lines in the transcript', () => {
         },
         session: buildSession([userMessage('m1', 'RECENT'), systemLine('m2', 'NARRATOR')], 'SYSCUSTOM prompt'),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter(costs),
     );
@@ -317,6 +325,7 @@ describe('imported system lines in the transcript', () => {
         samplerPreset: { ...defaultSamplerPreset, maxContextLength: 32_768, maxTokens: 32_768 },
         session: buildSession(importedChat, 'SYSCUSTOM prompt'),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter(costs),
     );
@@ -332,6 +341,7 @@ describe('imported system lines in the transcript', () => {
         samplerPreset: { ...defaultSamplerPreset, maxContextLength: 32_768, maxTokens: 512 },
         session: buildSession(importedChat, 'SYSCUSTOM prompt'),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter(costs),
     );
@@ -362,6 +372,7 @@ describe('context budget status', () => {
         samplerPreset: { ...defaultSamplerPreset, maxContextLength: 32_768, maxTokens: 32_768 },
         session: buildSession(history, 'Системный промпт'),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter({}),
     );
@@ -382,6 +393,7 @@ describe('context budget status', () => {
         },
         session: buildSession(history),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter({}),
     );
@@ -396,6 +408,7 @@ describe('context budget status', () => {
         samplerPreset: { ...defaultSamplerPreset, maxContextLength: 32_768, maxTokens: 32_764 },
         session: buildSession(history),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter({}),
     );
@@ -421,6 +434,7 @@ describe('context budgeting without a reply limit', () => {
         serverContextSize: 48_000,
         session: buildSession(history, 'SYSCUSTOM prompt'),
         settings,
+        subject: { mode: 'plain' },
       },
       tokenCounter(),
     );
@@ -447,6 +461,7 @@ describe('context budgeting without a reply limit', () => {
         serverContextSize: 32_256,
         session: buildSession(history, 'SYSCUSTOM prompt'),
         settings,
+        subject: { mode: 'plain' },
       },
       tokenCounter(),
     );
@@ -468,6 +483,7 @@ describe('context budgeting without a reply limit', () => {
         serverContextSize: null,
         session: buildSession(history, 'SYSCUSTOM prompt'),
         settings,
+        subject: { mode: 'plain' },
       },
       tokenCounter(),
     );
@@ -484,6 +500,7 @@ describe('context budgeting without a reply limit', () => {
         serverContextSize: null,
         session: buildSession(history, 'SYSCUSTOM prompt'),
         settings,
+        subject: { mode: 'plain' },
       },
       tokenCounter(),
     );
@@ -500,6 +517,7 @@ describe('context budgeting without a reply limit', () => {
         serverContextSize: 32_256,
         session: buildSession(history, 'SYSCUSTOM prompt'),
         settings,
+        subject: { mode: 'plain' },
       },
       tokenCounter(),
     );
@@ -518,6 +536,7 @@ describe('context budgeting without a reply limit', () => {
         samplerPreset: { ...defaultSamplerPreset, maxContextLength: 32_768, maxTokens: 32_768 },
         session: buildSession(history, 'SYSCUSTOM prompt'),
         settings,
+        subject: { mode: 'plain' },
       },
       tokenCounter(),
     );
@@ -544,6 +563,7 @@ describe('images in the budget', () => {
           'SYSCUSTOM prompt',
         ),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter(costs),
     );
@@ -567,6 +587,7 @@ describe('images in the budget', () => {
         samplerPreset: { ...defaultSamplerPreset, maxContextLength: 3000, maxTokens: 500 },
         session: buildSession([userMessage('m1', 'OLDEST'), imageMessage('m2', '', 3)]),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter(costs),
     );
@@ -595,6 +616,7 @@ describe('images in the budget', () => {
         },
         session: buildSession([imageMessage('m1', 'OLDEST'), userMessage('m2', 'LATEST')]),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter(costs),
     );
@@ -628,6 +650,7 @@ describe('the whole budget outcome', () => {
         samplerPreset: { ...defaultSamplerPreset, maxContextLength: 25, maxTokens: 5 },
         session: buildSession([], 'SYSCUSTOM prompt'),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter(costs),
     );
@@ -656,6 +679,7 @@ describe('the whole budget outcome', () => {
         session: buildSession([]),
         settings,
         trailingUserInstruction: 'CONTINUE the reply.',
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter(costs),
     );
@@ -686,6 +710,7 @@ describe('the whole budget outcome', () => {
         samplerPreset: { ...defaultSamplerPreset, contextTrimStrategy, maxContextLength: 45, maxTokens: 5 },
         session: buildSession(history, 'SYSCUSTOM prompt'),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter(costs),
     );
@@ -716,6 +741,7 @@ describe('the whole budget outcome', () => {
         samplerPreset: { ...defaultSamplerPreset, contextTrimStrategy, maxContextLength: 45, maxTokens: 5 },
         session: buildSession(history, 'SYSCUSTOM prompt'),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter({ ...costs, LATEST: 100 }),
     );
@@ -744,6 +770,7 @@ describe('the whole budget outcome', () => {
         session: buildSession(history, 'SYSCUSTOM prompt'),
         settings,
         trailingUserInstruction: 'CONTINUE the reply.',
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter(costs),
     );
@@ -773,6 +800,7 @@ describe('the whole budget outcome', () => {
         session: buildSession(history, 'SYSCUSTOM prompt'),
         settings,
         trailingUserInstruction: 'CONTINUE the reply.',
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter(costs),
     );
@@ -806,6 +834,7 @@ describe('the whole budget outcome', () => {
         },
         session: buildSession(history, 'SYSCUSTOM prompt'),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter({ EARLY: 1, LATEST: 0, MIDDLE: 1, OLDEST: 1, SYSCUSTOM: 40 }),
     );
@@ -842,6 +871,7 @@ describe('the whole budget outcome', () => {
           worldNotes: enabledWorldNotes({ text: 'Остров.' }),
         }),
         settings,
+        subject: { mode: 'plain' },
       },
       buildFakeTokenCounter({ ...costs, SYSCUSTOM: 25, 'World notes': 20 }),
     );

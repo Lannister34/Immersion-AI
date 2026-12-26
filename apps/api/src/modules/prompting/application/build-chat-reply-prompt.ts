@@ -1,15 +1,14 @@
 import type { ChatMessageRole, ChatSessionDto } from '@immersion/contracts/chats';
 import type { TokenCountMethod } from '@immersion/contracts/generation';
-import type { ResponseLanguage, SamplerPresetSummary, SettingsOverviewResponse } from '@immersion/contracts/settings';
+import type { SamplerPresetSummary, SettingsOverviewResponse } from '@immersion/contracts/settings';
 import {
-  assembleBasePrompt,
-  type BasePromptAssemblyResult,
-  buildPromptInputSnapshot,
+  type AssembledSystemPrompt,
+  assembleSystemPrompt,
   type ContextBudgetEstimate,
   type ContextBudgetSettings,
   type ContextBudgetStatus,
-  type PromptCharacterSnapshot,
   type PromptPartKind,
+  type PromptSubject,
   planContextBudget,
 } from '@immersion/domain/prompting';
 
@@ -38,8 +37,8 @@ export interface ChatReplyPromptTokenEstimate extends ContextBudgetEstimate {
 export interface ChatReplyPromptDiagnostics {
   budgetStatus: ContextBudgetStatus;
   imageTokens: number;
-  promptSource: BasePromptAssemblyResult['source'];
-  renderer: BasePromptAssemblyResult['diagnostics'];
+  promptSource: AssembledSystemPrompt['source'];
+  renderer: AssembledSystemPrompt['diagnostics'];
   systemMessageIncluded: boolean;
   systemPromptText: string | null;
   tokenCountMethod: TokenCountMethod;
@@ -54,58 +53,17 @@ export interface ChatReplyPromptBundle {
 }
 
 export interface BuildChatReplyPromptInput {
-  character?: PromptCharacterSnapshot | null;
-  characterScenarioContent?: string | null;
   lorebookSections?: string[];
   samplerPreset: SamplerPresetSummary;
   serverContextSize?: number | null;
   session: ChatSessionDto;
   settings: SettingsOverviewResponse;
+  subject: PromptSubject;
   trailingUserInstruction?: string | null;
-}
-
-const DEFAULT_SYSTEM_PROMPT_TEMPLATE =
-  'You are a helpful local assistant. Answer the user directly and keep the conversation coherent.';
-const CHARACTER_SYSTEM_PROMPT_TEMPLATE = [
-  'You are {{character.name}}, a character in an immersive role-play with {{user.name}}.',
-  '{{character.description}}',
-  '{{character.personality}}',
-  '{{scenario.content}}',
-  '{{user.persona}}',
-  '{{#if character.exampleDialogue}}Example dialogue:\n{{character.exampleDialogue}}{{/if}}',
-  'Stay fully in character as {{character.name}}. Reply in first person, in the same language as the user, and never refer to yourself as an AI or assistant.',
-].join('\n\n');
-const EMPTY_SYSTEM_PROMPT_TEMPLATE = '';
-
-function isContextualChat(session: ChatSessionDto) {
-  return session.characterName !== null || session.chat.characterName !== null;
-}
-
-function getLanguageInstruction(responseLanguage: ResponseLanguage) {
-  if (responseLanguage === 'ru') {
-    return 'Answer in Russian unless the user explicitly asks for another language.';
-  }
-
-  if (responseLanguage === 'en') {
-    return 'Answer in English unless the user explicitly asks for another language.';
-  }
-
-  return null;
 }
 
 export function promptMessageTokenText(message: ChatReplyPromptMessage): string {
   return `${message.role}\n${message.content}`;
-}
-
-function resolveDefaultSystemPromptTemplate(
-  shouldUseContextualPromptSettings: boolean,
-  character: PromptCharacterSnapshot | null,
-): string {
-  if (!shouldUseContextualPromptSettings) {
-    return EMPTY_SYSTEM_PROMPT_TEMPLATE;
-  }
-
-  return character !== null ? CHARACTER_SYSTEM_PROMPT_TEMPLATE : DEFAULT_SYSTEM_PROMPT_TEMPLATE;
 }
 
 interface ChatReplyPromptPart {
@@ -115,55 +73,24 @@ interface ChatReplyPromptPart {
 }
 
 interface UntrimmedChatReplyPrompt {
-  basePrompt: BasePromptAssemblyResult;
   parts: ChatReplyPromptPart[];
   systemMessageIncluded: boolean;
-  systemPromptText: string | null;
+  systemPrompt: AssembledSystemPrompt;
   worldNotesSection: string | null;
 }
 
 function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): UntrimmedChatReplyPrompt {
-  const character = input.character ?? null;
-  const shouldUseContextualPromptSettings = character !== null || isContextualChat(input.session);
-  const defaultSystemPromptTemplate = resolveDefaultSystemPromptTemplate(shouldUseContextualPromptSettings, character);
-  const snapshot = buildPromptInputSnapshot({
-    ...(character ? { character } : {}),
-    ...(input.characterScenarioContent ? { scenario: { content: input.characterScenarioContent } } : {}),
+  const systemPrompt = assembleSystemPrompt({
+    additionalInstructions: input.session.generationSettings.additionalInstructions,
     chatSystemPrompt: input.session.generationSettings.systemPrompt,
-    settings: {
-      defaultSystemPromptTemplate,
-      systemPromptTemplate: shouldUseContextualPromptSettings
-        ? input.settings.profile.systemPromptTemplate.trim() || null
-        : null,
-    },
-    user: {
-      name: input.session.userName,
-      persona: shouldUseContextualPromptSettings ? input.settings.profile.userPersona : null,
-    },
+    lorebookSections: input.lorebookSections ?? [],
+    profile: input.settings.profile,
+    subject: input.subject,
+    userName: input.session.userName,
   });
-  const basePrompt = assembleBasePrompt(snapshot);
-  const languageInstruction = shouldUseContextualPromptSettings
-    ? getLanguageInstruction(input.settings.profile.responseLanguage)
-    : null;
-  const lorebookContext = (input.lorebookSections ?? [])
-    .map((section) => section.trim())
-    .filter((section) => section.length > 0)
-    .join('\n\n');
-  const isManualSystemPrompt = basePrompt.source.kind === 'chat-override';
-  const systemSections = (
-    isManualSystemPrompt
-      ? [basePrompt.prompt]
-      : [
-          lorebookContext.length > 0 ? `World context:\n${lorebookContext}` : null,
-          basePrompt.prompt,
-          languageInstruction,
-          input.session.generationSettings.additionalInstructions,
-        ]
-  ).filter((section): section is string => section !== null && section.trim().length > 0);
   const parts: ChatReplyPromptPart[] = [];
-  const systemPromptText = systemSections.length > 0 ? systemSections.join('\n\n') : null;
   const worldNotesSection = buildWorldNotesSection(input.session.worldNotes);
-  const systemContent = [systemPromptText, worldNotesSection].filter((part): part is string => part !== null);
+  const systemContent = [systemPrompt.text, worldNotesSection].filter((part): part is string => part !== null);
   const systemMessageIncluded = systemContent.length > 0;
 
   if (systemMessageIncluded) {
@@ -202,7 +129,7 @@ function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): Untrim
     });
   }
 
-  return { basePrompt, parts, systemMessageIncluded, systemPromptText, worldNotesSection };
+  return { parts, systemMessageIncluded, systemPrompt, worldNotesSection };
 }
 
 function partImageTokens({ message }: ChatReplyPromptPart): number {
@@ -250,10 +177,10 @@ function toBudgetedBundle(
     diagnostics: {
       budgetStatus: plan.status,
       imageTokens: sumImageTokens(keptParts),
-      promptSource: untrimmed.basePrompt.source,
-      renderer: untrimmed.basePrompt.diagnostics,
+      promptSource: untrimmed.systemPrompt.source,
+      renderer: untrimmed.systemPrompt.diagnostics,
       systemMessageIncluded: untrimmed.systemMessageIncluded,
-      systemPromptText: untrimmed.systemPromptText,
+      systemPromptText: untrimmed.systemPrompt.text,
       tokenCountMethod: sumImageTokens(untrimmed.parts) > 0 ? 'approximate' : method,
       tokenEstimate: { ...plan.estimate, worldNotes: worldNotesTokens },
       trimmedMessageCount: trimmedParts.length,

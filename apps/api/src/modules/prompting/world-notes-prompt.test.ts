@@ -49,6 +49,7 @@ describe('world notes in the chat prompt', () => {
       samplerPreset: preset,
       session: session(NOTES, TRANSCRIPT, GAME_MASTER_PROMPT),
       settings,
+      subject: { mode: 'plain' },
     });
 
     expect(bundle.messages.map((entry) => entry.role)).toEqual(['system', 'user', 'assistant']);
@@ -65,16 +66,20 @@ describe('world notes in the chat prompt', () => {
 
   it('adds the notes after the whole assembled prompt in the constructor mode', () => {
     const bundle = buildChatReplyPromptBundle({
-      character: {
-        description: 'Смотритель маяка.',
-        mesExample: null,
-        name: 'Ингрид',
-        personality: null,
-        systemPrompt: null,
-      },
       samplerPreset: preset,
       session: session(NOTES, TRANSCRIPT, null),
       settings,
+      subject: {
+        character: {
+          description: 'Смотритель маяка.',
+          mesExample: null,
+          name: 'Ингрид',
+          personality: null,
+          systemPrompt: null,
+        },
+        mode: 'character',
+        scene: null,
+      },
     });
     const system = bundle.messages[0]?.content ?? '';
 
@@ -89,6 +94,7 @@ describe('world notes in the chat prompt', () => {
       samplerPreset: preset,
       session: chat,
       settings: { ...settings, profile: { ...settings.profile, responseLanguage: 'none' } },
+      subject: { mode: 'plain' },
     });
 
     expect(bundle.messages[0]?.content.startsWith('World notes:')).toBe(true);
@@ -103,6 +109,7 @@ describe('world notes in the chat prompt', () => {
       samplerPreset: preset,
       session: session(worldNotes, TRANSCRIPT, GAME_MASTER_PROMPT),
       settings,
+      subject: { mode: 'plain' },
     });
 
     expect(bundle.messages[0]?.content).toBe('Ты — ведущий игры для Вера.');
@@ -114,11 +121,13 @@ describe('world notes in the chat prompt', () => {
       samplerPreset: preset,
       session: session(disabledWorldNotes(), TRANSCRIPT, GAME_MASTER_PROMPT),
       settings,
+      subject: { mode: 'plain' },
     });
     const withNotes = buildChatReplyPromptBundle({
       samplerPreset: preset,
       session: session(NOTES, TRANSCRIPT, GAME_MASTER_PROMPT),
       settings,
+      subject: { mode: 'plain' },
     });
 
     expect(withNotes.diagnostics.tokenEstimate.worldNotes).toBeGreaterThan(0);
@@ -137,6 +146,7 @@ describe('world notes in the chat prompt', () => {
       samplerPreset: { ...preset, maxContextLength: 4096 },
       session: session(fullNotes, longTranscript, GAME_MASTER_PROMPT),
       settings,
+      subject: { mode: 'plain' },
     });
 
     expect(bundle.diagnostics.budgetStatus).toBe('trimmed');
@@ -153,11 +163,13 @@ describe('world notes in the chat prompt', () => {
       samplerPreset: smallWindow,
       session: session(fullNotes, TRANSCRIPT, GAME_MASTER_PROMPT),
       settings,
+      subject: { mode: 'plain' },
     });
     const withoutNotes = buildChatReplyPromptBundle({
       samplerPreset: smallWindow,
       session: session(disabledWorldNotes(), TRANSCRIPT, GAME_MASTER_PROMPT),
       settings,
+      subject: { mode: 'plain' },
     });
 
     expect(bundle.diagnostics.budgetStatus).toBe('system-exceeds-budget');

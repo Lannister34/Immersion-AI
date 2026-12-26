@@ -129,7 +129,13 @@ function buildBounded(
   counter: TokenCounter,
 ): Promise<ChatReplyPromptBundle> {
   return buildChatReplyPromptBundleWithTokenCounter(
-    { samplerPreset, session, settings: settingsOverviewFixture(), trailingUserInstruction: INSTRUCTION },
+    {
+      samplerPreset,
+      session,
+      settings: settingsOverviewFixture(),
+      trailingUserInstruction: INSTRUCTION,
+      subject: { mode: 'plain' },
+    },
     counter,
   );
 }

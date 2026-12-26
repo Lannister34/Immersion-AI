@@ -1,12 +1,11 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
-import type { PromptCharacterSnapshot } from '@immersion/domain/prompting';
+import { type PromptSubject, resolvePromptSubject } from '@immersion/domain/prompting';
 
 import type { CharacterDetailReader, LorebookReader, ScenarioReader } from './prompting-ports.js';
 
 export interface ChatPromptContext {
-  character: PromptCharacterSnapshot | null;
-  characterScenarioContent: string | null;
   lorebookSections: string[];
+  subject: PromptSubject;
 }
 
 export interface LoadChatPromptContextDependencies {
@@ -26,49 +25,41 @@ function buildKeywordMatcher(keys: readonly string[]): ((haystack: string) => bo
   };
 }
 
+async function loadPromptSubject(
+  session: ChatSessionDto,
+  { characters, scenarios }: LoadChatPromptContextDependencies,
+): Promise<PromptSubject> {
+  const card = session.characterId ? await characters.findCharacter(session.characterId) : null;
+  const scenario = session.scenarioId ? await scenarios.findScenario(session.scenarioId) : null;
+
+  return resolvePromptSubject({
+    card: card && {
+      character: {
+        description: card.description.trim() || null,
+        mesExample: card.exampleDialogue.trim() || null,
+        name: card.name,
+        personality: card.personality.trim() || null,
+        systemPrompt: card.systemPrompt.trim() || null,
+      },
+      scenario: card.scenario.trim() || null,
+    },
+    scenario: scenario && {
+      concept: scenario.concept.trim() || null,
+      content: scenario.content.trim() || null,
+      name: scenario.name,
+    },
+    storedCharacterName: session.characterName,
+  });
+}
+
 export async function loadChatPromptContext(
   session: ChatSessionDto,
   dependencies: LoadChatPromptContextDependencies,
 ): Promise<ChatPromptContext> {
-  let character: PromptCharacterSnapshot | null = null;
-  let characterScenarioContent: string | null = null;
-
-  if (session.characterId) {
-    const detail = await dependencies.characters.findCharacter(session.characterId);
-    if (detail) {
-      character = {
-        description: detail.description.trim() || null,
-        mesExample: detail.exampleDialogue.trim() || null,
-        name: detail.name,
-        personality: detail.personality.trim() || null,
-        systemPrompt: detail.systemPrompt.trim() || null,
-      };
-      characterScenarioContent = detail.scenario.trim() || null;
-    }
-  }
-
-  if (session.scenarioId) {
-    const scenario = await dependencies.scenarios.findScenario(session.scenarioId);
-    if (scenario) {
-      const scene = scenario.content.trim() || scenario.concept.trim();
-      if (scene.length > 0) {
-        characterScenarioContent = scene;
-      }
-      if (!character) {
-        character = {
-          description: scenario.concept.trim() || null,
-          mesExample: null,
-          name: scenario.name,
-          personality: null,
-          systemPrompt: null,
-        };
-      }
-    }
-  }
-
+  const subject = await loadPromptSubject(session, dependencies);
   const lorebookSections = await collectLorebookSections(session, dependencies.lorebooks);
 
-  return { character, characterScenarioContent, lorebookSections };
+  return { lorebookSections, subject };
 }
 
 async function collectLorebookSections(session: ChatSessionDto, lorebooks: LorebookReader): Promise<string[]> {
