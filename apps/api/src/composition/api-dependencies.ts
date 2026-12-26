@@ -48,6 +48,7 @@ import { type ApiLogger, createApiLogger } from '../platform/logging/api-logger.
 import { globalHttpFetch } from '../platform/outbound-http/global-http-fetch.js';
 import type { HttpFetch } from '../platform/outbound-http/http-fetch.js';
 import { nodeCommandRunner } from '../platform/process/node-command-runner.js';
+import { apiProblems } from './api-problems.js';
 
 export interface ApiDependencies {
   readonly config: ApiConfig;
@@ -182,9 +183,11 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
     chatIndex:
       overrides.chatIndex ??
       new InMemoryChatIndex({ source: chatRepository, logger, refreshQueue: createSerialQueue() }),
-    generationJobs: overrides.generationJobs ?? new InMemoryGenerationJobRegistry({ clock }),
+    generationJobs:
+      overrides.generationJobs ??
+      new InMemoryGenerationJobRegistry({ clock, describeFailure: (error) => apiProblems.map(error), logger }),
     tokenCounter: overrides.tokenCounter ?? new ProviderTokenCounter({ clock, httpFetch }),
-    visionProbe: overrides.visionProbe ?? new ProviderVisionProbe({ clock, httpFetch }),
+    visionProbe: overrides.visionProbe ?? new ProviderVisionProbe({ clock, httpFetch, logger }),
     worldNotesTimers: overrides.worldNotesTimers ?? systemUpdaterTimers,
     worldNotesUpdateTiming: overrides.worldNotesUpdateTiming ?? WORLD_NOTES_UPDATE_TIMING,
   };

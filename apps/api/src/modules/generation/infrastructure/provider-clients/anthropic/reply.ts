@@ -5,8 +5,8 @@ import type {
   ChatCompletionResponse,
 } from '../../../application/chat-completion-client.js';
 import { ProviderGenerationError } from '../../../application/generation-errors.js';
-import { isAbortError } from '../http.js';
 import { parseStreamFrame } from '../parse-stream-frame.js';
+import { readJsonPayload } from '../read-json-payload.js';
 import type { ProviderStreamSink } from '../reply-reader.js';
 import type { ServerSentEvent } from '../sse-event-reader.js';
 import {
@@ -18,6 +18,7 @@ import {
 } from './response-wire.js';
 
 const ANTHROPIC_STREAM_END = 'message_stop';
+const PROVIDER_STREAM_ERROR_MESSAGE = 'Provider stream reported an error.';
 const ANTHROPIC_STOP_REASONS: ReadonlyMap<string, ChatCompletionFinishReason> = new Map([
   ['end_turn', 'stop'],
   ['max_tokens', 'length'],
@@ -83,7 +84,9 @@ export function readAnthropicStreamEvent(frame: ServerSentEvent, sink: ProviderS
   const event = parsed.data;
 
   if (event.type === 'error') {
-    throw new ProviderGenerationError(event.error?.message ?? 'Provider stream reported an error.');
+    throw new ProviderGenerationError(PROVIDER_STREAM_ERROR_MESSAGE, {
+      explanation: event.error?.message ?? PROVIDER_STREAM_ERROR_MESSAGE,
+    });
   }
 
   if (event.type === ANTHROPIC_STREAM_END) {
@@ -111,21 +114,5 @@ export function readAnthropicStreamEvent(frame: ServerSentEvent, sink: ProviderS
 }
 
 export async function readAnthropicJsonReply(response: Response): Promise<ChatCompletionResponse> {
-  let payload: AnthropicMessageResponse;
-
-  try {
-    payload = AnthropicMessageResponseSchema.parse(JSON.parse(await response.text()));
-  } catch (error) {
-    if (isAbortError(error)) {
-      throw error;
-    }
-
-    throw new ProviderGenerationError(
-      error instanceof Error
-        ? `Provider returned an invalid response: ${error.message}`
-        : 'Provider returned an invalid response.',
-    );
-  }
-
-  return readResponseBlocks(payload);
+  return readResponseBlocks(await readJsonPayload(response, AnthropicMessageResponseSchema));
 }

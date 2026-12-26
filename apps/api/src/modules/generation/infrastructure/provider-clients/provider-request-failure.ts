@@ -5,27 +5,22 @@ import { ProviderGenerationError } from '../../application/generation-errors.js'
 
 const TIMEOUT_MESSAGE = 'Провайдер не ответил за отведённое время, запрос прерван.';
 
-function ownExplanation(error: unknown): string | undefined {
-  if (error instanceof RedirectRefusedError) {
-    return error.message;
-  }
-
-  return error instanceof Error && error.name === 'TimeoutError' ? TIMEOUT_MESSAGE : undefined;
-}
-
-function describeNetworkFailure(error: unknown, providerUrl: URL | null): string {
-  const code = fetchFailureCodeOf(error);
-  const reason = code === null ? '' : ` (${code})`;
+function describeNetworkFailure(reason: string | null, providerUrl: URL | null): string {
+  const shownReason = reason === null ? '' : ` (${reason})`;
   const address = providerUrl === null ? '' : `: ${providerUrl.origin}`;
 
-  return `Провайдер недоступен${reason}${address}.`;
+  return `Провайдер недоступен${shownReason}${address}.`;
 }
 
 export function providerRequestFailure(error: unknown, providerBaseUrl: string): ProviderGenerationError {
-  const explanation = ownExplanation(error);
+  if (error instanceof RedirectRefusedError) {
+    return new ProviderGenerationError(`Провайдер ответил перенаправлением (HTTP ${error.status}).`, {
+      explanation: error.message,
+    });
+  }
 
-  if (explanation !== undefined) {
-    return new ProviderGenerationError(explanation, { cause: error });
+  if (error instanceof Error && error.name === 'TimeoutError') {
+    return new ProviderGenerationError(TIMEOUT_MESSAGE, { cause: error });
   }
 
   const providerUrl = URL.parse(providerBaseUrl);
@@ -36,5 +31,11 @@ export function providerRequestFailure(error: unknown, providerBaseUrl: string):
     );
   }
 
-  return new ProviderGenerationError(describeNetworkFailure(error, providerUrl), { cause: error });
+  const code = fetchFailureCodeOf(error);
+
+  return code === null
+    ? new ProviderGenerationError(describeNetworkFailure(error instanceof Error ? error.name : null, providerUrl), {
+        explanation: describeNetworkFailure(null, providerUrl),
+      })
+    : new ProviderGenerationError(describeNetworkFailure(code, providerUrl), { cause: error });
 }

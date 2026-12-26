@@ -3,6 +3,7 @@ import { ActiveGenerationJobProblemSchema } from '@immersion/contracts/generatio
 import { contractProblem, problem } from '../../../../platform/http/problem.js';
 import { createProblemTable, type ProblemTable, problemFor } from '../../../../platform/http/problem-table.js';
 import {
+  ChatChangedDuringGenerationError,
   ChatNotEmptyError,
   ChatTranscriptEmptyError,
   GenerationJobNotFoundError,
@@ -13,6 +14,8 @@ import {
   ProviderGenerationError,
 } from '../../application/generation-errors.js';
 import { ActiveGenerationJobExistsError } from '../../application/generation-job-registry.js';
+
+const UNEXPLAINED_PROVIDER_FAILURE_MESSAGE = 'Провайдер сообщил об ошибке без описания.';
 
 export const generationProblems: ProblemTable = createProblemTable(
   problemFor(NoAssistantMessageToRegenerateError, () =>
@@ -38,6 +41,9 @@ export const generationProblems: ProblemTable = createProblemTable(
   ),
   problemFor(ChatTranscriptEmptyError, (error) => problem(409, 'chat_empty', error.message)),
   problemFor(ChatNotEmptyError, (error) => problem(409, 'chat_not_empty', error.message)),
+  problemFor(ChatChangedDuringGenerationError, (error) =>
+    problem(409, 'chat_changed_during_generation', error.message),
+  ),
   problemFor(ActiveGenerationJobExistsError, (error) =>
     contractProblem(409, ActiveGenerationJobProblemSchema, {
       code: 'active_generation_job_exists',
@@ -46,7 +52,13 @@ export const generationProblems: ProblemTable = createProblemTable(
     }),
   ),
   problemFor(PromptExceedsContextError, (error) => problem(409, 'prompt_exceeds_context', error.message)),
-  problemFor(ProviderGenerationError, (error) => problem(502, 'provider_generation_failed', error.message)),
+  problemFor(ProviderGenerationError, ({ explanation }) =>
+    problem(
+      502,
+      'provider_generation_failed',
+      explanation.trim() === '' ? UNEXPLAINED_PROVIDER_FAILURE_MESSAGE : explanation,
+    ),
+  ),
   problemFor(GenerationJobNotFoundError, () =>
     problem(404, 'generation_job_not_found', 'Задача генерации не найдена.'),
   ),

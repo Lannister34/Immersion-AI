@@ -3,13 +3,13 @@ import { setImmediate } from 'node:timers/promises';
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 import { describe, expect, it } from 'vitest';
 import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
+import { createGenerationJobRegistry } from '../../../test-support/create-generation-job-registry.js';
 import { createDeferred } from '../../../test-support/deferred.js';
 import { FakeChatCompletionClient } from '../../../test-support/fake-chat-completion-client.js';
 import { waitForSettledGenerationJob } from '../../../test-support/generation-jobs.js';
 import { InMemoryChatSessions } from '../../../test-support/in-memory-chat-sessions.js';
 import { createManualClock } from '../../../test-support/manual-clock.js';
 import { createPromptingModule, heuristicTokenCounter } from '../../prompting/index.js';
-import { InMemoryGenerationJobRegistry } from '../infrastructure/in-memory-generation-job-registry.js';
 import type { ChatCompletionClient, ChatCompletionEndpoint } from './chat-completion-client.js';
 import { ProviderGenerationError } from './generation-errors.js';
 import {
@@ -77,7 +77,7 @@ function createInMemoryPorts(chatCompletionClient: ChatCompletionClient): InMemo
       chatCompletionClient,
       chats,
       clock,
-      generationJobs: new InMemoryGenerationJobRegistry({ clock }),
+      generationJobs: createGenerationJobRegistry({ clock }),
       logger: createCapturingLogger().logger,
       prompting: createPromptingModule({
         characters: { findCharacter: () => Promise.resolve(null) },

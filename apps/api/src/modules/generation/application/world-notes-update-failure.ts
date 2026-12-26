@@ -9,11 +9,11 @@ export function worldNotesUpdateFailureMessage(error: unknown): string | null {
     return describeInvalidPromptTemplate(error);
   }
 
-  if (
-    error instanceof ProviderGenerationError ||
-    error instanceof PromptExceedsContextError ||
-    error instanceof GenerationProviderUnavailableError
-  ) {
+  if (error instanceof ProviderGenerationError) {
+    return error.explanation.trim() === '' ? null : error.explanation;
+  }
+
+  if (error instanceof PromptExceedsContextError || error instanceof GenerationProviderUnavailableError) {
     return error.message.trim() === '' ? null : error.message;
   }
 

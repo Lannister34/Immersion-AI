@@ -105,7 +105,7 @@ describe('ProviderChatCompletionClient', () => {
 
     expect(failure).toBeInstanceOf(ProviderGenerationError);
     expect(failure).toMatchObject({
-      message: expect.stringContaining(`HTTP 307 на ${servers.collectorOrigin}${path}`),
+      explanation: expect.stringContaining(`HTTP 307 на ${servers.collectorOrigin}${path}`),
     });
     const keyHeaders = servers.redirected.map(
       (request) => request.headers['x-api-key'] ?? request.headers.authorization,
@@ -145,5 +145,42 @@ describe('ProviderChatCompletionClient', () => {
       new ProviderGenerationError('Провайдер недоступен (ECONNREFUSED): http://127.0.0.1:5001.', { cause: refused }),
     );
     expect(failure).toHaveProperty('cause', refused);
+  });
+
+  it.each<[ProviderApiKind, string]>([
+    ['anthropic', 'http://127.0.0.1:5001/v1/messages'],
+    ['openai-cloud', 'http://127.0.0.1:5001/v1/chat/completions'],
+    ['openai-compatible', 'http://127.0.0.1:5001/v1/chat/completions'],
+  ])('reports a whole %s reply cut off in the middle as a provider failure', async (apiKind, url) => {
+    const http = createHttpStub();
+    http.on(
+      'POST',
+      url,
+      () =>
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              controller.error(new TypeError('terminated'));
+            },
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('{"choices":[{"mess'));
+            },
+          }),
+          { headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    const client = new ProviderChatCompletionClient({
+      httpFetch: http.fetch,
+      logger: createCapturingLogger().logger,
+    });
+
+    const failure = await client
+      .completeChat(
+        requestFor({ apiKey: null, apiKind, baseUrl: 'http://127.0.0.1:5001/v1', contextSize: null, model: 'model' }),
+      )
+      .catch((error: unknown) => error);
+
+    expect(failure).toEqual(new ProviderGenerationError('Provider returned an invalid response (TypeError).'));
+    expect(failure).toMatchObject({ explanation: 'Provider returned an invalid response: terminated' });
   });
 });

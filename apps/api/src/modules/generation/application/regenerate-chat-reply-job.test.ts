@@ -1,7 +1,9 @@
 import { CreateChatResponseSchema } from '@immersion/contracts/chats';
 import type { GenerationJobDto } from '@immersion/contracts/generation';
 import { describe, expect, it, vi } from 'vitest';
-
+import { apiProblems } from '../../../composition/api-problems.js';
+import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
+import { createGenerationJobRegistry } from '../../../test-support/create-generation-job-registry.js';
 import { createDeferred } from '../../../test-support/deferred.js';
 import { waitForSettledGenerationJob } from '../../../test-support/generation-jobs.js';
 import { createManualClock } from '../../../test-support/manual-clock.js';
@@ -17,7 +19,11 @@ class ClaimRacingGenerationJobRegistry extends InMemoryGenerationJobRegistry {
   writeOnClaimDone: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly writeOnClaim: () => Promise<unknown>) {
-    super({ clock: createManualClock() });
+    super({
+      clock: createManualClock(),
+      describeFailure: (error) => apiProblems.map(error),
+      logger: createCapturingLogger().logger,
+    });
   }
 
   override createChatReplyJob(input: CreateChatReplyGenerationJobInput): GenerationJobDto {
@@ -96,7 +102,7 @@ describe('regenerateChatReplyJob', () => {
     const { chats, prompting, providers, settings } = api().modules;
     const replaceStarted = createDeferred();
     const releaseReplace = createDeferred();
-    const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
+    const registry = createGenerationJobRegistry();
     const created = await api().app.inject({
       method: 'POST',
       url: '/api/chats',
@@ -155,7 +161,7 @@ describe('regenerateChatReplyJob', () => {
   it('refuses to start, with no job and the transcript kept, when the chat changes between its two reads', async () => {
     const { chats, prompting, providers, settings } = api().modules;
     const completeChat = vi.fn<ChatCompletionClient['completeChat']>();
-    const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
+    const registry = createGenerationJobRegistry();
     const created = await api().app.inject({
       method: 'POST',
       url: '/api/chats',

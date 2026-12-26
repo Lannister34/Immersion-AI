@@ -7,8 +7,14 @@ export interface Problem {
   readonly loggedMessage?: string | undefined;
 }
 
+const SERVER_FAULT_STATUS = 500;
+
 export function problem(statusCode: number, code: string, message: string): Problem {
   return { statusCode, body: ApiProblemSchema.parse({ code, message }) };
+}
+
+export function isServerFault({ statusCode }: Problem): boolean {
+  return statusCode >= SERVER_FAULT_STATUS;
 }
 
 export function contractProblem<Body extends ApiProblem>(
