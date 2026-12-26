@@ -2,12 +2,10 @@ import { setImmediate } from 'node:timers/promises';
 
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 import { describe, expect, it, vi } from 'vitest';
-
+import { createGenerationJobRegistry } from '../../../test-support/create-generation-job-registry.js';
 import { createDeferred } from '../../../test-support/deferred.js';
 import { waitForSettledGenerationJob } from '../../../test-support/generation-jobs.js';
 import { InMemoryChatSessions } from '../../../test-support/in-memory-chat-sessions.js';
-import { createManualClock } from '../../../test-support/manual-clock.js';
-import { InMemoryGenerationJobRegistry } from '../infrastructure/in-memory-generation-job-registry.js';
 import { type ChatReplyJobSpec, launchChatReplyJob } from './chat-reply-job-launcher.js';
 import { ActiveGenerationJobExistsError } from './generation-job-registry.js';
 
@@ -20,7 +18,7 @@ function sessionOf(chatId: string): ChatSessionDto {
 
 describe('launchChatReplyJob', () => {
   it('reserves the job, then prepares, and completes from the prepared session', async () => {
-    const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
+    const registry = createGenerationJobRegistry();
     const prepared = sessionOf(CHAT_ID);
     const completeGate = createDeferred();
     const completedFrom: ChatSessionDto[] = [];
@@ -50,7 +48,7 @@ describe('launchChatReplyJob', () => {
   });
 
   it('a failed prepare fails the reserved job and is rethrown, and the chat can start again', async () => {
-    const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
+    const registry = createGenerationJobRegistry();
     const failure = new Error('Диск переполнен.');
     const complete = vi.fn<ChatReplyJobSpec['complete']>(async (session) => session);
 
@@ -59,7 +57,10 @@ describe('launchChatReplyJob', () => {
     ).rejects.toBe(failure);
 
     expect(registry.list({ chatId: CHAT_ID })).toEqual([
-      expect.objectContaining({ error: { code: 'generation_failed', message: 'Диск переполнен.' }, status: 'failed' }),
+      expect.objectContaining({
+        error: { code: 'generation_failed', message: 'Генерация не удалась — подробности в логе API.' },
+        status: 'failed',
+      }),
     ]);
     expect(complete).not.toHaveBeenCalled();
 
@@ -73,7 +74,7 @@ describe('launchChatReplyJob', () => {
   });
 
   it('a launch while the chat has an active job is refused before it prepares anything', async () => {
-    const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
+    const registry = createGenerationJobRegistry();
     const firstWrite = createDeferred<ChatSessionDto>();
     const prepareSecond = vi.fn<ChatReplyJobSpec['prepare']>(async () => sessionOf(CHAT_ID));
     const complete: ChatReplyJobSpec['complete'] = async (session) => session;
@@ -91,7 +92,7 @@ describe('launchChatReplyJob', () => {
   });
 
   it('a cancel during the first write lets the write finish and never asks for a reply', async () => {
-    const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
+    const registry = createGenerationJobRegistry();
     const firstWrite = createDeferred<ChatSessionDto>();
     const complete = vi.fn<ChatReplyJobSpec['complete']>(async (session) => session);
     const prepared = sessionOf(CHAT_ID);

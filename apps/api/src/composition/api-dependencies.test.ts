@@ -12,7 +12,7 @@ import {
   createFileCharacterCardStore,
 } from '../modules/characters/index.js';
 import { FileChatRepository } from '../modules/chats/index.js';
-import { InMemoryGenerationJobRegistry, type TargetedTokenCounter } from '../modules/generation/index.js';
+import type { TargetedTokenCounter } from '../modules/generation/index.js';
 import { type ChatIndex, InMemoryChatIndex } from '../modules/indexing/index.js';
 import { createFileLorebookStore } from '../modules/lorebooks/index.js';
 import { heuristicTokenCounter } from '../modules/prompting/index.js';
@@ -32,6 +32,7 @@ import { createSerialQueue } from '../platform/concurrency/serial-queue.js';
 import { globalHttpFetch } from '../platform/outbound-http/global-http-fetch.js';
 import type { HttpFetch } from '../platform/outbound-http/http-fetch.js';
 import { createCapturingLogger } from '../test-support/capturing-logger.js';
+import { createGenerationJobRegistry } from '../test-support/create-generation-job-registry.js';
 import { createDeferred } from '../test-support/deferred.js';
 import { FakeChatCompletionClient } from '../test-support/fake-chat-completion-client.js';
 import { FakeLlamaServerHost } from '../test-support/fake-llama-server-host.js';
@@ -95,7 +96,7 @@ describe('createApiDependencies', () => {
       getCharacterChatStats: () => Promise.resolve(new Map()),
       listChatSummaries: () => Promise.resolve([]),
     };
-    const generationJobs = new InMemoryGenerationJobRegistry({ clock });
+    const generationJobs = createGenerationJobRegistry({ clock });
     const visionProbe: VisionProbe = { getVisionSupport: () => Promise.resolve('supported') };
     const tokenCounter: TargetedTokenCounter = { countTokens: (texts) => heuristicTokenCounter.countTokens(texts) };
     const charactersDirectory = path.join(projectRoot, 'персонажи');

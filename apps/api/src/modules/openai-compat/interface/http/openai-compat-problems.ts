@@ -52,8 +52,8 @@ export function createOpenAiCompatProblems({
     problemFor(GenerationProviderUnavailableError, (error) =>
       problem(503, 'provider_unavailable', messageOf(error, 'The provider is unavailable.')),
     ),
-    problemFor(ProviderGenerationError, (error) =>
-      problem(502, 'provider_failed', messageOf(error, 'The provider failed to generate a reply.')),
+    problemFor(ProviderGenerationError, ({ explanation }) =>
+      problem(502, 'provider_failed', explanation === '' ? 'The provider failed to generate a reply.' : explanation),
     ),
   );
 }

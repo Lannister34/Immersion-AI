@@ -3,6 +3,7 @@ import type { ProviderApiKind } from '@immersion/contracts/providers';
 import { describe, expect, it } from 'vitest';
 
 import { globalHttpFetch } from '../../../platform/outbound-http/global-http-fetch.js';
+import { createCapturingLogger, type LogLine } from '../../../test-support/capturing-logger.js';
 import { createHttpStub, type HttpStub } from '../../../test-support/http-stub.js';
 import { createManualClock, type ManualClock } from '../../../test-support/manual-clock.js';
 import { startRedirectingServers } from '../../../test-support/redirecting-servers.js';
@@ -13,17 +14,19 @@ interface ProbeHarness {
   readonly probe: ProviderVisionProbe;
   readonly http: HttpStub;
   readonly clock: ManualClock;
+  readonly lines: readonly LogLine[];
 }
 
 function buildProbe(responses: Record<string, unknown>): ProbeHarness {
   const http = createHttpStub();
   const clock = createManualClock({ stepMs: 0 });
+  const { lines, logger } = createCapturingLogger();
 
   for (const [url, payload] of Object.entries(responses)) {
     http.on('GET', url, () => Response.json(payload));
   }
 
-  return { probe: new ProviderVisionProbe({ clock, httpFetch: http.fetch }), http, clock };
+  return { probe: new ProviderVisionProbe({ clock, httpFetch: http.fetch, logger }), http, clock, lines };
 }
 
 function requestedUrls(http: HttpStub): string[] {
@@ -36,6 +39,12 @@ const TARGET: VisionProbeTarget = {
   baseUrl: 'http://127.0.0.1:5001',
   model: 'Qwen3-VL',
 };
+
+const PROBED_PATHS = ['/props', '/api/v1/models', '/api/v0/models'];
+
+function networkFailure(code: string): TypeError {
+  return new TypeError('fetch failed', { cause: Object.assign(new Error('Нет связи.'), { code }) });
+}
 
 function buildProtectedProbe(acceptedKey: string): ProbeHarness {
   const harness = buildProbe({});
@@ -245,7 +254,8 @@ describe('ProviderVisionProbe', () => {
 
   it('refuses a redirect from the server, so its key never reaches the redirect target', async () => {
     const servers = await startRedirectingServers();
-    const probe = new ProviderVisionProbe({ clock: createManualClock(), httpFetch: globalHttpFetch });
+    const { lines, logger } = createCapturingLogger();
+    const probe = new ProviderVisionProbe({ clock: createManualClock(), httpFetch: globalHttpFetch, logger });
 
     const support = await probe.getVisionSupport({
       apiKey: 'sk-canary-vision',
@@ -261,14 +271,83 @@ describe('ProviderVisionProbe', () => {
       'Bearer sk-canary-vision',
     ]);
     expect(servers.collected).toEqual([]);
+    expect(JSON.stringify(lines)).not.toContain('sk-canary');
   });
 
-  it('answers unknown when the request fails with an error that quotes the key', async () => {
+  it('answers unknown when the request fails with an error that quotes the key and the address, and logs neither', async () => {
+    const { lines, logger } = createCapturingLogger();
     const probe = new ProviderVisionProbe({
       clock: createManualClock(),
-      httpFetch: () => Promise.reject(new TypeError('Headers.append: "Bearer sk-canary" is invalid')),
+      httpFetch: (url) => Promise.reject(new TypeError(`"Bearer sk-canary" is invalid for ${url}`)),
+      logger,
     });
 
-    await expect(probe.getVisionSupport({ ...TARGET, apiKey: 'sk-canary' })).resolves.toBe('unknown');
+    await expect(
+      probe.getVisionSupport({
+        ...TARGET,
+        apiKey: 'sk-canary',
+        baseUrl: 'http://writer:hunter2@127.0.0.1:5001/secret-path?key=hunter3',
+      }),
+    ).resolves.toBe('unknown');
+    expect(lines).toEqual([
+      expect.objectContaining({
+        failures: PROBED_PATHS.map((path) => ({ path, reason: 'TypeError' })),
+        level: 'warn',
+        origin: 'http://127.0.0.1:5001',
+      }),
+    ]);
+    expect(JSON.stringify(lines)).not.toMatch(/sk-canary|hunter2|hunter3|secret-path/u);
+  });
+
+  it('warns once while a server stays unreachable, however often readiness is polled', async () => {
+    const { clock, http, lines, probe } = buildProbe({});
+    http.on('GET', /^http:\/\/127\.0\.0\.1:5001\//u, () => Promise.reject(networkFailure('ECONNREFUSED')));
+
+    for (let poll = 0; poll < 3; poll += 1) {
+      await probe.getVisionSupport(TARGET);
+      clock.advance(30_000);
+    }
+
+    expect(http.requests).toHaveLength(9);
+    expect(lines.map(({ failures }) => failures)).toEqual([
+      PROBED_PATHS.map((path) => ({ path, reason: 'ECONNREFUSED' })),
+    ]);
+  });
+
+  it('warns again after the failure changed, the server changed, or it answered in between', async () => {
+    let answer: () => Promise<Response> = () => Promise.reject(networkFailure('ECONNREFUSED'));
+    const { clock, http, lines, probe } = buildProbe({});
+    http.on('GET', /^http:/u, () => answer());
+    const poll = async (target: VisionProbeTarget = TARGET) => {
+      const linesBefore = lines.length;
+      await probe.getVisionSupport(target);
+      clock.advance(60_000);
+
+      return lines.length - linesBefore;
+    };
+
+    expect(await poll()).toBe(1);
+    answer = () => Promise.reject(networkFailure('ENOTFOUND'));
+    expect(await poll()).toBe(1);
+    expect(await poll({ ...TARGET, baseUrl: 'http://127.0.0.1:5002' })).toBe(1);
+    answer = () => Promise.resolve(Response.json({ modalities: { vision: true } }));
+    expect(await poll()).toBe(0);
+    answer = () => Promise.reject(networkFailure('ENOTFOUND'));
+    expect(await poll()).toBe(1);
+    expect(await poll()).toBe(0);
+  });
+
+  it('logs nothing for a server that only lacks the probed addresses, or that a later address explains', async () => {
+    const bare = buildProbe({});
+    bare.http.on('GET', /^http:/u, () => new Response(null, { status: 404 }));
+    const lmStudio = buildProbe({
+      'http://127.0.0.1:5001/api/v1/models': { models: [{ capabilities: { vision: true }, key: 'Qwen3-VL' }] },
+    });
+
+    await expect(bare.probe.getVisionSupport(TARGET)).resolves.toBe('unknown');
+    await expect(lmStudio.probe.getVisionSupport(TARGET)).resolves.toBe('supported');
+
+    expect(bare.lines).toEqual([]);
+    expect(lmStudio.lines).toEqual([]);
   });
 });

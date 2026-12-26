@@ -122,7 +122,7 @@ describe('chat reply preview route', () => {
     ]);
     expect(preview.diagnostics).toMatchObject({ tokenCountMethod: 'approximate', transcriptMessageCount: 3 });
     expect(preview.diagnostics.tokenEstimate.transcriptAfterTrim).toBeGreaterThan(1024);
-    expect(logs.lines.filter((line) => line.level === 'warn')).toEqual([]);
+    expect(logs.lines.filter((line) => 'attachmentId' in line)).toEqual([]);
   });
 
   it('a chat whose card was deleted keeps playing the stored character name', async () => {

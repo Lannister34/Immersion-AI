@@ -7,7 +7,7 @@ import type {
 } from 'fastify';
 
 import { handledAsClientDisconnect } from './client-disconnect-signal.js';
-import { type Problem, problem } from './problem.js';
+import { isServerFault, type Problem, problem } from './problem.js';
 import type { ProblemTable } from './problem-table.js';
 
 export type ProblemRenderer = (problem: Problem) => unknown;
@@ -25,8 +25,7 @@ type ProblemHandlerHost<Logger extends FastifyBaseLogger> = FastifyInstance<
   Logger
 >;
 
-const SERVER_FAULT_STATUS = 500;
-const UNEXPECTED_PROBLEM = problem(SERVER_FAULT_STATUS, 'internal_error', 'Unexpected error.');
+const UNEXPECTED_PROBLEM = problem(500, 'internal_error', 'Unexpected error.');
 const ROUTE_NOT_FOUND_PROBLEM = problem(404, 'route_not_found', 'Такого адреса в API нет.');
 
 function problemBody(answer: Problem): unknown {
@@ -49,7 +48,7 @@ export function installProblemHandler<Logger extends FastifyBaseLogger>(
 
     if (mapped === null) {
       request.log.error({ err: error }, 'Request failed with an unexpected error');
-    } else if (mapped.statusCode >= SERVER_FAULT_STATUS) {
+    } else if (isServerFault(mapped)) {
       request.log.error({ code: mapped.body.code, err: error, statusCode: mapped.statusCode }, 'Request failed');
     } else {
       request.log.info(

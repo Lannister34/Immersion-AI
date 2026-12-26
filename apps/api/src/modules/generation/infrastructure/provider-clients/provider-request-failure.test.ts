@@ -12,15 +12,15 @@ function failureWithCauseCode(code: string): TypeError {
 
 const PROVIDER_URL = 'http://127.0.0.1:5001/v1';
 
-function messageFor(error: unknown, providerUrl = PROVIDER_URL): string {
-  return providerRequestFailure(error, providerUrl).message;
+function explanationFor(error: unknown, providerUrl = PROVIDER_URL): string {
+  return providerRequestFailure(error, providerUrl).explanation;
 }
 
 describe('providerRequestFailure', () => {
   it('names a request that ran out of time', () => {
     const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
 
-    expect(messageFor(timeout)).toBe(TIMEOUT_MESSAGE);
+    expect(explanationFor(timeout)).toBe(TIMEOUT_MESSAGE);
   });
 
   it.each([
@@ -47,12 +47,22 @@ describe('providerRequestFailure', () => {
   ])('names only the origin for a failure %s, never its text', (_name, error) => {
     const failure = providerRequestFailure(error, PROVIDER_URL);
 
-    expect(failure.message).toBe('Провайдер недоступен: http://127.0.0.1:5001.');
-    expect(failure.cause).toBe(error);
+    expect(failure.explanation).toBe('Провайдер недоступен: http://127.0.0.1:5001.');
+    expect(failure.cause).toBeUndefined();
+  });
+
+  it('names only the class of a failure without a code in its message, which gets logged', () => {
+    const failure = providerRequestFailure(
+      new TypeError('Headers.append: "Bearer sk-canary" is an invalid header value.'),
+      PROVIDER_URL,
+    );
+
+    expect(failure.message).toBe('Провайдер недоступен (TypeError): http://127.0.0.1:5001.');
+    expect(failure.stack).not.toContain('sk-canary');
   });
 
   it('leaves the path and the query of the stored address out of the message', () => {
-    const message = messageFor(
+    const message = explanationFor(
       failureWithCauseCode('ECONNREFUSED'),
       ' https://provider.test:8443/secret-path/v1?key=hunter2#token ',
     );
@@ -73,15 +83,21 @@ describe('providerRequestFailure', () => {
     expect(failure.cause).toBeUndefined();
   });
 
-  it('keeps the explanation the app wrote itself for a refused redirect', () => {
-    const redirect = new RedirectRefusedError(307, 'https://elsewhere.test/v1');
+  it('explains a refused redirect with its address, and keeps that address out of the message, which gets logged', () => {
+    const redirect = new RedirectRefusedError(307, 'https://elsewhere.test/v1?token=hunter2');
+    const failure = providerRequestFailure(redirect, PROVIDER_URL);
 
-    expect(messageFor(redirect)).toBe(redirect.message);
+    expect(failure.explanation).toBe(redirect.message);
+    expect(failure.message).toBe('Провайдер ответил перенаправлением (HTTP 307).');
+    expect(failure.cause).toBeUndefined();
   });
 
   it('fits the ComfyUI nodes, which show the first 300 bytes of the /v1 error body', () => {
     const envelopePrefix = '{"error":{"code":"provider_failed","message":"';
-    const refused = messageFor(failureWithCauseCode('ECONNREFUSED'), 'https://api.long-provider-name.example.com/v1');
+    const refused = explanationFor(
+      failureWithCauseCode('ECONNREFUSED'),
+      'https://api.long-provider-name.example.com/v1',
+    );
 
     expect(Buffer.byteLength(envelopePrefix + refused)).toBeLessThanOrEqual(300);
   });
@@ -96,7 +112,7 @@ describe('a dropped connection of the fetch Node gives the API, over a real sock
     const failure = await fetch(`${origin}/v1/messages`).catch((error: unknown) => error);
 
     expect(failure).toMatchObject({ message: 'fetch failed' });
-    expect(messageFor(failure, `${origin}/v1`)).toMatch(
+    expect(explanationFor(failure, `${origin}/v1`)).toMatch(
       /^Провайдер недоступен \([A-Z_]+\): http:\/\/127\.0\.0\.1:\d+\.$/u,
     );
   });

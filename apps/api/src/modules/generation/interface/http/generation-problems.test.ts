@@ -1,6 +1,7 @@
 import type { GenerationJobDto } from '@immersion/contracts/generation';
 import { describe, expect, it } from 'vitest';
 import {
+  ChatChangedDuringGenerationError,
   ChatNotEmptyError,
   ChatTranscriptEmptyError,
   GenerationJobNotFoundError,
@@ -78,6 +79,43 @@ describe('generationProblems', () => {
     expect(generationProblems.map(new ProviderGenerationError('Provider returned malformed JSON output.'))).toEqual({
       statusCode: 502,
       body: { code: 'provider_generation_failed', message: 'Provider returned malformed JSON output.' },
+    });
+  });
+
+  it('answers what a provider explained, not the wording kept for the log', () => {
+    const error = new ProviderGenerationError('Provider returned HTTP 400', {
+      explanation: 'Provider returned HTTP 400: нет такой модели',
+    });
+
+    expect(generationProblems.map(error)?.body).toEqual({
+      code: 'provider_generation_failed',
+      message: 'Provider returned HTTP 400: нет такой модели',
+    });
+  });
+
+  it.each([
+    '',
+    ' \n',
+  ])('answers a provider failure that explains nothing (%j) with a fixed Russian text', (explanation) => {
+    const error = new ProviderGenerationError('Provider stream reported an error.', { explanation });
+
+    expect(generationProblems.map(error)?.body).toEqual({
+      code: 'provider_generation_failed',
+      message: 'Провайдер сообщил об ошибке без описания.',
+    });
+  });
+
+  it('answers a reply the changed chat could not take with 409 and says which text was lost', () => {
+    expect(generationProblems.map(new ChatChangedDuringGenerationError(CHAT_ID, 'reply'))).toEqual({
+      statusCode: 409,
+      body: {
+        code: 'chat_changed_during_generation',
+        message: 'Чат изменился во время генерации — ответ не был сохранён.',
+      },
+    });
+    expect(generationProblems.map(new ChatChangedDuringGenerationError(CHAT_ID, 'continuation'))?.body).toEqual({
+      code: 'chat_changed_during_generation',
+      message: 'Чат изменился во время генерации — продолжение не было сохранено.',
     });
   });
 

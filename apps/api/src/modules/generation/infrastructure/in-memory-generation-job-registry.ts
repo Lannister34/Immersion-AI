@@ -6,10 +6,11 @@ import type {
   GenerationJobId,
   GenerationJobStatus,
 } from '@immersion/contracts/generation';
-import { ApiProblemSchema } from '@immersion/contracts/problems';
+
+import { isAbortError } from '../../../platform/abort-error.js';
 import type { Clock } from '../../../platform/clock/clock.js';
-import { platformProblems } from '../../../platform/http/platform-problems.js';
-import { ChatReplyGenerationFailedError, ProviderGenerationError } from '../application/generation-errors.js';
+import { isServerFault, type Problem, problem } from '../../../platform/http/problem.js';
+import type { LogPort } from '../../../platform/logging/log-port.js';
 import {
   ActiveGenerationJobExistsError,
   type ChatReplyGenerationJobRunnerInput,
@@ -26,17 +27,16 @@ interface StoredGenerationJob {
 
 export interface InMemoryGenerationJobRegistryOptions {
   readonly clock: Clock;
+  readonly describeFailure: (error: unknown) => Problem | null;
   readonly finishedJobTtlMs?: number;
+  readonly logger: Pick<LogPort, 'error' | 'warn'>;
 }
 
 const DEFAULT_FINISHED_JOB_TTL_MS = 5 * 60 * 1000;
+const UNEXPECTED_FAILURE = problem(500, 'generation_failed', 'Генерация не удалась — подробности в логе API.');
 
 function isActiveStatus(status: GenerationJobStatus) {
   return status === 'queued' || status === 'running';
-}
-
-function isAbortError(error: unknown) {
-  return typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError';
 }
 
 function cloneJob(job: GenerationJobDto): GenerationJobDto {
@@ -46,50 +46,20 @@ function cloneJob(job: GenerationJobDto): GenerationJobDto {
   };
 }
 
-function toProblem(error: unknown) {
-  if (error instanceof ChatReplyGenerationFailedError) {
-    return ApiProblemSchema.parse({
-      code: error.code,
-      message: error.message,
-    });
-  }
-
-  if (error instanceof ProviderGenerationError) {
-    return ApiProblemSchema.parse({
-      code: 'provider_generation_failed',
-      message: error.message,
-    });
-  }
-
-  const platformProblem = platformProblems.map(error);
-
-  if (platformProblem !== null) {
-    return platformProblem.body;
-  }
-
-  if (error instanceof Error) {
-    return ApiProblemSchema.parse({
-      code: 'generation_failed',
-      message: error.message,
-    });
-  }
-
-  return ApiProblemSchema.parse({
-    code: 'generation_failed',
-    message: 'Generation failed.',
-  });
-}
-
 export class InMemoryGenerationJobRegistry implements GenerationJobRegistry {
   private readonly jobs = new Map<GenerationJobId, StoredGenerationJob>();
   private readonly subscribers = new Map<GenerationJobId, Set<GenerationJobEventSubscriber>>();
   private readonly evictionTimers = new Map<GenerationJobId, ReturnType<typeof setTimeout>>();
   private readonly clock: Clock;
+  private readonly describeFailure: InMemoryGenerationJobRegistryOptions['describeFailure'];
   private readonly finishedJobTtlMs: number;
+  private readonly logger: InMemoryGenerationJobRegistryOptions['logger'];
 
   constructor(options: InMemoryGenerationJobRegistryOptions) {
     this.clock = options.clock;
+    this.describeFailure = options.describeFailure;
     this.finishedJobTtlMs = options.finishedJobTtlMs ?? DEFAULT_FINISHED_JOB_TTL_MS;
+    this.logger = options.logger;
   }
 
   cancel(jobId: GenerationJobId): GenerationJobDto | null {
@@ -182,11 +152,7 @@ export class InMemoryGenerationJobRegistry implements GenerationJobRegistry {
       return cloneJob(storedJob.dto);
     }
 
-    const failedJob = this.updateJob(jobId, {
-      completedAt: this.timestamp(),
-      error: toProblem(error),
-      status: 'failed',
-    });
+    const failedJob = this.failWith(storedJob.dto, this.problemOf(storedJob.dto, error));
 
     this.emit({
       job: failedJob,
@@ -216,13 +182,7 @@ export class InMemoryGenerationJobRegistry implements GenerationJobRegistry {
     subscribers.add(subscriber);
     this.subscribers.set(jobId, subscribers);
 
-    return () => {
-      subscribers.delete(subscriber);
-
-      if (subscribers.size === 0) {
-        this.subscribers.delete(jobId);
-      }
-    };
+    return () => this.unsubscribe(jobId, subscriber);
   }
 
   runChatReplyJob(
@@ -230,8 +190,48 @@ export class InMemoryGenerationJobRegistry implements GenerationJobRegistry {
     runner: (input: ChatReplyGenerationJobRunnerInput) => Promise<ChatSessionDto>,
   ): void {
     queueMicrotask(() => {
-      void this.executeChatReplyJob(jobId, runner);
+      this.executeChatReplyJob(jobId, runner).catch((error: unknown) => this.settleFailedRun(jobId, error));
     });
+  }
+
+  private unsubscribe(jobId: GenerationJobId, subscriber: GenerationJobEventSubscriber) {
+    const subscribers = this.subscribers.get(jobId);
+
+    subscribers?.delete(subscriber);
+
+    if (subscribers?.size === 0) {
+      this.subscribers.delete(jobId);
+    }
+  }
+
+  private problemOf(job: GenerationJobDto, error: unknown): Problem {
+    try {
+      return this.describeFailure(error) ?? UNEXPECTED_FAILURE;
+    } catch (describingError) {
+      this.log(
+        'error',
+        { chatId: job.chatId, err: describingError, jobId: job.id },
+        'Could not describe a failed generation job',
+      );
+
+      return UNEXPECTED_FAILURE;
+    }
+  }
+
+  private failWith(job: GenerationJobDto, { body: { code, message } }: Problem): GenerationJobDto {
+    return this.updateJob(job.id, {
+      completedAt: this.timestamp(),
+      error: { code, message },
+      status: 'failed',
+    });
+  }
+
+  private log(level: 'error' | 'warn', fields: object, message: string) {
+    try {
+      this.logger[level](fields, message);
+    } catch {
+      process.emitWarning(`The API log refused a line: ${message}`);
+    }
   }
 
   private timestamp(): string {
@@ -262,8 +262,17 @@ export class InMemoryGenerationJobRegistry implements GenerationJobRegistry {
       return;
     }
 
-    for (const subscriber of subscribers) {
-      subscriber(event);
+    for (const subscriber of [...subscribers]) {
+      try {
+        subscriber(event);
+      } catch (error) {
+        this.unsubscribe(event.job.id, subscriber);
+        this.log(
+          'warn',
+          { chatId: event.job.chatId, err: error, jobId: event.job.id },
+          'A generation job subscriber failed and gets no more events',
+        );
+      }
     }
   }
 
@@ -295,65 +304,72 @@ export class InMemoryGenerationJobRegistry implements GenerationJobRegistry {
       type: 'generation.job.updated',
     });
 
-    try {
-      const session = await runner({
-        commit: (persist) => {
-          if (storedJob.controller.signal.aborted) {
-            return Promise.reject(new DOMException('Generation was canceled.', 'AbortError'));
-          }
+    const session = await runner({
+      commit: (persist) => {
+        if (storedJob.controller.signal.aborted) {
+          return Promise.reject(new DOMException('Generation was canceled.', 'AbortError'));
+        }
 
-          storedJob.committing = true;
+        storedJob.committing = true;
 
-          return persist();
-        },
-        publishDelta: (delta, channel) => {
-          const job = this.jobs.get(jobId);
+        return persist();
+      },
+      publishDelta: (delta, channel) => {
+        const job = this.jobs.get(jobId);
 
-          if (delta.length > 0 && job && isActiveStatus(job.dto.status)) {
-            this.emit({ channel, delta, job: cloneJob(job.dto), type: 'chat.reply.delta' });
-          }
-        },
-        signal: storedJob.controller.signal,
-      });
-      const latestJob = this.jobs.get(jobId);
+        if (delta.length > 0 && job && isActiveStatus(job.dto.status)) {
+          this.emit({ channel, delta, job: cloneJob(job.dto), type: 'chat.reply.delta' });
+        }
+      },
+      signal: storedJob.controller.signal,
+    });
 
-      if (!latestJob || latestJob.controller.signal.aborted || latestJob.dto.status === 'canceled') {
-        return;
-      }
-
-      const completedJob = this.updateJob(jobId, {
-        completedAt: this.timestamp(),
-        error: null,
-        status: 'completed',
-      });
-
-      this.emit({
-        job: completedJob,
-        session,
-        type: 'chat.session.updated',
-      });
-      this.emit({
-        job: completedJob,
-        type: 'generation.job.updated',
-      });
-    } catch (error) {
-      const latestJob = this.jobs.get(jobId);
-
-      if (!latestJob || latestJob.dto.status === 'canceled') {
-        return;
-      }
-
-      const failedJob = this.updateJob(jobId, {
-        completedAt: this.timestamp(),
-        error: isAbortError(error) ? null : toProblem(error),
-        status: isAbortError(error) ? 'canceled' : 'failed',
-      });
-
-      this.emit({
-        job: failedJob,
-        type: 'generation.job.updated',
-      });
+    if (!isActiveStatus(storedJob.dto.status)) {
+      return;
     }
+
+    const completedJob = this.updateJob(jobId, {
+      completedAt: this.timestamp(),
+      error: null,
+      status: 'completed',
+    });
+
+    this.emit({
+      job: completedJob,
+      session,
+      type: 'chat.session.updated',
+    });
+    this.emit({
+      job: completedJob,
+      type: 'generation.job.updated',
+    });
+  }
+
+  private settleFailedRun(jobId: GenerationJobId, error: unknown) {
+    const storedJob = this.jobs.get(jobId);
+
+    if (!storedJob || !isActiveStatus(storedJob.dto.status)) {
+      return;
+    }
+
+    if (isAbortError(error)) {
+      this.emit({
+        job: this.updateJob(jobId, { completedAt: this.timestamp(), error: null, status: 'canceled' }),
+        type: 'generation.job.updated',
+      });
+
+      return;
+    }
+
+    const failure = this.problemOf(storedJob.dto, error);
+    const failedJob = this.failWith(storedJob.dto, failure);
+
+    this.log(
+      isServerFault(failure) ? 'error' : 'warn',
+      { chatId: failedJob.chatId, code: failure.body.code, err: error, jobId },
+      'Generation job failed',
+    );
+    this.emit({ job: failedJob, type: 'generation.job.updated' });
   }
 
   private updateJob(

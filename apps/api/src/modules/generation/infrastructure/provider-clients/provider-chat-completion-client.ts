@@ -1,3 +1,4 @@
+import { isAbortError } from '../../../../platform/abort-error.js';
 import { dispatcherWithoutTimeouts } from '../../../../platform/outbound-http/dispatcher-without-timeouts.js';
 import { fetchRefusingRedirects } from '../../../../platform/outbound-http/fetch-refusing-redirects.js';
 import type { HttpFetch } from '../../../../platform/outbound-http/http-fetch.js';
@@ -10,7 +11,7 @@ import type {
 import { ProviderGenerationError } from '../../application/generation-errors.js';
 import type { ChatDialect, ProviderRequestBody } from './chat-dialect.js';
 import { type ChatDialects, createChatDialects } from './chat-dialects.js';
-import { isAbortError, readProviderErrorText } from './http.js';
+import { readProviderErrorText } from './http.js';
 import type { ProviderClientDependencies } from './provider-client-dependencies.js';
 import { providerRequestFailure } from './provider-request-failure.js';
 import { readProviderReply } from './reply-reader.js';
@@ -35,9 +36,11 @@ export class ProviderChatCompletionClient implements ChatCompletionClient {
       const response = await this.send(request.endpoint, dialect, body, limits);
 
       if (!response.ok) {
-        throw new ProviderGenerationError(
-          `Provider returned HTTP ${response.status}${await readProviderErrorText(response)}`,
-        );
+        const refusal = `Provider returned HTTP ${response.status}`;
+
+        throw new ProviderGenerationError(refusal, {
+          explanation: `${refusal}${await readProviderErrorText(response)}`,
+        });
       }
 
       return await readProviderReply(response, request, dialect, limits);

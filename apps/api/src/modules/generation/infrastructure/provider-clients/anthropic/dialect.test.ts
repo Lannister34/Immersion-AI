@@ -395,7 +395,7 @@ describe('Anthropic dialect', () => {
         ...BASE_REQUEST,
         onDelta: () => undefined,
       }),
-    ).rejects.toThrow(/overloaded_error/u);
+    ).rejects.toMatchObject({ explanation: expect.stringMatching(/overloaded_error/u) });
   });
 
   it('a stream without message_stop is truncated', async () => {

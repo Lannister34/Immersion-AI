@@ -198,9 +198,5 @@ export async function getGenerationReadiness(
     return readiness;
   }
 
-  try {
-    return { ...readiness, visionSupport: await findVisionSupport(status, dependencies) };
-  } catch {
-    return readiness;
-  }
+  return { ...readiness, visionSupport: await findVisionSupport(status, dependencies) };
 }

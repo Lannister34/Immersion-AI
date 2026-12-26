@@ -8,6 +8,7 @@ import { ProviderGenerationError } from '../../../application/generation-errors.
 import { parseStreamFrame } from '../parse-stream-frame.js';
 import type { ProviderStreamSink } from '../reply-reader.js';
 import type { ServerSentEvent } from '../sse-event-reader.js';
+import { unreadableProviderReply } from '../unreadable-provider-reply.js';
 import {
   LlamaServerStreamErrorFieldSchema,
   type OpenAiChatCompletionReply,
@@ -49,11 +50,15 @@ function llamaServerErrorMessage(fieldValue: string): string {
   return message.trim() || STREAM_ERROR_FALLBACK_MESSAGE;
 }
 
+function providerStreamError(explanation: string): ProviderGenerationError {
+  return new ProviderGenerationError(STREAM_ERROR_FALLBACK_MESSAGE, { explanation });
+}
+
 export function readOpenAiStreamEvent(event: ServerSentEvent, sink: ProviderStreamSink): void {
   const llamaServerError = event.fields.get(LLAMA_SERVER_ERROR_FIELD);
 
   if (llamaServerError !== undefined) {
-    throw new ProviderGenerationError(llamaServerErrorMessage(llamaServerError));
+    throw providerStreamError(llamaServerErrorMessage(llamaServerError));
   }
 
   if (event.data === '') {
@@ -71,9 +76,7 @@ export function readOpenAiStreamEvent(event: ServerSentEvent, sink: ProviderStre
   if (streamError.success) {
     const { error } = streamError.data;
 
-    throw new ProviderGenerationError(
-      (typeof error === 'string' ? error : error.message) || STREAM_ERROR_FALLBACK_MESSAGE,
-    );
+    throw providerStreamError((typeof error === 'string' ? error : error.message) || STREAM_ERROR_FALLBACK_MESSAGE);
   }
 
   const parsed = OpenAiStreamChunkSchema.safeParse(chunk);
@@ -118,11 +121,7 @@ export async function readOpenAiJsonReply(response: Response): Promise<ChatCompl
   try {
     payload = OpenAiChatCompletionReplySchema.parse(JSON.parse(responseText));
   } catch (error) {
-    throw new ProviderGenerationError(
-      error instanceof Error
-        ? `Provider returned an invalid response: ${error.message}`
-        : 'Provider returned an invalid response.',
-    );
+    throw unreadableProviderReply('Provider returned an invalid response', error);
   }
 
   const choice = payload.choices[0];

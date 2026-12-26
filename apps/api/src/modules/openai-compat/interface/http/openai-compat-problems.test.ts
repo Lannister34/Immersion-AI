@@ -20,6 +20,17 @@ describe('createOpenAiCompatProblems', () => {
     });
   });
 
+  it('answers what the provider explained, not the wording kept for the log', () => {
+    const error = new ProviderGenerationError('Provider returned HTTP 400', {
+      explanation: 'Provider returned HTTP 400: нет такой модели',
+    });
+
+    expect(problems.map(error)?.body).toEqual({
+      code: 'provider_failed',
+      message: 'Provider returned HTTP 400: нет такой модели',
+    });
+  });
+
   it('answers a provider error with an empty message under a fallback text instead of failing to build the problem', () => {
     expect(problems.map(new ProviderGenerationError(''))).toEqual({
       body: { code: 'provider_failed', message: 'The provider failed to generate a reply.' },

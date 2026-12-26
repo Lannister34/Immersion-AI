@@ -1,5 +1,6 @@
 import { createReplySplitter, type ReplyChannel, type ReplyChunk } from '@immersion/domain/generation';
 
+import { isAbortError } from '../../../../platform/abort-error.js';
 import type {
   ChatCompletionFinishReason,
   ChatCompletionRequest,
@@ -11,9 +12,9 @@ import {
   ProviderReplyTruncatedError,
   ProviderStreamIncompleteError,
 } from '../../application/generation-errors.js';
-import { isAbortError } from './http.js';
 import type { ReplyTimeLimits } from './reply-time-limits.js';
 import { readSseEvents, type ServerSentEvent } from './sse-event-reader.js';
+import { unreadableProviderReply } from './unreadable-provider-reply.js';
 
 export interface ProviderStreamSink {
   reasoning(text: string): void;
@@ -106,9 +107,7 @@ async function readStreamedReply(
       throw error;
     }
 
-    throw new ProviderGenerationError(
-      error instanceof Error ? `Provider stream failed: ${error.message}` : 'Provider stream failed.',
-    );
+    throw unreadableProviderReply('Provider stream failed', error);
   }
 }
 

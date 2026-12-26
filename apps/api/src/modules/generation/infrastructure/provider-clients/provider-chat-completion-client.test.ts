@@ -105,7 +105,7 @@ describe('ProviderChatCompletionClient', () => {
 
     expect(failure).toBeInstanceOf(ProviderGenerationError);
     expect(failure).toMatchObject({
-      message: expect.stringContaining(`HTTP 307 на ${servers.collectorOrigin}${path}`),
+      explanation: expect.stringContaining(`HTTP 307 на ${servers.collectorOrigin}${path}`),
     });
     const keyHeaders = servers.redirected.map(
       (request) => request.headers['x-api-key'] ?? request.headers.authorization,

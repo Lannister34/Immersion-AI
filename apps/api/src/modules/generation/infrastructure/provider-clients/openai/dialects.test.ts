@@ -356,9 +356,9 @@ describe('OpenAI dialects: replies', () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => new Response('x'.repeat(2000), { status: 500 }));
 
-    await expect(createClient(http).completeChat(BASE_REQUEST)).rejects.toThrow(
-      /^Provider returned HTTP 500: x{500}$/u,
-    );
+    await expect(createClient(http).completeChat(BASE_REQUEST)).rejects.toMatchObject({
+      explanation: expect.stringMatching(/^Provider returned HTTP 500: x{500}$/u),
+    });
   });
 });
 
@@ -443,7 +443,9 @@ describe('OpenAI dialects: streaming', () => {
     });
 
     await expect(completion).rejects.toBeInstanceOf(ProviderGenerationError);
-    await expect(completion).rejects.toThrow(/CUDA error: out of memory/u);
+    await expect(completion).rejects.toMatchObject({
+      explanation: expect.stringMatching(/CUDA error: out of memory/u),
+    });
     expect(deltas).toEqual(['Half a rep']);
   });
 
@@ -463,9 +465,9 @@ describe('OpenAI dialects: streaming', () => {
       ),
     );
 
-    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toThrow(
-      /out of memory/u,
-    );
+    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toMatchObject({
+      explanation: expect.stringMatching(/out of memory/u),
+    });
     expect(canceled).toBe(true);
   });
 
@@ -484,9 +486,9 @@ describe('OpenAI dialects: streaming', () => {
       ),
     );
 
-    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toThrow(
-      /out of memory/u,
-    );
+    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toMatchObject({
+      explanation: expect.stringMatching(/out of memory/u),
+    });
   });
 
   it('reads the token-limit finish reason from the final stream chunk', async () => {
@@ -508,9 +510,9 @@ describe('OpenAI dialects: streaming', () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => eventStream([JSON.stringify({ error: 'upstream closed the connection' })]));
 
-    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toThrow(
-      /upstream closed the connection/u,
-    );
+    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toMatchObject({
+      explanation: expect.stringMatching(/upstream closed the connection/u),
+    });
   });
 
   it('fails on the error line llama-server writes when generation breaks mid-stream', async () => {
@@ -528,16 +530,18 @@ describe('OpenAI dialects: streaming', () => {
     });
 
     await expect(completion).rejects.toBeInstanceOf(ProviderGenerationError);
-    await expect(completion).rejects.toThrow(/^Context size has been exceeded\.$/u);
+    await expect(completion).rejects.toMatchObject({
+      explanation: expect.stringMatching(/^Context size has been exceeded\.$/u),
+    });
   });
 
   it('reports the raw text of a llama-server error line that is not JSON', async () => {
     const http = createHttpStub();
     http.on('POST', COMPLETIONS_URL, () => eventStreamResponse('error: slot unavailable\n\n'));
 
-    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toThrow(
-      /^slot unavailable$/u,
-    );
+    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toMatchObject({
+      explanation: expect.stringMatching(/^slot unavailable$/u),
+    });
   });
 
   it('treats a stream with neither [DONE] nor finish_reason as truncated', async () => {
@@ -605,9 +609,9 @@ describe('OpenAI dialects: streaming', () => {
       ]),
     );
 
-    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toThrow(
-      /^stream aborted after stop$/u,
-    );
+    await expect(createClient(http).completeChat({ ...BASE_REQUEST, onDelta: () => undefined })).rejects.toMatchObject({
+      explanation: expect.stringMatching(/^stream aborted after stop$/u),
+    });
   });
 
   it('reads the usage of a chunk with no choices after finish_reason', async () => {

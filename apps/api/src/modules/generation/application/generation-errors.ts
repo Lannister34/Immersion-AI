@@ -1,9 +1,21 @@
-import type { ApiProblem } from '@immersion/contracts/problems';
+export interface ProviderGenerationErrorOptions extends ErrorOptions {
+  readonly explanation?: string;
+}
 
 export class ProviderGenerationError extends Error {
-  constructor(message = 'Provider failed to generate a reply.', options?: ErrorOptions) {
+  readonly #explanation: string;
+
+  constructor(
+    message = 'Provider failed to generate a reply.',
+    { explanation = message, ...options }: ProviderGenerationErrorOptions = {},
+  ) {
     super(message, options);
     this.name = 'ProviderGenerationError';
+    this.#explanation = explanation;
+  }
+
+  get explanation(): string {
+    return this.#explanation;
   }
 }
 
@@ -111,12 +123,19 @@ export class GenerationJobNotFoundError extends Error {
   }
 }
 
-export class ChatReplyGenerationFailedError extends Error {
+export type UnsavedGeneration = 'continuation' | 'reply';
+
+const NOT_SAVED_MESSAGES: Record<UnsavedGeneration, string> = {
+  continuation: 'Чат изменился во время генерации — продолжение не было сохранено.',
+  reply: 'Чат изменился во время генерации — ответ не был сохранён.',
+};
+
+export class ChatChangedDuringGenerationError extends Error {
   constructor(
-    readonly code: ApiProblem['code'],
-    message: string,
+    readonly chatId: string,
+    readonly unsaved: UnsavedGeneration,
   ) {
-    super(message);
-    this.name = 'ChatReplyGenerationFailedError';
+    super(NOT_SAVED_MESSAGES[unsaved]);
+    this.name = 'ChatChangedDuringGenerationError';
   }
 }

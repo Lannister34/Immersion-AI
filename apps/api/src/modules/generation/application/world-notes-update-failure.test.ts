@@ -30,6 +30,14 @@ describe('worldNotesUpdateFailureMessage', () => {
     }
   });
 
+  it('shows what the provider explained, not the wording kept for the log', () => {
+    const error = new ProviderGenerationError('Provider returned HTTP 400', {
+      explanation: 'Provider returned HTTP 400: нет такой модели',
+    });
+
+    expect(worldNotesUpdateFailureMessage(error)).toBe('Provider returned HTTP 400: нет такой модели');
+  });
+
   it('keeps the message of a provider error the reply path shows too', () => {
     const unavailable = new GenerationProviderUnavailableError('Провайдер не настроен.');
 
