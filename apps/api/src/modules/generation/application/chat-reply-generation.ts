@@ -136,7 +136,6 @@ export async function planFittingChatReply(
   const settings = dependencies.settings.getSettingsOverview();
   const promptContext = await dependencies.prompting.loadChatPromptContext(session);
   const generationPlan = await dependencies.prompting.resolveChatReplyGenerationPlan({
-    lorebookSections: promptContext.lorebookSections,
     providerContextSize: endpoint.contextSize,
     providerModelName: endpoint.model,
     session,
@@ -145,6 +144,7 @@ export async function planFittingChatReply(
     subject: promptContext.subject,
     tokenCounter: dependencies.tokenCounter,
     trailingUserInstruction: buildTrailingInstruction ? buildTrailingInstruction(settings) : null,
+    triggeredLorebooks: promptContext.triggeredLorebooks,
   });
   assertPromptFitsContext(generationPlan);
 

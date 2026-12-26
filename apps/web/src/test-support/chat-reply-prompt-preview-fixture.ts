@@ -48,6 +48,7 @@ export function buildChatReplyPromptPreview(fixture: ChatReplyPromptPreviewFixtu
     diagnostics: {
       budgetStatus: fixture.budgetStatus,
       contextWindow: fixture.contextWindow ?? { pendingSize: null, size: fixture.maxContextLength, source: 'preset' },
+      droppedLorebookEntryCount: 0,
       messageCount: fixture.transcriptMessageCount + 1,
       missingReferences: { characterId: null, lorebookIds: [], scenarioId: null },
       promptSource: { kind: 'default-template' },

@@ -39,6 +39,7 @@ function chooseHistory(
   sections: PromptSections<BudgetedPart>,
   budget: PromptBudget,
   strategy: PromptContextTrimStrategy,
+  droppedLorebookEntryCount: number,
 ): HistoryChoice {
   const { history, pinnedTail } = sections;
 
@@ -65,7 +66,9 @@ function chooseHistory(
   );
   const kept = history.filter((_, position) => keptPositions.has(position));
 
-  return { kept, status: kept.length < history.length ? 'trimmed' : 'fits' };
+  const isEverythingKept = kept.length === history.length && droppedLorebookEntryCount === 0;
+
+  return { kept, status: isEverythingKept ? 'fits' : 'trimmed' };
 }
 
 function describeBudget(budget: PromptBudget): Pick<ContextBudgetEstimate, 'promptBudget' | 'replyReservation'> {
@@ -79,10 +82,14 @@ function describeBudget(budget: PromptBudget): Pick<ContextBudgetEstimate, 'prom
   }
 }
 
-export function planContextBudget(parts: readonly BudgetedPart[], settings: ContextBudgetSettings): ContextBudgetPlan {
+export function planContextBudget(
+  parts: readonly BudgetedPart[],
+  settings: ContextBudgetSettings,
+  droppedLorebookEntryCount = 0,
+): ContextBudgetPlan {
   const budget = computePromptBudget(settings);
   const sections = splitPromptSections(parts);
-  const { kept, status } = chooseHistory(sections, budget, settings.contextTrimStrategy);
+  const { kept, status } = chooseHistory(sections, budget, settings.contextTrimStrategy, droppedLorebookEntryCount);
   const systemTokens = sumPartTokens(sections.system);
   const keptHistoryTokens = sumPartTokens(kept);
 

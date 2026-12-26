@@ -202,6 +202,7 @@ export const ChatReplyPromptPreviewResponseSchema = z.object({
   diagnostics: z.object({
     budgetStatus: ContextBudgetStatusSchema,
     contextWindow: PromptContextWindowSchema,
+    droppedLorebookEntryCount: z.number().int().nonnegative(),
     messageCount: z.number().int().nonnegative(),
     missingReferences: PromptMissingReferencesSchema,
     promptSource: ChatReplyPromptPreviewSourceSchema,

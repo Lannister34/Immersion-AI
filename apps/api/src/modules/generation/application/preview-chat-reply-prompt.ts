@@ -106,7 +106,6 @@ export async function previewChatReplyPrompt(
   const sessionForPlan = withDraftUserMessage(sessionWithOverrides, command.draftUserMessage);
   const promptContext = await dependencies.prompting.loadChatPromptContext(sessionForPlan);
   const generationPlan = await dependencies.prompting.resolveChatReplyGenerationPlan({
-    lorebookSections: promptContext.lorebookSections,
     providerContextSize: contextSize,
     providerModelName: model,
     session: sessionForPlan,
@@ -114,6 +113,7 @@ export async function previewChatReplyPrompt(
     signal: options.signal,
     subject: promptContext.subject,
     tokenCounter: dependencies.tokenCounter,
+    triggeredLorebooks: promptContext.triggeredLorebooks,
   });
   const { systemMessageIncluded } = generationPlan.prompt.diagnostics;
   const systemMessageCount = systemMessageIncluded ? 1 : 0;
@@ -123,6 +123,7 @@ export async function previewChatReplyPrompt(
     diagnostics: {
       budgetStatus: generationPlan.prompt.diagnostics.budgetStatus,
       contextWindow: generationPlan.contextWindow,
+      droppedLorebookEntryCount: generationPlan.prompt.diagnostics.droppedLorebookEntryCount,
       messageCount: generationPlan.providerRequest.messages.length,
       missingReferences: promptContext.missingReferences,
       promptSource: {

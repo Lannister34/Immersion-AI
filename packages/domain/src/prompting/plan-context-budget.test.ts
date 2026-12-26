@@ -55,6 +55,16 @@ describe('planContextBudget', () => {
     });
   });
 
+  it('a prompt that lost lorebook entries is trimmed even when all of its messages fit', () => {
+    const parts = [system(5), ...transcript(10, 10)];
+
+    expect(planContextBudget(parts, promptBudgetOf(25), 2)).toMatchObject({
+      keptIndexes: [0, 1, 2],
+      status: 'trimmed',
+    });
+    expect(planContextBudget(parts, promptBudgetOf(14), 2).status).toBe('system-exceeds-budget');
+  });
+
   it('chooses the history by the trim strategy', () => {
     const parts = [system(5), ...transcript(10, 10, 10, 10), instruction(3)];
 

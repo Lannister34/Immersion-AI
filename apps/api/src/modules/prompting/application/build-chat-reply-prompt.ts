@@ -10,16 +10,13 @@ import {
   type PromptPartKind,
   type PromptSubject,
   planContextBudget,
+  type TriggeredLorebook,
 } from '@immersion/domain/prompting';
 
-import {
-  type CountablePrompt,
-  countPromptTokens,
-  estimatePromptTokens,
-  type PromptTokenCounts,
-} from './count-prompt-tokens.js';
+import { type CountablePrompt, countPromptTokens, type PromptTokenCounts } from './count-prompt-tokens.js';
+import { fitLorebooksToBudget } from './fit-lorebooks-to-budget.js';
 import { estimateImageTokens } from './image-token-estimate.js';
-import type { TokenCounter, TokenCountOptions } from './token-counter.js';
+import { heuristicTokenCounter, type TokenCounter, type TokenCountOptions } from './token-counter.js';
 import { buildWorldNotesSection } from './world-notes-section.js';
 
 export type ChatReplyPromptRole = ChatMessageRole;
@@ -36,6 +33,7 @@ export interface ChatReplyPromptTokenEstimate extends ContextBudgetEstimate {
 
 export interface ChatReplyPromptDiagnostics {
   budgetStatus: ContextBudgetStatus;
+  droppedLorebookEntryCount: number;
   imageTokens: number;
   promptSource: AssembledSystemPrompt['source'];
   renderer: AssembledSystemPrompt['diagnostics'];
@@ -53,13 +51,13 @@ export interface ChatReplyPromptBundle {
 }
 
 export interface BuildChatReplyPromptInput {
-  lorebookSections?: string[];
   samplerPreset: SamplerPresetSummary;
   serverContextSize?: number | null;
   session: ChatSessionDto;
   settings: SettingsOverviewResponse;
   subject: PromptSubject;
   trailingUserInstruction?: string | null;
+  triggeredLorebooks?: readonly TriggeredLorebook[];
 }
 
 export function promptMessageTokenText(message: ChatReplyPromptMessage): string {
@@ -72,31 +70,51 @@ interface ChatReplyPromptPart {
   messageId: string | null;
 }
 
-interface UntrimmedChatReplyPrompt {
-  parts: ChatReplyPromptPart[];
-  systemMessageIncluded: boolean;
+interface ChatReplySystemMessage {
+  content: string;
   systemPrompt: AssembledSystemPrompt;
   worldNotesSection: string | null;
 }
 
-function buildUntrimmedChatReplyPrompt(input: BuildChatReplyPromptInput): UntrimmedChatReplyPrompt {
+interface UntrimmedChatReplyPrompt extends Omit<ChatReplySystemMessage, 'content'> {
+  parts: ChatReplyPromptPart[];
+  systemMessageIncluded: boolean;
+}
+
+function toSystemPromptMessage(content: string): ChatReplyPromptMessage {
+  return { role: 'system', content };
+}
+
+function buildSystemMessage(
+  input: BuildChatReplyPromptInput,
+  lorebooks: readonly TriggeredLorebook[],
+): ChatReplySystemMessage {
   const systemPrompt = assembleSystemPrompt({
     additionalInstructions: input.session.generationSettings.additionalInstructions,
     chatSystemPrompt: input.session.generationSettings.systemPrompt,
-    lorebookSections: input.lorebookSections ?? [],
+    lorebooks,
     profile: input.settings.profile,
     subject: input.subject,
     userName: input.session.userName,
   });
-  const parts: ChatReplyPromptPart[] = [];
   const worldNotesSection = buildWorldNotesSection(input.session.worldNotes);
-  const systemContent = [systemPrompt.text, worldNotesSection].filter((part): part is string => part !== null);
-  const systemMessageIncluded = systemContent.length > 0;
+  const sections = [systemPrompt.text, worldNotesSection].filter((part): part is string => part !== null);
+
+  return { content: sections.join('\n\n'), systemPrompt, worldNotesSection };
+}
+
+function buildUntrimmedChatReplyPrompt(
+  input: BuildChatReplyPromptInput,
+  lorebooks: readonly TriggeredLorebook[],
+): UntrimmedChatReplyPrompt {
+  const { content, systemPrompt, worldNotesSection } = buildSystemMessage(input, lorebooks);
+  const parts: ChatReplyPromptPart[] = [];
+  const systemMessageIncluded = content.length > 0;
 
   if (systemMessageIncluded) {
     parts.push({
       kind: 'system',
-      message: { role: 'system', content: systemContent.join('\n\n') },
+      message: toSystemPromptMessage(content),
       messageId: null,
     });
   }
@@ -160,14 +178,20 @@ function budgetSettingsOf({ samplerPreset, serverContextSize }: BuildChatReplyPr
   };
 }
 
+interface CountedChatReplyPrompt {
+  counts: PromptTokenCounts;
+  untrimmed: UntrimmedChatReplyPrompt;
+}
+
 function toBudgetedBundle(
-  untrimmed: UntrimmedChatReplyPrompt,
+  { counts: { method, partTokens, worldNotesTokens }, untrimmed }: CountedChatReplyPrompt,
   budgetSettings: ContextBudgetSettings,
-  { method, partTokens, worldNotesTokens }: PromptTokenCounts,
+  droppedLorebookEntryCount = 0,
 ): ChatReplyPromptBundle {
   const plan = planContextBudget(
     untrimmed.parts.map(({ kind }, index) => ({ kind, tokens: partTokens[index] ?? 1 })),
     budgetSettings,
+    droppedLorebookEntryCount,
   );
   const keptIndexes = new Set(plan.keptIndexes);
   const keptParts = untrimmed.parts.filter((_, index) => keptIndexes.has(index));
@@ -176,6 +200,7 @@ function toBudgetedBundle(
   return {
     diagnostics: {
       budgetStatus: plan.status,
+      droppedLorebookEntryCount,
       imageTokens: sumImageTokens(keptParts),
       promptSource: untrimmed.systemPrompt.source,
       renderer: untrimmed.systemPrompt.diagnostics,
@@ -190,24 +215,54 @@ function toBudgetedBundle(
   };
 }
 
-export function buildChatReplyPromptBundle(input: BuildChatReplyPromptInput): ChatReplyPromptBundle {
-  const untrimmed = buildUntrimmedChatReplyPrompt(input);
-
-  return toBudgetedBundle(untrimmed, budgetSettingsOf(input), estimatePromptTokens(toCountablePrompt(untrimmed)));
-}
-
 export async function buildChatReplyPromptBundleWithTokenCounter(
   input: BuildChatReplyPromptInput,
   tokenCounter: TokenCounter,
   options: TokenCountOptions = {},
 ): Promise<ChatReplyPromptBundle> {
-  const untrimmed = buildUntrimmedChatReplyPrompt(input);
   const budgetSettings = budgetSettingsOf(input);
-  const counts = await countPromptTokens(toCountablePrompt(untrimmed), budgetSettings, tokenCounter, options);
+  const countWith = async (
+    lorebooks: readonly TriggeredLorebook[],
+    counter: TokenCounter,
+  ): Promise<CountedChatReplyPrompt> => {
+    const untrimmed = buildUntrimmedChatReplyPrompt(input, lorebooks);
 
-  return toBudgetedBundle(untrimmed, budgetSettings, counts);
-}
+    return {
+      counts: await countPromptTokens(toCountablePrompt(untrimmed), budgetSettings, counter, options),
+      untrimmed,
+    };
+  };
 
-export function buildChatReplyPrompt(input: BuildChatReplyPromptInput): ChatReplyPromptMessage[] {
-  return buildChatReplyPromptBundle(input).messages;
+  const lorebooks = input.triggeredLorebooks ?? [];
+  const complete = await countWith(lorebooks, tokenCounter);
+  const completeBundle = toBudgetedBundle(complete, budgetSettings);
+  const { budgetStatus, tokenEstimate } = completeBundle.diagnostics;
+  const { lorebookEntryCount } = complete.untrimmed.systemPrompt;
+
+  if (budgetStatus !== 'system-exceeds-budget' || lorebookEntryCount === 0) {
+    return completeBundle;
+  }
+
+  const isExact = complete.counts.method === 'exact';
+  const counter = isExact ? tokenCounter : heuristicTokenCounter;
+  const fit = await fitLorebooksToBudget(
+    {
+      lorebooks,
+      systemBudget: tokenEstimate.promptBudget - tokenEstimate.transcriptAfterTrim,
+      systemTextOf: (kept) => promptMessageTokenText(toSystemPromptMessage(buildSystemMessage(input, kept).content)),
+    },
+    counter,
+    options,
+  );
+  const fitted = await countWith(fit.lorebooks, counter);
+
+  if (isExact && !(fit.isExact && fitted.counts.method === 'exact')) {
+    return buildChatReplyPromptBundleWithTokenCounter(input, heuristicTokenCounter, options);
+  }
+
+  return toBudgetedBundle(
+    fitted,
+    budgetSettings,
+    lorebookEntryCount - fitted.untrimmed.systemPrompt.lorebookEntryCount,
+  );
 }

@@ -11,7 +11,12 @@ import { chatSessionFixture } from '../../test-support/chat-session-fixture.js';
 import { samplerPresetFixture } from '../../test-support/sampler-preset-fixture.js';
 import { settingsOverviewFixture } from '../../test-support/settings-overview-fixture.js';
 import { disabledWorldNotes, enabledWorldNotes } from '../../test-support/world-notes-fixture.js';
-import { buildChatReplyPromptBundle } from './application/build-chat-reply-prompt.js';
+import {
+  type BuildChatReplyPromptInput,
+  buildChatReplyPromptBundleWithTokenCounter,
+  type ChatReplyPromptBundle,
+} from './application/build-chat-reply-prompt.js';
+import { heuristicTokenCounter } from './application/token-counter.js';
 import { buildWorldNotesSection } from './application/world-notes-section.js';
 
 const settings = settingsOverviewFixture({ profile: { responseLanguage: 'ru', userName: 'Вера' } });
@@ -40,12 +45,16 @@ function session(
   return chatSessionFixture({ messages, systemPrompt, title: 'Маяк', userName: 'Вера', worldNotes });
 }
 
+function buildEstimatedBundle(input: BuildChatReplyPromptInput): Promise<ChatReplyPromptBundle> {
+  return buildChatReplyPromptBundleWithTokenCounter(input, heuristicTokenCounter);
+}
+
 const NOTES = enabledWorldNotes({ pinned: 'Вера — археолог.', revision: 2, text: 'Ингрид — смотритель маяка 🌫️.' });
 const TRANSCRIPT = [message(1, 'user', 'Картинка: маяк.'), message(2, 'assistant', 'Ингрид машет фонарём.')];
 
 describe('world notes in the chat prompt', () => {
-  it('puts pinned text and the notes right after a library prompt, in the one system message', () => {
-    const bundle = buildChatReplyPromptBundle({
+  it('puts pinned text and the notes right after a library prompt, in the one system message', async () => {
+    const bundle = await buildEstimatedBundle({
       samplerPreset: preset,
       session: session(NOTES, TRANSCRIPT, GAME_MASTER_PROMPT),
       settings,
@@ -64,8 +73,8 @@ describe('world notes in the chat prompt', () => {
     expect(bundle.diagnostics.systemPromptText).toBe('Ты — ведущий игры для Вера.');
   });
 
-  it('adds the notes after the whole assembled prompt in the constructor mode', () => {
-    const bundle = buildChatReplyPromptBundle({
+  it('adds the notes after the whole assembled prompt in the constructor mode', async () => {
+    const bundle = await buildEstimatedBundle({
       samplerPreset: preset,
       session: session(NOTES, TRANSCRIPT, null),
       settings,
@@ -88,9 +97,9 @@ describe('world notes in the chat prompt', () => {
     expect(bundle.diagnostics.systemPromptText).not.toContain('World notes');
   });
 
-  it('sends the notes as the only system message when the chat has no system prompt', () => {
+  it('sends the notes as the only system message when the chat has no system prompt', async () => {
     const chat = { ...session(NOTES, TRANSCRIPT, null), userName: 'Вера' };
-    const bundle = buildChatReplyPromptBundle({
+    const bundle = await buildEstimatedBundle({
       samplerPreset: preset,
       session: chat,
       settings: { ...settings, profile: { ...settings.profile, responseLanguage: 'none' } },
@@ -104,8 +113,8 @@ describe('world notes in the chat prompt', () => {
   it.each([
     ['disabled notes', disabledWorldNotes()],
     ['enabled notes with nothing written yet', enabledWorldNotes({ pinned: '  ', text: '\n' })],
-  ])('leaves %s out of the prompt and out of the token count', (_name, worldNotes) => {
-    const bundle = buildChatReplyPromptBundle({
+  ])('leaves %s out of the prompt and out of the token count', async (_name, worldNotes) => {
+    const bundle = await buildEstimatedBundle({
       samplerPreset: preset,
       session: session(worldNotes, TRANSCRIPT, GAME_MASTER_PROMPT),
       settings,
@@ -116,14 +125,14 @@ describe('world notes in the chat prompt', () => {
     expect(bundle.diagnostics.tokenEstimate.worldNotes).toBe(0);
   });
 
-  it('counts the notes inside the system tokens and reports their share', () => {
-    const without = buildChatReplyPromptBundle({
+  it('counts the notes inside the system tokens and reports their share', async () => {
+    const without = await buildEstimatedBundle({
       samplerPreset: preset,
       session: session(disabledWorldNotes(), TRANSCRIPT, GAME_MASTER_PROMPT),
       settings,
       subject: { mode: 'plain' },
     });
-    const withNotes = buildChatReplyPromptBundle({
+    const withNotes = await buildEstimatedBundle({
       samplerPreset: preset,
       session: session(NOTES, TRANSCRIPT, GAME_MASTER_PROMPT),
       settings,
@@ -134,7 +143,7 @@ describe('world notes in the chat prompt', () => {
     expect(withNotes.diagnostics.tokenEstimate.system).toBeGreaterThan(without.diagnostics.tokenEstimate.system);
   });
 
-  it('never trims notes at their caps with the history: old messages go first', () => {
+  it('never trims notes at their caps with the history: old messages go first', async () => {
     const fullNotes = enabledWorldNotes({
       pinned: 'П'.repeat(WORLD_NOTES_PINNED_MAX_LENGTH),
       text: 'Ж'.repeat(WORLD_NOTES_TEXT_MAX_LENGTH),
@@ -142,7 +151,7 @@ describe('world notes in the chat prompt', () => {
     const longTranscript = Array.from({ length: 40 }, (_, index) =>
       message(index + 1, index % 2 === 0 ? 'user' : 'assistant', `Реплика ${index + 1}: ${'слово '.repeat(60)}`),
     );
-    const bundle = buildChatReplyPromptBundle({
+    const bundle = await buildEstimatedBundle({
       samplerPreset: { ...preset, maxContextLength: 4096 },
       session: session(fullNotes, longTranscript, GAME_MASTER_PROMPT),
       settings,
@@ -155,17 +164,17 @@ describe('world notes in the chat prompt', () => {
     expect(bundle.messages.some((entry) => entry.content.includes('Реплика 1:'))).toBe(false);
   });
 
-  it('reports a system prompt that no longer fits once the notes at their caps join it', () => {
+  it('reports a system prompt that no longer fits once the notes at their caps join it', async () => {
     const fullNotes = enabledWorldNotes({ text: 'Ж'.repeat(WORLD_NOTES_TEXT_MAX_LENGTH) });
     const smallWindow = { ...preset, maxContextLength: 1024, maxTokens: 256 };
 
-    const bundle = buildChatReplyPromptBundle({
+    const bundle = await buildEstimatedBundle({
       samplerPreset: smallWindow,
       session: session(fullNotes, TRANSCRIPT, GAME_MASTER_PROMPT),
       settings,
       subject: { mode: 'plain' },
     });
-    const withoutNotes = buildChatReplyPromptBundle({
+    const withoutNotes = await buildEstimatedBundle({
       samplerPreset: smallWindow,
       session: session(disabledWorldNotes(), TRANSCRIPT, GAME_MASTER_PROMPT),
       settings,

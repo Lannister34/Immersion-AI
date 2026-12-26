@@ -1,9 +1,14 @@
 import type { ChatMessageDto } from '@immersion/contracts/chats';
 import type { PromptMissingReferences } from '@immersion/contracts/generation';
+import { assembleSystemPrompt } from '@immersion/domain/prompting';
 import { describe, expect, it } from 'vitest';
 
 import { type ChatSessionFixtureOptions, chatSessionFixture } from '../../../test-support/chat-session-fixture.js';
-import { type LoadChatPromptContextDependencies, loadChatPromptContext } from './load-chat-prompt-context.js';
+import {
+  type ChatPromptContext,
+  type LoadChatPromptContextDependencies,
+  loadChatPromptContext,
+} from './load-chat-prompt-context.js';
 import type { PromptCharacterRecord, PromptLorebookRecord, PromptScenarioRecord } from './prompting-ports.js';
 
 interface PromptLibrary {
@@ -45,6 +50,17 @@ function userMessage(index: number, content: string): ChatMessageDto {
     stoppedAtTokenLimit: false,
     role: 'user',
   };
+}
+
+function worldContextOf({ triggeredLorebooks }: ChatPromptContext): string | null {
+  return assembleSystemPrompt({
+    additionalInstructions: null,
+    chatSystemPrompt: null,
+    lorebooks: triggeredLorebooks,
+    profile: { responseLanguage: 'none', systemPromptTemplate: '', userPersona: '' },
+    subject: { mode: 'plain' },
+    userName: 'Вера',
+  }).text;
 }
 
 describe('loadChatPromptContext', () => {
@@ -89,7 +105,7 @@ describe('loadChatPromptContext', () => {
 
     const context = await loadChatPromptContext(chatSessionFixture({ lorebookIds: ['Мир.json'], messages }), readers);
 
-    expect(context.lorebookSections).toEqual(['Lorebook «Мир»:\n- (Дракон): Старый дракон спит под горой.']);
+    expect(worldContextOf(context)).toBe('World context:\nLorebook «Мир»:\n- (Дракон): Старый дракон спит под горой.');
   });
 
   it('renders one section per bound lorebook in the order of the chat, each ordered by priority', async () => {
@@ -127,7 +143,9 @@ describe('loadChatPromptContext', () => {
 
     const harbour =
       'Lorebook «Гавань»:\n- (МАЯК): Первый равный.\n- (ая): Второй равный.\n- (маяк,  ,  Огонь ): Маяк погас.';
-    expect(context.lorebookSections).toEqual([harbour, 'Lorebook «Гавань»:\n- (маяк): Смотритель спит.', harbour]);
+    expect(worldContextOf(context)).toBe(
+      ['World context:\n', harbour, '\n\nLorebook «Гавань»:\n- (маяк): Смотритель спит.\n\n', harbour].join(''),
+    );
   });
 
   it('ignores a bound lorebook that no longer exists', async () => {
@@ -145,7 +163,7 @@ describe('loadChatPromptContext', () => {
       readers,
     );
 
-    expect(context.lorebookSections).toEqual(['Lorebook «Мир»:\n- (маяк): Маяк погас сто лет назад.']);
+    expect(worldContextOf(context)).toBe('World context:\nLorebook «Мир»:\n- (маяк): Маяк погас сто лет назад.');
   });
 
   it('builds a scenario-only context', async () => {
@@ -154,9 +172,9 @@ describe('loadChatPromptContext', () => {
     const context = await loadChatPromptContext(chatSessionFixture({ scenarioId: 'Пикник.json' }), readers);
 
     expect(context).toEqual({
-      lorebookSections: [],
       missingReferences: { characterId: null, lorebookIds: [], scenarioId: null },
       subject: { concept: 'Летний день.', mode: 'scenario', name: 'Пикник', scene: 'Пикник у реки.' },
+      triggeredLorebooks: [],
     });
   });
 

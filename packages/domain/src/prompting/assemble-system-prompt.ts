@@ -1,9 +1,12 @@
 import { assembleBasePrompt, type BasePromptAssemblyResult } from './assemble-base-prompt.js';
+import { buildLorebookSections } from './build-lorebook-sections.js';
 import { DEFAULT_SYSTEM_PROMPT_TEMPLATES } from './default-system-prompt-templates.js';
+import { WORLD_CONTEXT_TITLE } from './lorebook-texts.js';
 import { buildPromptInputSnapshot, type PromptCharacterSnapshot } from './prompt-input-snapshot.js';
 import { PROFILE_APPLIES_BY_MODE } from './prompt-mode.js';
 import type { PromptSubject } from './prompt-subject.js';
 import { type PromptResponseLanguage, RESPONSE_LANGUAGE_INSTRUCTIONS } from './response-language-instructions.js';
+import type { TriggeredLorebook } from './select-triggered-lorebooks.js';
 
 export interface SystemPromptProfile {
   readonly responseLanguage: PromptResponseLanguage;
@@ -14,7 +17,7 @@ export interface SystemPromptProfile {
 export interface AssembleSystemPromptInput {
   readonly additionalInstructions: string | null;
   readonly chatSystemPrompt: string | null;
-  readonly lorebookSections: readonly string[];
+  readonly lorebooks: readonly TriggeredLorebook[];
   readonly profile: SystemPromptProfile;
   readonly subject: PromptSubject;
   readonly userName: string;
@@ -22,6 +25,7 @@ export interface AssembleSystemPromptInput {
 
 export interface AssembledSystemPrompt {
   readonly diagnostics: BasePromptAssemblyResult['diagnostics'];
+  readonly lorebookEntryCount: number;
   readonly source: BasePromptAssemblyResult['source'];
   readonly text: string | null;
 }
@@ -43,16 +47,14 @@ function characterVariablesOf(subject: PromptSubject): PromptCharacterSnapshot |
   }
 }
 
-function buildLorebookSection(lorebookSections: readonly string[]): string | null {
-  const sections = lorebookSections.map((section) => section.trim()).filter((section) => section.length > 0);
-
-  return sections.length > 0 ? `World context:\n${sections.join('\n\n')}` : null;
+function buildWorldContext(lorebooks: readonly TriggeredLorebook[]): string | null {
+  return lorebooks.length > 0 ? `${WORLD_CONTEXT_TITLE}\n${buildLorebookSections(lorebooks).join('\n\n')}` : null;
 }
 
 export function assembleSystemPrompt({
   additionalInstructions,
   chatSystemPrompt,
-  lorebookSections,
+  lorebooks,
   profile,
   subject,
   userName,
@@ -70,16 +72,21 @@ export function assembleSystemPrompt({
       user: { name: userName, persona: profileApplies ? profile.userPersona : null },
     }),
   );
-  const sections =
-    source.kind === 'chat-override'
-      ? [prompt]
-      : [
-          buildLorebookSection(lorebookSections),
-          prompt,
-          profileApplies ? RESPONSE_LANGUAGE_INSTRUCTIONS[profile.responseLanguage] : null,
-          additionalInstructions,
-        ];
+  const isWrittenInChat = source.kind === 'chat-override';
+  const sections = isWrittenInChat
+    ? [prompt]
+    : [
+        buildWorldContext(lorebooks),
+        prompt,
+        profileApplies ? RESPONSE_LANGUAGE_INSTRUCTIONS[profile.responseLanguage] : null,
+        additionalInstructions,
+      ];
   const filledSections = sections.filter((section): section is string => section !== null && section.trim().length > 0);
 
-  return { diagnostics, source, text: filledSections.length > 0 ? filledSections.join('\n\n') : null };
+  return {
+    diagnostics,
+    lorebookEntryCount: isWrittenInChat ? 0 : lorebooks.reduce((count, { entries }) => count + entries.length, 0),
+    source,
+    text: filledSections.length > 0 ? filledSections.join('\n\n') : null,
+  };
 }

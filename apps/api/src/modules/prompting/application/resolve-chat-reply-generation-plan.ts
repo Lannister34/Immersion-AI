@@ -1,7 +1,7 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 import type { PromptContextWindow } from '@immersion/contracts/generation';
 import type { ProviderSamplingParameters, SettingsOverviewResponse } from '@immersion/contracts/settings';
-import type { PromptSubject } from '@immersion/domain/prompting';
+import type { PromptSubject, TriggeredLorebook } from '@immersion/domain/prompting';
 
 import {
   buildChatReplyPromptBundleWithTokenCounter,
@@ -30,7 +30,6 @@ export interface ChatReplyGenerationPlan {
 }
 
 export interface ResolveChatReplyGenerationPlanInput {
-  lorebookSections?: string[];
   providerContextSize: number | null;
   providerModelName: string | null;
   session: ChatSessionDto;
@@ -39,6 +38,7 @@ export interface ResolveChatReplyGenerationPlanInput {
   subject: PromptSubject;
   tokenCounter?: TokenCounter;
   trailingUserInstruction?: string | null;
+  triggeredLorebooks?: readonly TriggeredLorebook[];
 }
 
 function toPromptSamplerPreset(
@@ -67,13 +67,13 @@ export async function resolveChatReplyGenerationPlan(
   );
   const prompt = await buildChatReplyPromptBundleWithTokenCounter(
     {
-      lorebookSections: input.lorebookSections ?? [],
       samplerPreset: toPromptSamplerPreset(effectiveSettings),
       serverContextSize: input.providerContextSize,
       session: input.session,
       settings,
       subject: input.subject,
       trailingUserInstruction: input.trailingUserInstruction ?? null,
+      triggeredLorebooks: input.triggeredLorebooks ?? [],
     },
     input.tokenCounter ?? heuristicTokenCounter,
     { signal: input.signal },

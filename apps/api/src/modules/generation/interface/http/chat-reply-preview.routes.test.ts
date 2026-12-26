@@ -2,7 +2,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import { CreateChatResponseSchema, UploadChatAttachmentResponseSchema } from '@immersion/contracts/chats';
-import { ChatReplyPromptPreviewResponseSchema } from '@immersion/contracts/generation';
+import {
+  type ChatReplyPromptPreviewResponse,
+  ChatReplyPromptPreviewResponseSchema,
+} from '@immersion/contracts/generation';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { chatGenerationSettingsFixture } from '../../../../test-support/chat-generation-settings-fixture.js';
@@ -208,5 +211,80 @@ describe('chat reply preview route', () => {
     for (const { systemPromptText } of [lostLinks, importedName]) {
       expect(systemPromptText).toContain('World context:\nLorebook «Гавань»:\n- (ёлка): Ёлка стоит у причала.');
     }
+  });
+
+  describe('with more triggered lorebook text than the context holds', () => {
+    const GATE = 'Ворота заперты. '.repeat(600).trim();
+    const HARBOUR = 'Гавань замёрзла. '.repeat(300).trim();
+
+    async function chatWithWorld(systemPrompt: string | null): Promise<string> {
+      const { app, dataRoot, settings } = api();
+      await settings.patch({
+        activePresetId: 'tight',
+        modelPresetMap: {},
+        samplerPresets: [storedSamplerPreset('tight', 'Тесный', { max_context_length: 4096, max_length: 1024 })],
+      });
+      const worldsDir = path.join(dataRoot, 'worlds');
+      await fs.mkdir(worldsDir, { recursive: true });
+      await fs.writeFile(
+        path.join(worldsDir, 'Город.json'),
+        JSON.stringify({ entries: [{ content: GATE, keys: ['ворота'], priority: 1 }], name: 'Город' }),
+        'utf8',
+      );
+      await fs.writeFile(
+        path.join(worldsDir, 'Порт.json'),
+        JSON.stringify({ entries: [{ content: HARBOUR, keys: ['гавань'], priority: 2 }], name: 'Порт' }),
+        'utf8',
+      );
+      const created = await app.inject({
+        method: 'POST',
+        url: '/api/chats',
+        payload: { lorebookIds: ['Город.json', 'Порт.json'] },
+      });
+      const { id } = CreateChatResponseSchema.parse(created.json()).chat;
+      const saved = await app.inject({
+        method: 'PUT',
+        url: `/api/chats/${id}/generation-settings`,
+        payload: { ...chatGenerationSettingsFixture({ systemPrompt }) },
+      });
+      expect(saved.statusCode, saved.body).toBe(200);
+
+      return id;
+    }
+
+    async function previewOf(chatId: string): Promise<ChatReplyPromptPreviewResponse> {
+      const response = await api().app.inject({
+        method: 'POST',
+        url: '/api/generation/chat-reply-preview',
+        payload: { chatId, draftUserMessage: 'Где ворота в гавань?' },
+      });
+      expect(response.statusCode, response.body).toBe(200);
+
+      return ChatReplyPromptPreviewResponseSchema.parse(response.json());
+    }
+
+    it('the preview counts dropped lorebook entries and shows the prompt without them', async () => {
+      const { diagnostics, request } = await previewOf(await chatWithWorld(null));
+
+      const sent = `World context:\nLorebook «Порт»:\n- (гавань): ${HARBOUR}`;
+      expect(request.messages).toEqual([
+        { content: sent, role: 'system' },
+        { content: 'Где ворота в гавань?', role: 'user' },
+      ]);
+      expect(diagnostics).toMatchObject({
+        budgetStatus: 'trimmed',
+        droppedLorebookEntryCount: 1,
+        systemPromptText: sent,
+        tokenEstimate: { promptBudget: 3072, system: Math.ceil(`system\n${sent}`.length / 4) },
+        trimmedMessageCount: 0,
+      });
+    });
+
+    it('a chat with a prompt of its own drops nothing, because it sends no entry', async () => {
+      const { diagnostics, request } = await previewOf(await chatWithWorld('Свой промпт.'));
+
+      expect(request.messages[0]).toEqual({ content: 'Свой промпт.', role: 'system' });
+      expect(diagnostics).toMatchObject({ budgetStatus: 'fits', droppedLorebookEntryCount: 0 });
+    });
   });
 });
