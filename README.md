@@ -47,6 +47,7 @@ invalid value stops the API with a message that names the variable.
 | `IMMERSION_WEB_ORIGINS` | `http://localhost:<web port>,http://127.0.0.1:<web port>` | Comma-separated http(s) origins, without a path, that browsers may call the API from; compared in `scheme://host[:port]` form, so a trailing slash, an upper-case host or a default port still match |
 | `IMMERSION_DATA_ROOT` | `data` in the repository root | Folder for chats, characters, settings and logs; a relative path resolves against the repository root |
 | `IMMERSION_LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` |
+| `IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB` | `256` | Largest body `POST /v1/chat/completions` accepts, in MiB, 1–500; every other route keeps 16 MiB. A 1080p PNG frame takes about 3–5 MB as base64, so 256 holds roughly 50–90 of them |
 
 The web client has one build variable, `VITE_API_BASE_URL`, read by `vite build` and the Vite dev
 server. Unset or blank, the client sends requests to its own origin, and the dev server forwards
@@ -177,6 +178,12 @@ error shape, `{ "error": { "message", "type", "code" } }`, which OpenAI client l
 A failure after a stream has started arrives as one more `data:` event in that shape, followed by
 `data: [DONE]`.
 
+A request with many images can be large: a body over `IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB`
+(see [Configuration](#configuration)) is answered with 413 and a message that names the limit.
+While a request runs, the API holds it in memory several times over: about 1.6 GB for one request of
+256 MiB, 2.2 GB when its text is not all Latin, and in that case more than 4 GB for 500 MiB, which is
+close to Node's own limit. Large requests sent at the same time add up, so send them one by one.
+
 ### Managing the provider
 
 The provider is switched over the same API, without opening the web UI:
@@ -286,6 +293,7 @@ API читает эти переменные окружения один раз,
 | `IMMERSION_WEB_ORIGINS` | `http://localhost:<порт клиента>,http://127.0.0.1:<порт клиента>` | Origin через запятую (http или https, без пути), из которых браузер может обращаться к API; сравниваются в виде `схема://хост[:порт]`, поэтому косая черта в конце, хост в верхнем регистре или порт по умолчанию не мешают совпадению |
 | `IMMERSION_DATA_ROOT` | `data` в корне репозитория | Папка с чатами, персонажами, настройками и логами; относительный путь считается от корня репозитория |
 | `IMMERSION_LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` или `silent` |
+| `IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB` | `256` | Наибольшее тело запроса, которое принимает `POST /v1/chat/completions`, в МиБ, 1–500; у остальных адресов остаётся 16 МиБ. Кадр 1080p в PNG занимает в base64 около 3–5 МБ, так что в 256 помещается примерно 50–90 кадров |
 
 У веб-клиента одна переменная сборки, `VITE_API_BASE_URL`; её читают `vite build` и dev-сервер
 Vite. Если она не задана или пуста, клиент шлёт запросы на свой же origin, а dev-сервер
@@ -417,6 +425,12 @@ OpenAI-совместимым серверам. Облакам OpenAI и Anthrop
 в формате ошибки OpenAI, `{ "error": { "message", "type", "code" } }`, который читают
 клиентские библиотеки OpenAI. Сбой после начала стрима приходит ещё одним событием `data:` в
 этом формате, а за ним `data: [DONE]`.
+
+Запрос со многими картинками бывает большим: на тело больше `IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB`
+(см. [Настройка](#настройка)) сервер отвечает 413, а сообщение называет лимит. Пока запрос
+выполняется, API держит его в памяти в нескольких копиях: около 1,6 ГБ на один запрос в 256 МиБ,
+2,2 ГБ, если текст не целиком латиницей, и тогда же больше 4 ГБ на 500 МиБ, а это почти предел самого
+Node. Большие запросы, отправленные одновременно, складываются, поэтому отправляйте их по очереди.
 
 ### Управление провайдером
 

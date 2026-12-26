@@ -26,6 +26,7 @@ async function listModels(endpointFailure: Error) {
   };
   const module = createOpenAiCompatModule({
     chatCompletionClient: new FakeChatCompletionClient(),
+    chatCompletionsBodyLimitMebibytes: 1,
     clock: createManualClock(),
     providers,
     settings: {
