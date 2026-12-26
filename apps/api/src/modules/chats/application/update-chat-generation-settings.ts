@@ -17,23 +17,6 @@ import type { ChatRepository } from './chat-repository.js';
 import { toChatSessionResponse } from './chat-session-response.js';
 import type { ProfileUserNameSource, SamplerPresetReader } from './chats-ports.js';
 
-function findChatSamplerPreset(
-  presetId: string | null,
-  samplerPresets: SamplerPresetReader,
-): ReplyBudgetSettings | null {
-  if (!presetId) {
-    return null;
-  }
-
-  const preset = samplerPresets.findSamplerPreset(presetId);
-
-  if (!preset) {
-    throw new InvalidChatGenerationSettingsError(`Предустановка не найдена: ${presetId}`);
-  }
-
-  return preset;
-}
-
 function impossibleReplyBudget(
   sampling: UpdateChatGenerationSettingsCommand['sampling'],
   chatPreset: ReplyBudgetSettings | null,
@@ -99,10 +82,10 @@ export async function updateChatGenerationSettings(
   { chatId, settings: command }: UpdateChatGenerationSettingsInput,
   { chatRepository, clock, profile, samplerPresets }: UpdateChatGenerationSettingsDependencies,
 ): Promise<UpdateChatGenerationSettingsResponse> {
-  const impossibleBudget = impossibleReplyBudget(
-    command.sampling,
-    findChatSamplerPreset(command.samplerPresetId, samplerPresets),
-  );
+  const { samplerPresetId } = command;
+  const chatPreset = samplerPresetId === null ? null : samplerPresets.findSamplerPreset(samplerPresetId);
+  const unknownPresetId = chatPreset === null ? samplerPresetId : null;
+  const impossibleBudget = impossibleReplyBudget(command.sampling, chatPreset);
   const nextSettings = toChatGenerationSettingsRecord(command);
   const session = await chatRepository.updateGenericChatGenerationSettings(
     chatId,
@@ -110,6 +93,9 @@ export async function updateChatGenerationSettings(
     clock.now().toISOString(),
     {
       assertWritable: (current) => {
+        if (unknownPresetId !== null && unknownPresetId !== current.samplerPresetId) {
+          throw new InvalidChatGenerationSettingsError(`Предустановка не найдена: ${unknownPresetId}`);
+        }
         if (impossibleBudget && !keepsReplyBudgetFields(current, nextSettings)) {
           throw new ReplyLimitExceedsContextError(impossibleBudget);
         }

@@ -18,7 +18,6 @@ import {
 import {
   type ChatReplyGenerationPlan,
   describeInvalidPromptTemplate,
-  InvalidChatGenerationSettingsResolutionError,
   type TokenCounter,
 } from '../../prompting/index.js';
 import { GenerationProviderUnavailableError } from '../../providers/index.js';
@@ -93,10 +92,6 @@ const CONTINUATION_LANGUAGE_SENTENCES: Record<ResponseLanguage, string> = {
 function mapChatReplyGenerationError(error: unknown, session: ChatSessionDto): unknown {
   if (error instanceof GenerationProviderUnavailableError) {
     return new ChatReplyGenerationFailedError(409, 'generation_provider_unavailable', error.message, session);
-  }
-
-  if (error instanceof InvalidChatGenerationSettingsResolutionError) {
-    return new ChatReplyGenerationFailedError(409, 'invalid_chat_generation_settings', error.message, session);
   }
 
   if (error instanceof InvalidPromptTemplateError) {

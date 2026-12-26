@@ -1,7 +1,6 @@
 import { assertWritablePromptTemplate } from '@immersion/domain/prompting';
 import { describe, expect, it } from 'vitest';
 
-import { InvalidChatGenerationSettingsResolutionError } from '../../prompting/index.js';
 import { GenerationProviderUnavailableError } from '../../providers/index.js';
 import {
   PromptExceedsContextError,
@@ -31,12 +30,10 @@ describe('worldNotesUpdateFailureMessage', () => {
     }
   });
 
-  it('keeps the message of provider and settings errors the reply path shows too', () => {
+  it('keeps the message of a provider error the reply path shows too', () => {
     const unavailable = new GenerationProviderUnavailableError('Провайдер не настроен.');
-    const invalid = new InvalidChatGenerationSettingsResolutionError('missing-preset');
 
     expect(worldNotesUpdateFailureMessage(unavailable)).toBe(unavailable.message);
-    expect(worldNotesUpdateFailureMessage(invalid)).toBe(invalid.message);
   });
 
   it('names the field and the defect of a malformed prompt template in the words of its form', () => {

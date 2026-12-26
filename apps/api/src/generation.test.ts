@@ -114,14 +114,6 @@ describe('generation routes', () => {
     return providerSamplingOf(presetId);
   }
 
-  async function keepOnlyTheDefaultSamplerPreset() {
-    await api().settings.patch({
-      activePresetId: 'default',
-      modelPresetMap: {},
-      samplerPresets: [await api().settings.samplerPreset('default')],
-    });
-  }
-
   async function createChat(testApi: TestApi = api()) {
     const createResponse = await testApi.app.inject({
       method: 'POST',
@@ -1523,34 +1515,14 @@ describe('generation routes', () => {
     expect(api().http.requestLines()).toEqual([]);
   });
 
-  it.each([
-    {
-      code: 'generation_provider_unavailable',
-      makeGenerationImpossible: async () => {
-        await api().settings.patch({ backendMode: 'builtin' });
-      },
-    },
-    {
-      code: 'invalid_chat_generation_settings',
-      makeGenerationImpossible: async (chatId: string) => {
-        await updateChatGenerationSettings(chatId, {
-          additionalInstructions: null,
-          samplerPresetId: 'smoke-model-preset',
-          systemPrompt: null,
-          systemPromptOrigin: null,
-          sampling: NO_SAMPLING_OVERRIDES,
-        });
-        await keepOnlyTheDefaultSamplerPreset();
-      },
-    },
-  ])('refuses to regenerate with $code before deleting the reply', async ({ code, makeGenerationImpossible }) => {
+  it('refuses to regenerate without a usable provider before deleting the reply', async () => {
     answerWith('Не должно вызываться.');
     const chat = await createChat();
     await api().modules.chats.appendChatMessages(chat.id, [
       { role: 'user', content: 'Расскажи анекдот.', createdAt: '2026-01-01T00:00:00.000Z' },
       { role: 'assistant', content: 'Заходит как-то улитка в бар.', createdAt: '2026-01-01T00:00:01.000Z' },
     ]);
-    await makeGenerationImpossible(chat.id);
+    await api().settings.patch({ backendMode: 'builtin' });
 
     const response = await api().app.inject({
       method: 'POST',
@@ -1560,7 +1532,7 @@ describe('generation routes', () => {
     const jobsResponse = await api().app.inject({ method: 'GET', url: `/api/generation/jobs?chatId=${chat.id}` });
 
     expect(response.statusCode).toBe(409);
-    expect(response.json()).toMatchObject({ code });
+    expect(response.json()).toMatchObject({ code: 'generation_provider_unavailable' });
     expect(await readTranscript(chat.id)).toEqual([
       { role: 'user', content: 'Расскажи анекдот.' },
       { role: 'assistant', content: 'Заходит как-то улитка в бар.' },
@@ -2489,74 +2461,6 @@ describe('generation routes', () => {
       model: 'local-model',
       stream: false,
     });
-  });
-
-  it('does not call the provider when chat generation settings reference a stale sampler preset', async () => {
-    answerWith('Should not be generated.');
-    const chat = await createChat();
-
-    await updateChatGenerationSettings(chat.id, {
-      additionalInstructions: null,
-      samplerPresetId: 'smoke-model-preset',
-      systemPrompt: null,
-      systemPromptOrigin: null,
-      sampling: NO_SAMPLING_OVERRIDES,
-    });
-    await keepOnlyTheDefaultSamplerPreset();
-
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: {
-        chatId: chat.id,
-        message: 'Do not call provider with stale settings.',
-      },
-    });
-    const payload = ChatReplyGenerationErrorResponseSchema.parse(response.json());
-
-    expect(response.statusCode).toBe(409);
-    expect(payload).toMatchObject({
-      code: 'invalid_chat_generation_settings',
-      session: {
-        messages: [
-          {
-            role: 'user',
-            content: 'Do not call provider with stale settings.',
-          },
-        ],
-      },
-    });
-    expect(api().http.requestLines()).toEqual([]);
-  });
-
-  it('rejects prompt preview when chat generation settings reference a stale sampler preset', async () => {
-    answerWith('Should not be generated.');
-    const chat = await createChat();
-
-    await updateChatGenerationSettings(chat.id, {
-      additionalInstructions: null,
-      samplerPresetId: 'smoke-model-preset',
-      systemPrompt: null,
-      systemPromptOrigin: null,
-      sampling: NO_SAMPLING_OVERRIDES,
-    });
-    await keepOnlyTheDefaultSamplerPreset();
-
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply-preview',
-      payload: {
-        chatId: chat.id,
-        draftUserMessage: 'Do not preview stale settings.',
-      },
-    });
-
-    expect(response.statusCode).toBe(409);
-    expect(response.json()).toMatchObject({
-      code: 'invalid_chat_generation_settings',
-      message: 'Предустановка, выбранная для чата, не найдена: smoke-model-preset',
-    });
-    expect(api().http.requestLines()).toEqual([]);
   });
 
   it.each([

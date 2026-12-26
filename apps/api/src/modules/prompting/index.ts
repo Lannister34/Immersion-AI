@@ -5,7 +5,6 @@ export type { ChatPromptContext } from './application/load-chat-prompt-context.j
 export type { GenerationSettingsSource } from './application/prompting-ports.js';
 export { toProviderSampling } from './application/provider-sampling.js';
 export {
-  InvalidChatGenerationSettingsResolutionError,
   type ResolvedChatGenerationSettings,
   resolveChatGenerationSettings,
 } from './application/resolve-chat-generation-settings.js';
