@@ -10,6 +10,10 @@
   top: 0;
 }
 
+.settings-layout__state {
+  padding: 18px;
+}
+
 @media (max-width: 767px) {
   .settings-layout {
     grid-template-columns: minmax(0, 1fr);

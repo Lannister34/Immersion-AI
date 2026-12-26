@@ -1,0 +1,22 @@
+.avatar-picker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.avatar-picker--filled {
+  background: center / cover no-repeat;
+}
+
+.avatar-picker--dragging {
+  border: 1px dashed var(--accent);
+}
+
+.avatar-picker:disabled {
+  cursor: progress;
+}

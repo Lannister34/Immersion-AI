@@ -31,13 +31,11 @@ interface LaunchFieldProps {
 function LaunchField({ children, hint, htmlFor, label }: LaunchFieldProps) {
   return (
     <div className="field">
-      <label className="muted" htmlFor={htmlFor} style={{ fontSize: 'var(--fz-xs)' }}>
+      <label className="muted" htmlFor={htmlFor}>
         {label}
       </label>
       {children}
-      <span className="muted" style={{ fontSize: 'var(--fz-2xs)' }}>
-        {hint}
-      </span>
+      <span className="note note--small">{hint}</span>
     </div>
   );
 }
@@ -91,15 +89,13 @@ export function LaunchParamsCard({ overview }: LaunchParamsCardProps) {
     (restart.error ? getApiErrorMessage(restart.error, 'Не удалось перезапустить модель.') : null);
 
   return (
-    <section aria-label="Параметры запуска" className="card" style={{ padding: 18, display: 'grid', gap: 12 }}>
+    <section aria-label="Параметры запуска" className="card settings-card settings-card--dense">
       <div className="between">
-        <h2 style={{ margin: 0, fontSize: 'var(--fz-md)', fontWeight: 600 }}>Параметры запуска</h2>
-        <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-          Применяются при запуске модели. Контекст берётся из предустановки модели.
-        </span>
+        <h2 className="heading">Параметры запуска</h2>
+        <span className="note">Применяются при запуске модели. Контекст берётся из предустановки модели.</span>
       </div>
       <form className="col gap-12" onSubmit={handleSubmit}>
-        <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
+        <div className="launch-params__numbers">
           <LaunchField hint="Слоёв модели на видеокарте (-ngl)." htmlFor="launch-gpu-layers" label="GPU-слои">
             <input
               autoComplete="off"
@@ -121,7 +117,7 @@ export function LaunchParamsCard({ overview }: LaunchParamsCardProps) {
             />
           </LaunchField>
         </div>
-        <label className="row gap-8" style={{ alignItems: 'center', fontSize: 'var(--fz-sm)' }}>
+        <label className="row gap-8 launch-params__flag">
           <input
             checked={form.flashAttention}
             onChange={(event) => updateField({ flashAttention: event.currentTarget.checked })}
@@ -129,10 +125,8 @@ export function LaunchParamsCard({ overview }: LaunchParamsCardProps) {
           />
           Flash attention
         </label>
-        {validationError ? (
-          <span style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)' }}>{validationError}</span>
-        ) : null}
-        <div className="row gap-8" style={{ alignItems: 'center' }}>
+        {validationError ? <span className="error-line">{validationError}</span> : null}
+        <div className="row gap-8">
           <button
             className="btn btn--ghost-bordered"
             disabled={!isDirty || validationError !== null || saveMutation.isPending}
@@ -148,8 +142,8 @@ export function LaunchParamsCard({ overview }: LaunchParamsCardProps) {
         </div>
       </form>
       {restartState.kind === 'none' ? null : (
-        <div className="card row gap-8" style={{ alignItems: 'center', borderColor: 'var(--warn)', padding: 10 }}>
-          <span style={{ flex: 1, fontSize: 'var(--fz-xs)' }}>
+        <div className="card row gap-8 launch-params__restart">
+          <span className="launch-params__restart-text">
             {describeRunningConfig(restartState.runningConfig)}.{' '}
             {restartState.kind === 'restart'
               ? 'Перезапустите её, чтобы применить сохранённые параметры.'
@@ -167,11 +161,7 @@ export function LaunchParamsCard({ overview }: LaunchParamsCardProps) {
           ) : null}
         </div>
       )}
-      {errorMessage ? (
-        <div className="card" style={{ borderColor: 'var(--danger)', color: 'var(--danger)', padding: 10 }}>
-          {errorMessage}
-        </div>
-      ) : null}
+      {errorMessage ? <div className="card launch-params__error">{errorMessage}</div> : null}
     </section>
   );
 }

@@ -11,15 +11,13 @@ export function ModelBindingsCard({ data }: ModelBindingsCardProps) {
   const { sampler } = data;
 
   return (
-    <section className="card bindings-card" id="models">
+    <section className="card settings-card" id="models">
       <div className="between settings-card__head">
-        <h2 className="bindings-card__title">Model Bindings</h2>
-        <span className="muted bindings-card__note">
-          по умолчанию выбирается активный preset; здесь можно привязать конкретные модели
-        </span>
+        <h2 className="heading heading--card">Model Bindings</h2>
+        <span className="note">по умолчанию выбирается активный preset; здесь можно привязать конкретные модели</span>
       </div>
       {sampler.modelBindings.length === 0 ? (
-        <div className="muted bindings-card__empty">Привязок пока нет. Добавьте имя файла модели и preset ниже.</div>
+        <div className="note note--large">Привязок пока нет. Добавьте имя файла модели и preset ниже.</div>
       ) : (
         <div className="col gap-6">
           {sampler.modelBindings.map((binding) => (
@@ -28,7 +26,7 @@ export function ModelBindingsCard({ data }: ModelBindingsCardProps) {
         </div>
       )}
       <ModelBindingForm sampler={sampler} />
-      <div className="muted bindings-card__note">
+      <div className="note">
         Связь модели с preset переопределяет активный preset, когда runtime сообщает имя загруженной модели.
       </div>
     </section>

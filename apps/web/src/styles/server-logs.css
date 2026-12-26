@@ -1,3 +1,23 @@
+.server-logs__head {
+  padding: 12px 14px;
+}
+
+.server-logs__output {
+  max-height: 320px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border-top: 1px solid var(--hairline);
+  background: var(--bg);
+  color: var(--text-1);
+  font-size: var(--fz-xs);
+  line-height: 1.5;
+}
+
+.server-logs__text {
+  display: block;
+}
+
 @media (max-width: 767px) {
   .server-logs__toggle {
     min-height: 32px;

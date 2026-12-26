@@ -1,0 +1,12 @@
+.library-prompt-form__fixed-text {
+  line-height: 1.6;
+}
+
+.library-prompt-form__option {
+  font-size: var(--fz-sm);
+  font-weight: 600;
+}
+
+.library-prompt-form__option-hint {
+  line-height: 1.5;
+}

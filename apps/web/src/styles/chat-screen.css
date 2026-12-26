@@ -5,6 +5,10 @@
   overflow: hidden;
 }
 
+.chat-screen--docked {
+  grid-template-columns: minmax(0, 1fr) var(--chat-panel-width);
+}
+
 .chat-screen__session {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

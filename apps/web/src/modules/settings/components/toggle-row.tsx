@@ -9,12 +9,10 @@ export interface ToggleRowProps {
 
 export function ToggleRow({ hint, id, label, registration }: ToggleRowProps) {
   return (
-    <label className="between" htmlFor={id} style={{ cursor: 'pointer' }}>
+    <label className="between settings-card__toggle" htmlFor={id}>
       <div>
         <strong>{label}</strong>
-        <div className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-          {hint}
-        </div>
+        <div className="note">{hint}</div>
       </div>
       <input {...registration} id={id} type="checkbox" />
     </label>

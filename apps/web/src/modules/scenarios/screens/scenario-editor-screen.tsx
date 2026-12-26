@@ -278,12 +278,7 @@ export function ScenarioEditorScreen({ scenarioId }: ScenarioEditorScreenProps) 
               <p>Проверьте rewrite API и повторите попытку.</p>
             </div>
           ) : (
-            <form
-              className="col gap-12"
-              id="scenario-editor-form"
-              onSubmit={handleSubmit}
-              style={{ maxWidth: 960, margin: '0 auto' }}
-            >
+            <form className="col gap-12 editor-form" id="scenario-editor-form" onSubmit={handleSubmit}>
               <DraftRestoredNotice
                 busy={saveMutation.isPending || deleteMutation.isPending}
                 notice={editorDraft.notice}
@@ -337,9 +332,7 @@ export function ScenarioEditorScreen({ scenarioId }: ScenarioEditorScreenProps) 
                   value={form.concept}
                 />
               </Field>
-              {draftGenerationError ? (
-                <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)' }}>{draftGenerationError}</div>
-              ) : null}
+              {draftGenerationError ? <div className="error-line">{draftGenerationError}</div> : null}
               <Field
                 hint="Полное описание сцены. Поддерживает плейсхолдеры {{user}} и {{char}}."
                 id="scenario-content"
@@ -389,9 +382,7 @@ export function ScenarioEditorScreen({ scenarioId }: ScenarioEditorScreenProps) 
                   value={form.firstMessage}
                 />
               </Field>
-              {firstMessageGenerationError ? (
-                <div style={{ color: 'var(--danger)', fontSize: 'var(--fz-xs)' }}>{firstMessageGenerationError}</div>
-              ) : null}
+              {firstMessageGenerationError ? <div className="error-line">{firstMessageGenerationError}</div> : null}
               <Field hint="Через запятую: до 50 тегов, каждый до 60 символов." id="scenario-tags" label="Теги">
                 <input
                   autoComplete="off"

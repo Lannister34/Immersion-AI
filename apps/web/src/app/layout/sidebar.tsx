@@ -120,7 +120,7 @@ export function Sidebar({ isMobileOpen, onMobileClose, runtime, persona, workspa
           ))}
         </nav>
 
-        <div className="sb__spacer" />
+        <div className="spacer" />
 
         <div className="sb__footer">
           <Link className="sb__status" onClick={onMobileClose} title="Открыть /server" to="/server">
@@ -134,11 +134,9 @@ export function Sidebar({ isMobileOpen, onMobileClose, runtime, persona, workspa
           {persona ? (
             <Link className="sb__user" onClick={onMobileClose} title="Открыть настройки профиля" to="/settings">
               <div className="sb__avatar">{persona.initial}</div>
-              <div className="truncate" style={{ flex: 1, minWidth: 0 }}>
-                <div className="truncate" style={{ fontWeight: 600, fontSize: 'var(--fz-sm)' }}>
-                  {persona.name}
-                </div>
-                <div style={{ color: 'var(--muted-dim)', fontSize: 'var(--fz-2xs)' }}>ваш профиль</div>
+              <div className="truncate fill">
+                <div className="truncate sb__user-name">{persona.name}</div>
+                <div className="sb__user-note">ваш профиль</div>
               </div>
               <EditIcon size={13} />
             </Link>

@@ -225,23 +225,14 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
       <div className="page">
         <div className="page__head">
           <div className="page__title-row">
-            <div style={{ minWidth: 0 }}>
-              <h1 className="page__title" style={{ overflowWrap: 'anywhere' }}>
-                {title}
-              </h1>
-              <div className="page__sub" style={{ overflowWrap: 'anywhere' }}>
-                {subtitle}
-              </div>
+            <div className="page__heading">
+              <h1 className="page__title">{title}</h1>
+              <div className="page__sub">{subtitle}</div>
             </div>
           </div>
         </div>
         <div className="page__body">
-          <form
-            className="col gap-12"
-            id="library-prompt-editor-form"
-            onSubmit={handleSubmit}
-            style={{ maxWidth: 960, margin: '0 auto', width: '100%' }}
-          >
+          <form className="col gap-12 editor-form" id="library-prompt-editor-form" onSubmit={handleSubmit}>
             <DraftRestoredNotice
               busy={busy}
               notice={editorDraft.notice}
@@ -276,11 +267,10 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
               {isReadOnly ? (
                 <textarea
                   autoComplete="off"
-                  className="textarea"
+                  className="textarea library-prompt-form__fixed-text"
                   id="library-prompt-text"
                   readOnly
                   rows={18}
-                  style={{ lineHeight: 1.6 }}
                   value={form.text}
                 />
               ) : (
@@ -295,7 +285,7 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
               )}
             </Field>
             <div className="col gap-4">
-              <label className="row gap-8" htmlFor="library-prompt-keep-world-notes" style={{ alignItems: 'center' }}>
+              <label className="row gap-8" htmlFor="library-prompt-keep-world-notes">
                 <input
                   aria-describedby="library-prompt-keep-world-notes-hint"
                   checked={form.keepWorldNotes}
@@ -307,12 +297,11 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
                   }}
                   type="checkbox"
                 />
-                <span style={{ fontSize: 'var(--fz-sm)', fontWeight: 600 }}>Вести заметки мира</span>
+                <span className="library-prompt-form__option">Вести заметки мира</span>
               </label>
               <span
-                className="muted"
+                className="note note--small library-prompt-form__option-hint"
                 id="library-prompt-keep-world-notes-hint"
-                style={{ fontSize: 'var(--fz-2xs)', lineHeight: 1.5 }}
               >
                 В чате с этим промптом модель сама записывает мир, персонажей, места и сюжетные линии и сверяется с ними
                 в каждом ответе.
@@ -325,7 +314,7 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
                     Промпт в библиотеке изменился, пока он был открыт здесь (например, его сохранили из чата).
                     Перезаписать библиотечную версию этим текстом?
                   </span>
-                  <div className="row gap-8" style={{ flexWrap: 'wrap' }}>
+                  <div className="row gap-8 row--wrapping">
                     <button
                       className="btn btn--xs btn--danger"
                       disabled={busy}

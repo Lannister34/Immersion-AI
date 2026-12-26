@@ -30,13 +30,12 @@ export function ModelTable({ isStarting, onSearchChange, onStart, overview, sear
   });
 
   return (
-    <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
+    <section className="card card--clipped">
       <div className="between runtime-models__head">
         <div className="row gap-8">
-          <h2 style={{ margin: 0, fontSize: 'var(--fz-md)', fontWeight: 600 }}>Модели</h2>
+          <h2 className="heading">Модели</h2>
           <span
-            className="muted mono"
-            style={{ fontSize: 'var(--fz-xs)' }}
+            className="note mono"
             title={serverConfig.modelsDirs.length > 1 ? serverConfig.modelsDirs.join('\n') : undefined}
           >
             {filteredModels.length} найдено · {formatModelsDirsLabel(serverConfig.modelsDirs)}
@@ -68,7 +67,7 @@ export function ModelTable({ isStarting, onSearchChange, onStart, overview, sear
           {filteredModels.length === 0 ? (
             <tr>
               <td colSpan={5}>
-                <div className="empty" style={{ padding: 20 }}>
+                <div className="empty runtime-models__empty">
                   <p>Модели не найдены. Проверьте каталог моделей в настройках runtime.</p>
                 </div>
               </td>
@@ -78,20 +77,24 @@ export function ModelTable({ isStarting, onSearchChange, onStart, overview, sear
               const { canStart, isActive } = toModelRowState(model, serverStatus);
               return (
                 <tr
-                  className="runtime-models__row"
+                  className={isActive ? 'runtime-models__row runtime-models__row--active' : 'runtime-models__row'}
                   key={model.path}
-                  style={isActive ? { background: 'var(--accent-soft)' } : undefined}
                 >
                   <td className="runtime-models__name">
                     <div className="row gap-8 runtime-model">
                       <CpuIcon size={14} stroke={isActive ? 'var(--accent)' : 'var(--muted)'} />
                       <div>
                         <div className="row gap-6">
-                          <strong style={{ fontWeight: isActive ? 600 : 500 }}>{model.name}</strong>
+                          <strong
+                            className={
+                              isActive ? 'runtime-model__name runtime-model__name--active' : 'runtime-model__name'
+                            }
+                          >
+                            {model.name}
+                          </strong>
                           {model.visionProjectorPath ? (
                             <span
-                              className="pill pill--ok"
-                              style={{ fontSize: 'var(--fz-2xs)' }}
+                              className="pill pill--ok runtime-model__vision"
                               title="Рядом найден mmproj — модель запустится с поддержкой изображений."
                             >
                               Изображения
@@ -103,9 +106,7 @@ export function ModelTable({ isStarting, onSearchChange, onStart, overview, sear
                     </div>
                   </td>
                   <td className="mono tnum tbl__secondary runtime-models__size">{formatBytes(model.size)}</td>
-                  <td className="muted tbl__secondary runtime-models__source" style={{ fontSize: 'var(--fz-xs)' }}>
-                    {model.sourceDirectory}
-                  </td>
+                  <td className="note tbl__secondary runtime-models__source">{model.sourceDirectory}</td>
                   <td
                     className={
                       isActive ? 'runtime-models__status' : 'runtime-models__status runtime-models__status--idle'
@@ -116,12 +117,10 @@ export function ModelTable({ isStarting, onSearchChange, onStart, overview, sear
                         <span className={activeModelView.dotClass} /> {activeModelView.activeModelLabel}
                       </span>
                     ) : (
-                      <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-                        —
-                      </span>
+                      <span className="note">—</span>
                     )}
                   </td>
-                  <td className="runtime-models__action" style={{ textAlign: 'right' }}>
+                  <td className="runtime-models__action">
                     {canStart ? (
                       <button
                         className="btn btn--xs btn--ghost-bordered"

@@ -29,7 +29,7 @@ export function ReplyLimitField({
   return (
     <Field
       action={
-        <label className="row gap-6" style={{ alignItems: 'center', fontSize: 'var(--fz-xs)' }}>
+        <label className="row gap-6">
           <input {...unlimitedRegistration} type="checkbox" />
           Без лимита
         </label>
@@ -38,7 +38,7 @@ export function ReplyLimitField({
       id={id}
       label={field.label}
     >
-      <div style={{ maxWidth: 260 }}>
+      <div className="sampler-card__reply-limit">
         {isUnlimited ? (
           <input autoComplete="off" className="input mono" disabled id={id} placeholder="без лимита" type="text" />
         ) : (
@@ -52,7 +52,7 @@ export function ReplyLimitField({
         )}
       </div>
       {budgetHint && error === undefined ? (
-        <span style={{ color: budgetHint.tone === 'warn' ? 'var(--warn)' : 'var(--muted)', fontSize: 'var(--fz-2xs)' }}>
+        <span className={budgetHint.tone === 'warn' ? 'note note--small note--warn' : 'note note--small'}>
           {budgetHint.text}
         </span>
       ) : null}

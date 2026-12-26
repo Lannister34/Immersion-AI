@@ -4,6 +4,10 @@
   gap: 10px;
 }
 
+.row--wrapping {
+  flex-wrap: wrap;
+}
+
 .col {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -13,6 +17,23 @@
 
 .muted {
   color: var(--muted);
+}
+
+.note {
+  color: var(--muted);
+  font-size: var(--fz-xs);
+}
+
+.note--small {
+  font-size: var(--fz-2xs);
+}
+
+.note--large {
+  font-size: var(--fz-sm);
+}
+
+.note--warn {
+  color: var(--warn);
 }
 
 .dim {
@@ -28,6 +49,21 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+}
+
+.fill {
+  flex: 1;
+  min-width: 0;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.cover-link {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
 }
 
 .between {

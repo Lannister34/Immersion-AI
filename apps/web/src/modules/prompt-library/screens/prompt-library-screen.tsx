@@ -61,9 +61,9 @@ export function PromptLibraryScreen({ chatStarter }: PromptLibraryScreenProps) {
   let body: ReactNode;
   if (query.isLoading) {
     body = (
-      <div style={{ display: 'grid', gap: 10 }}>
+      <div className="card-stack">
         {Array.from({ length: SKELETON_CARD_COUNT }, (_, index) => (
-          <div className="card" key={index} style={{ height: 96, background: 'var(--surface)' }} />
+          <div className="card scenario-row-skeleton scenario-row-skeleton--prompt" key={index} />
         ))}
       </div>
     );

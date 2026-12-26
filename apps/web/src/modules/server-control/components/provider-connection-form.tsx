@@ -123,7 +123,7 @@ export function ProviderConnectionForm({
           type="url"
         />
         {savedKeyMayBeDropped ? (
-          <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
+          <span className="note">
             Если новый адрес ведёт на другой сервер (схема, хост или порт), сохранённый ключ будет удалён при сохранении
             — введите ключ заново.
           </span>
@@ -140,12 +140,11 @@ export function ProviderConnectionForm({
               aria-describedby={errors.newApiKey ? fieldErrorId('provider-api-key') : undefined}
               aria-invalid={errors.newApiKey ? true : undefined}
               autoComplete="new-password"
-              className="input"
+              className="input input--with-button"
               disabled={current.clearApiKey}
               id="provider-api-key"
               placeholder={describeApiKeyPlaceholder(current.clearApiKey, apiKeySaved, apiKeyField.placeholder)}
               readOnly={isBusy}
-              style={{ flex: 1 }}
               type="password"
             />
             {apiKeySaved ? (
@@ -167,12 +166,11 @@ export function ProviderConnectionForm({
               aria-describedby={errors.model || modelsError ? fieldErrorId('provider-model') : undefined}
               aria-invalid={errors.model ? true : undefined}
               autoComplete="off"
-              className="input"
+              className="input input--with-button"
               id="provider-model"
               list="provider-models"
               placeholder={modelField.placeholder ?? 'опционально'}
               readOnly={isBusy}
-              style={{ flex: 1 }}
             />
             <button
               className="btn btn--ghost-bordered"
@@ -189,7 +187,7 @@ export function ProviderConnectionForm({
             ))}
           </datalist>
           {availableModels.length > 0 ? (
-            <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
+            <span className="note">
               Провайдер вернул {pluralRu(availableModels.length, ['модель', 'модели', 'моделей'])} — они подсказываются
               в поле.
             </span>
@@ -201,12 +199,8 @@ export function ProviderConnectionForm({
           {getApiErrorMessage(saveMutation.error, 'Не удалось сохранить настройки внешнего API.')}
         </ErrorBanner>
       ) : null}
-      <div className="row gap-8" style={{ justifyContent: 'flex-end', alignItems: 'center' }}>
-        {saveMutation.isSuccess && !hasChanges ? (
-          <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-            Настройки внешнего API сохранены.
-          </span>
-        ) : null}
+      <div className="row gap-8 settings-card__actions">
+        {saveMutation.isSuccess && !hasChanges ? <span className="note">Настройки внешнего API сохранены.</span> : null}
         <button className="btn" disabled={!hasChanges || isBusy} onClick={cancel} type="button">
           Отменить
         </button>

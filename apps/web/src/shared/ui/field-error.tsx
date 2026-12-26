@@ -7,11 +7,7 @@ export interface FieldErrorProps {
 
 export function FieldError({ children, fieldId }: FieldErrorProps) {
   return (
-    <div
-      id={fieldErrorId(fieldId)}
-      role="alert"
-      style={{ color: 'var(--danger)', fontSize: 'var(--fz-2xs)', marginTop: 4 }}
-    >
+    <div id={fieldErrorId(fieldId)} role="alert" className="error-line error-line--small mt-4">
       {children}
     </div>
   );

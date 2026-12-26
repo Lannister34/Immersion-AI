@@ -20,12 +20,10 @@ export function ExternalProviderForm({ isSaving, onSave, snapshot }: ExternalPro
   const isActive = selectedProvider === snapshot.activeProvider;
 
   return (
-    <section className="card" style={{ padding: 18, display: 'grid', gap: 14 }}>
+    <section className="card settings-card">
       <div className="between">
-        <h2 style={{ margin: 0, fontSize: 'var(--fz-xl)', fontWeight: 600 }}>Внешний API</h2>
-        <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-          {isActive ? 'активный провайдер' : 'переключим на этого при сохранении'}
-        </span>
+        <h2 className="heading heading--card">Внешний API</h2>
+        <span className="note">{isActive ? 'активный провайдер' : 'переключим на этого при сохранении'}</span>
       </div>
       <div className="col gap-12">
         <Field id="provider-type" label="Провайдер">

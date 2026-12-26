@@ -18,33 +18,19 @@ export function ScenarioRow({ scenario }: ScenarioRowProps) {
     <div className="card card-hover scenario-row">
       <Link
         aria-label={`Открыть сценарий: ${scenario.name}`}
+        className="cover-link"
         params={{ scenarioId: scenario.id }}
-        style={{ position: 'absolute', inset: 0, zIndex: 1, cursor: 'pointer' }}
         to="/scenarios/$scenarioId"
       />
-      <div style={{ minWidth: 0, display: 'grid', gap: 6 }}>
-        <strong style={{ fontSize: 'var(--fz-md)' }}>{scenario.name}</strong>
+      <div className="scenario-row__text">
+        <strong>{scenario.name}</strong>
         {scenario.preview ? (
-          <div
-            className="muted"
-            style={{
-              fontSize: 'var(--fz-sm)',
-              lineHeight: 1.5,
-              display: '-webkit-box',
-              WebkitLineClamp: 3,
-              WebkitBoxOrient: 'vertical',
-              overflow: 'hidden',
-            }}
-          >
-            {scenario.preview}
-          </div>
+          <div className="muted scenario-row__preview">{scenario.preview}</div>
         ) : (
-          <div className="muted" style={{ fontSize: 'var(--fz-sm)' }}>
-            Без описания.
-          </div>
+          <div className="note note--large">Без описания.</div>
         )}
         {scenario.tags.length > 0 ? (
-          <div className="row gap-4" style={{ flexWrap: 'wrap' }}>
+          <div className="row gap-4 row--wrapping">
             {scenario.tags.slice(0, 8).map((tag) => (
               <span className="tag" key={tag}>
                 {tag}
@@ -55,9 +41,7 @@ export function ScenarioRow({ scenario }: ScenarioRowProps) {
         <StartChatError message={startChat.errorMessage} />
       </div>
       <div className="col scenario-row__side">
-        <span className="muted mono" style={{ fontSize: 'var(--fz-xs)' }}>
-          {formatRelative(scenario.updatedAt)}
-        </span>
+        <span className="note mono">{formatRelative(scenario.updatedAt)}</span>
         <div className="row gap-4 scenario-row__actions">
           <ConfirmDeleteControl
             actionsAfter={

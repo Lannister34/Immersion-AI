@@ -22,11 +22,6 @@
   flex: none;
 }
 
-.rp-binding__text {
-  flex: 1;
-  min-width: 0;
-}
-
 .rp-binding__label {
   display: block;
   font-size: var(--fz-sm);

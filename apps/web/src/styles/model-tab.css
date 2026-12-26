@@ -7,10 +7,6 @@
   font-weight: 500;
 }
 
-.model-tab__preset-spacer {
-  flex: 1;
-}
-
 .model-tab__reply-limit {
   padding: 0 0 8px;
 }

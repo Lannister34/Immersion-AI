@@ -82,36 +82,29 @@ export function ModelDirsCard({ dirsStatus, serverConfig }: ModelDirsCardProps) 
     (saveMutation.error ? getApiErrorMessage(saveMutation.error, 'Не удалось сохранить каталоги моделей.') : null);
 
   return (
-    <section className="card" style={{ padding: 18, display: 'grid', gap: 12 }}>
+    <section className="card settings-card settings-card--dense">
       <div className="between">
-        <h2 style={{ margin: 0, fontSize: 'var(--fz-md)', fontWeight: 600 }}>Параметры</h2>
-        <span className="muted" style={{ fontSize: 'var(--fz-xs)' }}>
-          Каталоги сканируются на файлы .gguf вместе с вложенными папками
-        </span>
+        <h2 className="heading">Параметры</h2>
+        <span className="note">Каталоги сканируются на файлы .gguf вместе с вложенными папками</span>
       </div>
       <div className="col gap-8">
-        <h3 style={{ margin: 0, fontSize: 'var(--fz-sm)', fontWeight: 600 }}>Каталоги моделей</h3>
+        <h3 className="heading heading--minor">Каталоги моделей</h3>
         {dirs.length === 0 ? (
-          <p className="muted" style={{ margin: 0, fontSize: 'var(--fz-xs)' }}>
-            Каталоги не заданы — список моделей будет пуст.
-          </p>
+          <p className="note model-dirs__empty">Каталоги не заданы — список моделей будет пуст.</p>
         ) : (
-          <ul className="col gap-6" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+          <ul className="col gap-6 model-dirs__list">
             {dirs.map((dir) => (
-              <li className="row gap-8" key={dir} style={{ alignItems: 'center' }}>
+              <li className="row gap-8" key={dir}>
                 <FolderIcon size={13} />
-                <span className="mono" style={{ fontSize: 'var(--fz-xs)', wordBreak: 'break-all' }}>
-                  {dir}
-                </span>
+                <span className="mono model-dirs__path">{dir}</span>
                 {existsByPath.get(dir) === false ? <span className="pill pill--warn">не найден</span> : null}
                 <button
-                  className="btn btn--xs btn--ghost-bordered"
+                  className="btn btn--xs btn--ghost-bordered model-dirs__remove"
                   disabled={saveMutation.isPending}
                   onClick={() => {
                     forgetPickFailure();
                     applyDirs(dirs.filter((entry) => entry !== dir));
                   }}
-                  style={{ marginLeft: 'auto' }}
                   type="button"
                 >
                   <XIcon size={11} /> Убрать
@@ -124,7 +117,7 @@ export function ModelDirsCard({ dirsStatus, serverConfig }: ModelDirsCardProps) 
           <input
             autoComplete="off"
             aria-label="Новый каталог моделей"
-            className="input"
+            className="input input--with-button"
             onChange={(event) => {
               const { value } = event.currentTarget;
               setNewDir(value);
@@ -132,7 +125,6 @@ export function ModelDirsCard({ dirsStatus, serverConfig }: ModelDirsCardProps) 
               forgetPickFailure();
             }}
             placeholder="Абсолютный путь к каталогу с моделями"
-            style={{ flex: 1 }}
             value={newDir}
           />
           <button
@@ -149,12 +141,12 @@ export function ModelDirsCard({ dirsStatus, serverConfig }: ModelDirsCardProps) 
           </button>
         </form>
         {pickMutation.isPending ? (
-          <span className="muted" style={{ fontSize: 'var(--fz-2xs)' }}>
+          <span className="note note--small">
             Окно выбора папки открыто поверх остальных окон — выберите каталог или закройте его.
           </span>
         ) : null}
         {errorMessage ? <ErrorBanner>{errorMessage}</ErrorBanner> : null}
-        <span className="muted" style={{ fontSize: 'var(--fz-2xs)' }}>
+        <span className="note note--small">
           {saveMutation.isPending
             ? 'Сохраняем…'
             : 'Изменения применяются сразу. Отсутствующие каталоги игнорируются при сканировании.'}

@@ -1,7 +1,7 @@
 import type { ChatMessageDto } from '@immersion/contracts/chats';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { type FormEvent, type KeyboardEvent, useState } from 'react';
+import { type CSSProperties, type FormEvent, type KeyboardEvent, useState } from 'react';
 
 import { isApiProblem } from '../../../shared/api/api-error';
 import { apiClient } from '../../../shared/api/app-api-client';
@@ -94,6 +94,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
   const openPanelTab = useChatPanelStore((state) => state.open);
   const panelWidth = useChatPanelStore((state) => state.width);
   const isNarrowViewport = useMediaQuery(NARROW_VIEWPORT_QUERY);
+  const isPanelDocked = isPanelOpen && !isNarrowViewport;
   const isTouchOnly = useMediaQuery(TOUCH_ONLY_QUERY);
   useNarrowChatSheet({ close: closePanel, isNarrowViewport, isOpen: isPanelOpen });
   const navigate = useNavigate();
@@ -300,8 +301,8 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
 
   return (
     <div
-      className="chat-screen"
-      style={isPanelOpen && !isNarrowViewport ? { gridTemplateColumns: `minmax(0, 1fr) ${panelWidth}px` } : undefined}
+      className={isPanelDocked ? 'chat-screen chat-screen--docked' : 'chat-screen'}
+      style={isPanelDocked ? ({ '--chat-panel-width': `${panelWidth}px` } as CSSProperties) : undefined}
     >
       <main className="main">
         <Topbar
