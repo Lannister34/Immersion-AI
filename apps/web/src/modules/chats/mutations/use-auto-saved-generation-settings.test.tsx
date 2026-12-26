@@ -224,6 +224,124 @@ describe('useAutoSavedGenerationSettings', () => {
     expect(saves[1]).toMatchObject({ samplerPresetId: 'preset-1', sampling: { temperature: 0.5 } });
   });
 
+  describe('when another tab pins a preset while a save made here is still waiting for its answer', () => {
+    const PINNED_ELSEWHERE = { kind: 'pinned', presetId: 'preset-elsewhere' };
+
+    async function openPanelOnSharedChat() {
+      const session = buildChatSession('chat-1', ['Привет']);
+      const queryClient = createTestQueryClient();
+      queryClient.setQueryData(chatSessionQueryKey('chat-1'), session);
+      const answer = createDeferred<void>();
+      const rereadAfterAnswer = createDeferred<void>();
+      const saves: ChatGenerationSettingsDto[] = [];
+      let stored = SETTINGS;
+      let isAnswered = false;
+      stubFetch().mockImplementation(async (_input, init) => {
+        if (init?.method !== 'PUT') {
+          if (isAnswered) await rereadAfterAnswer.promise;
+          return Response.json({ ...session, generationSettings: stored });
+        }
+        const generationSettings = ChatGenerationSettingsDtoSchema.parse(JSON.parse(String(init.body)));
+        saves.push(generationSettings);
+        stored = generationSettings;
+        if (saves.length === 1) {
+          await answer.promise;
+          isAnswered = true;
+        }
+        return Response.json({ ...session, generationSettings });
+      });
+      const { result } = await renderHookWithProviders(
+        () => {
+          const { data } = useQuery({ ...chatSessionQueryOptions('chat-1'), staleTime: 60_000 });
+          return {
+            form: useAutoSavedGenerationSettings('chat-1', data?.generationSettings ?? SETTINGS),
+            saved: data?.generationSettings,
+          };
+        },
+        { queryClient },
+      );
+
+      act(() => result.current.form.setSampling('temperature', '0.5', { immediate: true }));
+      await waitFor(() => expect(saves).toHaveLength(1));
+      stored = { ...stored, samplerPresetId: PINNED_ELSEWHERE.presetId };
+      await act(() => rereadChatSession(queryClient, 'chat-1'));
+      await waitFor(() => expect(result.current.saved?.samplerPresetId).toBe(PINNED_ELSEWHERE.presetId));
+
+      return { answer, queryClient, rereadAfterAnswer, result, saves };
+    }
+
+    it('shows that pin after the re-read, although it brings the settings already seen, and keeps it in the next save', async () => {
+      const { answer, rereadAfterAnswer, result, saves } = await openPanelOnSharedChat();
+
+      answer.resolve();
+      rereadAfterAnswer.resolve();
+      await waitFor(() => expect(result.current.form.draft.preset).toEqual(PINNED_ELSEWHERE));
+      expect(result.current.form.draft.sampling.temperature).toBe('0.5');
+      act(() => result.current.form.setAdditionalInstructions('Пиши короче'));
+
+      await waitFor(() => expect(saves).toHaveLength(2));
+      expect(saves[1]).toMatchObject({
+        additionalInstructions: 'Пиши короче',
+        samplerPresetId: PINNED_ELSEWHERE.presetId,
+        sampling: { temperature: 0.5 },
+      });
+    });
+
+    it('keeps that pin in a save of text typed before the re-read finished', async () => {
+      const { answer, queryClient, rereadAfterAnswer, result, saves } = await openPanelOnSharedChat();
+      const isRereading = () => queryClient.getQueryState(chatSessionQueryKey('chat-1'))?.fetchStatus === 'fetching';
+
+      answer.resolve();
+      await waitFor(() => expect(isRereading()).toBe(true));
+      act(() => result.current.form.setAdditionalInstructions('Пиши короче'));
+      rereadAfterAnswer.resolve();
+
+      await waitFor(() => expect(saves).toHaveLength(2));
+      expect(saves[1]).toMatchObject({
+        additionalInstructions: 'Пиши короче',
+        samplerPresetId: PINNED_ELSEWHERE.presetId,
+      });
+    });
+
+    it('keeps that pin in an edit that waited for the answer and is saved before the re-read finished', async () => {
+      const { answer, result, saves } = await openPanelOnSharedChat();
+
+      act(() => result.current.form.setSampling('topP', '0.9', { immediate: true }));
+      answer.resolve();
+
+      await waitFor(() => expect(saves).toHaveLength(2));
+      expect(saves[1]).toMatchObject({
+        samplerPresetId: PINNED_ELSEWHERE.presetId,
+        sampling: { temperature: 0.5, topP: 0.9 },
+      });
+    });
+
+    it('keeps that pin in an edit made after the answer and saved before the re-read finished', async () => {
+      const { answer, queryClient, result, saves } = await openPanelOnSharedChat();
+      const isRereading = () => queryClient.getQueryState(chatSessionQueryKey('chat-1'))?.fetchStatus === 'fetching';
+
+      answer.resolve();
+      await waitFor(() => expect(isRereading()).toBe(true));
+      act(() => result.current.form.setSampling('topP', '0.9', { immediate: true }));
+
+      await waitFor(() => expect(saves).toHaveLength(2));
+      expect(saves[1]).toMatchObject({
+        samplerPresetId: PINNED_ELSEWHERE.presetId,
+        sampling: { temperature: 0.5, topP: 0.9 },
+      });
+    });
+
+    it('lets a preset chosen here meanwhile win over that pin', async () => {
+      const { answer, result, saves } = await openPanelOnSharedChat();
+
+      act(() => result.current.form.setSamplerPreset({ kind: 'pinned', presetId: 'preset-here' }));
+      answer.resolve();
+
+      await waitFor(() => expect(saves).toHaveLength(2));
+      expect(saves[1]).toMatchObject({ samplerPresetId: 'preset-here', sampling: { temperature: 0.5 } });
+    });
+  });
+
   describe('when the server refuses the settings', () => {
     const REFUSAL = 'Ошибка в поле «Итоговый промпт» этого чата: блок {{#if …}} не закрыт — добавьте {{/if}}.';
     const MALFORMED = 'Ты ведущий. {{#if user}}';

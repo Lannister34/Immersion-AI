@@ -1,7 +1,10 @@
 import type { ChatGenerationSettingsDto, ChatSystemPromptOriginDto } from '@immersion/contracts/chats';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useChatDraftSelection } from '../drafts/use-chat-draft-selection';
+import { readCachedChatSession, readCachedChatSessionVersion } from '../queries/chat-session-cache';
+import { useCachedChatSessionVersion } from '../queries/use-cached-chat-session-version';
 import {
   type GenerationSettingsDraft,
   generationSettingsDraftsEqual,
@@ -33,6 +36,11 @@ const IMMEDIATE_DELAY_MS = 0;
 const TYPING_DELAY_MS = 500;
 const RETRY_WHILE_IN_FLIGHT_MS = 200;
 
+interface LastAnswer {
+  readonly cachedVersion: number;
+  readonly settingsWithChangesReadMeanwhile: GenerationSettingsDraft;
+}
+
 export interface AutoSavedGenerationSettings {
   adoptSamplerPreset: (presetId: string) => void;
   draft: GenerationSettingsDraft;
@@ -52,6 +60,8 @@ export function useAutoSavedGenerationSettings(
   chatId: string,
   generationSettings: ChatGenerationSettingsDto,
 ): AutoSavedGenerationSettings {
+  const queryClient = useQueryClient();
+  const cachedVersion = useCachedChatSessionVersion(chatId);
   const refusedSettings = useChatDraftSelection(chatId, (chatDraft) => chatDraft.refusedSettings);
   const baseline = useMemo(() => toGenerationSettingsDraft(generationSettings), [generationSettings]);
   const [edit, setEdit] = useState<GenerationSettingsEdit>(() =>
@@ -59,41 +69,38 @@ export function useAutoSavedGenerationSettings(
       ? { base: baseline, draft: baseline }
       : rebaseGenerationSettingsEdit(refusedSettings, baseline),
   );
-  const [syncedBaseline, setSyncedBaseline] = useState(baseline);
   const [syncedRefusal, setSyncedRefusal] = useState(refusedSettings);
   const [errors, setErrors] = useState<SamplingOverrideErrors>({});
   const [pendingSave, setPendingSave] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightRef = useRef(false);
   const latestEditRef = useRef(edit);
-  const latestBaselineRef = useRef(baseline);
-  const syncedBaselineRef = useRef(syncedBaseline);
+  const lastAnswerRef = useRef<LastAnswer | null>(null);
   const mutation = useUpdateChatGenerationSettings(chatId);
 
   const { draft } = edit;
   const hasUnsavedEdits = pendingSave || inFlightRef.current;
 
-  if (!generationSettingsDraftsEqual(syncedBaseline, baseline) && !hasUnsavedEdits) {
-    setSyncedBaseline(baseline);
+  const settingsInForce = cachedVersion === lastAnswerRef.current?.cachedVersion ? edit.base : baseline;
+
+  if (!generationSettingsDraftsEqual(edit.base, settingsInForce) && !hasUnsavedEdits) {
     if (refusedSettings === null) {
-      setEdit(restartGenerationSettingsEdit(edit, baseline));
+      setEdit(restartGenerationSettingsEdit(edit, settingsInForce));
       setErrors({});
     } else {
-      setEdit(rebaseGenerationSettingsEdit(edit, baseline));
+      setEdit(rebaseGenerationSettingsEdit(edit, settingsInForce));
     }
   }
 
   if (refusedSettings !== syncedRefusal && !hasUnsavedEdits) {
     setSyncedRefusal(refusedSettings);
     if (refusedSettings !== null && generationSettingsDraftsEqual(edit.draft, edit.base)) {
-      setEdit(rebaseGenerationSettingsEdit(refusedSettings, baseline));
+      setEdit(rebaseGenerationSettingsEdit(refusedSettings, settingsInForce));
     }
   }
 
   useLayoutEffect(() => {
     latestEditRef.current = edit;
-    latestBaselineRef.current = baseline;
-    syncedBaselineRef.current = syncedBaseline;
   });
 
   useEffect(
@@ -110,15 +117,33 @@ export function useAutoSavedGenerationSettings(
     setEdit(next);
   };
 
-  const markBaselineSynced = () => {
-    syncedBaselineRef.current = latestBaselineRef.current;
-    setSyncedBaseline(latestBaselineRef.current);
+  const readSavedSettings = () => {
+    const cached = readCachedChatSession(queryClient, chatId);
+    return cached && toGenerationSettingsDraft(cached.generationSettings);
   };
 
   const takeSettingsSavedElsewhere = () => {
-    if (generationSettingsDraftsEqual(syncedBaselineRef.current, latestBaselineRef.current)) return;
-    markBaselineSynced();
-    replaceEdit(rebaseGenerationSettingsEdit(latestEditRef.current, latestBaselineRef.current));
+    const lastAnswer = lastAnswerRef.current;
+    const saved =
+      readCachedChatSessionVersion(queryClient, chatId) === lastAnswer?.cachedVersion
+        ? lastAnswer.settingsWithChangesReadMeanwhile
+        : readSavedSettings();
+    if (!saved || generationSettingsDraftsEqual(latestEditRef.current.base, saved)) return;
+    replaceEdit(rebaseGenerationSettingsEdit(latestEditRef.current, saved));
+  };
+
+  const takeAnswer = (answer: GenerationSettingsDraft) => {
+    const { base, draft: latestDraft } = latestEditRef.current;
+    lastAnswerRef.current = {
+      cachedVersion: readCachedChatSessionVersion(queryClient, chatId),
+      settingsWithChangesReadMeanwhile: rebaseGenerationSettingsEdit(
+        { base, draft: answer },
+        readSavedSettings() ?? answer,
+      ).draft,
+    };
+    const answered = { base: answer, draft: latestDraft };
+    const keepsDraft = timerRef.current !== null || generationSettingsDraftsEqual(base, answer);
+    replaceEdit(keepsDraft ? answered : restartGenerationSettingsEdit(answered, answer));
   };
 
   const commit = () => {
@@ -153,8 +178,7 @@ export function useAutoSavedGenerationSettings(
       },
       {
         onSuccess: (session) => {
-          markBaselineSynced();
-          replaceEdit({ ...latestEditRef.current, base: toGenerationSettingsDraft(session.generationSettings) });
+          takeAnswer(toGenerationSettingsDraft(session.generationSettings));
         },
         onSettled: () => {
           inFlightRef.current = false;
