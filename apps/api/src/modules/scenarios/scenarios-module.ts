@@ -1,7 +1,8 @@
 import type { ScenarioDetailDto } from '@immersion/contracts/scenarios';
 import type { FastifyPluginAsync } from 'fastify';
 
-import { getScenario } from './application/get-scenario.js';
+import { findScenario } from './application/find-scenario.js';
+import { getReadableScenario } from './application/get-readable-scenario.js';
 import { createScenariosRoutes, type ScenariosRoutesDependencies } from './interface/http/routes.js';
 
 export type ScenariosModuleDependencies = ScenariosRoutesDependencies;
@@ -15,7 +16,7 @@ export interface ScenariosModule {
 export function createScenariosModule(dependencies: ScenariosModuleDependencies): ScenariosModule {
   return {
     routes: createScenariosRoutes(dependencies),
-    findScenario: (scenarioId) => dependencies.scenarioStore.readScenarioDetail(scenarioId),
-    getScenario: (scenarioId) => getScenario(scenarioId, dependencies),
+    findScenario: (scenarioId) => findScenario(scenarioId, dependencies),
+    getScenario: (scenarioId) => getReadableScenario(scenarioId, dependencies),
   };
 }

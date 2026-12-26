@@ -1,7 +1,6 @@
 import { SaveScenarioCommandSchema, ScenarioDetailResponseSchema } from '@immersion/contracts/scenarios';
 import type { FastifyPluginAsync } from 'fastify';
 
-import type { Clock } from '../../../../platform/clock/clock.js';
 import { parseRequest } from '../../../../platform/http/parse-request.js';
 import { deleteScenario } from '../../application/delete-scenario.js';
 import { getScenario } from '../../application/get-scenario.js';
@@ -11,7 +10,6 @@ import type { ScenarioStore } from '../../application/scenario-store.js';
 import { ScenarioRouteParamsSchema } from './request-schemas.js';
 
 export interface ScenariosRoutesDependencies {
-  readonly clock: Clock;
   readonly scenarioStore: ScenarioStore;
 }
 
