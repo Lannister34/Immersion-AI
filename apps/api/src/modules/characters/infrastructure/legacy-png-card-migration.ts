@@ -1,7 +1,7 @@
 import type { Stats } from 'node:fs';
 import fs from 'node:fs/promises';
 
-import { hasErrnoCode } from '../../../platform/errno.js';
+import { errnoCodeOf, hasErrnoCode } from '../../../platform/errno.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { resolveContainedFilePath } from '../../../platform/storage/contained-path.js';
 import { claimFreeFileName } from '../../../platform/storage/exclusive-file.js';
@@ -47,6 +47,7 @@ export function createLegacyPngCardMigration({
   const isListed = createListedFileNameFilter({ directory, logger });
   const unopenedFiles = createSkippedFileLog({ directory, logger });
   const imagesWithoutCard = new Map<string, string>();
+  const failedImages = new Map<string, string>();
 
   async function isCardNameTaken(cardId: string): Promise<boolean> {
     try {
@@ -108,6 +109,21 @@ export function createLegacyPngCardMigration({
       directory,
       logger,
     });
+    failedImages.delete(pngName);
+  }
+
+  async function migrateListed(pngName: string): Promise<void> {
+    try {
+      await migrateOne(pngName);
+    } catch (error) {
+      const cause = errnoCodeOf(error) ?? String(error);
+      if (failedImages.get(pngName) === cause) return;
+      failedImages.set(pngName, cause);
+      logger.warn(
+        { directory, err: error, fileName: pngName },
+        'Character migration: failed for this image; it is left as it is and tried again with the next list',
+      );
+    }
   }
 
   async function listFileNames(): Promise<string[]> {
@@ -129,10 +145,12 @@ export function createLegacyPngCardMigration({
         fileNames.filter((name) => isPngFileName(name) && !cardBaseNames.has(baseNameOf(name))),
       );
 
-      for (const pngName of imagesWithoutCard.keys()) {
-        if (!candidates.has(pngName)) imagesWithoutCard.delete(pngName);
+      for (const remembered of [imagesWithoutCard, failedImages]) {
+        for (const pngName of remembered.keys()) {
+          if (!candidates.has(pngName)) remembered.delete(pngName);
+        }
       }
-      for (const pngName of candidates) await migrateOne(pngName);
+      for (const pngName of candidates) await migrateListed(pngName);
     },
   };
 }

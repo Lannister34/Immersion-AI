@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createKeyedSerialQueue } from '../../../platform/concurrency/keyed-serial-queue.js';
 import { type CapturingLogger, createCapturingLogger } from '../../../test-support/capturing-logger.js';
 import { buildCharacterCardPng } from '../../../test-support/character-card-png.js';
-import { failFileStatOf } from '../../../test-support/failing-file-operations.js';
+import { failFileStatOf, failHardLinkTo } from '../../../test-support/failing-file-operations.js';
 import { createManualClock } from '../../../test-support/manual-clock.js';
 import { buildPng } from '../../../test-support/png-image.js';
 import { useTemporaryDataRoot } from '../../../test-support/use-temporary-data-root.js';
@@ -355,6 +355,70 @@ describe('createFileCharacterCardStore', () => {
 
       vi.restoreAllMocks();
       expect(await idsOf(store)).toEqual(['Ирис.json']);
+    });
+
+    it('an image whose card cannot be written is warned about once, hides no other card and is migrated later', async () => {
+      await seed('Ирис.png', cardImage('Ирис'));
+      await seed('Роза.png', cardImage('Роза'));
+      await seed('Мак.json', JSON.stringify({ name: 'Мак' }));
+      const logs = createCapturingLogger();
+      const store = createStore(logs);
+
+      failHardLinkTo('Ирис.json', 'ENOSPC');
+      expect(await idsOf(store)).toEqual(['Мак.json', 'Роза.json']);
+      expect(await idsOf(store)).toEqual(['Мак.json', 'Роза.json']);
+      expect(logs.lines).toEqual([expect.objectContaining({ fileName: 'Ирис.png', level: 'warn' })]);
+      await expect(store.read('Ирис.png')).rejects.toMatchObject({ code: 'ENOSPC' });
+      expect(await storedFileNames()).toEqual(['Ирис.png', 'Мак.json', 'Роза.json', 'Роза.png']);
+
+      vi.restoreAllMocks();
+      expect(await idsOf(store)).toEqual(['Ирис.json', 'Мак.json', 'Роза.json']);
+    });
+
+    describe('a card that could not be written is reported again', () => {
+      const openStoreWithFailedCard = async () => {
+        await seed('Ирис.png', cardImage('Ирис'));
+        const logs = createCapturingLogger();
+        const store = createStore(logs);
+        failHardLinkTo('Ирис.json', 'ENOSPC');
+        await store.list();
+        return { logs, store };
+      };
+      const reportedCodes = (logs: CapturingLogger): unknown[] =>
+        logs.lines.map(({ err }) => (err as { readonly code?: unknown }).code);
+
+      it('when the cause changes', async () => {
+        const { logs, store } = await openStoreWithFailedCard();
+
+        vi.restoreAllMocks();
+        failHardLinkTo('Ирис.json', 'EROFS');
+        await store.list();
+
+        expect(reportedCodes(logs)).toEqual(['ENOSPC', 'EROFS']);
+      });
+
+      it('when the image was removed and another one takes its name', async () => {
+        const { logs, store } = await openStoreWithFailedCard();
+
+        await fs.rm(filePath('Ирис.png'));
+        await store.list();
+        await seed('Ирис.png', cardImage('Другая'));
+        await store.list();
+
+        expect(reportedCodes(logs)).toEqual(['ENOSPC', 'ENOSPC']);
+      });
+
+      it('when a lookup had migrated the image and its card is gone again', async () => {
+        const { logs, store } = await openStoreWithFailedCard();
+
+        vi.restoreAllMocks();
+        expect(await store.read('Ирис.png')).toMatchObject({ name: 'Ирис' });
+        await fs.rm(filePath('Ирис.json'));
+        failHardLinkTo('Ирис.json', 'ENOSPC');
+        await store.list();
+
+        expect(reportedCodes(logs)).toEqual(['ENOSPC', 'ENOSPC']);
+      });
     });
 
     it('lists the card another writer claimed between the check and the claim, without replacing it', async () => {
