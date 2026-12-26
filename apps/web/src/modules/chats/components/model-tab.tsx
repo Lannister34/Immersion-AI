@@ -5,7 +5,13 @@ import { Fragment } from 'react';
 import { UndoIcon } from '../../../shared/ui/icons';
 import { CONTEXT_TRIM_FIELD, DEFAULT_REPLY_TOKEN_LIMIT, describeReplyBudget } from '../../settings';
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
-import { INHERIT_PRESET_VALUE } from '../view-models/generation-settings-draft';
+import { resolveInheritedSamplerPreset } from '../view-models/inherited-sampler-preset';
+import { pinnedSamplerPresetId } from '../view-models/sampler-preset-choice';
+import {
+  inheritedPresetSuffix,
+  samplerPresetOptionValue,
+  toSamplerPresetOptions,
+} from '../view-models/sampler-preset-options';
 import {
   countSamplingOverrides,
   describeContextTrimStrategy,
@@ -76,12 +82,12 @@ function ReplyLimitControls({ contextLength, inheritedLimit, onChange, row }: Re
   );
 }
 
-interface ModelTabProps {
+export interface ModelTabProps {
   effectiveSampling: InheritedSampling | undefined;
   form: AutoSavedGenerationSettings;
   ignoredPresetId: string | null;
   isContextDraftSaved?: boolean;
-  modelBindingPresetId: string | null;
+  modelName: string | null | undefined;
   pendingContext?: Omit<PendingContextNoticeProps, 'isDraftSaved'> | null;
   settings: SettingsOverviewResponse | undefined;
 }
@@ -91,32 +97,31 @@ export function ModelTab({
   form,
   ignoredPresetId,
   isContextDraftSaved = true,
-  modelBindingPresetId,
+  modelName,
   pendingContext = null,
   settings,
 }: ModelTabProps) {
-  const presets = settings?.sampler.presets ?? [];
-  const boundPreset = presets.find((preset) => preset.id === modelBindingPresetId);
-  const inheritedPreset = boundPreset ?? presets.find((preset) => preset.id === settings?.sampler.activePresetId);
-  const inheritedSuffix = boundPreset ? ' — от модели' : ' — из настроек';
-  const pinnedPresetId = form.draft.samplerPresetId;
-  const pinnedPreset = presets.find((preset) => preset.id === pinnedPresetId);
-  const isPinnedPresetMissing =
-    pinnedPresetId !== INHERIT_PRESET_VALUE && settings !== undefined && pinnedPreset === undefined;
-  const isReplacementKnown = ignoredPresetId === pinnedPresetId && inheritedPreset !== undefined;
-  const missingPresetReplacement = isReplacementKnown
-    ? ` Вместо неё используется «${inheritedPreset.name}»${inheritedSuffix}.`
-    : '';
-  const baselinePreset = pinnedPreset ?? inheritedPreset;
+  const { preset: presetChoice } = form.draft;
+  const presets = settings?.sampler.presets;
+  const inherited = resolveInheritedSamplerPreset(settings?.sampler, modelName);
+  const presetOptions = toSamplerPresetOptions({ choice: presetChoice, inherited, presets });
+  const pinnedPresetId = pinnedSamplerPresetId(presetChoice);
+  const pinnedPreset = presets?.find((preset) => preset.id === pinnedPresetId);
+  const isPinnedPresetMissing = pinnedPresetId !== null && settings !== undefined && pinnedPreset === undefined;
+  const missingPresetReplacement =
+    inherited && ignoredPresetId === pinnedPresetId
+      ? ` Вместо неё используется «${inherited.preset.name}»${inheritedPresetSuffix(inherited)}.`
+      : '';
+  const baselinePreset = pinnedPreset ?? inherited?.preset;
   const baseline: InheritedSampling | undefined = baselinePreset ?? effectiveSampling;
   const rows = toSamplingFieldViewModels(form.draft.sampling, form.errors, baseline);
   const contextRow = rows.find((row) => row.field.key === 'maxContextLength');
   const effectiveContextLength = Number(contextRow?.value ?? baseline?.maxContextLength ?? 0) || 0;
-  const hasOverrides = countSamplingOverrides(form.draft.sampling) > 0 || pinnedPresetId !== INHERIT_PRESET_VALUE;
+  const hasOverrides = countSamplingOverrides(form.draft.sampling) > 0 || pinnedPresetId !== null;
 
   const trimRaw = form.draft.sampling.contextTrimStrategy;
   const isTrimOverridden = trimRaw.length > 0;
-  const trimValue = isTrimOverridden ? trimRaw : (baseline?.contextTrimStrategy ?? 'trim_middle');
+  const trimValue = isTrimOverridden ? trimRaw : (baseline?.contextTrimStrategy ?? '');
 
   return (
     <div className="col gap-14 rp__content">
@@ -136,23 +141,20 @@ export function ModelTab({
         <select
           autoComplete="off"
           className="input"
-          disabled={presets.length === 0}
+          disabled={!presets?.length}
           id="chat-sampler-preset"
           onChange={(event) => {
             const { value } = event.currentTarget;
-            form.setSamplerPresetId(value);
+            const chosen = presetOptions.find((option) => option.value === value);
+            if (chosen) form.setSamplerPreset(chosen.choice);
           }}
-          value={pinnedPresetId === inheritedPreset?.id ? INHERIT_PRESET_VALUE : pinnedPresetId}
+          value={samplerPresetOptionValue(presetChoice)}
         >
-          {isPinnedPresetMissing ? <option value={pinnedPresetId}>Предустановка не найдена</option> : null}
-          {presets.map((preset) => {
-            const isInherited = preset.id === inheritedPreset?.id;
-            return (
-              <option key={preset.id} value={isInherited ? INHERIT_PRESET_VALUE : preset.id}>
-                {isInherited ? `${preset.name}${inheritedSuffix}` : preset.name}
-              </option>
-            );
-          })}
+          {presetOptions.map(({ label, value }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
         </select>
         {isPinnedPresetMissing ? (
           <span className="rp-param__hint rp-param__hint--warn">
@@ -166,7 +168,9 @@ export function ModelTab({
       <div className="col">
         {rows.map((row) => {
           const { error, field, inheritedText, isOverridden, isUnlimited, value } = row;
+          const canStep = isOverridden || baseline !== undefined;
           const step = (direction: 1 | -1) => {
+            if (!canStep) return;
             form.setSampling(field.key, stepSamplingValue(field, value, direction, baseline?.[field.key]));
           };
 
@@ -181,6 +185,7 @@ export function ModelTab({
                   <button
                     aria-label={`Уменьшить ${field.label} на ${field.step}`}
                     className="rp-param__step"
+                    disabled={!canStep}
                     onClick={() => step(-1)}
                     type="button"
                   >
@@ -208,6 +213,7 @@ export function ModelTab({
                   <button
                     aria-label={`Увеличить ${field.label} на ${field.step}`}
                     className="rp-param__step"
+                    disabled={!canStep}
                     onClick={() => step(1)}
                     type="button"
                   >
@@ -245,6 +251,7 @@ export function ModelTab({
             }}
             value={trimValue}
           >
+            {trimValue === '' ? <option value="">—</option> : null}
             {CONTEXT_TRIM_FIELD.options.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}

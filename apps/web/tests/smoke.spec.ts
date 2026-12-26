@@ -405,6 +405,16 @@ test('overrides a model parameter and chat instructions from the settings panel'
   await clearedTemperature;
   await expect(resetButton).toBeHidden();
 
+  const presetSelect = page.locator('#chat-sampler-preset');
+  const inheritOption = presetSelect.locator('option', { hasText: /( — из настроек| — от модели)$/ });
+  await expect(inheritOption).toHaveCount(1);
+  const inheritedName = (await inheritOption.innerText()).replace(/( — из настроек| — от модели)$/, '');
+  const pinnedPreset = generationSettingsSaved(page, (body) => body.samplerPresetId !== null);
+  await presetSelect.selectOption({ label: inheritedName });
+  await pinnedPreset;
+  await page.reload();
+  await expect(presetSelect.locator('option:checked')).toHaveText(inheritedName);
+
   await page.getByRole('button', { name: 'Контекст', exact: true }).click();
   const savedInstructions = generationSettingsSaved(page, (body) => body.additionalInstructions === 'Отвечай коротко.');
   await page.locator('#chat-additional-instructions').fill('Отвечай коротко.');

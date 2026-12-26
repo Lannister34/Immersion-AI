@@ -18,6 +18,7 @@ import { EMPTY_CHAT_DRAFT } from '../drafts/chat-draft';
 import { createChatDraftStore } from '../drafts/chat-draft-store';
 import { rereadChatSession } from '../queries/chat-session-cache';
 import { chatSessionQueryKey, chatSessionQueryOptions } from '../queries/chat-session-query';
+import { CONSTRUCTOR_SYSTEM_PROMPT, type SystemPromptChoice } from '../view-models/system-prompt-choice';
 import { useAutoSavedGenerationSettings } from './use-auto-saved-generation-settings';
 
 const SETTINGS: ChatGenerationSettingsDto = {
@@ -63,17 +64,17 @@ describe('useAutoSavedGenerationSettings', () => {
     const bodies = recordSavedSettings();
     const { result } = await renderForm();
 
-    act(() => result.current.replaceSystemPrompt('', ORIGIN));
+    act(() => result.current.replaceSystemPrompt({ kind: 'library', origin: ORIGIN, text: '' }));
 
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]).toMatchObject({ systemPrompt: '', systemPromptOrigin: ORIGIN });
   });
 
-  it('goes back to the constructor by clearing both the text and the origin', async () => {
+  it('goes back to the constructor by dropping both the text and the origin', async () => {
     const bodies = recordSavedSettings();
     const { result } = await renderForm();
 
-    act(() => result.current.replaceSystemPrompt('', null));
+    act(() => result.current.replaceSystemPrompt(CONSTRUCTOR_SYSTEM_PROMPT));
 
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]).toMatchObject({ systemPrompt: null, systemPromptOrigin: null });
@@ -85,28 +86,24 @@ describe('useAutoSavedGenerationSettings', () => {
 
     act(() => result.current.setSystemPrompt('Правка', { immediate: true }));
     await waitFor(() => expect(bodies).toHaveLength(1));
-    act(() => result.current.relinkSystemPrompt(ORIGIN, { systemPrompt: 'Правка', systemPromptOrigin: null }));
+    act(() => result.current.relinkSystemPrompt(ORIGIN, { kind: 'manual', text: 'Правка' }));
 
     await waitFor(() => expect(bodies).toHaveLength(2));
     expect(bodies[1]).toMatchObject({ systemPrompt: 'Правка', systemPromptOrigin: ORIGIN });
   });
 
   it('drops a relink whose chat moved to another source meanwhile', async () => {
+    const copy: SystemPromptChoice = { kind: 'library', origin: ORIGIN, text: 'Копия' };
     const bodies = recordSavedSettings();
     const { result } = await renderForm();
 
-    act(() => result.current.replaceSystemPrompt('Копия', ORIGIN));
+    act(() => result.current.replaceSystemPrompt(copy));
     await waitFor(() => expect(bodies).toHaveLength(1));
-    act(() => result.current.replaceSystemPrompt('', null));
+    act(() => result.current.replaceSystemPrompt(CONSTRUCTOR_SYSTEM_PROMPT));
     await waitFor(() => expect(bodies).toHaveLength(2));
-    act(() =>
-      result.current.relinkSystemPrompt(
-        { ...ORIGIN, baselineRevision: 'ffffffffffffffff' },
-        { systemPrompt: 'Копия', systemPromptOrigin: ORIGIN },
-      ),
-    );
+    act(() => result.current.relinkSystemPrompt({ ...ORIGIN, baselineRevision: 'ffffffffffffffff' }, copy));
 
-    expect(result.current.draft).toMatchObject({ systemPrompt: '', systemPromptOrigin: null });
+    expect(result.current.draft.prompt).toEqual(CONSTRUCTOR_SYSTEM_PROMPT);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(bodies).toHaveLength(2);
   });
@@ -114,31 +111,47 @@ describe('useAutoSavedGenerationSettings', () => {
   it('drops a library copy when the chat prompt changed after it was asked for', async () => {
     const bodies = recordSavedSettings();
     const { result } = await renderForm();
-    const startedFrom = { systemPrompt: '', systemPromptOrigin: null };
-
     act(() => result.current.setSystemPrompt('Свой текст', { immediate: true }));
     await waitFor(() => expect(bodies).toHaveLength(1));
-    act(() => result.current.replaceSystemPrompt('Из библиотеки', ORIGIN, startedFrom));
+    act(() =>
+      result.current.replaceSystemPrompt(
+        { kind: 'library', origin: ORIGIN, text: 'Из библиотеки' },
+        CONSTRUCTOR_SYSTEM_PROMPT,
+      ),
+    );
 
-    expect(result.current.draft).toMatchObject({ systemPrompt: 'Свой текст', systemPromptOrigin: null });
+    expect(result.current.draft.prompt).toEqual({ kind: 'manual', text: 'Свой текст' });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(bodies).toHaveLength(1);
   });
 
-  it('drops a relink after a hand-written prompt saved as new was cleared back to the constructor', async () => {
+  it('drops a relink after a hand-written prompt saved as new was replaced by the constructor', async () => {
     const bodies = recordSavedSettings();
     const { result } = await renderForm();
 
     act(() => result.current.setSystemPrompt('Свой текст', { immediate: true }));
     await waitFor(() => expect(bodies).toHaveLength(1));
-    const startedFrom = { systemPrompt: 'Свой текст', systemPromptOrigin: null };
-    act(() => result.current.replaceSystemPrompt('', null));
+    const startedFrom: SystemPromptChoice = { kind: 'manual', text: 'Свой текст' };
+    act(() => result.current.replaceSystemPrompt(CONSTRUCTOR_SYSTEM_PROMPT));
     await waitFor(() => expect(bodies).toHaveLength(2));
     act(() => result.current.relinkSystemPrompt(ORIGIN, startedFrom));
 
-    expect(result.current.draft).toMatchObject({ systemPrompt: '', systemPromptOrigin: null });
+    expect(result.current.draft.prompt).toEqual(CONSTRUCTOR_SYSTEM_PROMPT);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(bodies).toHaveLength(2);
+  });
+
+  it('drops a relink of a hand-written prompt that was emptied while it was saved as new', async () => {
+    const bodies = recordSavedSettings();
+    const { result } = await renderForm();
+
+    act(() => result.current.setSystemPrompt('', { immediate: true }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    act(() => result.current.relinkSystemPrompt(ORIGIN, { kind: 'manual', text: 'Свой текст' }));
+
+    expect(result.current.draft.prompt).toEqual({ kind: 'manual', text: '' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(bodies).toHaveLength(1);
   });
 
   it('keeps text typed but not yet sent when a re-read after another failed write brings other settings', async () => {
@@ -168,9 +181,53 @@ describe('useAutoSavedGenerationSettings', () => {
     expect(result.current.form.draft.additionalInstructions).toBe('Пиши короче');
   });
 
+  it('does not undo its own save by an older copy of the settings that was read while the save ran', async () => {
+    const session = buildChatSession('chat-1', ['Привет']);
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(chatSessionQueryKey('chat-1'), session);
+    const firstAnswer = createDeferred<void>();
+    const saves: ChatGenerationSettingsDto[] = [];
+    let reads = 0;
+    stubFetch().mockImplementation(async (_input, init) => {
+      if (init?.method !== 'PUT') {
+        reads += 1;
+        if (reads > 1) return new Promise<Response>(() => {});
+        return Response.json({
+          ...session,
+          generationSettings: { ...SETTINGS, additionalInstructions: 'С телефона' },
+        });
+      }
+      const generationSettings = ChatGenerationSettingsDtoSchema.parse(JSON.parse(String(init.body)));
+      saves.push(generationSettings);
+      if (saves.length === 1) await firstAnswer.promise;
+      return Response.json({ ...session, generationSettings });
+    });
+    const { result } = await renderHookWithProviders(
+      () => {
+        const { data } = useQuery({ ...chatSessionQueryOptions('chat-1'), staleTime: 60_000 });
+        return {
+          form: useAutoSavedGenerationSettings('chat-1', data?.generationSettings ?? SETTINGS),
+          saved: data?.generationSettings.additionalInstructions,
+        };
+      },
+      { queryClient },
+    );
+
+    act(() => result.current.form.setSamplerPreset({ kind: 'pinned', presetId: 'preset-1' }));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    await act(() => rereadChatSession(queryClient, 'chat-1'));
+    await waitFor(() => expect(result.current.saved).toBe('С телефона'));
+    act(() => result.current.form.setSampling('temperature', '0.5', { immediate: true }));
+    firstAnswer.resolve();
+
+    await waitFor(() => expect(saves).toHaveLength(2));
+    expect(saves[1]).toMatchObject({ samplerPresetId: 'preset-1', sampling: { temperature: 0.5 } });
+  });
+
   describe('when the server refuses the settings', () => {
     const REFUSAL = 'Ошибка в поле «Итоговый промпт» этого чата: блок {{#if …}} не закрыт — добавьте {{/if}}.';
     const MALFORMED = 'Ты ведущий. {{#if user}}';
+    const MALFORMED_PROMPT: SystemPromptChoice = { kind: 'manual', text: MALFORMED };
 
     function sessionWith(settings: ChatGenerationSettingsDto): ChatSessionDto {
       return { ...buildChatSession('chat-1', ['Привет']), generationSettings: settings };
@@ -229,7 +286,7 @@ describe('useAutoSavedGenerationSettings', () => {
       await act(() => vi.advanceTimersByTimeAsync(60_000));
 
       expect(result.current.form.saveError).toBe(REFUSAL);
-      expect(result.current.form.draft.systemPrompt).toBe(MALFORMED);
+      expect(result.current.form.draft.prompt).toEqual(MALFORMED_PROMPT);
       expect(saves).toHaveLength(1);
     });
 
@@ -238,14 +295,17 @@ describe('useAutoSavedGenerationSettings', () => {
       const { saves } = stubSavingServer(firstSave.promise);
       const { result } = await openPanel();
 
-      act(() => result.current.form.setSamplerPresetId('preset-1'));
+      act(() => result.current.form.setSamplerPreset({ kind: 'pinned', presetId: 'preset-1' }));
       await waitFor(() => expect(saves).toHaveLength(1));
       act(() => result.current.form.setSystemPrompt(MALFORMED, { immediate: true }));
       firstSave.resolve();
 
       await waitFor(() => expect(result.current.form.saveError).toBe(REFUSAL));
       expect(result.current.saved?.samplerPresetId).toBe('preset-1');
-      expect(result.current.form.draft).toMatchObject({ samplerPresetId: 'preset-1', systemPrompt: MALFORMED });
+      expect(result.current.form.draft).toMatchObject({
+        preset: { kind: 'pinned', presetId: 'preset-1' },
+        prompt: MALFORMED_PROMPT,
+      });
     });
 
     it('brings the text and the reason back when the panel is closed and opened again', async () => {
@@ -259,7 +319,7 @@ describe('useAutoSavedGenerationSettings', () => {
       await waitFor(() => expect(chatDraftStore.read('chat-1').refusedSettings).not.toBeNull());
       const second = await openPanel({ chatDraftStore });
 
-      expect(second.result.current.form.draft.systemPrompt).toBe(MALFORMED);
+      expect(second.result.current.form.draft.prompt).toEqual(MALFORMED_PROMPT);
       expect(second.result.current.form.saveError).toBe(REFUSAL);
       expect(saves).toHaveLength(1);
     });
@@ -277,7 +337,7 @@ describe('useAutoSavedGenerationSettings', () => {
       answer.resolve();
 
       await waitFor(() => expect(second.result.current.form.saveError).toBe(REFUSAL));
-      expect(second.result.current.form.draft.systemPrompt).toBe(MALFORMED);
+      expect(second.result.current.form.draft.prompt).toEqual(MALFORMED_PROMPT);
     });
 
     it('takes settings changed on another device around the refused text and does not undo them', async () => {
@@ -289,12 +349,12 @@ describe('useAutoSavedGenerationSettings', () => {
 
       server.changeOnPhone({ additionalInstructions: 'Короче.', samplerPresetId: 'preset-2' });
       await act(() => rereadChatSession(queryClient, 'chat-1'));
-      await waitFor(() => expect(result.current.form.draft.samplerPresetId).toBe('preset-2'));
+      await waitFor(() => expect(result.current.form.draft.preset).toEqual({ kind: 'pinned', presetId: 'preset-2' }));
       server.changeOnPhone({ samplerPresetId: 'preset-3' });
       await act(() => rereadChatSession(queryClient, 'chat-1'));
 
-      await waitFor(() => expect(result.current.form.draft.samplerPresetId).toBe('preset-3'));
-      expect(result.current.form.draft).toMatchObject({ additionalInstructions: 'Короче.', systemPrompt: MALFORMED });
+      await waitFor(() => expect(result.current.form.draft.preset).toEqual({ kind: 'pinned', presetId: 'preset-3' }));
+      expect(result.current.form.draft).toMatchObject({ additionalInstructions: 'Короче.', prompt: MALFORMED_PROMPT });
       expect(result.current.form.saveError).toBe(REFUSAL);
 
       act(() => result.current.form.setSystemPrompt('Ты ведущий.', { immediate: true }));
@@ -312,7 +372,7 @@ describe('useAutoSavedGenerationSettings', () => {
       const server = stubSavingServer(firstSave.promise);
       const chatDraftStore = createChatDraftStore();
       const first = await openPanel({ chatDraftStore });
-      act(() => first.result.current.form.setSamplerPresetId('preset-1'));
+      act(() => first.result.current.form.setSamplerPreset({ kind: 'pinned', presetId: 'preset-1' }));
       await waitFor(() => expect(server.saves).toHaveLength(1));
       act(() => first.result.current.form.setSystemPrompt(MALFORMED, { immediate: true }));
       firstSave.resolve();
@@ -322,8 +382,8 @@ describe('useAutoSavedGenerationSettings', () => {
       const second = await openPanel({ chatDraftStore }, server.changeOnPhone({ samplerPresetId: 'preset-2' }));
 
       expect(second.result.current.form.draft).toMatchObject({
-        samplerPresetId: 'preset-2',
-        systemPrompt: MALFORMED,
+        preset: { kind: 'pinned', presetId: 'preset-2' },
+        prompt: MALFORMED_PROMPT,
       });
     });
 
@@ -339,7 +399,7 @@ describe('useAutoSavedGenerationSettings', () => {
 
       await waitFor(() => expect(result.current.saved?.systemPrompt).toBe(corrected));
       expect(result.current.form.saveError).toBeNull();
-      expect(result.current.form.draft.systemPrompt).toBe(corrected);
+      expect(result.current.form.draft.prompt).toEqual({ kind: 'manual', text: corrected });
       expect(chatDraftStore.read('chat-1')).toBe(EMPTY_CHAT_DRAFT);
     });
   });

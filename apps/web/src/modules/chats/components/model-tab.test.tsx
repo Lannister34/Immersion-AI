@@ -3,26 +3,15 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '../../../test-support/render-with-providers';
+import { buildSamplerPreset } from '../../../test-support/sampler-preset-fixture';
 import { CONTEXT_TRIM_FIELD, SAMPLER_PARAMETER_FIELDS } from '../../settings';
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
-import { INHERIT_PRESET_VALUE } from '../view-models/generation-settings-draft';
+import { INHERITED_SAMPLER_PRESET } from '../view-models/sampler-preset-choice';
 import { createEmptySamplingDraft } from '../view-models/sampling-overrides';
+import { CONSTRUCTOR_SYSTEM_PROMPT } from '../view-models/system-prompt-choice';
 import { ModelTab } from './model-tab';
 
-const DEFAULT_PRESET: SettingsOverviewResponse['sampler']['presets'][number] = {
-  contextTrimStrategy: 'trim_middle',
-  id: 'default',
-  maxContextLength: 8192,
-  maxTokens: 512,
-  minP: 0.05,
-  name: 'Основной',
-  presencePenalty: 0,
-  repeatPenalty: 1.1,
-  repeatPenaltyRange: 2048,
-  temperature: 0.8,
-  topK: 40,
-  topP: 0.95,
-};
+const DEFAULT_PRESET = buildSamplerPreset({ id: 'default', name: 'Основной' });
 
 const SETTINGS: SettingsOverviewResponse = {
   profile: {
@@ -42,32 +31,26 @@ function createForm(): AutoSavedGenerationSettings {
     adoptSamplerPreset: vi.fn(),
     draft: {
       additionalInstructions: '',
-      samplerPresetId: INHERIT_PRESET_VALUE,
+      preset: INHERITED_SAMPLER_PRESET,
+      prompt: CONSTRUCTOR_SYSTEM_PROMPT,
       sampling: createEmptySamplingDraft(),
-      systemPrompt: '',
-      systemPromptOrigin: null,
     },
     errors: {},
+    promptInEffect: CONSTRUCTOR_SYSTEM_PROMPT,
     resetModelOverrides: vi.fn(),
     relinkSystemPrompt: vi.fn(),
     replaceSystemPrompt: vi.fn(),
     saveError: null,
     setAdditionalInstructions: vi.fn(),
     setSampling: vi.fn(),
-    setSamplerPresetId: vi.fn(),
+    setSamplerPreset: vi.fn(),
     setSystemPrompt: vi.fn(),
   };
 }
 
 async function renderModelTab(form: AutoSavedGenerationSettings) {
   return renderWithProviders(
-    <ModelTab
-      effectiveSampling={undefined}
-      form={form}
-      ignoredPresetId={null}
-      modelBindingPresetId={null}
-      settings={SETTINGS}
-    />,
+    <ModelTab effectiveSampling={undefined} form={form} ignoredPresetId={null} modelName={null} settings={SETTINGS} />,
   );
 }
 
@@ -88,10 +71,10 @@ describe('ModelTab', () => {
     expect(offered).toEqual(CONTEXT_TRIM_FIELD.options.map((option) => option.label));
   });
 
-  it('shows the chosen preset while it is also the inherited one, as when a restart hides the model binding', async () => {
+  it('shows a pinned preset as pinned while it is also the inherited one, as when a restart hides the model', async () => {
     const chosen = { ...DEFAULT_PRESET, id: 'dolgiy', name: 'Долгий разговор' };
     const form = createForm();
-    form.draft.samplerPresetId = chosen.id;
+    form.draft.preset = { kind: 'pinned', presetId: chosen.id };
     const settings = {
       ...SETTINGS,
       sampler: { ...SETTINGS.sampler, activePresetId: chosen.id, presets: [DEFAULT_PRESET, chosen] },
@@ -101,38 +84,37 @@ describe('ModelTab', () => {
         effectiveSampling={undefined}
         form={form}
         ignoredPresetId={null}
-        modelBindingPresetId={null}
+        modelName={null}
         settings={settings}
       />,
     );
 
     const presetSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Предустановка' });
 
-    expect(presetSelect.selectedOptions[0]?.textContent).toBe('Долгий разговор — из настроек');
+    expect(presetSelect.selectedOptions[0]?.textContent).toBe('Долгий разговор');
   });
 
   describe('while the preset chosen for the chat is gone', () => {
     const FIRST = { ...DEFAULT_PRESET, id: 'pervyy', name: 'Первый' };
     const BOUND = { ...DEFAULT_PRESET, id: 'dlya-modeli', maxTokens: 1024, name: 'Для модели' };
     const PRESETS = [FIRST, DEFAULT_PRESET, BOUND];
+    const MISSING_ID = 'udalennyy';
+    const MODEL = 'Автор/Квен-7B.gguf';
 
-    async function renderWithMissingPreset(
-      modelBindingPresetId: string | null,
-      settings: SettingsOverviewResponse | undefined = {
-        ...SETTINGS,
-        sampler: { ...SETTINGS.sampler, presets: PRESETS },
-      },
-      ignoredPresetId: string | null = 'udalennyy',
-    ) {
+    async function renderWithMissingPreset(boundPresetId: string | null, ignoredPresetId: string | null = MISSING_ID) {
+      const modelBindings = boundPresetId === null ? [] : [{ modelName: MODEL, presetId: boundPresetId }];
       const form = createForm();
-      form.draft.samplerPresetId = 'udalennyy';
+      form.draft.preset = { kind: 'pinned', presetId: MISSING_ID };
       await renderWithProviders(
         <ModelTab
           effectiveSampling={DEFAULT_PRESET}
           form={form}
           ignoredPresetId={ignoredPresetId}
-          modelBindingPresetId={modelBindingPresetId}
-          settings={settings}
+          modelName={MODEL}
+          settings={{
+            ...SETTINGS,
+            sampler: { ...SETTINGS.sampler, modelBindingCount: modelBindings.length, modelBindings, presets: PRESETS },
+          }}
         />,
       );
 
@@ -140,11 +122,11 @@ describe('ModelTab', () => {
     }
 
     it.each([
-      { modelBindingPresetId: 'dlya-modeli', replyLimit: '1024', used: '«Для модели» — от модели' },
-      { modelBindingPresetId: null, replyLimit: '512', used: '«Основной» — из настроек' },
-      { modelBindingPresetId: 'tozhe-udalennyy', replyLimit: '512', used: '«Основной» — из настроек' },
-    ])('says it was not found and shows the values of $used', async ({ modelBindingPresetId, replyLimit, used }) => {
-      const { select } = await renderWithMissingPreset(modelBindingPresetId);
+      { boundPresetId: 'dlya-modeli', replyLimit: '1024', used: '«Для модели» — от модели' },
+      { boundPresetId: null, replyLimit: '512', used: '«Основной» — из настроек' },
+      { boundPresetId: 'tozhe-udalennyy', replyLimit: '512', used: '«Основной» — из настроек' },
+    ])('says it was not found and shows the values of $used', async ({ boundPresetId, replyLimit, used }) => {
+      const { select } = await renderWithMissingPreset(boundPresetId);
 
       expect(select.selectedOptions[0]?.textContent).toBe('Предустановка не найдена');
       expect(
@@ -154,7 +136,7 @@ describe('ModelTab', () => {
     });
 
     it('names no replacement while the prompt preview has not reported the preset as ignored', async () => {
-      await renderWithMissingPreset(null, undefined, null);
+      await renderWithMissingPreset(null, null);
 
       expect(screen.getByText('Предустановка, выбранная для этого чата, не найдена.')).toBeTruthy();
       expect(screen.queryByText(/Вместо неё/u)).toBeNull();
@@ -163,9 +145,10 @@ describe('ModelTab', () => {
     it('lets the user agree with the preset used instead', async () => {
       const { form, select } = await renderWithMissingPreset('dlya-modeli');
 
-      fireEvent.change(select, { target: { value: INHERIT_PRESET_VALUE } });
+      const agreed = Array.from(select.options).find((option) => option.text === 'Для модели — от модели');
+      fireEvent.change(select, { target: { value: agreed?.value } });
 
-      expect(form.setSamplerPresetId).toHaveBeenCalledWith(INHERIT_PRESET_VALUE);
+      expect(form.setSamplerPreset).toHaveBeenCalledWith(INHERITED_SAMPLER_PRESET);
     });
 
     it('offers the name of the preset used instead for a new preset', async () => {
@@ -181,18 +164,47 @@ describe('ModelTab', () => {
 
   it('does not call the chosen preset missing before the settings are read', async () => {
     const form = createForm();
-    form.draft.samplerPresetId = 'dolgiy';
+    form.draft.preset = { kind: 'pinned', presetId: 'dolgiy' };
     await renderWithProviders(
       <ModelTab
         effectiveSampling={undefined}
         form={form}
         ignoredPresetId={null}
-        modelBindingPresetId={null}
+        modelName={null}
         settings={undefined}
       />,
     );
 
     expect(screen.queryByText(/не найдена/u)).toBeNull();
+  });
+
+  it('steps no value while the inherited one is unknown, but takes a typed one', async () => {
+    const form = createForm();
+    const settings = {
+      ...SETTINGS,
+      sampler: { ...SETTINGS.sampler, modelBindings: [{ modelName: 'Квен.gguf', presetId: 'default' }] },
+    };
+    await renderWithProviders(
+      <ModelTab
+        effectiveSampling={undefined}
+        form={form}
+        ignoredPresetId={null}
+        modelName={undefined}
+        settings={settings}
+      />,
+    );
+    const field = screen.getByRole<HTMLInputElement>('textbox', { name: /Temperature/u });
+
+    fireEvent.click(screen.getByRole('button', { name: /Увеличить Temperature/u }));
+    fireEvent.keyDown(field, { key: 'ArrowUp' });
+    expect(form.setSampling).not.toHaveBeenCalled();
+    expect(field.value).toBe('');
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: new RegExp(CONTEXT_TRIM_FIELD.label) }).value).toBe(
+      '',
+    );
+
+    fireEvent.change(field, { target: { value: '0.7' } });
+    expect(form.setSampling).toHaveBeenCalledWith('temperature', '0.7');
   });
 
   it('steps a row by its catalog step from the inherited preset value', async () => {

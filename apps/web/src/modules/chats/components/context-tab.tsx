@@ -1,7 +1,6 @@
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
 import type { WorldNotesEditor } from '../mutations/use-world-notes-editor';
 import { CHAT_TEXT_LIMITS } from '../view-models/chat-text-limits';
-import { systemPromptMode } from '../view-models/system-prompt-link';
 import { ChatBindings, type ChatBindingsProps } from './chat-bindings';
 import { FinalPromptSection } from './final-prompt-section';
 import { MarkDot } from './mark-dot';
@@ -26,7 +25,7 @@ export function ContextTab({
   worldNotes,
 }: ContextTabProps) {
   const hasInstructions = form.draft.additionalInstructions.trim().length > 0;
-  const promptMode = systemPromptMode(form.draft);
+  const { kind: promptKind } = form.promptInEffect;
 
   return (
     <div className="col gap-16 rp__content">
@@ -59,9 +58,9 @@ export function ContextTab({
           rows={4}
           value={form.draft.additionalInstructions}
         />
-        {hasInstructions && promptMode !== 'constructor' ? (
+        {hasInstructions && promptKind !== 'constructor' ? (
           <span className="context-tab__unused-note">
-            {promptMode === 'library'
+            {promptKind === 'library'
               ? 'Сейчас не применяются: промпт взят из библиотеки.'
               : 'Сейчас не применяются: промпт переопределён вручную.'}
           </span>

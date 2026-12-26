@@ -7,7 +7,6 @@ import type { WorldNotesEditor } from '../mutations/use-world-notes-editor';
 import type { ChatPanelTab } from '../store/create-chat-panel-store';
 import { isContextDraftSaved } from '../view-models/context-draft-saved';
 import type { InheritedSampling } from '../view-models/sampling-overrides';
-import { systemPromptMode } from '../view-models/system-prompt-link';
 import { ContextTab } from './context-tab';
 import { MarkDot } from './mark-dot';
 import { ModelTab } from './model-tab';
@@ -24,7 +23,7 @@ export interface RightPanelProps {
   generationSettings: ChatGenerationSettingsDto;
   ignoredPresetId: string | null;
   lorebookIds: string[];
-  modelBindingPresetId: string | null;
+  modelName: string | null | undefined;
   onClose: () => void;
   onTabChange: (tab: ChatPanelTab) => void;
   pendingContext?: Omit<PendingContextNoticeProps, 'isDraftSaved'> | null;
@@ -49,7 +48,7 @@ export function RightPanel({
   generationSettings,
   ignoredPresetId,
   lorebookIds,
-  modelBindingPresetId,
+  modelName,
   onClose,
   onTabChange,
   pendingContext = null,
@@ -60,7 +59,7 @@ export function RightPanel({
 }: RightPanelProps) {
   const form = useAutoSavedGenerationSettings(chatId, generationSettings);
   const hasContextOverride =
-    systemPromptMode(form.draft) !== 'constructor' || form.draft.additionalInstructions.trim().length > 0;
+    form.promptInEffect.kind !== 'constructor' || form.draft.additionalInstructions.trim().length > 0;
 
   return (
     <aside className="rp">
@@ -94,7 +93,7 @@ export function RightPanel({
             form={form}
             ignoredPresetId={ignoredPresetId}
             isContextDraftSaved={isContextDraftSaved(form.draft, generationSettings)}
-            modelBindingPresetId={modelBindingPresetId}
+            modelName={modelName}
             pendingContext={pendingContext}
             settings={settingsOverview}
           />

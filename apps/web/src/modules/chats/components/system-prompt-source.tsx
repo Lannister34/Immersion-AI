@@ -11,11 +11,11 @@ import {
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
 import { useLibraryPromptLinkActions, type WorldNotesLink } from '../mutations/use-library-prompt-link-actions';
 import {
-  type LibrarySourceState,
-  libraryPromptNameFromId,
-  systemPromptMode,
+  CONSTRUCTOR_SYSTEM_PROMPT,
+  isEmptiedManualPrompt,
   wouldLoseChatText,
-} from '../view-models/system-prompt-link';
+} from '../view-models/system-prompt-choice';
+import { type LibrarySourceState, libraryPromptNameFromId } from '../view-models/system-prompt-link';
 import { LibraryLinkPanel } from './library-link-panel';
 import { SavePromptAsNewForm } from './save-prompt-as-new-form';
 
@@ -33,8 +33,9 @@ export function SystemPromptSource({ form, worldNotes }: SystemPromptSourceProps
   const actions = useLibraryPromptLinkActions(form, worldNotes);
   const [pendingChoice, setPendingChoice] = useState<string | null>(null);
   const [isNamingManual, setIsNamingManual] = useState(false);
-  const origin = form.draft.systemPromptOrigin;
-  const mode = systemPromptMode(form.draft);
+  const { prompt } = form.draft;
+  const origin = prompt.kind === 'library' ? prompt.origin : null;
+  const canSaveManual = prompt.kind === 'manual' && !isEmptiedManualPrompt(prompt);
   const listQuery = useQuery(libraryPromptListQueryOptions());
   const sourceQuery = useQuery({
     ...libraryPromptDetailQueryOptions(origin?.promptId ?? ''),
@@ -51,12 +52,12 @@ export function SystemPromptSource({ form, worldNotes }: SystemPromptSourceProps
   const listedSource = origin ? items.find((item) => item.id === origin.promptId) : undefined;
   const sourceName =
     sourceQuery.data?.prompt.name ?? listedSource?.name ?? (origin ? libraryPromptNameFromId(origin.promptId) : '');
-  const selectValue = origin ? `${PROMPT_VALUE_PREFIX}${origin.promptId}` : mode;
+  const selectValue = origin ? `${PROMPT_VALUE_PREFIX}${origin.promptId}` : prompt.kind;
 
   const apply = (value: string) => {
     actions.resetError();
     setIsNamingManual(false);
-    if (value === CONSTRUCTOR_VALUE) form.replaceSystemPrompt('', null);
+    if (value === CONSTRUCTOR_VALUE) form.replaceSystemPrompt(CONSTRUCTOR_SYSTEM_PROMPT);
     else if (value.startsWith(PROMPT_VALUE_PREFIX)) actions.pickLibraryPrompt(value.slice(PROMPT_VALUE_PREFIX.length));
   };
 
@@ -65,7 +66,7 @@ export function SystemPromptSource({ form, worldNotes }: SystemPromptSourceProps
     setPendingChoice(value === selectValue ? null : value);
   };
 
-  const losesChatText = wouldLoseChatText(form.draft);
+  const losesChatText = wouldLoseChatText(prompt);
 
   const errorText =
     actions.error && !(actions.failedCommand?.kind === 'save-to-source' && isLibraryPromptConflict(actions.error))
@@ -95,7 +96,7 @@ export function SystemPromptSource({ form, worldNotes }: SystemPromptSourceProps
         value={pendingChoice ?? selectValue}
       >
         <option value={CONSTRUCTOR_VALUE}>Конструктор</option>
-        {mode === 'manual' ? <option value={MANUAL_VALUE}>Свой текст</option> : null}
+        {prompt.kind === 'manual' ? <option value={MANUAL_VALUE}>Свой текст</option> : null}
         {origin && !listedSource ? (
           <option value={selectValue}>
             {source.kind === 'missing' ? `${sourceName} (удалён из библиотеки)` : sourceName}
@@ -137,18 +138,18 @@ export function SystemPromptSource({ form, worldNotes }: SystemPromptSourceProps
         </div>
       ) : null}
 
-      {origin ? (
+      {prompt.kind === 'library' ? (
         <LibraryLinkPanel
           actions={actions}
           form={form}
-          key={origin.promptId}
-          origin={origin}
+          key={prompt.origin.promptId}
+          prompt={prompt}
           source={source}
           sourceName={sourceName}
         />
       ) : null}
 
-      {mode === 'manual' && isNamingManual ? (
+      {canSaveManual && isNamingManual ? (
         <SavePromptAsNewForm
           defaultName={NEW_MANUAL_PROMPT_NAME}
           isPending={actions.isPending}
@@ -159,7 +160,7 @@ export function SystemPromptSource({ form, worldNotes }: SystemPromptSourceProps
           }}
         />
       ) : null}
-      {mode === 'manual' && !isNamingManual ? (
+      {canSaveManual && !isNamingManual ? (
         <div className="row gap-6">
           <button
             className="btn btn--xs btn--ghost-bordered"

@@ -5,10 +5,15 @@ import { useChatDraftSelection } from '../drafts/use-chat-draft-selection';
 import {
   type GenerationSettingsDraft,
   generationSettingsDraftsEqual,
-  INHERIT_PRESET_VALUE,
+  toGenerationSettingsCommand,
   toGenerationSettingsDraft,
 } from '../view-models/generation-settings-draft';
-import { type GenerationSettingsEdit, rebaseGenerationSettingsEdit } from '../view-models/generation-settings-edit';
+import {
+  type GenerationSettingsEdit,
+  rebaseGenerationSettingsEdit,
+  restartGenerationSettingsEdit,
+} from '../view-models/generation-settings-edit';
+import { INHERITED_SAMPLER_PRESET, type SamplerPresetChoice } from '../view-models/sampler-preset-choice';
 import {
   createEmptySamplingDraft,
   parseSamplingDraft,
@@ -16,11 +21,12 @@ import {
   type SamplingOverrideKey,
 } from '../view-models/sampling-overrides';
 import {
-  type SystemPromptDraft,
-  systemPromptDraftsEqual,
-  systemPromptMode,
-  systemPromptOriginsEqual,
-} from '../view-models/system-prompt-link';
+  relinkSystemPromptChoice,
+  type SystemPromptChoice,
+  systemPromptChoicesEqual,
+  systemPromptInEffect,
+  withSystemPromptText,
+} from '../view-models/system-prompt-choice';
 import { useUpdateChatGenerationSettings } from './use-update-chat-generation-settings';
 
 const IMMEDIATE_DELAY_MS = 0;
@@ -31,19 +37,15 @@ export interface AutoSavedGenerationSettings {
   adoptSamplerPreset: (presetId: string) => void;
   draft: GenerationSettingsDraft;
   errors: SamplingOverrideErrors;
+  promptInEffect: SystemPromptChoice;
   resetModelOverrides: () => void;
   saveError: string | null;
   setAdditionalInstructions: (value: string) => void;
   setSampling: (key: SamplingOverrideKey, value: string, options?: { immediate?: boolean }) => void;
-  setSamplerPresetId: (presetId: string) => void;
-  relinkSystemPrompt: (origin: ChatSystemPromptOriginDto, startedFrom: SystemPromptDraft) => void;
-  replaceSystemPrompt: (text: string, origin: ChatSystemPromptOriginDto | null, expected?: SystemPromptDraft) => void;
+  setSamplerPreset: (preset: SamplerPresetChoice) => void;
+  relinkSystemPrompt: (origin: ChatSystemPromptOriginDto, startedFrom: SystemPromptChoice) => void;
+  replaceSystemPrompt: (prompt: SystemPromptChoice, expected?: SystemPromptChoice) => void;
   setSystemPrompt: (value: string, options?: { immediate?: boolean }) => void;
-}
-
-function savedSystemPrompt(draft: GenerationSettingsDraft): string | null {
-  if (draft.systemPromptOrigin !== null) return draft.systemPrompt;
-  return draft.systemPrompt.trim().length > 0 ? draft.systemPrompt : null;
 }
 
 export function useAutoSavedGenerationSettings(
@@ -64,6 +66,8 @@ export function useAutoSavedGenerationSettings(
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightRef = useRef(false);
   const latestEditRef = useRef(edit);
+  const latestBaselineRef = useRef(baseline);
+  const syncedBaselineRef = useRef(syncedBaseline);
   const mutation = useUpdateChatGenerationSettings(chatId);
 
   const { draft } = edit;
@@ -72,7 +76,7 @@ export function useAutoSavedGenerationSettings(
   if (!generationSettingsDraftsEqual(syncedBaseline, baseline) && !hasUnsavedEdits) {
     setSyncedBaseline(baseline);
     if (refusedSettings === null) {
-      setEdit({ base: baseline, draft: baseline });
+      setEdit(restartGenerationSettingsEdit(edit, baseline));
       setErrors({});
     } else {
       setEdit(rebaseGenerationSettingsEdit(edit, baseline));
@@ -88,6 +92,8 @@ export function useAutoSavedGenerationSettings(
 
   useLayoutEffect(() => {
     latestEditRef.current = edit;
+    latestBaselineRef.current = baseline;
+    syncedBaselineRef.current = syncedBaseline;
   });
 
   useEffect(
@@ -104,16 +110,29 @@ export function useAutoSavedGenerationSettings(
     setEdit(next);
   };
 
-  const commit = (next: GenerationSettingsDraft) => {
+  const markBaselineSynced = () => {
+    syncedBaselineRef.current = latestBaselineRef.current;
+    setSyncedBaseline(latestBaselineRef.current);
+  };
+
+  const takeSettingsSavedElsewhere = () => {
+    if (generationSettingsDraftsEqual(syncedBaselineRef.current, latestBaselineRef.current)) return;
+    markBaselineSynced();
+    replaceEdit(rebaseGenerationSettingsEdit(latestEditRef.current, latestBaselineRef.current));
+  };
+
+  const commit = () => {
     if (inFlightRef.current) {
       timerRef.current = setTimeout(() => {
         timerRef.current = null;
-        commit(next);
+        commit();
       }, RETRY_WHILE_IN_FLIGHT_MS);
       return;
     }
 
-    const parsedSampling = parseSamplingDraft(next.sampling);
+    takeSettingsSavedElsewhere();
+    const latest = latestEditRef.current;
+    const parsedSampling = parseSamplingDraft(latest.draft.sampling);
 
     if (!parsedSampling.overrides) {
       setErrors(parsedSampling.errors);
@@ -125,17 +144,16 @@ export function useAutoSavedGenerationSettings(
     inFlightRef.current = true;
     mutation.mutate(
       {
-        command: {
-          additionalInstructions: next.additionalInstructions.trim().length > 0 ? next.additionalInstructions : null,
-          samplerPresetId: next.samplerPresetId === INHERIT_PRESET_VALUE ? null : next.samplerPresetId,
+        command: toGenerationSettingsCommand({
+          draft: latest.draft,
           sampling: parsedSampling.overrides,
-          systemPrompt: savedSystemPrompt(next),
-          systemPromptOrigin: next.systemPromptOrigin,
-        },
-        edit: { base: latestEditRef.current.base, draft: next },
+          savedPrompt: latest.base.prompt,
+        }),
+        edit: latest,
       },
       {
         onSuccess: (session) => {
+          markBaselineSynced();
           replaceEdit({ ...latestEditRef.current, base: toGenerationSettingsDraft(session.generationSettings) });
         },
         onSettled: () => {
@@ -158,19 +176,23 @@ export function useAutoSavedGenerationSettings(
 
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
-      commit(next);
+      commit();
     }, delay);
   };
 
   return {
     adoptSamplerPreset: (presetId) => {
-      schedule({ ...draft, samplerPresetId: presetId, sampling: createEmptySamplingDraft() }, IMMEDIATE_DELAY_MS);
+      schedule(
+        { ...draft, preset: { kind: 'pinned', presetId }, sampling: createEmptySamplingDraft() },
+        IMMEDIATE_DELAY_MS,
+      );
     },
     draft,
     errors,
+    promptInEffect: systemPromptInEffect(draft.prompt, edit.base.prompt),
     resetModelOverrides: () => {
       schedule(
-        { ...draft, samplerPresetId: INHERIT_PRESET_VALUE, sampling: createEmptySamplingDraft() },
+        { ...draft, preset: INHERITED_SAMPLER_PRESET, sampling: createEmptySamplingDraft() },
         IMMEDIATE_DELAY_MS,
       );
     },
@@ -184,24 +206,24 @@ export function useAutoSavedGenerationSettings(
         options?.immediate ? IMMEDIATE_DELAY_MS : TYPING_DELAY_MS,
       );
     },
-    setSamplerPresetId: (presetId) => {
-      schedule({ ...draft, samplerPresetId: presetId }, IMMEDIATE_DELAY_MS);
+    setSamplerPreset: (preset) => {
+      schedule({ ...draft, preset }, IMMEDIATE_DELAY_MS);
     },
     relinkSystemPrompt: (origin, startedFrom) => {
       const latest = latestEditRef.current.draft;
-      const stillOnSameSource =
-        systemPromptOriginsEqual(latest.systemPromptOrigin, startedFrom.systemPromptOrigin) &&
-        systemPromptMode(latest) === systemPromptMode(startedFrom);
-      if (!stillOnSameSource) return;
-      schedule({ ...latest, systemPromptOrigin: origin }, IMMEDIATE_DELAY_MS);
+      const prompt = relinkSystemPromptChoice(latest.prompt, startedFrom, origin);
+      if (prompt !== latest.prompt) schedule({ ...latest, prompt }, IMMEDIATE_DELAY_MS);
     },
-    replaceSystemPrompt: (text, origin, expected) => {
+    replaceSystemPrompt: (prompt, expected) => {
       const latest = latestEditRef.current.draft;
-      if (expected && !systemPromptDraftsEqual(latest, expected)) return;
-      schedule({ ...latest, systemPrompt: text, systemPromptOrigin: origin }, IMMEDIATE_DELAY_MS);
+      if (expected && !systemPromptChoicesEqual(latest.prompt, expected)) return;
+      schedule({ ...latest, prompt }, IMMEDIATE_DELAY_MS);
     },
     setSystemPrompt: (value, options) => {
-      schedule({ ...draft, systemPrompt: value }, options?.immediate ? IMMEDIATE_DELAY_MS : TYPING_DELAY_MS);
+      schedule(
+        { ...draft, prompt: withSystemPromptText(draft.prompt, value) },
+        options?.immediate ? IMMEDIATE_DELAY_MS : TYPING_DELAY_MS,
+      );
     },
   };
 }

@@ -35,6 +35,6 @@ describe('isContextDraftSaved', () => {
       false,
     );
     expect(isContextDraftSaved({ ...draft, sampling: { ...draft.sampling, maxContextLength: '' } }, SAVED)).toBe(false);
-    expect(isContextDraftSaved({ ...draft, samplerPresetId: 'artemis' }, SAVED)).toBe(false);
+    expect(isContextDraftSaved({ ...draft, preset: { kind: 'pinned', presetId: 'artemis' } }, SAVED)).toBe(false);
   });
 });
