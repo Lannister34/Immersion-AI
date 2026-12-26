@@ -117,10 +117,15 @@ export interface FittingChatReplyPlan {
   settings: SettingsOverviewResponse;
 }
 
+export interface FittingChatReplyOptions {
+  readonly buildTrailingInstruction?: ((settings: SettingsOverviewResponse) => string) | undefined;
+  readonly signal?: AbortSignal | undefined;
+}
+
 export async function planFittingChatReply(
   session: ChatSessionDto,
   dependencies: FittingChatReplyDependencies,
-  buildTrailingInstruction?: (settings: SettingsOverviewResponse) => string,
+  { buildTrailingInstruction, signal }: FittingChatReplyOptions = {},
 ): Promise<FittingChatReplyPlan> {
   const endpoint = await dependencies.providers.resolveGenerationProviderEndpoint();
   const settings = dependencies.settings.getSettingsOverview();
@@ -133,6 +138,7 @@ export async function planFittingChatReply(
     providerModelName: endpoint.model,
     session,
     settings,
+    signal,
     tokenCounter: dependencies.tokenCounter,
     trailingUserInstruction: buildTrailingInstruction ? buildTrailingInstruction(settings) : null,
   });
@@ -183,11 +189,10 @@ async function runChatCompletionForSession(
   try {
     options.signal?.throwIfAborted();
 
-    const { endpoint, generationPlan, settings } = await planFittingChatReply(
-      session,
-      dependencies,
+    const { endpoint, generationPlan, settings } = await planFittingChatReply(session, dependencies, {
       buildTrailingInstruction,
-    );
+      signal: options.signal,
+    });
     const messages = await attachPromptImages(
       session.chat.id,
       generationPlan.providerRequest.messages,

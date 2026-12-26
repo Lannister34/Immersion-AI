@@ -214,7 +214,12 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
     event?.preventDefault();
     if (!canSend) return;
     setDropNotice(null);
-    await draft.send(chatReplyGeneration.start);
+    await draft.send((message, attachments) => chatReplyGeneration.request({ attachments, kind: 'reply', message }));
+  };
+
+  const requestReply = async (kind: 'answer' | 'continue' | 'regenerate') => {
+    draft.dismissSendError();
+    await chatReplyGeneration.request({ kind }).catch(ignoreErrorShownByGenerationState);
   };
 
   const attachFiles = (files: readonly File[]) => {
@@ -225,12 +230,12 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
 
   const onContinue = async () => {
     if (!canContinue) return;
-    await chatReplyGeneration.continueLast().catch(ignoreErrorShownByGenerationState);
+    await requestReply('continue');
   };
 
   const onAnswer = async () => {
     if (!canAnswer) return;
-    await chatReplyGeneration.answerLast().catch(ignoreErrorShownByGenerationState);
+    await requestReply('answer');
   };
 
   const onComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -280,9 +285,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
           }}
           onDelete={() => messageDeletion.deleteMessage(messageIndex)}
           onEndEdit={() => setEditing(null)}
-          onRegenerate={async () => {
-            await chatReplyGeneration.regenerate().catch(ignoreErrorShownByGenerationState);
-          }}
+          onRegenerate={() => requestReply('regenerate')}
           onSave={async (content) => {
             setEditing((current) => current && recordSubmittedContent(current, content));
             await updateMessageMutation.mutateAsync({

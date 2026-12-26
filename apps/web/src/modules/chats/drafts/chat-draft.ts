@@ -81,6 +81,10 @@ export function finishChatDraftSend(draft: ChatDraftState): ChatDraftState {
   return { ...draft, isSending: false };
 }
 
+export function dismissChatDraftSendError(draft: ChatDraftState): ChatDraftState {
+  return { ...draft, sendError: null };
+}
+
 export function keepRefusedChatSettings(draft: ChatDraftState, refusedSettings: RefusedChatSettings): ChatDraftState {
   return { ...draft, refusedSettings };
 }

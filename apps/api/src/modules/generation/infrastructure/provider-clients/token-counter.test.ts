@@ -9,7 +9,6 @@ const BASE_URL = 'http://127.0.0.1:6021';
 const TARGET = { baseUrl: BASE_URL, model: 'Квен-7B.gguf' };
 const TOKENIZE_URL = `${BASE_URL}/tokenize`;
 const TOKEN_COUNT_URL = `${BASE_URL}/api/extra/tokencount`;
-const COUNT_CACHE_CAPACITY = 4096;
 
 const LlamaTokenizeRequestSchema = z.object({ content: z.string() });
 const KoboldTokenCountRequestSchema = z.object({ prompt: z.string() });
@@ -119,21 +118,125 @@ describe('ProviderTokenCounter', () => {
     expect(tokenizedTexts(http)).toEqual(['', 'abcd', 'abcd']);
   });
 
-  it('evicts the least recently counted text once the count cache is full', async () => {
+  it('a second count of 5000 messages makes no tokenize requests', async () => {
+    const http = createHttpStub();
+    serveLlamaTokenize(http);
+    const counter = buildCounter(http);
+    const texts = Array.from({ length: 5000 }, (_, index) => `текст ${index}`);
+
+    const first = await counter.countTokens(texts, TARGET);
+    const requestsOfTheFirst = http.requests.length;
+    const second = await counter.countTokens(texts, TARGET);
+
+    expect(second).toEqual(first);
+    expect(first.method).toBe('exact');
+    expect(http.requests).toHaveLength(requestsOfTheFirst);
+  });
+
+  it('concurrent counts of the same text share one request', async () => {
     const http = createHttpStub();
     serveLlamaTokenize(http);
     const counter = buildCounter(http);
 
-    await counter.countTokens(
-      Array.from({ length: COUNT_CACHE_CAPACITY }, (_, index) => `text ${index}`),
+    const counts = await Promise.all([
+      counter.countTokens(['abcd', 'abcd'], TARGET),
+      counter.countTokens(['abcd'], TARGET),
+    ]);
+
+    expect(counts).toEqual([
+      { counts: [4, 4], method: 'exact' },
+      { counts: [4], method: 'exact' },
+    ]);
+    expect(tokenizedTexts(http)).toEqual(['', 'abcd']);
+  });
+
+  it('never has more than four tokenize requests in flight', async () => {
+    const http = createHttpStub();
+    let inFlight = 0;
+    let mostInFlight = 0;
+    http.on('POST', TOKENIZE_URL, async () => {
+      inFlight += 1;
+      mostInFlight = Math.max(mostInFlight, inFlight);
+      await new Promise((resolve) => setImmediate(resolve));
+      inFlight -= 1;
+
+      return Response.json({ tokens: [1] });
+    });
+
+    await buildCounter(http).countTokens(
+      Array.from({ length: 40 }, (_, index) => `${index}`),
       TARGET,
     );
-    await counter.countTokens(['text 0'], TARGET);
-    await counter.countTokens(['one text too many'], TARGET);
-    const requestsBeforeRecount = http.requests.length;
-    await counter.countTokens(['text 0', 'text 1'], TARGET);
 
-    expect(tokenizedTexts(http).slice(requestsBeforeRecount)).toEqual(['text 1']);
+    expect(mostInFlight).toBe(4);
+  });
+
+  it('a wrong-shaped response falls back to the heuristic', async () => {
+    const http = createHttpStub();
+    http.once('POST', TOKENIZE_URL, () => Response.json({ tokens: [] }));
+    http.on('POST', TOKENIZE_URL, () => Response.json({ tokens: 'много' }));
+
+    await expect(buildCounter(http).countTokens(['abcdefgh'], TARGET)).resolves.toEqual({
+      counts: [2],
+      method: 'approximate',
+    });
+  });
+
+  it('cancelling the job aborts in-flight tokenize requests', async () => {
+    const http = createHttpStub();
+    http.once('POST', TOKENIZE_URL, () => Response.json({ tokens: [] }));
+    const request = http.hold('POST', TOKENIZE_URL);
+    const job = new AbortController();
+    const reason = new DOMException('Генерация отменена.', 'AbortError');
+
+    const count = buildCounter(http).countTokens(['abcd'], TARGET, { signal: job.signal });
+    await request.started;
+    job.abort(reason);
+
+    await expect(count).rejects.toBe(reason);
+    await request.aborted;
+  });
+
+  it('a cancelled caller does not fail another one that waits for the same text', async () => {
+    const http = createHttpStub();
+    http.once('POST', TOKENIZE_URL, () => Response.json({ tokens: [] }));
+    const request = http.hold('POST', TOKENIZE_URL);
+    const counter = buildCounter(http);
+    const leaver = new AbortController();
+    const stayer = new AbortController();
+
+    const left = counter.countTokens(['abcd'], TARGET, { signal: leaver.signal });
+    const { signal: requestSignal } = await request.started;
+    const stayed = counter.countTokens(['abcd'], TARGET, { signal: stayer.signal });
+    await new Promise((resolve) => setImmediate(resolve));
+    leaver.abort();
+    await expect(left).rejects.toBe(leaver.signal.reason);
+
+    expect(requestSignal?.aborted).toBe(false);
+    request.release(Response.json({ tokens: [1, 2, 3] }));
+    await expect(stayed).resolves.toEqual({ counts: [3], method: 'exact' });
+    expect(tokenizedTexts(http)).toEqual(['', 'abcd']);
+  });
+
+  it.each([
+    { cancelledDuring: 'the probe', answeredBefore: 0 },
+    { cancelledDuring: 'a count', answeredBefore: 1 },
+  ])('a caller abort during $cancelledDuring does not disable exact counting', async ({ answeredBefore }) => {
+    const http = createHttpStub();
+    for (let answered = 0; answered < answeredBefore; answered += 1) {
+      http.once('POST', TOKENIZE_URL, () => Response.json({ tokens: [] }));
+    }
+    const request = http.hold('POST', TOKENIZE_URL);
+    serveLlamaTokenize(http);
+    const counter = buildCounter(http);
+    const caller = new AbortController();
+
+    const cancelled = counter.countTokens(['abcd'], TARGET, { signal: caller.signal });
+    await request.started;
+    caller.abort();
+
+    await expect(cancelled).rejects.toBe(caller.signal.reason);
+    await expect(counter.countTokens(['abcd'], TARGET)).resolves.toEqual({ counts: [4], method: 'exact' });
   });
 
   it('falls back to the chars/4 heuristic and skips tokenize calls until the retry window passes', async () => {

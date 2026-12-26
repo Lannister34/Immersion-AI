@@ -1,6 +1,14 @@
 export { createChat } from './api/create-chat';
+export { useOptimisticChatSessionMutation } from './mutations/use-optimistic-chat-session-mutation';
 export { chatListQueryKey, chatListQueryOptions } from './queries/chat-list-query';
-export { invalidateChatSessionDerivedQueries, invalidateChatTranscript } from './queries/chat-session-cache';
+export {
+  applyChatSessionSnapshot,
+  applyChatSummary,
+  invalidateChatSessionDerivedQueries,
+  invalidateChatTranscript,
+  readCachedChatSession,
+  rereadChatSession,
+} from './queries/chat-session-cache';
 export {
   chatSessionDerivedQueryKey,
   chatSessionQueryKey,

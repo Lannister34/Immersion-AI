@@ -1,12 +1,13 @@
 import { computePromptBudget, type PromptBudget, type PromptBudgetSettings } from './context-budget.js';
+import {
+  type BudgetedPart,
+  type IndexedPart,
+  type PromptSections,
+  resolveHistoryBudget,
+  splitPromptSections,
+  sumPartTokens,
+} from './prompt-sections.js';
 import { type PromptContextTrimStrategy, trimTranscript } from './trim-transcript.js';
-
-export type PromptPartKind = 'instruction' | 'system' | 'transcript';
-
-export interface BudgetedPart {
-  kind: PromptPartKind;
-  tokens: number;
-}
 
 export type ContextBudgetStatus = 'fits' | 'reply-exceeds-context' | 'system-exceeds-budget' | 'trimmed' | 'unlimited';
 
@@ -29,45 +30,18 @@ export interface ContextBudgetPlan {
   status: ContextBudgetStatus;
 }
 
-interface IndexedPart extends BudgetedPart {
-  index: number;
-}
-
-interface PromptSections {
-  history: IndexedPart[];
-  pinnedTail: IndexedPart[];
-  system: IndexedPart[];
-}
-
 interface HistoryChoice {
-  kept: IndexedPart[];
+  kept: IndexedPart<BudgetedPart>[];
   status: ContextBudgetStatus;
 }
 
-function sumTokens(parts: readonly BudgetedPart[]): number {
-  return parts.reduce((total, part) => total + part.tokens, 0);
-}
-
-function splitIntoSections(parts: readonly BudgetedPart[]): PromptSections {
-  const indexedParts = parts.map((part, index) => ({ ...part, index }));
-  const history = indexedParts.filter((part) => part.kind !== 'system');
-  const pinnedTailStart = Math.max(
-    0,
-    history.findLastIndex((part) => part.kind === 'transcript'),
-  );
-
-  return {
-    history,
-    pinnedTail: history.slice(pinnedTailStart),
-    system: indexedParts.filter((part) => part.kind === 'system'),
-  };
-}
-
 function chooseHistory(
-  { history, pinnedTail, system }: PromptSections,
+  sections: PromptSections<BudgetedPart>,
   budget: PromptBudget,
   strategy: PromptContextTrimStrategy,
 ): HistoryChoice {
+  const { history, pinnedTail } = sections;
+
   if (budget.kind === 'unbounded') {
     return { kept: history, status: 'unlimited' };
   }
@@ -76,16 +50,16 @@ function chooseHistory(
     return { kept: pinnedTail, status: 'reply-exceeds-context' };
   }
 
-  const systemTokens = sumTokens(system);
+  const historyBudget = resolveHistoryBudget(sections, budget.promptBudget);
 
-  if (systemTokens + sumTokens(pinnedTail) > budget.promptBudget) {
+  if (historyBudget === null) {
     return { kept: pinnedTail, status: 'system-exceeds-budget' };
   }
 
   const keptPositions = new Set(
     trimTranscript(
-      history.map((part) => part.tokens),
-      Math.max(1, budget.promptBudget - systemTokens),
+      history.map(({ part }) => part.tokens),
+      historyBudget,
       { pinnedTailCount: pinnedTail.length, strategy },
     ),
   );
@@ -107,10 +81,10 @@ function describeBudget(budget: PromptBudget): Pick<ContextBudgetEstimate, 'prom
 
 export function planContextBudget(parts: readonly BudgetedPart[], settings: ContextBudgetSettings): ContextBudgetPlan {
   const budget = computePromptBudget(settings);
-  const sections = splitIntoSections(parts);
+  const sections = splitPromptSections(parts);
   const { kept, status } = chooseHistory(sections, budget, settings.contextTrimStrategy);
-  const systemTokens = sumTokens(sections.system);
-  const keptHistoryTokens = sumTokens(kept);
+  const systemTokens = sumPartTokens(sections.system);
+  const keptHistoryTokens = sumPartTokens(kept);
 
   return {
     estimate: {
@@ -118,9 +92,9 @@ export function planContextBudget(parts: readonly BudgetedPart[], settings: Cont
       finalTotal: systemTokens + keptHistoryTokens,
       system: systemTokens,
       transcriptAfterTrim: keptHistoryTokens,
-      transcriptBeforeTrim: sumTokens(sections.history),
+      transcriptBeforeTrim: sumPartTokens(sections.history),
     },
-    keptIndexes: [...sections.system, ...kept].map((part) => part.index).sort((left, right) => left - right),
+    keptIndexes: [...sections.system, ...kept].map(({ index }) => index).sort((left, right) => left - right),
     status,
   };
 }

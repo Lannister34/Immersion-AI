@@ -12,7 +12,7 @@ import {
   createFileCharacterCardStore,
 } from '../modules/characters/index.js';
 import { FileChatRepository } from '../modules/chats/index.js';
-import { InMemoryGenerationJobRegistry } from '../modules/generation/index.js';
+import { InMemoryGenerationJobRegistry, type TargetedTokenCounter } from '../modules/generation/index.js';
 import { type ChatIndex, InMemoryChatIndex } from '../modules/indexing/index.js';
 import { createFileLorebookStore } from '../modules/lorebooks/index.js';
 import { heuristicTokenCounter } from '../modules/prompting/index.js';
@@ -97,6 +97,7 @@ describe('createApiDependencies', () => {
     };
     const generationJobs = new InMemoryGenerationJobRegistry({ clock });
     const visionProbe: VisionProbe = { getVisionSupport: () => Promise.resolve('supported') };
+    const tokenCounter: TargetedTokenCounter = { countTokens: (texts) => heuristicTokenCounter.countTokens(texts) };
     const charactersDirectory = path.join(projectRoot, 'персонажи');
     const characterCards = createFileCharacterCardStore({ directory: charactersDirectory, logger });
     const characterAvatars = createFileCharacterAvatarStore({ directory: charactersDirectory, logger });
@@ -141,7 +142,7 @@ describe('createApiDependencies', () => {
       runtimeConfig,
       runtimeProcess,
       scenarioStore,
-      tokenCounter: heuristicTokenCounter,
+      tokenCounter,
       userSettings,
       visionProbe,
     });
@@ -153,7 +154,7 @@ describe('createApiDependencies', () => {
     expect(dependencies.chatRepository).toBe(chatRepository);
     expect(dependencies.chatIndex).toBe(chatIndex);
     expect(dependencies.generationJobs).toBe(generationJobs);
-    expect(dependencies.tokenCounter).toBe(heuristicTokenCounter);
+    expect(dependencies.tokenCounter).toBe(tokenCounter);
     expect(dependencies.visionProbe).toBe(visionProbe);
     expect(dependencies.characterCards).toBe(characterCards);
     expect(dependencies.characterAvatars).toBe(characterAvatars);
