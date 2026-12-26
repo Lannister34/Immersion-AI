@@ -96,6 +96,7 @@ export async function generateFirstMessage(
     providerModelName: endpoint.model,
     session,
     settings,
+    signal: options.signal,
     tokenCounter: dependencies.tokenCounter,
     trailingUserInstruction: buildOpeningInstruction(
       session,

@@ -1,6 +1,7 @@
 import type { ChatMessageDto } from '@immersion/contracts/chats';
 import { describe, expect, it } from 'vitest';
 
+import { countTokensUntilOver, type TokenCounter } from '../../../prompting/index.js';
 import {
   chronicleToRecord,
   fitWorldNotesChronicle,
@@ -192,5 +193,47 @@ describe('world notes chronicle', () => {
     expect(chronicleToRecord(range, block, true)).toEqual({ from: 0, to: 4 });
     expect(chronicleToRecord(range, block, false)).toEqual(range);
     expect(chronicleToRecord(range, null, false)).toEqual(range);
+  });
+});
+
+describe('a chronicle counted only until its budget is passed', () => {
+  const longHistory = Array.from({ length: 400 }, (_, index) => message(index));
+  const selection = selectWorldNotesChronicle({
+    chronicle: { from: 0, to: 0 },
+    messages: longHistory,
+    speakers: SPEAKERS,
+    trimmedMessageIds: new Set(longHistory.slice(3, 390).map(({ id }) => id)),
+  });
+  const costs = new Map(selection.pending.map(({ text }, position) => [text, (position * 7919) % 53]));
+  const fullCounts = selection.pending.map(({ text }) => costs.get(text) ?? 0);
+  const exactFitOfAWindow = fullCounts.slice(0, 64).reduce((total, count) => total + Math.max(1, count), 0);
+
+  it.each([
+    1,
+    256,
+    exactFitOfAWindow - 1,
+    exactFitOfAWindow,
+    exactFitOfAWindow + 1,
+    1_000_000,
+  ])('covers the same range and text as a full count within %i tokens', async (tokenBudget) => {
+    let countedTexts = 0;
+    const counter: TokenCounter = {
+      countTokens: async (texts) => {
+        countedTexts += texts.length;
+
+        return { counts: texts.map((text) => costs.get(text) ?? 0), method: 'exact' };
+      },
+    };
+
+    const counts = await countTokensUntilOver(
+      selection.pending.map(({ text }) => text),
+      tokenBudget,
+      counter,
+    );
+
+    expect(fitWorldNotesChronicle(selection, counts, tokenBudget)).toEqual(
+      fitWorldNotesChronicle(selection, fullCounts, tokenBudget),
+    );
+    expect(countedTexts < selection.pending.length).toBe(tokenBudget < 1_000_000);
   });
 });

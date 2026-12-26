@@ -68,6 +68,20 @@ describe('fetchJson', () => {
     });
   });
 
+  it("an abort of the caller's signal rejects with its reason and aborts the request", async () => {
+    const http = createHttpStub();
+    const request = http.hold('GET', URL_UNDER_TEST);
+    const caller = new AbortController();
+    const reason = new Error('Клиент ушёл.');
+
+    const answer = fetchJson(http.fetch, URL_UNDER_TEST, { ...INIT, signal: caller.signal }, NamedSchema);
+    await request.started;
+    caller.abort(reason);
+
+    await expect(answer).rejects.toBe(reason);
+    await request.aborted;
+  });
+
   it('refuses a redirect, so no header of the request reaches the redirect target', async () => {
     const servers = await startRedirectingServers();
     const init = { ...INIT, headers: { 'x-api-key': 'sk-canary' } };
