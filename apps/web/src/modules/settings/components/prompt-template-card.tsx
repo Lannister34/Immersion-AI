@@ -1,9 +1,11 @@
 import { UpdateSettingsProfileCommandSchema } from '@immersion/contracts/settings';
+import { TEMPLATE_VARIABLE_ALIASES } from '@immersion/contracts/templates';
 import { useController } from 'react-hook-form';
 
 import { maxLengthOf } from '../../../shared/lib/schema-limits';
 import { FieldError } from '../../../shared/ui/field-error';
 import { fieldErrorId } from '../../../shared/ui/field-error-id';
+import { TemplateTextarea } from '../../../shared/ui/template-textarea';
 import type { ProfileFormValues } from '../forms/profile-form';
 
 const TEMPLATE_ID = 'profile-system-prompt-template';
@@ -26,11 +28,10 @@ export function PromptTemplateCard({ disabled }: PromptTemplateCardProps) {
         <h2 className="heading heading--card">System Prompt</h2>
         <span className="note">{trimmedLength > 0 ? `${trimmedLength} символов` : 'шаблон не задан'}</span>
       </div>
-      <textarea
+      <TemplateTextarea
         aria-describedby={error ? fieldErrorId(TEMPLATE_ID) : undefined}
         aria-invalid={error ? true : undefined}
-        autoComplete="off"
-        className="textarea mono prompt-template-card__input"
+        className="mono prompt-template-card__input"
         disabled={disabled}
         id={TEMPLATE_ID}
         maxLength={TEMPLATE_MAX_LENGTH}
@@ -41,6 +42,7 @@ export function PromptTemplateCard({ disabled }: PromptTemplateCardProps) {
         ref={field.ref}
         rows={10}
         value={field.value}
+        variables={TEMPLATE_VARIABLE_ALIASES}
       />
       {error ? <FieldError fieldId={TEMPLATE_ID}>{error}</FieldError> : null}
       <div className="note note--small">

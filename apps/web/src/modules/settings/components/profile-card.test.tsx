@@ -1,7 +1,9 @@
 import type { SettingsOverviewResponse, SettingsProfile } from '@immersion/contracts/settings';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { TEMPLATE_VARIABLE_ALIASES } from '@immersion/contracts/templates';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { offeredVariables } from '../../../test-support/offered-variables';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { settingsOverviewQueryKey } from '../queries/settings-overview-query';
@@ -200,6 +202,44 @@ describe('ProfileCard', () => {
     expect(alert.textContent?.replace(/\s/gu, ' ')).toBe('Не длиннее 20000 символов');
     expect(templateInput().getAttribute('aria-describedby')).toBe(alert.id);
     expect(server.received).toEqual([]);
+  });
+
+  it('explains a stored persona over the length limit under its own field and moves the focus there', async () => {
+    const server = serveProfile({ stored: { ...PROFILE, userPersona: 'я'.repeat(20_001) } });
+    await openSettings(server);
+
+    type(nameInput(), 'Тестер Два');
+    fireEvent.click(saveButton());
+
+    const alert = await screen.findByRole('alert');
+    expect(personaInput().getAttribute('aria-describedby')).toBe(alert.id);
+    expect(personaInput().getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(personaInput());
+    expect(server.received).toEqual([]);
+  });
+
+  it('offers every variable for the system prompt, and all but itself for the persona', async () => {
+    await openSettings(serveProfile());
+
+    const all = TEMPLATE_VARIABLE_ALIASES.map((alias) => `{{${alias}}}`);
+    expect(offeredVariables(templateInput())).toEqual(all);
+    expect(offeredVariables(personaInput())).toEqual(all.filter((name) => name !== '{{userPersona}}'));
+  });
+
+  it('marks the variables that work in the system prompt and saves an inserted one', async () => {
+    const server = serveProfile({ stored: { ...PROFILE, systemPromptTemplate: '{{User}} и {{scenario}}' } });
+    const { container } = await openSettings(server);
+    const card = within(container.querySelector<HTMLElement>('#prompts')!);
+    expect([...container.querySelectorAll('#prompts mark')].map(({ textContent }) => textContent)).toEqual([
+      '{{scenario}}',
+    ]);
+
+    templateInput().setSelectionRange(0, '{{User}}'.length);
+    fireEvent.click(card.getByRole('button', { name: '{{user}}' }));
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(server.received).toHaveLength(1));
+    expect(server.received[0]?.systemPromptTemplate).toBe('{{user}} и {{scenario}}');
   });
 
   it('keeps the draft and shows no saved note when the save fails', async () => {

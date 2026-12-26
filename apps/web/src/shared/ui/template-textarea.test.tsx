@@ -1,7 +1,7 @@
 import { TEMPLATE_VARIABLE_ALIASES, type TemplateVariableAlias } from '@immersion/contracts/templates';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { createRef, useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { TemplateTextarea } from './template-textarea';
 
@@ -63,6 +63,41 @@ describe('TemplateTextarea', () => {
     const { container } = render(<EditedField initial={text} variables={TEMPLATE_VARIABLE_ALIASES} />);
 
     expect(highlightOf(container).text).toBe(`${text}\n`);
+  });
+
+  it('gives both layers the class of the caller, so that its font moves the highlight with the text', () => {
+    const { container } = render(
+      <TemplateTextarea className="mono prompt" id="scene" onChange={vi.fn()} value="{{user}}" />,
+    );
+
+    expect(input().classList.contains('prompt')).toBe(true);
+    expect(container.querySelector('[aria-hidden="true"]')?.classList.contains('prompt')).toBe(true);
+  });
+
+  it('hands the form the textarea itself, with its name, its blur and its error', () => {
+    const ref = createRef<HTMLTextAreaElement | null>();
+    const onBlur = vi.fn();
+    render(
+      <TemplateTextarea
+        aria-describedby="scene-error"
+        aria-invalid
+        aria-label="Сцена"
+        id="scene"
+        name="scene"
+        onBlur={onBlur}
+        onChange={vi.fn()}
+        ref={ref}
+        value=""
+      />,
+    );
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Сцена' });
+    fireEvent.blur(field);
+
+    expect(ref.current).toBe(field);
+    expect(field.name).toBe('scene');
+    expect(field.getAttribute('aria-describedby')).toBe('scene-error');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(onBlur).toHaveBeenCalledOnce();
   });
 
   it('offers and highlights nothing in a field without variables', () => {

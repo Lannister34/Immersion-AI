@@ -1,7 +1,9 @@
 import type { ChatSystemPromptOriginDto } from '@immersion/contracts/chats';
+import { TEMPLATE_VARIABLE_ALIASES } from '@immersion/contracts/templates';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { offeredVariables } from '../../../test-support/offered-variables';
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
 import { INHERITED_SAMPLER_PRESET } from '../view-models/sampler-preset-choice';
 import { createEmptySamplingDraft } from '../view-models/sampling-overrides';
@@ -16,6 +18,7 @@ const ORIGIN: ChatSystemPromptOriginDto = {
 
 function formWith(prompt: SystemPromptChoice) {
   const replaceSystemPrompt = vi.fn();
+  const setSystemPrompt = vi.fn();
   const form: AutoSavedGenerationSettings = {
     adoptSamplerPreset: vi.fn(),
     draft: {
@@ -33,16 +36,61 @@ function formWith(prompt: SystemPromptChoice) {
     setAdditionalInstructions: vi.fn(),
     setSampling: vi.fn(),
     setSamplerPreset: vi.fn(),
-    setSystemPrompt: vi.fn(),
+    setSystemPrompt,
   };
-  return { form, replaceSystemPrompt };
+  return { form, replaceSystemPrompt, setSystemPrompt };
 }
 
 function openSection() {
   fireEvent.click(screen.getByRole('button', { name: /Итоговый промпт/ }));
 }
 
+function promptInput(): HTMLTextAreaElement {
+  return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Итоговый промпт' });
+}
+
 describe('FinalPromptSection', () => {
+  it.each<SystemPromptChoice>([
+    { kind: 'manual', text: 'Ты . {{User}} и {{char}}' },
+    { kind: 'library', origin: ORIGIN, text: 'Ты . {{User}} и {{char}}' },
+  ])('offers and marks the template variables in the $kind prompt', (prompt) => {
+    const { form, setSystemPrompt } = formWith(prompt);
+    const { container } = render(<FinalPromptSection assembledPrompt="" form={form} />);
+    openSection();
+
+    expect(offeredVariables(promptInput())).toEqual(TEMPLATE_VARIABLE_ALIASES.map((alias) => `{{${alias}}}`));
+    expect([...container.querySelectorAll('mark')].map(({ textContent }) => textContent)).toEqual(['{{char}}']);
+
+    promptInput().setSelectionRange(3, 3);
+    fireEvent.click(screen.getByRole('button', { name: '{{scenario}}' }));
+    expect(setSystemPrompt).toHaveBeenCalledWith('Ты {{scenario}}. {{User}} и {{char}}');
+  });
+
+  it('offers and marks nothing in the assembled prompt, where an insert would override it', () => {
+    const { form } = formWith(CONSTRUCTOR_SYSTEM_PROMPT);
+    const { container } = render(<FinalPromptSection assembledPrompt="Дословно: {{user}}" form={form} />);
+    openSection();
+
+    expect(promptInput().value).toBe('Дословно: {{user}}');
+    expect(offeredVariables(promptInput())).toEqual([]);
+    expect(container.querySelectorAll('mark')).toHaveLength(0);
+  });
+
+  it('keeps the textarea, and so the caret, when the first edit turns the assembled prompt into an own one', () => {
+    const { rerender } = render(
+      <FinalPromptSection assembledPrompt="Собранный" form={formWith(CONSTRUCTOR_SYSTEM_PROMPT).form} />,
+    );
+    openSection();
+    const typedInto = promptInput();
+
+    rerender(
+      <FinalPromptSection assembledPrompt="Собранный" form={formWith({ kind: 'manual', text: 'Собранный!' }).form} />,
+    );
+
+    expect(promptInput()).toBe(typedInto);
+    expect(offeredVariables(promptInput())).toHaveLength(TEMPLATE_VARIABLE_ALIASES.length);
+  });
+
   it('asks before rebuilding over a hand-written prompt and keeps it on cancel', () => {
     const { form, replaceSystemPrompt } = formWith({ kind: 'manual', text: 'Свой текст' });
     render(<FinalPromptSection assembledPrompt="" form={form} />);

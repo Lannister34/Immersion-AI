@@ -1,6 +1,8 @@
+import { TEMPLATE_VARIABLE_ALIASES } from '@immersion/contracts/templates';
 import { useState } from 'react';
 
 import { ChevronRightIcon } from '../../../shared/ui/icons';
+import { TemplateTextarea } from '../../../shared/ui/template-textarea';
 import type { AutoSavedGenerationSettings } from '../mutations/use-auto-saved-generation-settings';
 import { CHAT_TEXT_LIMITS } from '../view-models/chat-text-limits';
 import {
@@ -19,8 +21,9 @@ const SOURCE_NOTES: Readonly<Record<SystemPromptChoice['kind'], string>> = {
 };
 
 const OVERRIDE_TEXTS: Readonly<Record<Exclude<SystemPromptChoice['kind'], 'constructor'>, string>> = {
-  library: 'Промпт взят из библиотеки: персонаж, сценарий и лорбуки в него не подставляются.',
-  manual: 'Промпт переопределён вручную: персонаж, сценарий и лорбуки в него больше не подставляются.',
+  library: 'Промпт взят из библиотеки: лорбуки в него не подставляются, персонаж и сценарий — только через переменные.',
+  manual:
+    'Промпт переопределён вручную: лорбуки в него больше не подставляются, персонаж и сценарий — только через переменные.',
 };
 
 const NO_PROMPT_PLACEHOLDER =
@@ -108,18 +111,15 @@ export function FinalPromptSection({ assembledPrompt, form }: FinalPromptSection
               </div>
             </div>
           ) : null}
-          <textarea
-            autoComplete="off"
+          <TemplateTextarea
             aria-label="Итоговый промпт"
-            className="textarea mono context-tab__final-prompt"
+            className="mono context-tab__final-prompt"
             maxLength={CHAT_TEXT_LIMITS.systemPrompt}
-            onChange={(event) => {
-              const { value: next } = event.currentTarget;
-              form.setSystemPrompt(next);
-            }}
+            onChange={form.setSystemPrompt}
             placeholder={isEmptied ? EMPTIED_PLACEHOLDER : NO_PROMPT_PLACEHOLDER}
             rows={14}
             value={prompt.kind === 'constructor' ? (assembledPrompt ?? '') : text}
+            variables={prompt.kind === 'constructor' ? [] : TEMPLATE_VARIABLE_ALIASES}
           />
         </>
       ) : null}

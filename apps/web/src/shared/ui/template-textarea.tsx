@@ -1,5 +1,5 @@
 import type { TemplateVariableAlias } from '@immersion/contracts/templates';
-import { useEffect, useRef } from 'react';
+import { type Ref, useEffect, useImperativeHandle, useRef } from 'react';
 
 import {
   insertTemplatePlaceholder,
@@ -9,22 +9,36 @@ import {
 } from '../lib/template-placeholders';
 
 export interface TemplateTextareaProps {
-  disabled?: boolean;
-  id: string;
-  maxLength?: number;
+  'aria-describedby'?: string | undefined;
+  'aria-invalid'?: boolean | undefined;
+  'aria-label'?: string;
+  className?: string;
+  disabled?: boolean | undefined;
+  id?: string;
+  maxLength?: number | undefined;
+  name?: string;
+  onBlur?: () => void;
   onChange: (value: string) => void;
   placeholder?: string;
+  ref?: Ref<HTMLTextAreaElement | null>;
   rows?: number;
   value: string;
   variables?: readonly TemplateVariableAlias[];
 }
 
 export function TemplateTextarea({
+  'aria-describedby': describedBy,
+  'aria-invalid': invalid,
+  'aria-label': label,
+  className = '',
   disabled = false,
   id,
   maxLength,
+  name,
+  onBlur,
   onChange,
   placeholder,
+  ref,
   rows = 4,
   value,
   variables = [],
@@ -32,6 +46,8 @@ export function TemplateTextarea({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const pendingCaretRef = useRef<number | null>(null);
+
+  useImperativeHandle<HTMLTextAreaElement | null, HTMLTextAreaElement | null>(ref, () => textareaRef.current, []);
 
   useEffect(() => {
     const caret = pendingCaretRef.current;
@@ -68,7 +84,7 @@ export function TemplateTextarea({
   return (
     <div className="col gap-4">
       <div className="tpl-field">
-        <div aria-hidden="true" className="textarea tpl-field__backdrop" ref={backdropRef}>
+        <div aria-hidden="true" className={`textarea tpl-field__backdrop ${className}`} ref={backdropRef}>
           {splitTemplateText(value, variables).map((segment, index) =>
             segment.isPlaceholder ? (
               <mark className="tpl-mark" key={`${index}-${segment.value}`}>
@@ -81,10 +97,15 @@ export function TemplateTextarea({
           {'\n'}
         </div>
         <textarea
+          aria-describedby={describedBy}
+          aria-invalid={invalid}
+          aria-label={label}
           autoComplete="off"
-          className="textarea tpl-field__input"
+          className={`textarea tpl-field__input ${className}`}
           disabled={disabled}
           id={id}
+          name={name}
+          onBlur={onBlur}
           onChange={(event) => onChange(event.currentTarget.value)}
           onScroll={syncScroll}
           placeholder={placeholder}

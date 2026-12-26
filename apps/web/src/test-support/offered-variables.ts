@@ -1,10 +1,10 @@
 import { within } from '@testing-library/react';
 
 export function offeredVariables(input: HTMLElement): string[] {
-  const field = input.closest<HTMLElement>('.field');
+  const field = input.closest('.tpl-field')?.parentElement;
 
   if (!field) {
-    throw new Error('The input is outside a labelled field.');
+    throw new Error('The input is not a template field.');
   }
 
   return within(field)

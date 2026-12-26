@@ -11,11 +11,11 @@ import { fieldErrorId } from '../../../shared/ui/field-error-id';
 import { profileFormSchema } from '../forms/profile-form';
 import { toProfileFormValues } from '../forms/profile-form-values';
 import { useUpdateSettingsProfile } from '../mutations/use-update-settings-profile';
+import { PersonaField } from './persona-field';
 import { PromptTemplateCard } from './prompt-template-card';
 import { ToggleRow } from './toggle-row';
 
 const NAME_MAX_LENGTH = maxLengthOf(UpdateSettingsProfileCommandSchema.shape.userName) ?? undefined;
-const PERSONA_MAX_LENGTH = maxLengthOf(UpdateSettingsProfileCommandSchema.shape.userPersona) ?? undefined;
 
 export interface ProfileCardProps {
   data: SettingsOverviewResponse;
@@ -33,7 +33,6 @@ export function ProfileCard({ data }: ProfileCardProps) {
   });
   const { errors } = form.formState;
   const nameField = form.register('userName');
-  const personaField = form.register('userPersona');
   const languageField = form.register('responseLanguage');
 
   const onSubmit = submit((command) => mutation.mutate(command));
@@ -65,22 +64,7 @@ export function ProfileCard({ data }: ProfileCardProps) {
                 placeholder="Например: Миша"
               />
             </Field>
-            <Field error={errors.userPersona?.message} id="profile-user-persona" label="Описание персоны">
-              <textarea
-                name={personaField.name}
-                onBlur={personaField.onBlur}
-                onChange={personaField.onChange}
-                ref={personaField.ref}
-                aria-describedby={errors.userPersona ? fieldErrorId('profile-user-persona') : undefined}
-                aria-invalid={errors.userPersona ? true : undefined}
-                autoComplete="off"
-                className="textarea"
-                id="profile-user-persona"
-                maxLength={PERSONA_MAX_LENGTH}
-                placeholder="Как модель должна представлять пользователя"
-                rows={4}
-              />
-            </Field>
+            <PersonaField />
           </div>
         </div>
         <div className="divider" />
