@@ -25,7 +25,7 @@ function unreadable(): Response {
 
 async function openLogs(answer: () => Response) {
   stubFetch().mockImplementation(async () => answer());
-  await renderWithProviders(<ServerLogsCard status="running" />);
+  await renderWithProviders(<ServerLogsCard pid={4242} status="running" />);
   fireEvent.click(screen.getByRole('button', { name: /Логи сервера/ }));
 }
 
@@ -42,7 +42,7 @@ describe('ServerLogsCard', () => {
     stubFetch().mockImplementation(() =>
       Promise.resolve(Response.json({ lines: ['модель загружена', 'слушаю порт 5011'], status: 'running' })),
     );
-    await renderWithProviders(<ServerLogsCard status="running" />);
+    await renderWithProviders(<ServerLogsCard pid={4242} status="running" />);
     fireEvent.click(screen.getByRole('button', { name: 'Логи сервера' }));
     await screen.findByText(/слушаю порт 5011/);
 

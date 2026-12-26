@@ -15,12 +15,14 @@ const pollRuntimeLogs = pollingInterval(2_000);
 const LOGS_BOTTOM_THRESHOLD_PX = 40;
 
 interface ServerLogsCardProps {
+  pid: number | null;
   status: RuntimeServerStatus;
 }
 
-export function ServerLogsCard({ status }: ServerLogsCardProps) {
+export function ServerLogsCard({ pid, status }: ServerLogsCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [lastStatus, setLastStatus] = useState<RuntimeServerStatus>(status);
+  const [launchPid, setLaunchPid] = useState(pid);
   const copyFeedback = useCopyFeedback();
   const logsScroll = useStickToBottom(LOGS_BOTTOM_THRESHOLD_PX);
 
@@ -31,8 +33,12 @@ export function ServerLogsCard({ status }: ServerLogsCardProps) {
     }
   }
 
+  if (pid !== null && pid !== launchPid) {
+    setLaunchPid(pid);
+  }
+
   const logsQuery = useQuery({
-    ...runtimeLogsQueryOptions(),
+    ...runtimeLogsQueryOptions(launchPid),
     enabled: expanded,
     refetchInterval: expanded ? pollRuntimeLogs : false,
   });

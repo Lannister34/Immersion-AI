@@ -2,6 +2,7 @@ import type { RuntimeOverviewResponse, RuntimeStartCommand } from '@immersion/co
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { startRuntime } from '../api/start-runtime';
+import { runtimeLogsQueryKey } from '../queries/runtime-logs-query';
 import { runtimeOverviewQueryKey } from '../queries/runtime-overview-query';
 
 const startRuntimeMutationKey = ['runtime', 'start'] as const;
@@ -21,6 +22,9 @@ export function useStartRuntime(): StartRuntime {
     mutationKey: startRuntimeMutationKey,
     onSuccess: (overview: RuntimeOverviewResponse) => {
       queryClient.setQueryData(runtimeOverviewQueryKey, overview);
+    },
+    onSettled: () => {
+      void queryClient.resetQueries({ queryKey: runtimeLogsQueryKey });
     },
   });
 
