@@ -2,12 +2,7 @@ import type { ChatGenerationSettingsDto, ChatSessionDto } from '@immersion/contr
 import type { SettingsOverviewResponse } from '@immersion/contracts/settings';
 
 import { type ChatPromptContext, loadChatPromptContext } from './application/load-chat-prompt-context.js';
-import type {
-  CharacterDetailReader,
-  GenerationSettingsSource,
-  LorebookReader,
-  ScenarioReader,
-} from './application/prompting-ports.js';
+import type { CharacterDetailReader, LorebookReader, ScenarioReader } from './application/prompting-ports.js';
 import {
   type ResolvedChatGenerationSettings,
   resolveChatGenerationSettings,
@@ -22,7 +17,6 @@ export interface PromptingModuleDependencies {
   readonly characters: CharacterDetailReader;
   readonly lorebooks: LorebookReader;
   readonly scenarios: ScenarioReader;
-  readonly settings: GenerationSettingsSource;
 }
 
 export interface PromptingModule {
@@ -39,6 +33,6 @@ export function createPromptingModule(dependencies: PromptingModuleDependencies)
   return {
     loadChatPromptContext: (session) => loadChatPromptContext(session, dependencies),
     resolveChatGenerationSettings,
-    resolveChatReplyGenerationPlan: (input) => resolveChatReplyGenerationPlan(input, dependencies),
+    resolveChatReplyGenerationPlan,
   };
 }
