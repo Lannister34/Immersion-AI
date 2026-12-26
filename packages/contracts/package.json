@@ -55,6 +55,11 @@
       "types": "./dist/settings/index.d.ts",
       "default": "./dist/settings/index.js"
     },
+    "./templates": {
+      "source": "./src/templates/index.ts",
+      "types": "./dist/templates/index.d.ts",
+      "default": "./dist/templates/index.js"
+    },
     "./providers": {
       "source": "./src/providers/index.ts",
       "types": "./dist/providers/index.d.ts",

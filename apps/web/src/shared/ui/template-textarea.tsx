@@ -1,10 +1,11 @@
+import type { TemplateVariableAlias } from '@immersion/contracts/templates';
 import { useEffect, useRef } from 'react';
 
 import {
   insertTemplatePlaceholder,
   splitTemplateText,
   TEMPLATE_PLACEHOLDER_TITLES,
-  TEMPLATE_PLACEHOLDERS,
+  templatePlaceholder,
 } from '../lib/template-placeholders';
 
 export interface TemplateTextareaProps {
@@ -15,6 +16,7 @@ export interface TemplateTextareaProps {
   placeholder?: string;
   rows?: number;
   value: string;
+  variables?: readonly TemplateVariableAlias[];
 }
 
 export function TemplateTextarea({
@@ -25,6 +27,7 @@ export function TemplateTextarea({
   placeholder,
   rows = 4,
   value,
+  variables = [],
 }: TemplateTextareaProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
@@ -66,7 +69,7 @@ export function TemplateTextarea({
     <div className="col gap-4">
       <div className="tpl-field">
         <div aria-hidden="true" className="textarea tpl-field__backdrop" ref={backdropRef}>
-          {splitTemplateText(value).map((segment, index) =>
+          {splitTemplateText(value, variables).map((segment, index) =>
             segment.isPlaceholder ? (
               <mark className="tpl-mark" key={`${index}-${segment.value}`}>
                 {segment.value}
@@ -91,21 +94,23 @@ export function TemplateTextarea({
           maxLength={maxLength}
         />
       </div>
-      <div className="row gap-6">
-        <span className="note note--small">Вставить:</span>
-        {TEMPLATE_PLACEHOLDERS.map((token) => (
-          <button
-            className="btn btn--xs mono"
-            disabled={disabled}
-            key={token}
-            onClick={() => handleInsert(token)}
-            title={TEMPLATE_PLACEHOLDER_TITLES[token]}
-            type="button"
-          >
-            {token}
-          </button>
-        ))}
-      </div>
+      {variables.length > 0 ? (
+        <div className="row row--wrapping gap-6">
+          <span className="note note--small">Вставить:</span>
+          {variables.map((alias) => (
+            <button
+              className="btn btn--xs mono"
+              disabled={disabled}
+              key={alias}
+              onClick={() => handleInsert(templatePlaceholder(alias))}
+              title={TEMPLATE_PLACEHOLDER_TITLES[alias]}
+              type="button"
+            >
+              {templatePlaceholder(alias)}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

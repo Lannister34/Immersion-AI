@@ -1,9 +1,11 @@
 import type { SaveScenarioCommand, ScenarioDetailDto } from '@immersion/contracts/scenarios';
+import { TEMPLATE_VARIABLE_ALIASES } from '@immersion/contracts/templates';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { createEditorDraftStore, type EditorDraftStore } from '../../../shared/drafts/editor-draft-store';
 import { createTestQueryClient } from '../../../test-support/create-test-query-client';
+import { offeredVariables } from '../../../test-support/offered-variables';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { ScenarioEditorScreen } from './scenario-editor-screen';
@@ -345,5 +347,16 @@ describe('ScenarioEditorScreen chat start', () => {
     fireEvent.click(screen.getByTitle('Создать новый чат с этим сценарием'));
 
     expect((await screen.findByRole('alert')).textContent).toBe('Сценарий не найден.');
+  });
+});
+
+describe('ScenarioEditorScreen template variables', () => {
+  it('offers the scene every variable but its own, and the first message all of them', async () => {
+    serveScenario();
+    await renderWithProviders(<ScenarioEditorScreen scenarioId={null} />);
+
+    const all = TEMPLATE_VARIABLE_ALIASES.map((alias) => `{{${alias}}}`);
+    expect(offeredVariables(screen.getByLabelText('Сцена'))).toEqual(all.filter((name) => name !== '{{scenario}}'));
+    expect(offeredVariables(screen.getByLabelText('Первая фраза'))).toEqual(all);
   });
 });

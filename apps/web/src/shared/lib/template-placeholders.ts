@@ -1,27 +1,53 @@
-export const TEMPLATE_PLACEHOLDERS = ['{{user}}', '{{char}}'] as const;
+import { TEMPLATE_VARIABLE_KEYS, type TemplateVariableAlias } from '@immersion/contracts/templates';
 
-export type TemplatePlaceholder = (typeof TEMPLATE_PLACEHOLDERS)[number];
+export const TEMPLATE_PLACEHOLDER_TITLES: Readonly<Record<TemplateVariableAlias, string>> = {
+  char: 'Имя персонажа чата',
+  description: 'Описание персонажа',
+  mesExample: 'Примеры диалогов персонажа',
+  personality: 'Личность персонажа',
+  scenario: 'Сцена из сценария чата или из карточки',
+  user: 'Имя пользователя из профиля',
+  userPersona: 'Описание персоны из профиля',
+};
 
-export const TEMPLATE_PLACEHOLDER_TITLES = {
-  '{{user}}': 'Имя пользователя из профиля',
-  '{{char}}': 'Имя персонажа чата',
-} as const satisfies Record<TemplatePlaceholder, string>;
-
-const PLACEHOLDER_PATTERN = /(\{\{\s*(?:user|char)\s*\}\})/giu;
+const TOKEN_PATTERN = /\{\{[^}]+\}\}/gu;
+const CONDITION_PREFIX = '#if ';
 
 export interface TemplateTextSegment {
   isPlaceholder: boolean;
   value: string;
 }
 
-export function splitTemplateText(text: string): TemplateTextSegment[] {
-  return text
-    .split(PLACEHOLDER_PATTERN)
-    .filter((part) => part.length > 0)
-    .map((part) => ({
-      isPlaceholder: new RegExp(`^${PLACEHOLDER_PATTERN.source}$`, 'iu').test(part),
-      value: part,
-    }));
+export function templatePlaceholder(alias: TemplateVariableAlias): string {
+  return `{{${alias}}}`;
+}
+
+function variableNameIn(token: string): string {
+  const content = token.slice(2, -2).trim();
+
+  return content.startsWith(CONDITION_PREFIX) ? content.slice(CONDITION_PREFIX.length).trim() : content;
+}
+
+export function splitTemplateText(text: string, variables: readonly TemplateVariableAlias[]): TemplateTextSegment[] {
+  const names = new Set<string>(variables.flatMap((alias) => [alias, TEMPLATE_VARIABLE_KEYS[alias]]));
+  const segments: TemplateTextSegment[] = [];
+  let cursor = 0;
+
+  for (const match of text.matchAll(TOKEN_PATTERN)) {
+    const [token] = match;
+    if (!names.has(variableNameIn(token))) {
+      continue;
+    }
+
+    segments.push(
+      { isPlaceholder: false, value: text.slice(cursor, match.index) },
+      { isPlaceholder: true, value: token },
+    );
+    cursor = match.index + token.length;
+  }
+
+  segments.push({ isPlaceholder: false, value: text.slice(cursor) });
+  return segments.filter(({ value }) => value.length > 0);
 }
 
 export interface TemplateInsertResult {

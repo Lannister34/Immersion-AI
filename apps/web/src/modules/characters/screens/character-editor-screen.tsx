@@ -1,5 +1,6 @@
 import type { CharacterDetailDto, SaveCharacterCommand } from '@immersion/contracts/characters';
 import type { CharacterDraftFieldName, CharacterDraftFields } from '@immersion/contracts/generation';
+import { TEMPLATE_VARIABLE_ALIASES } from '@immersion/contracts/templates';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
@@ -8,6 +9,7 @@ import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { useEditorDraft } from '../../../shared/drafts/use-editor-draft';
 import { formatRelative } from '../../../shared/lib/format-relative';
 import { readImageUpload } from '../../../shared/lib/read-image-upload';
+import { templateVariablesExcept } from '../../../shared/lib/template-variables-except';
 import { ConfirmDeleteControl } from '../../../shared/ui/confirm-delete-control';
 import { DraftRestoredNotice } from '../../../shared/ui/draft-restored-notice';
 import { ErrorBanner } from '../../../shared/ui/error-banner';
@@ -507,6 +509,7 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
                     onChange={(next) => setField('exampleDialogue', next)}
                     rows={5}
                     value={form.exampleDialogue}
+                    variables={templateVariablesExcept('mesExample')}
                   />
                 </Field>
                 {fieldErrorFor('exampleDialogue')}
@@ -542,6 +545,7 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
                     onChange={(next) => setField('scenario', next)}
                     rows={3}
                     value={form.scenario}
+                    variables={templateVariablesExcept('scenario')}
                   />
                 </Field>
                 {fieldErrorFor('scenario')}
@@ -558,6 +562,7 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
                     onChange={(next) => setField('firstMessage', next)}
                     rows={4}
                     value={form.firstMessage}
+                    variables={TEMPLATE_VARIABLE_ALIASES}
                   />
                 </Field>
                 {fieldErrorFor('firstMessage')}
@@ -581,6 +586,7 @@ export function CharacterEditorScreen({ characterId }: CharacterEditorScreenProp
                     onChange={(next) => setField('systemPrompt', next)}
                     rows={4}
                     value={form.systemPrompt}
+                    variables={TEMPLATE_VARIABLE_ALIASES}
                   />
                 </Field>
                 {errorMessage ? <ErrorBanner>{errorMessage}</ErrorBanner> : null}
