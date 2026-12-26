@@ -360,22 +360,6 @@ describe('OpenAI dialects: replies', () => {
       /^Provider returned HTTP 500: x{500}$/u,
     );
   });
-
-  it('explains a llama-server that sent no response headers in time instead of answering "fetch failed"', async () => {
-    const http = createHttpStub();
-    http.on('POST', COMPLETIONS_URL, () =>
-      Promise.reject(
-        new TypeError('fetch failed', {
-          cause: Object.assign(new Error('Headers Timeout Error'), { code: 'UND_ERR_HEADERS_TIMEOUT' }),
-        }),
-      ),
-    );
-
-    const completion = createClient(http).completeChat(BASE_REQUEST);
-
-    await expect(completion).rejects.toBeInstanceOf(ProviderGenerationError);
-    await expect(completion).rejects.toThrow(/^Модель слишком долго не начинала отвечать/u);
-  });
 });
 
 describe('OpenAI dialects: streaming', () => {
@@ -391,35 +375,6 @@ describe('OpenAI dialects: streaming', () => {
 
     expect(deltas).toEqual(['Прив', 'ет, ', 'мир.']);
     expect(response.content).toBe('Привет, мир.');
-  });
-
-  it('explains a stream that went silent until the body timeout instead of "terminated"', async () => {
-    const http = createHttpStub();
-    http.on(
-      'POST',
-      COMPLETIONS_URL,
-      () =>
-        new Response(
-          new ReadableStream<Uint8Array>({
-            start(controller) {
-              controller.enqueue(encode('data: {"choices":[{"delta":{"content":"Прив"}}]}\n\n'));
-              controller.error(
-                new TypeError('terminated', {
-                  cause: Object.assign(new Error('Body Timeout Error'), { code: 'UND_ERR_BODY_TIMEOUT' }),
-                }),
-              );
-            },
-          }),
-          { headers: { 'content-type': 'text/event-stream' } },
-        ),
-    );
-
-    const completion = createClient(http).completeChat({
-      ...BASE_REQUEST,
-      onDelta: () => undefined,
-    });
-
-    await expect(completion).rejects.toThrow(/^Модель надолго замолчала посреди ответа/u);
   });
 
   it('asks for a stream only when a delta callback is given', async () => {

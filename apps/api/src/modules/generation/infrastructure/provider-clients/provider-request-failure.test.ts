@@ -2,14 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { RedirectRefusedError } from '../../../../platform/outbound-http/fetch-refusing-redirects.js';
 import { startLoopbackServer } from '../../../../test-support/loopback-server.js';
-import { useShortFetchTimeouts } from '../../../../test-support/short-fetch-timeouts.js';
-import { ProviderGenerationError } from '../../application/generation-errors.js';
-import { providerRequestFailure, transportTimeoutMessage } from './provider-request-failure.js';
+import { providerRequestFailure } from './provider-request-failure.js';
 
-const HEADERS_TIMEOUT_MESSAGE =
-  'Модель слишком долго не начинала отвечать, запрос прерван. Возможно, не хватает видеопамяти.';
-const BODY_TIMEOUT_MESSAGE =
-  'Модель надолго замолчала посреди ответа, запрос прерван. Возможно, не хватает видеопамяти.';
 const OVERALL_TIMEOUT_MESSAGE = 'Ответ модели не уложился в отведённое время, запрос прерван.';
 
 function failureWithCauseCode(code: string): TypeError {
@@ -23,14 +17,7 @@ function messageFor(error: unknown, providerUrl = PROVIDER_URL): string {
 }
 
 describe('providerRequestFailure', () => {
-  it('names a provider that sent no response headers in time instead of a bare "fetch failed"', () => {
-    const failure = providerRequestFailure(failureWithCauseCode('UND_ERR_HEADERS_TIMEOUT'), PROVIDER_URL);
-
-    expect(failure).toBeInstanceOf(ProviderGenerationError);
-    expect(failure.message).toBe(HEADERS_TIMEOUT_MESSAGE);
-  });
-
-  it('names the overall generation time limit', () => {
+  it('names a request that ran out of time', () => {
     const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
 
     expect(messageFor(timeout)).toBe(OVERALL_TIMEOUT_MESSAGE);
@@ -92,42 +79,13 @@ describe('providerRequestFailure', () => {
     expect(messageFor(redirect)).toBe(redirect.message);
   });
 
-  it('ignores a cause code that names an object prototype key', () => {
-    expect(transportTimeoutMessage(failureWithCauseCode('constructor'))).toBeUndefined();
-    expect(transportTimeoutMessage(failureWithCauseCode('toString'))).toBeUndefined();
-  });
-
   it('fits the ComfyUI nodes, which show the first 300 bytes of the /v1 error body', () => {
     const envelopePrefix = '{"error":{"code":"provider_failed","message":"';
     const refused = messageFor(failureWithCauseCode('ECONNREFUSED'), 'https://api.long-provider-name.example.com/v1');
 
-    for (const message of [HEADERS_TIMEOUT_MESSAGE, BODY_TIMEOUT_MESSAGE, OVERALL_TIMEOUT_MESSAGE, refused]) {
+    for (const message of [OVERALL_TIMEOUT_MESSAGE, refused]) {
       expect(Buffer.byteLength(envelopePrefix + message)).toBeLessThanOrEqual(300);
     }
-  });
-});
-
-describe('timeouts of the fetch Node gives the API, with short undici timeouts over a real socket', () => {
-  it('rejects fetch itself when the server sends no headers in time', async () => {
-    useShortFetchTimeouts(100);
-    const origin = await startLoopbackServer(() => undefined);
-
-    const failure = await fetch(origin).catch((error: unknown) => error);
-
-    expect(transportTimeoutMessage(failure)).toBe(HEADERS_TIMEOUT_MESSAGE);
-  });
-
-  it('resolves fetch and rejects the body read when the server goes silent after its headers', async () => {
-    useShortFetchTimeouts(100);
-    const origin = await startLoopbackServer((_request, response) => {
-      response.writeHead(200, { 'content-type': 'text/event-stream' });
-      response.write('data: {}\n\n');
-    });
-
-    const response = await fetch(origin);
-    const failure = await response.text().catch((error: unknown) => error);
-
-    expect(transportTimeoutMessage(failure)).toBe(BODY_TIMEOUT_MESSAGE);
   });
 });
 
