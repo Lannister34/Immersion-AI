@@ -18,8 +18,10 @@ export function chargedEntryText(entry: TriggeredLorebookEntry): string {
   return `${lorebookEntryLine(entry)}\n`;
 }
 
-export function listChargedLorebookTexts(lorebooks: readonly TriggeredLorebook[]): string[] {
-  const texts = lorebooks.flatMap(({ entries, name }) => [chargedHeadingText(name), ...entries.map(chargedEntryText)]);
+export function chargedTextsOf(lorebooks: readonly TriggeredLorebook[]): string[] {
+  return lorebooks.flatMap(({ entries, name }) => [chargedHeadingText(name), ...entries.map(chargedEntryText)]);
+}
 
-  return [...new Set(texts)];
+export function listChargedLorebookTexts(lorebooks: readonly TriggeredLorebook[]): string[] {
+  return [...new Set(chargedTextsOf(lorebooks))];
 }

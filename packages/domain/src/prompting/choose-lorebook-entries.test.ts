@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildLorebookSections } from './build-lorebook-sections.js';
 import { chooseLorebookEntries } from './choose-lorebook-entries.js';
+import { lorebookCharge } from './lorebook-charge.js';
 import { listChargedLorebookTexts } from './lorebook-texts.js';
 import type { TriggeredLorebook, TriggeredLorebookEntry } from './select-triggered-lorebooks.js';
 
@@ -47,6 +48,21 @@ describe('chooseLorebookEntries', () => {
       ['Гавань', 'маяк+10'],
       ['Лес', 'дуб+10'],
     ]);
+  });
+
+  it('chooses the same entries again within exactly what they are charged for, twins included', () => {
+    const lorebooks = [
+      lorebook('Гавань', entry('маяк+10', 7), entry('маяк+10', 7), entry('причал+30', 5)),
+      lorebook('Лес', entry('дуб+10', 3)),
+    ];
+
+    for (let tokens = 0; tokens <= 80; tokens += 1) {
+      const kept = chooseLorebookEntries(lorebooks, { tokens, tokensOf });
+      const charge = lorebookCharge(kept, tokensOf);
+
+      expect(charge).toBeLessThanOrEqual(tokens);
+      expect(chooseLorebookEntries(lorebooks, { tokens: charge, tokensOf })).toEqual(kept);
+    }
   });
 
   it('between equal priorities drops the entry that comes later in the prompt', () => {

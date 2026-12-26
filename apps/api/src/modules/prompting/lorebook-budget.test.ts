@@ -304,6 +304,38 @@ describe('counting triggered lorebook entries', () => {
     expect(counter.calls.length).toBeLessThan(15);
   });
 
+  it.each([
+    { content: 'хранит тайну старого маяка и молчит о ней.', name: 'long' },
+    { content: 'Жив.', name: 'short' },
+  ])('leaves out at most one entry of four hundred $name ones that would still fit', async ({ content }) => {
+    const entries = Array.from({ length: 400 }, (_, index) => ({
+      content: `${100 + index} ${content}`,
+      keys: ['житель'],
+      priority: 0,
+    }));
+    const tokensWith = async (count: number): Promise<number> => {
+      const { diagnostics } = await promptWithin(
+        { promptBudget: 100_000, triggeredLorebooks: [{ entries: entries.slice(0, count), name: 'Город' }] },
+        heuristicTokenCounter,
+      );
+
+      return diagnostics.tokenEstimate.finalTotal;
+    };
+    const whole = await tokensWith(entries.length);
+
+    for (let missing = 1; missing <= 60; missing += 1) {
+      const promptBudget = whole - missing;
+      const { diagnostics } = await promptWithin(
+        { promptBudget, triggeredLorebooks: [{ entries, name: 'Город' }] },
+        heuristicTokenCounter,
+      );
+      const keptCount = entries.length - diagnostics.droppedLorebookEntryCount;
+
+      expect(diagnostics.tokenEstimate.finalTotal).toBeLessThanOrEqual(promptBudget);
+      expect(await tokensWith(Math.min(entries.length, keptCount + 2))).toBeGreaterThan(promptBudget);
+    }
+  });
+
   it('gives up on the entries when any prompt that holds one is over the budget', async () => {
     const counter = countingBy((text) => (text.includes('World context:\nLorebook') ? 1_000_000 : text.length));
 
@@ -329,9 +361,19 @@ describe('counting triggered lorebook entries', () => {
   });
 
   it.each([
-    2, 3, 4, 5, 6,
-  ])('a tokenizer lost at request %i leaves the prompt the estimate alone gives', async (lostAt) => {
-    const setup = { promptBudget: 700, triggeredLorebooks: crowd };
+    { lostAt: 2, promptBudget: 700 },
+    { lostAt: 3, promptBudget: 700 },
+    { lostAt: 4, promptBudget: 700 },
+    { lostAt: 5, promptBudget: 700 },
+    { lostAt: 6, promptBudget: 700 },
+    { lostAt: 5, promptBudget: 3000 },
+    { lostAt: 6, promptBudget: 3000 },
+    { lostAt: 7, promptBudget: 3000 },
+  ])('a tokenizer lost at request $lostAt within $promptBudget leaves the prompt the estimate alone gives', async ({
+    lostAt,
+    promptBudget,
+  }) => {
+    const setup = { promptBudget, triggeredLorebooks: crowd };
     let calls = 0;
     const failing: TokenCounter = {
       countTokens: async (texts, options) => {
@@ -352,12 +394,27 @@ describe('counting triggered lorebook entries', () => {
     );
   });
 
-  it('passes the cancel on while the entries are counted and rejects with its reason', async () => {
+  it('stops offering unused room after four more choices, however much room each one leaves', async () => {
+    const counter = countingBy((text) => (text.startsWith('system\n') ? Math.ceil(text.length / 2) : text.length));
+
+    const { diagnostics } = await promptWithin({ promptBudget: 3000, triggeredLorebooks: crowd }, counter);
+
+    const countedPrompts = counter.calls.flat().filter((text) => text.startsWith('system\n') && text.includes('\n- ('));
+    expect(diagnostics.budgetStatus).toBe('trimmed');
+    expect(new Set(countedPrompts).size).toBe(1 + 1 + 4);
+  });
+
+  it.each([
+    { counted: 'the entries', request: 4 },
+    { counted: 'a wider choice of them', request: 6 },
+  ])('passes the cancel on while $counted are counted and rejects with its reason', async ({ request }) => {
     const controller = new AbortController();
     const reason = new Error('Клиент ушёл.');
+    let requests = 0;
     const counter: TokenCounter = {
       countTokens: async (texts, options) => {
-        if (texts.some((text) => text.startsWith('- ('))) {
+        requests += 1;
+        if (requests === request) {
           controller.abort(reason);
         }
         options?.signal?.throwIfAborted();
@@ -379,6 +436,7 @@ describe('counting triggered lorebook entries', () => {
         { signal: controller.signal },
       ),
     ).rejects.toBe(reason);
+    expect(requests).toBe(request);
   });
 
   it('fits the budget and drops only entries that would not fit beside the ones ranked above them', async () => {

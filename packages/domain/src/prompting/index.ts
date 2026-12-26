@@ -7,6 +7,7 @@ export { chooseLorebookEntries } from './choose-lorebook-entries.js';
 export { resolveContextWindowSize, resolvePendingContextSize } from './context-budget.js';
 export { findUncountedParts } from './find-uncounted-parts.js';
 export { InvalidPromptTemplateError, type PromptTemplateField } from './invalid-prompt-template-error.js';
+export { lorebookCharge } from './lorebook-charge.js';
 export { listChargedLorebookTexts } from './lorebook-texts.js';
 export {
   type ContextBudgetEstimate,
