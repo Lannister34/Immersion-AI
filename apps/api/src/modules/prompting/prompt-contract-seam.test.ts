@@ -2,9 +2,11 @@ import type { ReplyTokenLimit as ContractReplyTokenLimit } from '@immersion/cont
 import type {
   ChatReplyPromptPreviewRendererDiagnostics,
   ChatReplyPromptPreviewSource,
+  ContextBudgetStatus as ContractContextBudgetStatus,
 } from '@immersion/contracts/generation';
 import type { ContextTrimStrategy } from '@immersion/contracts/settings';
 import type {
+  ContextBudgetStatus as DomainContextBudgetStatus,
   ReplyTokenLimit as DomainReplyTokenLimit,
   PromptContextTrimStrategy,
   PromptTemplateDiagnostics,
@@ -23,6 +25,10 @@ describe('prompt types shared by the domain and the preview contract', () => {
 
   it('the trim strategies match the sampler preset contract', () => {
     expectTypeOf<PromptContextTrimStrategy>().toEqualTypeOf<ContextTrimStrategy>();
+  });
+
+  it('the budget statuses match the preview contract', () => {
+    expectTypeOf<DomainContextBudgetStatus>().toEqualTypeOf<ContractContextBudgetStatus>();
   });
 
   it('the reply token limit matches the contract: a token count or unlimited', () => {

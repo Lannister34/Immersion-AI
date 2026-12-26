@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { chatSessionFixture } from '../../test-support/chat-session-fixture.js';
 import { samplerPresetFixture } from '../../test-support/sampler-preset-fixture.js';
 import { settingsOverviewFixture } from '../../test-support/settings-overview-fixture.js';
-import { buildChatReplyPromptBundleWithTokenCounter } from './application/build-chat-reply-prompt.js';
+import { enabledWorldNotes } from '../../test-support/world-notes-fixture.js';
+import {
+  buildChatReplyPromptBundleWithTokenCounter,
+  type ChatReplyPromptBundle,
+} from './application/build-chat-reply-prompt.js';
 import type { TokenCounter } from './application/token-counter.js';
 
 const settings = settingsOverviewFixture();
@@ -509,5 +513,264 @@ describe('context budgeting without a reply limit', () => {
 
     expect(bundle.diagnostics.budgetStatus).toBe('reply-exceeds-context');
     expect(bundle.messages.map((message) => message.content)).toEqual(['SYSCUSTOM prompt', 'LATEST']);
+  });
+});
+
+function budgetOutcome({ diagnostics, messages }: ChatReplyPromptBundle) {
+  return {
+    contents: messages.map((message) => message.content),
+    status: diagnostics.budgetStatus,
+    tokenEstimate: diagnostics.tokenEstimate,
+    trimmedMessageCount: diagnostics.trimmedMessageCount,
+    trimmedMessageIds: diagnostics.trimmedMessageIds,
+  };
+}
+
+describe('the whole budget outcome', () => {
+  const costs = { CONTINUE: 3, EARLY: 10, LATEST: 10, MIDDLE: 10, OLDEST: 10, SYSCUSTOM: 5 };
+  const history = [
+    userMessage('m1', 'OLDEST'),
+    userMessage('m2', 'EARLY'),
+    userMessage('m3', 'MIDDLE'),
+    userMessage('m4', 'LATEST'),
+  ];
+
+  it('sends only the system prompt of a chat with no messages', async () => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: { ...defaultSamplerPreset, maxContextLength: 25, maxTokens: 5 },
+        session: buildSession([], 'SYSCUSTOM prompt'),
+        settings,
+      },
+      buildFakeTokenCounter(costs),
+    );
+
+    expect(budgetOutcome(bundle)).toEqual({
+      contents: ['SYSCUSTOM prompt'],
+      status: 'fits',
+      tokenEstimate: {
+        finalTotal: 5,
+        promptBudget: 20,
+        replyReservation: 5,
+        system: 5,
+        transcriptAfterTrim: 0,
+        transcriptBeforeTrim: 0,
+        worldNotes: 0,
+      },
+      trimmedMessageCount: 0,
+      trimmedMessageIds: [],
+    });
+  });
+
+  it('keeps an instruction that alone exceeds the budget of a chat with no messages, as for a first message', async () => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: { ...defaultSamplerPreset, maxContextLength: 25, maxTokens: 23 },
+        session: buildSession([]),
+        settings,
+        trailingUserInstruction: 'CONTINUE the reply.',
+      },
+      buildFakeTokenCounter(costs),
+    );
+
+    expect(budgetOutcome(bundle)).toEqual({
+      contents: ['CONTINUE the reply.'],
+      status: 'system-exceeds-budget',
+      tokenEstimate: {
+        finalTotal: 3,
+        promptBudget: 2,
+        replyReservation: 23,
+        system: 0,
+        transcriptAfterTrim: 3,
+        transcriptBeforeTrim: 3,
+        worldNotes: 0,
+      },
+      trimmedMessageCount: 0,
+      trimmedMessageIds: [],
+    });
+  });
+
+  it.each([
+    ['trim_start', ['SYSCUSTOM prompt', 'EARLY', 'MIDDLE', 'LATEST'], ['m1']],
+    ['trim_middle', ['SYSCUSTOM prompt', 'OLDEST', 'MIDDLE', 'LATEST'], ['m2']],
+  ] as const)('trims with %s and reports the same totals', async (contextTrimStrategy, contents, trimmedMessageIds) => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: { ...defaultSamplerPreset, contextTrimStrategy, maxContextLength: 45, maxTokens: 5 },
+        session: buildSession(history, 'SYSCUSTOM prompt'),
+        settings,
+      },
+      buildFakeTokenCounter(costs),
+    );
+
+    expect(budgetOutcome(bundle)).toEqual({
+      contents,
+      status: 'trimmed',
+      tokenEstimate: {
+        finalTotal: 35,
+        promptBudget: 40,
+        replyReservation: 5,
+        system: 5,
+        transcriptAfterTrim: 30,
+        transcriptBeforeTrim: 40,
+        worldNotes: 0,
+      },
+      trimmedMessageCount: 1,
+      trimmedMessageIds,
+    });
+  });
+
+  it.each([
+    'trim_start',
+    'trim_middle',
+  ] as const)('keeps only the fixed parts with %s when the last message alone exceeds the budget', async (contextTrimStrategy) => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: { ...defaultSamplerPreset, contextTrimStrategy, maxContextLength: 45, maxTokens: 5 },
+        session: buildSession(history, 'SYSCUSTOM prompt'),
+        settings,
+      },
+      buildFakeTokenCounter({ ...costs, LATEST: 100 }),
+    );
+
+    expect(budgetOutcome(bundle)).toEqual({
+      contents: ['SYSCUSTOM prompt', 'LATEST'],
+      status: 'system-exceeds-budget',
+      tokenEstimate: {
+        finalTotal: 105,
+        promptBudget: 40,
+        replyReservation: 5,
+        system: 5,
+        transcriptAfterTrim: 100,
+        transcriptBeforeTrim: 130,
+        worldNotes: 0,
+      },
+      trimmedMessageCount: 3,
+      trimmedMessageIds: ['m1', 'm2', 'm3'],
+    });
+  });
+
+  it('keeps everything, an instruction included, and budgets nothing when the context is 0, even under a reply limit', async () => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: { ...defaultSamplerPreset, maxContextLength: 0, maxTokens: 512 },
+        session: buildSession(history, 'SYSCUSTOM prompt'),
+        settings,
+        trailingUserInstruction: 'CONTINUE the reply.',
+      },
+      buildFakeTokenCounter(costs),
+    );
+
+    expect(budgetOutcome(bundle)).toEqual({
+      contents: ['SYSCUSTOM prompt', 'OLDEST', 'EARLY', 'MIDDLE', 'LATEST', 'CONTINUE the reply.'],
+      status: 'unlimited',
+      tokenEstimate: {
+        finalTotal: 48,
+        promptBudget: 0,
+        replyReservation: 0,
+        system: 5,
+        transcriptAfterTrim: 43,
+        transcriptBeforeTrim: 43,
+        worldNotes: 0,
+      },
+      trimmedMessageCount: 0,
+      trimmedMessageIds: [],
+    });
+  });
+
+  it('keeps the last message and the instruction after it, with no prompt budget, when the reply limit fills the context', async () => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: { ...defaultSamplerPreset, maxContextLength: 45, maxTokens: 50 },
+        session: buildSession(history, 'SYSCUSTOM prompt'),
+        settings,
+        trailingUserInstruction: 'CONTINUE the reply.',
+      },
+      buildFakeTokenCounter(costs),
+    );
+
+    expect(budgetOutcome(bundle)).toEqual({
+      contents: ['SYSCUSTOM prompt', 'LATEST', 'CONTINUE the reply.'],
+      status: 'reply-exceeds-context',
+      tokenEstimate: {
+        finalTotal: 18,
+        promptBudget: 0,
+        replyReservation: 50,
+        system: 5,
+        transcriptAfterTrim: 13,
+        transcriptBeforeTrim: 43,
+        worldNotes: 0,
+      },
+      trimmedMessageCount: 3,
+      trimmedMessageIds: ['m1', 'm2', 'm3'],
+    });
+  });
+
+  it('leaves the history one token when the system prompt takes the whole budget and the last message costs nothing', async () => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: {
+          ...defaultSamplerPreset,
+          contextTrimStrategy: 'trim_start',
+          maxContextLength: 45,
+          maxTokens: 5,
+        },
+        session: buildSession(history, 'SYSCUSTOM prompt'),
+        settings,
+      },
+      buildFakeTokenCounter({ EARLY: 1, LATEST: 0, MIDDLE: 1, OLDEST: 1, SYSCUSTOM: 40 }),
+    );
+
+    expect(budgetOutcome(bundle)).toEqual({
+      contents: ['SYSCUSTOM prompt', 'MIDDLE', 'LATEST'],
+      status: 'trimmed',
+      tokenEstimate: {
+        finalTotal: 41,
+        promptBudget: 40,
+        replyReservation: 5,
+        system: 40,
+        transcriptAfterTrim: 1,
+        transcriptBeforeTrim: 3,
+        worldNotes: 0,
+      },
+      trimmedMessageCount: 2,
+      trimmedMessageIds: ['m1', 'm2'],
+    });
+  });
+
+  it('charges the world notes once, as a share of the system tokens, when their weight trims the history', async () => {
+    const bundle = await buildChatReplyPromptBundleWithTokenCounter(
+      {
+        samplerPreset: {
+          ...defaultSamplerPreset,
+          contextTrimStrategy: 'trim_start',
+          maxContextLength: 45,
+          maxTokens: 5,
+        },
+        session: chatSessionFixture({
+          messages: history,
+          systemPrompt: 'SYSCUSTOM prompt',
+          worldNotes: enabledWorldNotes({ text: 'Остров.' }),
+        }),
+        settings,
+      },
+      buildFakeTokenCounter({ ...costs, SYSCUSTOM: 25, 'World notes': 20 }),
+    );
+
+    expect(budgetOutcome(bundle)).toEqual({
+      contents: [expect.stringContaining('Остров.'), 'LATEST'],
+      status: 'trimmed',
+      tokenEstimate: {
+        finalTotal: 35,
+        promptBudget: 40,
+        replyReservation: 5,
+        system: 25,
+        transcriptAfterTrim: 10,
+        transcriptBeforeTrim: 40,
+        worldNotes: 20,
+      },
+      trimmedMessageCount: 3,
+      trimmedMessageIds: ['m1', 'm2', 'm3'],
+    });
   });
 });
