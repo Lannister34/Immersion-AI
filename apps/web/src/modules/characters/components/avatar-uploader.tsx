@@ -1,6 +1,6 @@
 import type { CharacterDetailDto } from '@immersion/contracts/characters';
 import { IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/fields';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from 'react';
 
 import { apiClient } from '../../../shared/api/app-api-client';
@@ -13,35 +13,40 @@ import { deleteCharacterAvatar, uploadCharacterAvatar } from '../api/character-a
 import { characterDetailQueryKey } from '../queries/character-detail-query';
 import { characterListQueryKey } from '../queries/character-list-query';
 import { findFirstImageFile } from '../view-models/clipboard-image';
+import type { HeldAvatar } from '../view-models/held-avatar';
 
-interface CharacterAvatarUploaderProps {
+export interface CharacterAvatarUploaderProps {
   characterId: string | null;
   detail: CharacterDetailDto | null;
-  pendingFile: File | null;
-  onPendingFileChange: (file: File | null) => void;
+  held: HeldAvatar | null;
+  locked: boolean;
+  onHeldFileChange: (file: File | null) => void;
 }
 
 export function CharacterAvatarUploader({
   characterId,
   detail,
-  onPendingFileChange,
-  pendingFile,
+  held,
+  locked,
+  onHeldFileChange,
 }: CharacterAvatarUploaderProps) {
   const queryClient = useQueryClient();
+  const heldFile = held?.file ?? null;
+  const mutationKey = ['characters', 'avatar', characterId];
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragActive, setDragActive] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!pendingFile) {
+    if (!heldFile) {
       setPreviewUrl(null);
       return;
     }
-    const url = URL.createObjectURL(pendingFile);
+    const url = URL.createObjectURL(heldFile);
     setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
-  }, [pendingFile]);
+  }, [heldFile]);
 
   const invalidateCharacter = async () => {
     if (characterId) {
@@ -51,6 +56,7 @@ export function CharacterAvatarUploader({
   };
 
   const uploadMutation = useMutation({
+    mutationKey,
     mutationFn: async (file: File) => {
       if (!characterId) {
         throw new Error('Character is not saved yet.');
@@ -61,6 +67,7 @@ export function CharacterAvatarUploader({
   });
 
   const deleteMutation = useMutation({
+    mutationKey,
     mutationFn: async () => {
       if (!characterId) {
         throw new Error('Character is not saved yet.');
@@ -71,19 +78,22 @@ export function CharacterAvatarUploader({
   });
 
   const isUnsaved = characterId === null;
-  const busy = uploadMutation.isPending || deleteMutation.isPending;
+  const busy = useIsMutating({ mutationKey }) > 0 || locked;
 
   const submitFile = (file: File) => {
+    if (locked || queryClient.isMutating({ mutationKey }) > 0) return;
     const refusal = findImageUploadRefusal(file, { tooLargeMessage: `Файл больше ${IMAGE_UPLOAD_MAX_MEGABYTES} МБ.` });
     setPickError(refusal);
     if (refusal) {
       return;
     }
-    if (isUnsaved) {
-      onPendingFileChange(file);
-      return;
-    }
-    uploadMutation.mutate(file);
+    if (isUnsaved || heldFile) onHeldFileChange(file);
+    if (!isUnsaved) uploadMutation.mutate(file);
+  };
+
+  const dropHeldFile = () => {
+    uploadMutation.reset();
+    onHeldFileChange(null);
   };
 
   const submitFileRef = useRef(submitFile);
@@ -124,13 +134,12 @@ export function CharacterAvatarUploader({
   const handleDrop = (event: DragEvent<HTMLElement>) => {
     event.preventDefault();
     setDragActive(false);
-    if (busy) return;
     const file = event.dataTransfer.files[0];
     if (file) submitFile(file);
   };
 
   const savedAvatarSrc = detail?.avatarUrl ? apiClient.url(detail.avatarUrl) : null;
-  const avatarSrc = isUnsaved ? previewUrl : savedAvatarSrc;
+  const avatarSrc = heldFile ? previewUrl : savedAvatarSrc;
 
   const uploadError = uploadMutation.error
     ? getApiErrorMessage(uploadMutation.error, 'Не удалось загрузить аватар.')
@@ -138,7 +147,7 @@ export function CharacterAvatarUploader({
   const deleteError = deleteMutation.error
     ? getApiErrorMessage(deleteMutation.error, 'Не удалось удалить аватар.')
     : null;
-  const errorMessage = pickError ?? uploadError ?? deleteError;
+  const errorMessage = pickError ?? uploadError ?? deleteError ?? held?.failure;
 
   return (
     <>
@@ -159,14 +168,21 @@ export function CharacterAvatarUploader({
       </button>
       <input accept={IMAGE_UPLOAD_ACCEPT} hidden onChange={handleFileChange} ref={fileInputRef} type="file" />
       <div className="note note--small mt-8">
-        {isUnsaved && pendingFile
+        {isUnsaved && heldFile
           ? 'Аватар загрузится вместе с карточкой.'
           : `Нажмите на квадрат, перетащите файл или вставьте из буфера — PNG, JPEG или WebP до ${IMAGE_UPLOAD_MAX_MEGABYTES} МБ.`}
       </div>
-      {isUnsaved && pendingFile ? (
-        <button className="btn btn--xs mt-8" onClick={() => onPendingFileChange(null)} type="button">
-          <TrashIcon size={12} /> Убрать
-        </button>
+      {heldFile ? (
+        <div className="row gap-8 mt-8">
+          {isUnsaved ? null : (
+            <button className="btn btn--xs" disabled={busy} onClick={() => submitFile(heldFile)} type="button">
+              Загрузить ещё раз
+            </button>
+          )}
+          <button className="btn btn--xs" disabled={busy} onClick={dropHeldFile} type="button">
+            <TrashIcon size={12} /> Убрать
+          </button>
+        </div>
       ) : null}
       {!isUnsaved && detail?.avatarUrl ? (
         <button className="btn btn--xs mt-8" disabled={busy} onClick={() => deleteMutation.mutate()} type="button">
