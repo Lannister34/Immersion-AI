@@ -1,4 +1,5 @@
 import type { GenerationJobDto, GenerationReadinessResponse } from '@immersion/contracts/generation';
+import { waitFor } from '@testing-library/react';
 
 import { buildChatReplyPromptPreview } from './chat-reply-prompt-preview-fixture';
 import { buildChatSession } from './chat-session-fixture';
@@ -23,7 +24,7 @@ interface StartBody {
   mode?: string;
 }
 
-export interface HeldReplyStart {
+interface HeldReplyStart {
   accept: () => GenerationJobDto;
   body: unknown;
   refuse: (status: number, code: string, message: string) => void;
@@ -31,6 +32,7 @@ export interface HeldReplyStart {
 
 export interface ReplyJobServer {
   answerCancel: (job: GenerationJobDto) => Response;
+  heldStart: (order: number) => Promise<HeldReplyStart>;
   isSessionHeld: boolean;
   jobs: GenerationJobDto[];
   reads: (pathname: string) => number;
@@ -47,6 +49,12 @@ export function serveReplyJobs(transcripts: Record<string, string[]>): ReplyJobS
       server.jobs = server.jobs.map((item) => (item.id === job.id ? canceled : item));
       return Response.json({ job: canceled });
     },
+    heldStart: (order) =>
+      waitFor(() => {
+        const start = server.starts[order - 1];
+        if (!start) throw new Error(`Start ${order} was not requested.`);
+        return start;
+      }),
     isSessionHeld: false,
     jobs: [],
     reads: (pathname) => reads.get(pathname) ?? 0,

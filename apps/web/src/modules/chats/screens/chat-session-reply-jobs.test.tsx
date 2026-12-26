@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildReplyJob } from '../../../test-support/generation-job-fixture';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
-import { type HeldReplyStart, type ReplyJobServer, serveReplyJobs } from '../../../test-support/serve-reply-jobs';
+import { type ReplyJobServer, serveReplyJobs } from '../../../test-support/serve-reply-jobs';
 import { type EventSourceStub, stubEventSource } from '../../../test-support/stub-event-source';
 import { stubResizeObserver } from '../../../test-support/stub-resize-observer';
 import { ChatSessionScreen } from './chat-session-screen';
@@ -39,14 +39,6 @@ async function openChat(): Promise<OpenedChat> {
   };
 }
 
-function heldStart({ starts }: ReplyJobServer, order: number): Promise<HeldReplyStart> {
-  return waitFor(() => {
-    const start = starts[order - 1];
-    if (!start) throw new Error(`Start ${order} was not requested.`);
-    return start;
-  });
-}
-
 function composer(): HTMLTextAreaElement {
   return screen.getByPlaceholderText<HTMLTextAreaElement>('Напишите сообщение…');
 }
@@ -62,7 +54,7 @@ function typeDraft(): void {
 async function sendDraftAndRefuse(server: ReplyJobServer, order: number, code: string, message: string) {
   typeDraft();
   fireEvent.click(button('Отправить'));
-  const start = await heldStart(server, order);
+  const start = await server.heldStart(order);
   act(() => start.refuse(409, code, message));
   await screen.findByText(message);
 }
@@ -84,7 +76,7 @@ describe('ChatSessionScreen reply jobs', () => {
     fireEvent.click(send);
     fireEvent.click(send);
 
-    const start = await heldStart(server, 1);
+    const start = await server.heldStart(1);
     await screen.findByText(DRAFT);
     act(() => void start.accept());
     await screen.findByRole('button', { name: 'Остановить' });
@@ -104,7 +96,7 @@ describe('ChatSessionScreen reply jobs', () => {
     await waitFor(() => expect(button('Отправить').disabled).toBe(true));
     expect(screen.queryByRole('button', { name: 'Продолжить' })).toBeNull();
     expect(screen.queryByTitle('Перегенерировать')).toBeNull();
-    const start = await heldStart(chat.server, 1);
+    const start = await chat.server.heldStart(1);
     act(() => void start.accept());
     await screen.findByRole('button', { name: 'Остановить' });
     expect(screen.queryByRole('button', { name: 'Отправить' })).toBeNull();
@@ -132,7 +124,7 @@ describe('ChatSessionScreen reply jobs', () => {
 
     fireEvent.click(await screen.findByTitle('Перегенерировать'));
     await waitFor(() => expect(screen.queryByText(MODEL_DOWN)).toBeNull());
-    const regenerate = await heldStart(chat.server, 2);
+    const regenerate = await chat.server.heldStart(2);
     act(() => void regenerate.accept());
     await screen.findByRole('button', { name: 'Остановить' });
     expect(screen.queryByText(MODEL_DOWN)).toBeNull();
@@ -148,7 +140,7 @@ describe('ChatSessionScreen reply jobs', () => {
   it('a send that fails after a regenerate succeeded shows its error', async () => {
     const chat = await openChat();
     fireEvent.click(await screen.findByTitle('Перегенерировать'));
-    const regenerate = await heldStart(chat.server, 1);
+    const regenerate = await chat.server.heldStart(1);
     act(() => void regenerate.accept());
     await screen.findByRole('button', { name: 'Остановить' });
     await finishJob(chat, { status: 'completed' });
@@ -171,7 +163,7 @@ describe('ChatSessionScreen reply jobs', () => {
   it('a failed stop is shown beside its job and not beside the next start', async () => {
     const chat = await openChat();
     fireEvent.click(button('Продолжить'));
-    const first = await heldStart(chat.server, 1);
+    const first = await chat.server.heldStart(1);
     act(() => void first.accept());
     chat.server.answerCancel = () =>
       Response.json({ code: 'provider_busy', message: 'Не удалось остановить.' }, { status: 409 });
@@ -180,7 +172,7 @@ describe('ChatSessionScreen reply jobs', () => {
 
     await finishJob(chat, { status: 'completed' });
     fireEvent.click(await screen.findByRole('button', { name: 'Продолжить' }));
-    await heldStart(chat.server, 2);
+    await chat.server.heldStart(2);
 
     expect(screen.queryByText('Не удалось остановить.')).toBeNull();
   });
@@ -189,7 +181,7 @@ describe('ChatSessionScreen reply jobs', () => {
     const { open, server } = await openChat();
     typeDraft();
     fireEvent.click(button('Отправить'));
-    const start = await heldStart(server, 1);
+    const start = await server.heldStart(1);
 
     open(OTHER_CHAT_ID);
     await screen.findByText(OTHER_MESSAGE);

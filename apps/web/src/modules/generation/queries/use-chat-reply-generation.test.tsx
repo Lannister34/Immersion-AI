@@ -9,7 +9,7 @@ import { buildChatSession } from '../../../test-support/chat-session-fixture';
 import { createDeferred } from '../../../test-support/create-deferred';
 import { buildReplyJob } from '../../../test-support/generation-job-fixture';
 import { renderHookWithProviders } from '../../../test-support/render-with-providers';
-import { type HeldReplyStart, type ReplyJobServer, serveReplyJobs } from '../../../test-support/serve-reply-jobs';
+import { type ReplyJobServer, serveReplyJobs } from '../../../test-support/serve-reply-jobs';
 import { type EventSourceStub, stubEventSource } from '../../../test-support/stub-event-source';
 import { chatSessionQueryKey, chatSessionQueryOptions } from '../../chats/data';
 import type { ChatReplyJobRequest, SendMessageRequest } from '../api/chat-reply-job-request';
@@ -87,14 +87,6 @@ async function renderChat(chatId = CHAT_ID, queryClient?: QueryClient) {
   };
 }
 
-function heldStart(server: ReplyJobServer, order: number): Promise<HeldReplyStart> {
-  return waitFor(() => {
-    const start = server.starts[order - 1];
-    if (!start) throw new Error(`Start ${order} was not requested.`);
-    return start;
-  });
-}
-
 async function renderStreamingChat(eventSources: EventSourceStub) {
   const chat = await renderChat();
   await waitFor(() => expect(eventSources.opened).toHaveLength(1));
@@ -121,7 +113,7 @@ describe('useChatReplyGeneration request', () => {
 
     const sent = chat.request({ attachments: [PICTURE], kind: 'reply', message: '' });
 
-    const start = await heldStart(server, 1);
+    const start = await server.heldStart(1);
     expect(start.body).toEqual({ attachmentIds: [PICTURE.id], chatId: CHAT_ID, message: '', mode: 'reply' });
     await waitFor(() => expect(chat.generation().isSendingMessage).toBe(true));
     expect(chat.result.current.session.data?.messages.at(-1)).toMatchObject({
@@ -144,7 +136,7 @@ describe('useChatReplyGeneration request', () => {
 
     chat.request(HELLO);
     await waitFor(() => expect(chat.messages()).toEqual([...TRANSCRIPT, HELLO.message]));
-    const start = await heldStart(server, 1);
+    const start = await server.heldStart(1);
     act(() => void start.accept());
 
     await waitFor(() => expect(chat.generation().activeJob).toBeDefined());
@@ -160,7 +152,7 @@ describe('useChatReplyGeneration request', () => {
 
     chat.request({ kind });
 
-    const start = await heldStart(server, 1);
+    const start = await server.heldStart(1);
     expect(start.body).toEqual({ chatId: CHAT_ID, mode: kind });
     await waitFor(() => expect(chat.generation().isPending).toBe(true));
     expect(chat.generation().isSendingMessage).toBe(false);
@@ -175,7 +167,7 @@ describe('useChatReplyGeneration request', () => {
     const chat = await renderChat();
     const readinessReads = server.reads('/api/generation/readiness');
     chat.request(request);
-    const start = await heldStart(server, 1);
+    const start = await server.heldStart(1);
 
     server.transcripts[CHAT_ID] = [...TRANSCRIPT, 'Из другой вкладки'];
     server.jobs = [FIRST_JOB];
@@ -192,13 +184,13 @@ describe('useChatReplyGeneration request', () => {
     const server = serveChat();
     const chat = await renderChat();
     chat.request(HELLO);
-    const send = await heldStart(server, 1);
+    const send = await server.heldStart(1);
     act(() => send.refuse(503, 'provider_unavailable', 'Модель недоступна.'));
     await waitFor(() => expect(chat.generation().error).not.toBeNull());
 
     chat.request({ kind: 'regenerate' });
     await waitFor(() => expect(chat.generation().error).toBeNull());
-    const regenerate = await heldStart(server, 2);
+    const regenerate = await server.heldStart(2);
     act(() => void regenerate.accept());
 
     await waitFor(() => expect(chat.generation().activeJob).toBeDefined());
@@ -210,7 +202,7 @@ describe('useChatReplyGeneration request', () => {
     const server = serveChat();
     const chat = await renderChat();
     chat.request(HELLO);
-    const start = await heldStart(server, 1);
+    const start = await server.heldStart(1);
 
     chat.rerender({ chatId: OTHER_CHAT_ID });
     await waitFor(() => expect(chat.messages()).toEqual(OTHER_TRANSCRIPT));
@@ -229,7 +221,7 @@ describe('useChatReplyGeneration request', () => {
     const server = serveChat();
     const closed = await renderChat();
     closed.request(HELLO);
-    const start = await heldStart(server, 1);
+    const start = await server.heldStart(1);
     closed.unmount();
     const open = await renderChat(OTHER_CHAT_ID, closed.queryClient);
 
@@ -249,7 +241,7 @@ describe('useChatReplyGeneration cancel', () => {
     const server = serveChat();
     const chat = await renderChat();
     chat.request({ kind: 'regenerate' });
-    const start = await heldStart(server, 1);
+    const start = await server.heldStart(1);
     act(() => void start.accept());
     await waitFor(() => expect(eventSources.opened).toHaveLength(1));
     expect(chat.messages()).toEqual(TRANSCRIPT);
@@ -378,7 +370,7 @@ describe('useChatReplyGeneration streamed reply', () => {
     act(() => chat.generation().cancel());
     await waitFor(() => expect(chat.generation().isPending).toBe(false));
     chat.request({ kind: 'regenerate' });
-    const start = await heldStart(server, 1);
+    const start = await server.heldStart(1);
     server.jobs = [];
     const job = start.accept();
     await waitFor(() => expect(eventSources.opened).toHaveLength(2));
