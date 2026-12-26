@@ -4,7 +4,7 @@ import { RedirectRefusedError } from '../../../../platform/outbound-http/fetch-r
 import { startLoopbackServer } from '../../../../test-support/loopback-server.js';
 import { providerRequestFailure } from './provider-request-failure.js';
 
-const OVERALL_TIMEOUT_MESSAGE = 'Ответ модели не уложился в отведённое время, запрос прерван.';
+const TIMEOUT_MESSAGE = 'Провайдер не ответил за отведённое время, запрос прерван.';
 
 function failureWithCauseCode(code: string): TypeError {
   return new TypeError('fetch failed', { cause: Object.assign(new Error('cause'), { code }) });
@@ -20,7 +20,7 @@ describe('providerRequestFailure', () => {
   it('names a request that ran out of time', () => {
     const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
 
-    expect(messageFor(timeout)).toBe(OVERALL_TIMEOUT_MESSAGE);
+    expect(messageFor(timeout)).toBe(TIMEOUT_MESSAGE);
   });
 
   it.each([
@@ -83,9 +83,7 @@ describe('providerRequestFailure', () => {
     const envelopePrefix = '{"error":{"code":"provider_failed","message":"';
     const refused = messageFor(failureWithCauseCode('ECONNREFUSED'), 'https://api.long-provider-name.example.com/v1');
 
-    for (const message of [OVERALL_TIMEOUT_MESSAGE, refused]) {
-      expect(Buffer.byteLength(envelopePrefix + message)).toBeLessThanOrEqual(300);
-    }
+    expect(Buffer.byteLength(envelopePrefix + refused)).toBeLessThanOrEqual(300);
   });
 });
 

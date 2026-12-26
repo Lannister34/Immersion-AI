@@ -34,6 +34,10 @@ export const API_NODE_MODULE_OWNERS = {
     folders: [],
     instead: 'use the global process, whose env Biome keeps to config/read-api-config.ts',
   },
+  undici: {
+    folders: ['platform/outbound-http/', 'test-support/'],
+    instead: 'send a request through the injected HttpFetch',
+  },
 };
 
 export const PACKAGE_IMPORT_ALLOWANCES = {

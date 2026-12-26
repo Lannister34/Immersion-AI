@@ -3,14 +3,14 @@ import { RedirectRefusedError } from '../../../../platform/outbound-http/fetch-r
 import { hasUrlLogin } from '../../../providers/index.js';
 import { ProviderGenerationError } from '../../application/generation-errors.js';
 
-const OVERALL_TIMEOUT_MESSAGE = 'Ответ модели не уложился в отведённое время, запрос прерван.';
+const TIMEOUT_MESSAGE = 'Провайдер не ответил за отведённое время, запрос прерван.';
 
 function ownExplanation(error: unknown): string | undefined {
   if (error instanceof RedirectRefusedError) {
     return error.message;
   }
 
-  return error instanceof Error && error.name === 'TimeoutError' ? OVERALL_TIMEOUT_MESSAGE : undefined;
+  return error instanceof Error && error.name === 'TimeoutError' ? TIMEOUT_MESSAGE : undefined;
 }
 
 function describeNetworkFailure(error: unknown, providerUrl: URL | null): string {

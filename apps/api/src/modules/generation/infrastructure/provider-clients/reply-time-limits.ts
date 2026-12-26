@@ -1,6 +1,6 @@
 import { ProviderGenerationError } from '../../application/generation-errors.js';
 
-export type ExpectedReply = 'stream' | 'whole';
+type ExpectedReply = 'stream' | 'whole';
 
 export interface ReplyTimeLimits {
   readonly signal: AbortSignal;
