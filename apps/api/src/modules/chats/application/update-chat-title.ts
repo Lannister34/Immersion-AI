@@ -1,31 +1,27 @@
 import type { ChatSummaryDto } from '@immersion/contracts/chats';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import { ChatNotFoundError } from '../domain/chat-errors.js';
-import type { ChatRepository, UpdateGenericChatTitleOptions } from './chat-repository.js';
+import { type ChatTitleChange, renameTranscript, touchTranscript } from '../domain/transcript-header-edits.js';
 import { toChatSummaryDto } from './chat-session-response.js';
+import type { ChatTranscriptStore } from './chat-transcript-store.js';
 
-export interface UpdateChatTitleInput extends UpdateGenericChatTitleOptions {
+export interface UpdateChatTitleInput extends ChatTitleChange {
   chatId: string;
-  title: string;
 }
 
 export interface UpdateChatTitleDependencies {
-  readonly chatRepository: Pick<ChatRepository, 'updateGenericChatTitle'>;
   readonly clock: Clock;
+  readonly transcripts: Pick<ChatTranscriptStore, 'mutate'>;
 }
 
 export async function updateChatTitle(
-  { chatId, expectedCurrentTitle, title }: UpdateChatTitleInput,
-  { chatRepository, clock }: UpdateChatTitleDependencies,
+  { chatId, ...change }: UpdateChatTitleInput,
+  { clock, transcripts }: UpdateChatTitleDependencies,
 ): Promise<ChatSummaryDto> {
-  const session = await chatRepository.updateGenericChatTitle(chatId, title, clock.now().toISOString(), {
-    ...(expectedCurrentTitle !== undefined ? { expectedCurrentTitle } : {}),
-  });
-
-  if (!session) {
-    throw new ChatNotFoundError(chatId);
-  }
+  const updatedAt = clock.now().toISOString();
+  const session = await transcripts.mutate(chatId, (transcript) =>
+    touchTranscript(renameTranscript(transcript, change), updatedAt),
+  );
 
   return toChatSummaryDto(session.chat);
 }

@@ -73,21 +73,6 @@ export interface ChatSessionRecord {
   worldNotes: ChatWorldNotesRecord;
 }
 
-export interface CreateGenericChatInput {
-  characterId?: string | null;
-  characterName?: string | null;
-  scenarioId?: string | null;
-  scenarioName?: string | null;
-  lorebookIds?: string[];
-  createdAt: string;
-  generationSettings?: ChatGenerationSettingsRecord;
-  id: string;
-  seedMessages?: AppendChatMessageInput[];
-  title: string;
-  userName: string;
-  worldNotes?: ChatWorldNotesRecord;
-}
-
 export interface AppendChatMessageInput {
   attachments?: ChatMessageAttachmentRecord[];
   content: string;

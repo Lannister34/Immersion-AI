@@ -4,7 +4,7 @@ import {
   type ChatWorldNotesRecord,
   createDefaultChatWorldNotes,
   type WorldNotesSnapshotRecord,
-} from '../domain/chat-records.js';
+} from './chat-records.js';
 import { worldNotesCoverageOf } from './world-notes-coverage.js';
 import {
   boundWorldNotesHistory,

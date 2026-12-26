@@ -452,7 +452,7 @@ describe('createApiDependencies', () => {
     );
     const dependencies = createApiDependencies(config);
 
-    await dependencies.chatRepository.createGenericChat({
+    await dependencies.chatRepository.create({
       createdAt: '2026-10-02T00:00:00.000Z',
       id: 'created-now',
       title: 'Новый',
@@ -503,14 +503,15 @@ describe('createApiDependencies', () => {
     const first = createApiDependencies(firstConfig);
     const second = createApiDependencies(secondConfig);
     for (const dependencies of [first, second]) {
-      await dependencies.chatRepository.createGenericChat({
+      await dependencies.chatRepository.create({
         createdAt: '2026-10-01T00:00:00.000Z',
         id: 'same-chat',
         title: 'Один id на двоих',
         userName: 'Тестер',
       });
     }
-    await first.chatRepository.appendGenericChatMessages('same-chat', [
+    const firstChats = createApiModules(first).chats;
+    await firstChats.appendChatMessages('same-chat', [
       { content: 'Только в первом', createdAt: '2026-10-01T00:00:01.000Z', role: 'user' },
     ]);
 
@@ -518,19 +519,19 @@ describe('createApiDependencies', () => {
     expect((await second.chatIndex.listChatSummaries()).map((summary) => summary.messageCount)).toEqual([0]);
 
     const firstWrite = holdReadsOf(chatFilePath(firstConfig, 'same-chat'));
-    const heldAppend = first.chatRepository.appendGenericChatMessages('same-chat', [
+    const heldAppend = firstChats.appendChatMessages('same-chat', [
       { content: 'Ждёт', createdAt: '2026-10-01T00:00:02.000Z', role: 'user' },
     ]);
     await firstWrite.entered;
 
-    const secondSession = await second.chatRepository.appendGenericChatMessages('same-chat', [
+    const secondSession = await createApiModules(second).chats.appendChatMessages('same-chat', [
       { content: 'Не ждёт', createdAt: '2026-10-01T00:00:02.000Z', role: 'user' },
     ]);
     firstWrite.release();
     const firstSession = await heldAppend;
 
-    expect(secondSession?.messages.map((message) => message.content)).toEqual(['Не ждёт']);
-    expect(firstSession?.messages.map((message) => message.content)).toEqual(['Только в первом', 'Ждёт']);
+    expect(secondSession.messages.map((message) => message.content)).toEqual(['Не ждёт']);
+    expect(firstSession.messages.map((message) => message.content)).toEqual(['Только в первом', 'Ждёт']);
   });
 
   it('concurrent appends to one chat through one app are serialized', async () => {
@@ -540,7 +541,7 @@ describe('createApiDependencies', () => {
       logger: createCapturingLogger().logger,
     });
     const modules = createApiModules(dependencies);
-    const chat = await dependencies.chatRepository.createGenericChat({
+    const chat = await dependencies.chatRepository.create({
       createdAt: '2026-10-01T00:00:00.000Z',
       id: 'busy-chat',
       title: 'Очередь',

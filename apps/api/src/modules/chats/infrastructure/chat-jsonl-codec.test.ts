@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest';
-
+import { blankTranscriptHeader } from '../domain/blank-transcript-header.js';
 import { MalformedChatFileError } from '../domain/chat-errors.js';
-import { createDefaultChatGenerationSettings } from '../domain/chat-records.js';
+import { type AppendChatMessageInput, createDefaultChatGenerationSettings } from '../domain/chat-records.js';
+import type { TranscriptEdit } from '../domain/chat-transcript.js';
+import { newChatTranscript } from '../domain/new-chat-transcript.js';
+import { setTranscriptLorebooks, touchTranscript } from '../domain/transcript-header-edits.js';
+import {
+  continueLastAssistantMessage,
+  removeMessage,
+  replaceMessageContent,
+  truncateMessagesFrom,
+} from '../domain/transcript-message-edits.js';
 import {
   checkChatFileText,
   parseChatTranscript,
   parseChatTranscriptLeniently,
-  parseStoredRecord,
-  readStoredChatLines,
-  toStoredChatLine,
+  serializeChatTranscript,
 } from './chat-jsonl-codec.js';
 
 const header = JSON.stringify({
@@ -85,7 +92,7 @@ describe('chat JSONL codec', () => {
   it('reads a header-only file as a chat without messages', () => {
     const { transcript } = parseChatTranscript('codec-chat', file(header));
 
-    expect(transcript.header?.title).toBe('Маяк');
+    expect(transcript.header.title).toBe('Маяк');
     expect(transcript.messages).toEqual([]);
   });
 
@@ -93,7 +100,8 @@ describe('chat JSONL codec', () => {
     const plain = parseChatTranscript('codec-chat', file(header, question, answer));
     const windows = parseChatTranscript('codec-chat', `\uFEFF${[header, question, answer].join('\r\n')}\r\n`);
 
-    expect(windows).toEqual(plain);
+    expect(windows.transcript).toEqual(plain.transcript);
+    expect(windows.damage).toEqual(plain.damage);
   });
 
   it('maps the header and messages, keeping stored dates verbatim and unknown fields', () => {
@@ -152,7 +160,7 @@ describe('chat JSONL codec', () => {
   it('reads a legacy file without a header', () => {
     const { transcript } = parseChatTranscript('codec-chat', file(question, answer));
 
-    expect(transcript.header).toBeNull();
+    expect(transcript.header).toEqual(blankTranscriptHeader());
     expect(transcript.messages.map(({ content }) => content)).toEqual(['Сколько окон у маяка?', 'Двенадцать 🌊']);
   });
 
@@ -184,8 +192,8 @@ describe('chat JSONL codec', () => {
     for (const parse of [parseChatTranscript, parseChatTranscriptLeniently]) {
       const { damage, transcript } = parse('codec-chat', file(withSettings, question));
 
-      expect(transcript.header?.title).toBe('Настройки');
-      expect(transcript.header?.generationSettings).toMatchObject({
+      expect(transcript.header.title).toBe('Настройки');
+      expect(transcript.header.generationSettings).toMatchObject({
         samplerPresetId: null,
         sampling: { topK: null },
         systemPrompt: 'Коротко.',
@@ -202,7 +210,7 @@ describe('chat JSONL codec', () => {
     const { damage, transcript } = parseChatTranscript('codec-chat', file(withNotes, question));
 
     expect(damage.malformedWorldNotes).toBe(true);
-    expect(transcript.header?.worldNotes).toMatchObject({ enabled: false, text: '' });
+    expect(transcript.header.worldNotes).toMatchObject({ enabled: false, text: '' });
   });
 
   it('skips and counts a null line, a line that is not JSON and a second header in lenient mode', () => {
@@ -231,14 +239,14 @@ describe('chat JSONL codec', () => {
     const { skippedLines, transcript } = parseChatTranscriptLeniently('codec-chat', file('это не заголовок', question));
 
     expect(skippedLines).toBe(1);
-    expect(transcript.header).toBeNull();
+    expect(transcript.header).toEqual(blankTranscriptHeader());
     expect(transcript.messages).toHaveLength(1);
   });
 
   it('reads an empty file as no messages in lenient mode', () => {
     expect(parseChatTranscriptLeniently('codec-chat', '')).toMatchObject({
       skippedLines: 0,
-      transcript: { header: null, messages: [] },
+      transcript: { header: blankTranscriptHeader(), messages: [] },
     });
   });
 
@@ -250,38 +258,137 @@ describe('chat JSONL codec', () => {
     expect(checkChatFileText(file(question, header))).toEqual({ ok: false, reason: 'header-outside-first-line' });
   });
 
-  it('encodes a message into a line that reads back as the same message', () => {
-    const message = {
-      attachments: [{ id: 'окно.png', mimeType: 'image/png' as const }],
+  function newChatFile(...seedMessages: AppendChatMessageInput[]): string {
+    return serializeChatTranscript(
+      newChatTranscript({
+        createdAt: '2026-01-01T00:00:00.000Z',
+        id: 'codec-chat',
+        seedMessages,
+        title: 'Маяк',
+        userName: 'Тестер',
+      }),
+    );
+  }
+
+  it('writes a new message as a line that reads back as the same message', () => {
+    const message: AppendChatMessageInput = {
+      attachments: [{ id: 'окно.png', mimeType: 'image/png' }],
       content: 'Двенадцать',
       createdAt: '2026-01-01T00:00:02.000Z',
       reasoning: 'Считаю окна.',
-      role: 'assistant' as const,
+      role: 'assistant',
       stoppedAtTokenLimit: true,
     };
-    const line = JSON.stringify(toStoredChatLine(message));
-    const [read] = parseChatTranscript('codec-chat', file(header, line)).transcript.messages;
 
-    expect(read).toMatchObject(message);
-    expect(toStoredChatLine({ content: 'Сцена', createdAt: '2026-01-01T00:00:03.000Z', role: 'system' })).toEqual({
+    expect(parseChatTranscript('codec-chat', newChatFile(message)).transcript.messages[0]).toMatchObject(message);
+  });
+
+  it('writes a plain message without an extra block and a system message as a system line', () => {
+    const [, plain = '', scene = ''] = newChatFile(
+      { content: 'Привет', createdAt: '2026-01-01T00:00:04.000Z', role: 'user' },
+      { content: 'Сцена', createdAt: '2026-01-01T00:00:03.000Z', role: 'system' },
+    ).split('\n');
+
+    expect(JSON.parse(plain)).toEqual({ is_user: true, mes: 'Привет', send_date: '2026-01-01T00:00:04.000Z' });
+    expect(JSON.parse(scene)).toEqual({
       extra: { type: 'system' },
       is_user: false,
       mes: 'Сцена',
       send_date: '2026-01-01T00:00:03.000Z',
     });
-    expect(toStoredChatLine({ content: 'Привет', createdAt: '2026-01-01T00:00:04.000Z', role: 'user' })).toEqual({
-      is_user: true,
-      mes: 'Привет',
-      send_date: '2026-01-01T00:00:04.000Z',
-    });
   });
 
-  it('splits the raw lines of a file into the header record and the message lines', () => {
-    expect(readStoredChatLines('codec-chat', `${header}\r\n\r\n${question}\r\n`)).toEqual({
-      header: JSON.parse(header),
-      messageLines: [question],
+  function rewrite(text: string, edit: TranscriptEdit): string {
+    const { source, transcript } = parseChatTranscript('codec-chat', text);
+    return serializeChatTranscript(edit(transcript), source);
+  }
+
+  it('keeps every line an edit does not touch byte for byte, whatever its spacing and key order', () => {
+    const spaced = '{ "mes" : "\\u041fривет", "swipes":[ 1.0, 2 ],   "is_user":true }';
+    const [, ...lines] = rewrite(file(header, spaced, answer, system), (chat) =>
+      replaceMessageContent(chat, 2, 'Девять'),
+    ).split('\n');
+
+    expect(lines).toEqual([spaced, expect.stringContaining('"mes":"Девять"'), system, '']);
+  });
+
+  it('changes only the text and the token-limit flag of an edited or continued line', () => {
+    const stored = JSON.stringify({
+      extra: { api: 'local', reasoning: 'мысль', stopped_at_token_limit: true },
+      is_user: false,
+      mes: 'Ответ',
+      name: 'Ассистент',
+      send_date: '1 января 2026 г.',
+      swipes: ['Ответ', 'другой вариант'],
     });
-    expect(readStoredChatLines('codec-chat', file(question))).toEqual({ header: null, messageLines: [question] });
+    const lineAfter = (edit: TranscriptEdit): unknown =>
+      JSON.parse(rewrite(file(header, stored), edit).split('\n')[1] ?? '');
+
+    expect(lineAfter((chat) => replaceMessageContent(chat, 1, 'Правка'))).toEqual({
+      ...JSON.parse(stored),
+      extra: { api: 'local', reasoning: 'мысль' },
+      mes: 'Правка',
+    });
+    expect(
+      lineAfter((chat) =>
+        continueLastAssistantMessage(chat, {
+          continuation: ' и ещё',
+          expectedContentPrefix: 'Ответ',
+          expectedMessageIndex: 1,
+          stoppedAtTokenLimit: true,
+        }),
+      ),
+    ).toEqual({ ...JSON.parse(stored), mes: 'Ответ и ещё' });
+  });
+
+  it('keeps an extra that is not an object as it is when its message is edited', () => {
+    const stored = JSON.stringify({ extra: 'строка', is_user: true, mes: 'Вопрос' });
+    const [, line = ''] = rewrite(file(header, stored), (chat) => replaceMessageContent(chat, 1, 'Правка')).split('\n');
+
+    expect(JSON.parse(line)).toEqual({ extra: 'строка', is_user: true, mes: 'Правка' });
+  });
+
+  it('keeps the unknown header fields and the stored form of the values a header edit does not change', () => {
+    const storedHeader = JSON.parse(header) as Record<string, unknown>;
+    const withUnknown = JSON.stringify({ ...storedHeader, chat_id_hash: 42, world_notes: 'не объект' });
+    const [touched = ''] = rewrite(file(withUnknown), (chat) =>
+      touchTranscript(chat, '2026-01-01T00:00:09.000Z'),
+    ).split('\n');
+    const [rebound = ''] = rewrite(file(withUnknown), (chat) => setTranscriptLorebooks(chat, ['остров.json'])).split(
+      '\n',
+    );
+
+    expect(JSON.parse(touched)).toMatchObject({
+      chat_id_hash: 42,
+      chat_metadata: { title: '  Маяк  ', updatedAt: '2026-01-01T00:00:09.000Z' },
+      lorebook_ids: ['мир.json', '', 7],
+      world_notes: 'не объект',
+    });
+    expect(JSON.parse(rebound)).toMatchObject({ lorebook_ids: ['остров.json'], world_notes: 'не объект' });
+  });
+
+  it('keeps a notes block it cannot read through a message removal, an edit and a truncation', () => {
+    const withBrokenNotes = JSON.stringify({ ...JSON.parse(header), world_notes: { enabled: 'да', text: 7 } });
+
+    for (const edit of [
+      (chat) => removeMessage(chat, 1),
+      (chat) => replaceMessageContent(chat, 1, 'Правка'),
+      (chat) => truncateMessagesFrom(chat, 1),
+    ] satisfies TranscriptEdit[]) {
+      const [rewritten = ''] = rewrite(file(withBrokenNotes, question, answer), edit).split('\n');
+
+      expect(JSON.parse(rewritten)).toMatchObject({ world_notes: { enabled: 'да', text: 7 } });
+    }
+  });
+
+  it('ends the file with one line feed and joins the lines of a CRLF file with line feeds', () => {
+    const windows = `\uFEFF${[header, question, '', answer].join('\r\n')}`;
+
+    expect(
+      rewrite(windows, (chat) => touchTranscript(chat, '2026-01-01T00:00:09.000Z'))
+        .split('\n')
+        .slice(1),
+    ).toEqual([question, answer, '']);
   });
 
   it('keeps an own __proto__ key of a stored line, its metadata and its extra as a stored field', () => {
@@ -290,16 +397,9 @@ describe('chat JSONL codec', () => {
     const { transcript } = parseChatTranscript('codec-chat', file(protoHeader, protoMessage));
     const [message] = transcript.messages;
 
-    expect(JSON.stringify(transcript.header?.storedFields)).toBe(protoHeader);
-    expect(JSON.stringify(transcript.header?.storedMetadataFields)).toBe('{"__proto__":{"мета":1}}');
+    expect(JSON.stringify(transcript.header.storedFields)).toBe(protoHeader);
+    expect(JSON.stringify(transcript.header.storedMetadataFields)).toBe('{"__proto__":{"мета":1}}');
     expect(JSON.stringify(message?.storedFields)).toBe(protoMessage);
     expect(JSON.stringify(message?.storedExtraFields)).toBe('{"__proto__":{"доп":3}}');
-    expect(JSON.stringify(readStoredChatLines('codec-chat', file(protoHeader)).header)).toBe(protoHeader);
-    expect(JSON.stringify(parseStoredRecord('codec-chat', protoMessage, 2))).toBe(protoMessage);
-  });
-
-  it('refuses a raw record that is not a JSON object', () => {
-    expect(parseStoredRecord('codec-chat', question, 2)).toEqual(JSON.parse(question));
-    expect(() => parseStoredRecord('codec-chat', 'null', 2)).toThrow(MalformedChatFileError);
   });
 });

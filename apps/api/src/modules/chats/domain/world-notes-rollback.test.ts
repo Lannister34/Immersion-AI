@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type ChatWorldNotesRecord, createDefaultChatWorldNotes } from '../domain/chat-records.js';
+import { type ChatWorldNotesRecord, createDefaultChatWorldNotes } from './chat-records.js';
 import { isWorldNotesBehindTranscript, worldNotesCoverageOf } from './world-notes-coverage.js';
 import { recordWorldNotesSnapshot } from './world-notes-history.js';
 import { reconcileWorldNotesWithTranscript } from './world-notes-rollback.js';

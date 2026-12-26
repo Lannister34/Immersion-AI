@@ -12,9 +12,9 @@ import type {
   ChatSummaryRecord,
   ChatWorldNotesRecord,
 } from '../domain/chat-records.js';
+import { isWorldNotesBehindTranscript } from '../domain/world-notes-coverage.js';
 import { toChatMessageAttachmentDto } from './chat-attachment-dto.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
-import { isWorldNotesBehindTranscript } from './world-notes-coverage.js';
 
 export function toChatSummaryDto(summary: ChatSummaryRecord): ChatSummaryDto {
   return {

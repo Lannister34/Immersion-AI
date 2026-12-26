@@ -1,10 +1,11 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 
-import { ChatNotFoundError } from '../domain/chat-errors.js';
-import type { ChatRepository } from './chat-repository.js';
+import { touchTranscript } from '../domain/transcript-header-edits.js';
+import { replaceTrailingMessages } from '../domain/transcript-message-edits.js';
+import type { TranscriptPrecondition } from '../domain/transcript-precondition.js';
 import { toChatSessionResponse } from './chat-session-response.js';
+import type { ChatTranscriptStore } from './chat-transcript-store.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
-import type { TranscriptPrecondition } from './transcript-precondition.js';
 
 export interface AssistantReplyInput {
   readonly content: string;
@@ -25,24 +26,25 @@ export interface ReplaceTrailingAssistantMessagesCommand extends TrailingAssista
 }
 
 export interface ReplaceTrailingAssistantMessagesDependencies {
-  readonly chatRepository: Pick<ChatRepository, 'replaceTrailingGenericChatMessages'>;
   readonly profile: ProfileUserNameSource;
+  readonly transcripts: Pick<ChatTranscriptStore, 'mutate'>;
 }
 
 export async function replaceTrailingAssistantMessages(
   { answeredContent, chatId, expected, replacedContents, reply }: ReplaceTrailingAssistantMessagesCommand,
-  { chatRepository, profile }: ReplaceTrailingAssistantMessagesDependencies,
+  { profile, transcripts }: ReplaceTrailingAssistantMessagesDependencies,
 ): Promise<ChatSessionDto> {
-  const session = await chatRepository.replaceTrailingGenericChatMessages(chatId, {
-    answered: { content: answeredContent, role: 'user' },
-    expected,
-    replaced: replacedContents.map((content) => ({ content, role: 'assistant' })),
-    replacement: { ...reply, role: 'assistant' },
-  });
-
-  if (!session) {
-    throw new ChatNotFoundError(chatId);
-  }
+  const session = await transcripts.mutate(chatId, (transcript) =>
+    touchTranscript(
+      replaceTrailingMessages(transcript, {
+        answered: { content: answeredContent, role: 'user' },
+        expected,
+        replaced: replacedContents.map((content) => ({ content, role: 'assistant' })),
+        replacement: { ...reply, role: 'assistant' },
+      }),
+      reply.createdAt,
+    ),
+  );
 
   return toChatSessionResponse(session, profile);
 }

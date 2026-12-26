@@ -5,24 +5,24 @@ import { CHAT_IMPORT_MAX_BYTES } from '@immersion/contracts/fields';
 
 import type { Clock } from '../../../platform/clock/clock.js';
 import { ChatFileTooLargeError, InvalidChatFileError } from '../domain/chat-errors.js';
-import { type AppendChatMessageInput, createDefaultChatGenerationSettings } from '../domain/chat-records.js';
+import type { AppendChatMessageInput } from '../domain/chat-records.js';
+import { reconcileWorldNotesWithTranscript } from '../domain/world-notes-rollback.js';
 import { parseChatTranscriptLeniently } from '../infrastructure/chat-jsonl-codec.js';
-import type { ChatRepository } from './chat-repository.js';
 import { toChatSummaryDto } from './chat-session-response.js';
+import type { ChatTranscriptStore } from './chat-transcript-store.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
-import { reconcileWorldNotesWithTranscript } from './world-notes-rollback.js';
 
 const DEFAULT_IMPORTED_CHAT_TITLE = 'Импортированный чат';
 
 export interface ImportChatDependencies {
-  readonly chatRepository: Pick<ChatRepository, 'createGenericChat'>;
   readonly clock: Clock;
   readonly profile: ProfileUserNameSource;
+  readonly transcripts: Pick<ChatTranscriptStore, 'create'>;
 }
 
 export async function importChat(
   command: ImportChatCommand,
-  { chatRepository, clock, profile }: ImportChatDependencies,
+  { clock, profile, transcripts }: ImportChatDependencies,
 ): Promise<ImportChatResponse> {
   const decoded = Buffer.from(command.contentBase64, 'base64');
   if (decoded.length > CHAT_IMPORT_MAX_BYTES) {
@@ -50,17 +50,17 @@ export async function importChat(
       stoppedAtTokenLimit,
     }),
   );
-  const summary = await chatRepository.createGenericChat({
-    characterName: header?.characterName ?? null,
-    createdAt: header?.createdAt?.trim() || importedAt,
-    generationSettings: header?.generationSettings ?? createDefaultChatGenerationSettings(),
+  const summary = await transcripts.create({
+    characterName: header.characterName,
+    createdAt: header.createdAt?.trim() || importedAt,
+    generationSettings: header.generationSettings,
     id: chatId,
-    lorebookIds: [...(header?.lorebookIds ?? [])],
-    scenarioName: header?.scenarioName ?? null,
+    lorebookIds: [...header.lorebookIds],
+    scenarioName: header.scenarioName,
     seedMessages,
-    title: command.title?.trim() || header?.title || DEFAULT_IMPORTED_CHAT_TITLE,
-    userName: header?.userName ?? profile.getProfileUserName(),
-    ...(header ? { worldNotes: reconcileWorldNotesWithTranscript(header.worldNotes, seedMessages) } : {}),
+    title: command.title?.trim() || header.title || DEFAULT_IMPORTED_CHAT_TITLE,
+    userName: header.userName ?? profile.getProfileUserName(),
+    worldNotes: reconcileWorldNotesWithTranscript(header.worldNotes, seedMessages),
   });
 
   return ImportChatResponseSchema.parse({

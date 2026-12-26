@@ -1,9 +1,10 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import { ChatMessageNotFoundError, ChatNotFoundError } from '../domain/chat-errors.js';
-import type { ChatRepository } from './chat-repository.js';
+import { touchTranscript } from '../domain/transcript-header-edits.js';
+import { removeMessage } from '../domain/transcript-message-edits.js';
 import { toChatSessionResponse } from './chat-session-response.js';
+import type { ChatTranscriptStore } from './chat-transcript-store.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
 
 export interface DeleteChatMessageCommand {
@@ -12,30 +13,19 @@ export interface DeleteChatMessageCommand {
 }
 
 export interface DeleteChatMessageDependencies {
-  readonly chatRepository: Pick<ChatRepository, 'deleteGenericChatMessage' | 'getGenericChatSession'>;
   readonly clock: Clock;
   readonly profile: ProfileUserNameSource;
+  readonly transcripts: Pick<ChatTranscriptStore, 'mutate'>;
 }
 
 export async function deleteChatMessage(
   { chatId, messageIndex }: DeleteChatMessageCommand,
-  { chatRepository, clock, profile }: DeleteChatMessageDependencies,
+  { clock, profile, transcripts }: DeleteChatMessageDependencies,
 ): Promise<ChatSessionDto> {
-  const existing = await chatRepository.getGenericChatSession(chatId);
-
-  if (!existing) {
-    throw new ChatNotFoundError(chatId);
-  }
-
-  if (messageIndex < 1 || messageIndex > existing.messages.length) {
-    throw new ChatMessageNotFoundError(chatId, messageIndex);
-  }
-
-  const session = await chatRepository.deleteGenericChatMessage(chatId, messageIndex, clock.now().toISOString());
-
-  if (!session) {
-    throw new ChatMessageNotFoundError(chatId, messageIndex);
-  }
+  const updatedAt = clock.now().toISOString();
+  const session = await transcripts.mutate(chatId, (transcript) =>
+    touchTranscript(removeMessage(transcript, messageIndex), updatedAt),
+  );
 
   return toChatSessionResponse(session, profile);
 }

@@ -9,8 +9,10 @@ describe('uploadChatAttachment', () => {
     const upload = uploadChatAttachment(
       { chatId: 'чат', contentBase64: buildPng().toString('base64'), mimeType: 'image/png' },
       {
-        chatAttachmentStore: { saveAttachment: () => Promise.resolve(false) },
-        chatRepository: { chatExists: () => Promise.resolve(true) },
+        chatAttachmentStore: {
+          chatExists: () => Promise.resolve(true),
+          saveAttachment: () => Promise.resolve(false),
+        },
       },
     );
 

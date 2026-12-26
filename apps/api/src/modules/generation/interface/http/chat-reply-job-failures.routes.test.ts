@@ -120,7 +120,7 @@ describe('a failed chat reply job', () => {
   it('points to the log in Russian for an unexpected fault, while the request keeps its 500, and is logged once', async () => {
     const chatId = await createChat();
     const write = vi
-      .spyOn(api().dependencies.chatRepository, 'appendGenericChatMessages')
+      .spyOn(api().dependencies.chatRepository, 'mutate')
       .mockRejectedValue(new Error('ENOSPC: no space left on device'));
 
     const response = await api().app.inject({
