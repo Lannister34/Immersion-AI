@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { ImportFileCommandSchema } from '../fields/import-file.js';
 import { SCENARIO_FIELD_MAX_LENGTH } from '../fields/library-limits.js';
 import { TagListSchema } from '../fields/tag-list.js';
 import { createFileIdSchema } from '../file-ids/file-id-schema.js';
@@ -48,3 +49,6 @@ export const SaveScenarioCommandSchema = z.object({
   tags: TagListSchema.default([]),
 });
 export type SaveScenarioCommand = z.infer<typeof SaveScenarioCommandSchema>;
+
+export const ImportScenarioCommandSchema = ImportFileCommandSchema;
+export type ImportScenarioCommand = z.infer<typeof ImportScenarioCommandSchema>;

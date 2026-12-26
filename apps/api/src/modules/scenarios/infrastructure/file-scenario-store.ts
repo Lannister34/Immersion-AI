@@ -2,7 +2,7 @@ import type { Clock } from '../../../platform/clock/clock.js';
 import type { KeyedSerialQueue } from '../../../platform/concurrency/keyed-serial-queue.js';
 import type { LogPort } from '../../../platform/logging/log-port.js';
 import { createJsonFileCollection, type StoredDocumentRead } from '../../../platform/storage/json-file-collection.js';
-import { ScenarioUnreadableError } from '../application/scenario-errors.js';
+import { InvalidScenarioFileError, ScenarioUnreadableError } from '../application/scenario-errors.js';
 import type { ScenarioRecord, ScenarioStore } from '../application/scenario-store.js';
 import { toScenarioFields, toScenarioRecord, toStoredScenario } from './stored-scenario.js';
 import { type StoredScenario, StoredScenarioSchema } from './stored-scenario-schema.js';
@@ -38,6 +38,11 @@ export function createFileScenarioStore({
     list: async () => (await scenarios.list()).map(toScenarioRecord),
     read: async (id) => recordFrom(id, await scenarios.read(id)),
     create: async (fields) => toScenarioRecord(await scenarios.create(fields.name, toStoredScenario(fields))),
+    async importFile(file) {
+      const result = await scenarios.importFile(file);
+      if (result.kind === 'refused') throw new InvalidScenarioFileError(result.refusal);
+      return toScenarioRecord(result.document);
+    },
     update: async (id, change) =>
       recordFrom(id, await scenarios.update(id, (stored) => toStoredScenario(change(toScenarioFields(id, stored))))),
     delete: (id) => scenarios.delete(id),

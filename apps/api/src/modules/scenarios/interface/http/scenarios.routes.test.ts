@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import { CreateChatResponseSchema } from '@immersion/contracts/chats';
+import { LIBRARY_IMPORT_MAX_BYTES, SCENARIO_FIELD_MAX_LENGTH } from '@immersion/contracts/fields';
 import { ApiProblemSchema } from '@immersion/contracts/problems';
 import {
   type ScenarioDetailDto,
@@ -288,4 +289,102 @@ describe('scenario routes: stored files', () => {
       expect(await listedIds()).toEqual(['Порт.json']);
     },
   );
+});
+
+describe('scenario routes: importing a file', () => {
+  const api = useTestApi();
+
+  const directory = (): string => path.join(api().dataRoot, 'scenarios');
+  const storedFile = async (id: string): Promise<unknown> =>
+    JSON.parse(await fs.readFile(path.join(directory(), id), 'utf8')) as unknown;
+
+  const importBytes = (bytes: Buffer, fileName: string) =>
+    api().app.inject({
+      method: 'POST',
+      payload: { contentBase64: bytes.toString('base64'), fileName },
+      url: '/api/scenarios/import',
+    });
+
+  async function importContent(content: object, fileName: string): Promise<ScenarioDetailDto> {
+    const response = await importBytes(Buffer.from(JSON.stringify(content), 'utf8'), fileName);
+    expect(response.statusCode, response.body).toBe(201);
+    return ScenarioDetailResponseSchema.parse(response.json()).scenario;
+  }
+
+  async function readScenario(id: string): Promise<ScenarioDetailDto> {
+    const response = await api().app.inject({ method: 'GET', url: `/api/scenarios/${encodeURIComponent(id)}` });
+    expect(response.statusCode, response.body).toBe(200);
+    return ScenarioDetailResponseSchema.parse(response.json()).scenario;
+  }
+
+  it('reads a scenario as the same file in the data folder, and keeps the fields it does not know', async () => {
+    const content = { content: 'Ночь в гавани.', firstMessage: 'Кто здесь?', mood: { туман: true }, tags: ['море', 7] };
+
+    const imported = await importContent(content, 'Ночная гавань.json');
+    await fs.writeFile(path.join(directory(), 'Ночная гавань.json'), JSON.stringify(content), 'utf8');
+
+    expect(imported).toMatchObject({ id: 'Ночная_гавань.json', name: 'Ночная гавань', tags: ['море'] });
+    const { createdAt, id, updatedAt } = imported;
+    expect({ ...(await readScenario('Ночная гавань.json')), createdAt, id, updatedAt }).toEqual(imported);
+    expect(await readScenario(imported.id)).toEqual(imported);
+    expect(await storedFile(imported.id)).toEqual({ ...content, createdAt, name: 'Ночная гавань', updatedAt });
+  });
+
+  it('keeps a scenario over the save limits, and a greeting whose template a save would refuse', async () => {
+    const content = {
+      content: 'ё'.repeat(SCENARIO_FIELD_MAX_LENGTH.content + 1),
+      firstMessage: 'Привет, {{#if user}}путник',
+      name: 'Порт',
+    };
+
+    const imported = await importContent(content, 'Порт.json');
+
+    expect(imported).toMatchObject(content);
+    expect(await readScenario(imported.id)).toEqual(imported);
+  });
+
+  it('makes two scenarios of one file imported twice at once', async () => {
+    const twice = [importContent({ content: '' }, 'Мой порт.json'), importContent({ content: '' }, 'Мой порт.json')];
+
+    const [first, second] = await Promise.all(twice);
+
+    expect(first?.id).not.toBe(second?.id);
+    expect([first?.name, second?.name]).toEqual(['Мой порт', 'Мой порт']);
+    expect((await fs.readdir(directory())).sort()).toEqual([first?.id, second?.id].sort());
+  });
+
+  it('takes a file at the import size limit', async () => {
+    const wrapper = JSON.stringify({ content: '' });
+    const bytes = Buffer.from(
+      JSON.stringify({ content: 'a'.repeat(LIBRARY_IMPORT_MAX_BYTES - wrapper.length) }),
+      'utf8',
+    );
+    expect(bytes).toHaveLength(LIBRARY_IMPORT_MAX_BYTES);
+
+    expect((await importBytes(bytes, 'Большой.json')).statusCode).toBe(201);
+  });
+
+  it.each([
+    ['empty', Buffer.alloc(0), 'Файл пуст.'],
+    ['not UTF-8', Buffer.from('{ "name": "\xCC\xFB\xF1" }', 'latin1'), 'Файл не в кодировке UTF-8.'],
+    ['cut off', Buffer.from('{ "name": "Мыс"', 'utf8'), 'Файл не является JSON.'],
+    ['null', Buffer.from('null', 'utf8'), 'Файл сценария должен содержать JSON-объект.'],
+    ['a list', Buffer.from('[1, 2, 3]', 'utf8'), 'Файл сценария должен содержать JSON-объект.'],
+    [
+      'nested as deep as its size allows',
+      Buffer.from(`{"tags":${'['.repeat(3_000_000)}${']'.repeat(3_000_000)}}`, 'utf8'),
+      'В файле больше 64 уровней вложенности — импорт невозможен.',
+    ],
+    [
+      'far larger once indented',
+      Buffer.from(`{"чужое":${'['.repeat(60)}1${',1'.repeat(300_000)}${']'.repeat(60)}}`, 'utf8'),
+      'В библиотеке файл занял бы больше 30 МБ — импорт невозможен.',
+    ],
+  ])('refuses a file that is %s with 400, names the problem in Russian and writes nothing', async (_case, bytes, message) => {
+    const response = await importBytes(bytes, 'Мыс.json');
+
+    expect(response.statusCode).toBe(400);
+    expect(ApiProblemSchema.parse(response.json())).toEqual({ code: 'invalid_scenario_file', message });
+    await expect(fs.access(directory())).rejects.toMatchObject({ code: 'ENOENT' });
+  });
 });

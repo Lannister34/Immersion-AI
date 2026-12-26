@@ -1,70 +1,109 @@
-import type { ScenarioSummaryDto } from '@immersion/contracts/scenarios';
-import { fireEvent, screen } from '@testing-library/react';
+import { LIBRARY_IMPORT_MAX_BYTES } from '@immersion/contracts/fields';
+import type { ScenarioDetailDto, ScenarioSummaryDto } from '@immersion/contracts/scenarios';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { createDeferred } from '../../../test-support/create-deferred';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { ScenariosScreen } from './scenarios-screen';
 
-const SCENARIO_FILE = JSON.stringify({ content: 'Ночь в гавани.', name: 'Ночная гавань' });
+const IMPORTED: ScenarioDetailDto = {
+  concept: '',
+  content: 'Ночь в гавани.',
+  createdAt: null,
+  firstMessage: '',
+  id: 'Ночная гавань.json',
+  name: 'Ночная гавань',
+  tags: [],
+  updatedAt: '2026-12-26T09:00:00.000Z',
+};
 
-function serveImportAnswer(answer: () => Response): { importRequests: () => number } {
-  let importRequests = 0;
+function serveImportAnswer(answer: () => Response | Promise<Response>): { sentFiles: () => unknown[] } {
+  const sentFiles: unknown[] = [];
   stubFetch().mockImplementation(async (input, init) => {
-    if (String(input).endsWith('/api/scenarios') && init?.method === 'POST') {
-      importRequests += 1;
+    if (String(input).endsWith('/api/scenarios/import') && init?.method === 'POST') {
+      sentFiles.push(JSON.parse(String(init.body)));
       return answer();
     }
     return Response.json({ items: [] });
   });
-  return { importRequests: () => importRequests };
+  return { sentFiles: () => sentFiles };
 }
 
-function importFile(content: string): void {
+function importFile(content: BlobPart): void {
   const input = document.querySelector('input[type="file"]');
   if (!(input instanceof HTMLInputElement)) throw new Error('no import input');
   fireEvent.change(input, { target: { files: [new File([content], 'Ночная гавань.json')] } });
 }
 
 describe('ScenariosScreen import', () => {
-  it("shows the server's message for a problem the scenarios module reports", async () => {
-    serveImportAnswer(() =>
-      Response.json({ code: 'scenario_import_refused', message: 'Сценарий с таким именем уже есть.' }, { status: 409 }),
+  it('sends the file as it is, holds the button while the API works and then opens the scenario', async () => {
+    const answer = createDeferred<Response>();
+    const server = serveImportAnswer(() => answer.promise);
+    const { router } = await renderWithProviders(<ScenariosScreen />);
+
+    importFile('{"key": "море"}');
+
+    const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Импорт…' });
+    expect(button.disabled).toBe(true);
+    await waitFor(() =>
+      expect(server.sentFiles()).toEqual([
+        { contentBase64: 'eyJrZXkiOiAi0LzQvtGA0LUifQ==', fileName: 'Ночная гавань.json' },
+      ]),
     );
-    await renderWithProviders(<ScenariosScreen />);
 
-    importFile(SCENARIO_FILE);
+    answer.resolve(Response.json({ scenario: IMPORTED }, { status: 201 }));
 
-    expect(await screen.findByText('Сценарий с таким именем уже есть.')).toBeDefined();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/scenarios/Ночная гавань.json'));
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Импорт' })).disabled).toBe(false);
   });
 
-  it('shows its own message for an unexpected server failure', async () => {
-    serveImportAnswer(() => Response.json({ code: 'internal_error', message: 'Unexpected error.' }, { status: 500 }));
+  it("shows the API's reason for a file it refuses, until the next import", async () => {
+    const answers = [
+      () => Response.json({ code: 'invalid_scenario_file', message: 'Файл не является JSON.' }, { status: 400 }),
+      () => Response.json({ scenario: IMPORTED }, { status: 201 }),
+    ];
+    const server = serveImportAnswer(() => answers.shift()?.() ?? new Response('', { status: 500 }));
     await renderWithProviders(<ScenariosScreen />);
 
-    importFile(SCENARIO_FILE);
+    importFile('не JSON');
+    expect(await screen.findByText('Файл не является JSON.')).toBeDefined();
+
+    importFile('{}');
+    await waitFor(() => expect(server.sentFiles()).toHaveLength(2));
+    expect(screen.queryByText('Файл не является JSON.')).toBeNull();
+  });
+
+  it.each([
+    [
+      'an unexpected server failure',
+      () => Response.json({ code: 'internal_error', message: 'Unexpected error.' }, { status: 500 }),
+    ],
+    [
+      'a refusal of the request itself',
+      () => Response.json({ code: 'validation_error', message: 'fileName: Too big' }, { status: 400 }),
+    ],
+    ['a bare HTTP 500', () => new Response('', { status: 500 })],
+  ])('shows its own message, without technical text, for %s', async (_case, answer) => {
+    serveImportAnswer(answer);
+    await renderWithProviders(<ScenariosScreen />);
+
+    importFile('{}');
 
     expect(await screen.findByText('Не удалось импортировать сценарий.')).toBeDefined();
-    expect(screen.queryByText('Unexpected error.')).toBeNull();
+    expect(screen.queryByText(/Unexpected error|Too big/u)).toBeNull();
   });
 
-  it('shows its own message for a bare HTTP 500', async () => {
-    serveImportAnswer(() => new Response('', { status: 500 }));
+  it('refuses a file over the size limit without sending it', async () => {
+    const server = serveImportAnswer(() => Response.json({ scenario: IMPORTED }, { status: 201 }));
     await renderWithProviders(<ScenariosScreen />);
 
-    importFile(SCENARIO_FILE);
+    importFile(new Uint8Array(LIBRARY_IMPORT_MAX_BYTES + 1));
 
-    expect(await screen.findByText('Не удалось импортировать сценарий.')).toBeDefined();
-  });
-
-  it('names the file as the problem, without schema details, when it is not a scenario', async () => {
-    const server = serveImportAnswer(() => Response.json({}, { status: 201 }));
-    await renderWithProviders(<ScenariosScreen />);
-
-    importFile('[1, 2, 3]');
-
-    expect(await screen.findByText('Не удалось прочитать файл сценария: нужен JSON-объект сценария.')).toBeDefined();
-    expect(server.importRequests()).toBe(0);
+    expect(await screen.findByText('Файл больше 7 МБ — импорт невозможен.')).toBeDefined();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Импорт' }).disabled).toBe(false);
+    expect(server.sentFiles()).toEqual([]);
   });
 });
 

@@ -1,9 +1,14 @@
-import { LorebookDetailResponseSchema, SaveLorebookCommandSchema } from '@immersion/contracts/lorebooks';
+import {
+  ImportLorebookCommandSchema,
+  LorebookDetailResponseSchema,
+  SaveLorebookCommandSchema,
+} from '@immersion/contracts/lorebooks';
 import type { FastifyPluginAsync } from 'fastify';
 
 import { parseRequest } from '../../../../platform/http/parse-request.js';
 import { deleteLorebook } from '../../application/delete-lorebook.js';
 import { getLorebook } from '../../application/get-lorebook.js';
+import { importLorebook } from '../../application/import-lorebook.js';
 import { listLorebooks } from '../../application/list-lorebooks.js';
 import type { LorebookStore } from '../../application/lorebook-store.js';
 import { createLorebook, updateLorebook } from '../../application/save-lorebook.js';
@@ -20,6 +25,13 @@ export function createLorebooksRoutes(dependencies: LorebooksRoutesDependencies)
     app.post('/', async (request, reply) => {
       const command = parseRequest(SaveLorebookCommandSchema, request.body);
       const lorebook = await createLorebook(command, dependencies);
+
+      return reply.status(201).send(LorebookDetailResponseSchema.parse({ lorebook }));
+    });
+
+    app.post('/import', async (request, reply) => {
+      const command = parseRequest(ImportLorebookCommandSchema, request.body);
+      const lorebook = await importLorebook(command, dependencies);
 
       return reply.status(201).send(LorebookDetailResponseSchema.parse({ lorebook }));
     });

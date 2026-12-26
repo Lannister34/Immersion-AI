@@ -7,15 +7,18 @@ import type { KeyedSerialQueue } from '../concurrency/keyed-serial-queue.js';
 import { hasErrnoCode } from '../errno.js';
 import type { LogPort } from '../logging/log-port.js';
 import { writeJsonFileAtomically } from './atomic-file.js';
+import { boundedJsonFileText } from './bounded-json-file-text.js';
 import { resolveContainedFilePath } from './contained-path.js';
 import { claimFileName } from './exclusive-file.js';
 import { fileBaseNameFrom } from './file-base-name.js';
 import { fileNameCandidates } from './file-name-candidates.js';
 import { decodeJsonFile } from './json-file-decoding.js';
+import type { JsonFileImportRefusal } from './json-file-import-refusal.js';
 import { jsonFileText } from './json-file-text.js';
 import { createListedFileNameFilter } from './listed-file-name-filter.js';
 import { nonBlankText } from './non-blank-text.js';
 import { createSkippedFileLog } from './skipped-file-log.js';
+import { storedDocumentName } from './stored-document-name.js';
 
 const FILE_EXTENSION = '.json';
 
@@ -33,6 +36,15 @@ export type StoredDocumentRead<T> =
   | { readonly kind: 'damaged' }
   | { readonly kind: 'found'; readonly document: StoredDocument<T> };
 
+export interface JsonFileImport {
+  readonly bytes: Uint8Array;
+  readonly fileName: string;
+}
+
+export type JsonFileImportResult<T> =
+  | { readonly kind: 'refused'; readonly refusal: JsonFileImportRefusal }
+  | { readonly kind: 'created'; readonly document: StoredDocument<T> };
+
 export interface JsonFileCollectionOptions<T> {
   readonly directory: string;
   readonly storedSchema: z.ZodType<T>;
@@ -48,6 +60,7 @@ export interface JsonFileCollection<T> {
   has(id: string): Promise<boolean>;
   read(id: string): Promise<StoredDocumentRead<T>>;
   create(name: string, fields: FileContent): Promise<StoredDocument<T>>;
+  importFile(file: JsonFileImport): Promise<JsonFileImportResult<T>>;
   update(id: string, change: (current: T) => FileContent): Promise<StoredDocumentRead<T>>;
   delete(id: string): Promise<boolean>;
 }
@@ -55,6 +68,12 @@ export interface JsonFileCollection<T> {
 type FileRead<T> =
   | Exclude<StoredDocumentRead<T>, { readonly kind: 'found' }>
   | { readonly kind: 'found'; readonly document: StoredDocument<T>; readonly content: FileContent };
+
+interface NewDocument<T> {
+  readonly content: FileContent;
+  readonly stored: T;
+  readonly savedAt: Date;
+}
 
 function isJsonFileName(fileName: string): boolean {
   return fileName.toLowerCase().endsWith(FILE_EXTENSION);
@@ -129,6 +148,28 @@ export function createJsonFileCollection<T>({
     }
   }
 
+  function newDocument(fields: FileContent): NewDocument<T> {
+    const savedAt = clock.now();
+    const timestamp = savedAt.toISOString();
+    const content = { ...fields, createdAt: timestamp, updatedAt: timestamp };
+    return { content, savedAt, stored: storedSchema.parse(content) };
+  }
+
+  async function saveNewDocument(
+    name: string,
+    { content, savedAt, stored }: NewDocument<T>,
+    text: string,
+  ): Promise<StoredDocument<T>> {
+    const id = await claimFileName({
+      candidates: fileNameCandidates(fileBaseNameFrom(name, fallbackBaseName), FILE_EXTENSION),
+      content: text,
+      directory,
+      logger,
+      reservedSiblings,
+    });
+    return documentOf(id, content, stored, savedAt);
+  }
+
   return {
     async list() {
       let fileNames: string[];
@@ -166,18 +207,22 @@ export function createJsonFileCollection<T>({
     },
 
     async create(name, fields) {
-      const savedAt = clock.now();
-      const timestamp = savedAt.toISOString();
-      const content = { ...fields, createdAt: timestamp, updatedAt: timestamp };
-      const stored = storedSchema.parse(content);
-      const id = await claimFileName({
-        candidates: fileNameCandidates(fileBaseNameFrom(name, fallbackBaseName), FILE_EXTENSION),
-        content: jsonFileText(content),
-        directory,
-        logger,
-        reservedSiblings,
-      });
-      return documentOf(id, content, stored, savedAt);
+      const document = newDocument(fields);
+      return saveNewDocument(name, document, jsonFileText(document.content));
+    },
+
+    async importFile({ bytes, fileName }) {
+      if (bytes.length === 0) return { kind: 'refused', refusal: 'empty' };
+
+      const decoding = decodeJsonFile(bytes, storedSchema);
+      if (decoding.kind === 'damaged') return { kind: 'refused', refusal: decoding.damage };
+
+      const name = storedDocumentName(fileName, decoding.content.name);
+      const document = newDocument({ ...decoding.content, name });
+      const bounded = boundedJsonFileText(document.content);
+      if (bounded.kind === 'overrun') return { kind: 'refused', refusal: bounded.overrun };
+
+      return { document: await saveNewDocument(name, document, bounded.text), kind: 'created' };
     },
 
     async update(id, change) {

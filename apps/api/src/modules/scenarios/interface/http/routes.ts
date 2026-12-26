@@ -1,9 +1,14 @@
-import { SaveScenarioCommandSchema, ScenarioDetailResponseSchema } from '@immersion/contracts/scenarios';
+import {
+  ImportScenarioCommandSchema,
+  SaveScenarioCommandSchema,
+  ScenarioDetailResponseSchema,
+} from '@immersion/contracts/scenarios';
 import type { FastifyPluginAsync } from 'fastify';
 
 import { parseRequest } from '../../../../platform/http/parse-request.js';
 import { deleteScenario } from '../../application/delete-scenario.js';
 import { getScenario } from '../../application/get-scenario.js';
+import { importScenario } from '../../application/import-scenario.js';
 import { listScenarios } from '../../application/list-scenarios.js';
 import { createScenario, updateScenario } from '../../application/save-scenario.js';
 import type { ScenarioStore } from '../../application/scenario-store.js';
@@ -20,6 +25,13 @@ export function createScenariosRoutes(dependencies: ScenariosRoutesDependencies)
     app.post('/', async (request, reply) => {
       const command = parseRequest(SaveScenarioCommandSchema, request.body);
       const scenario = await createScenario(command, dependencies);
+
+      return reply.status(201).send(ScenarioDetailResponseSchema.parse({ scenario }));
+    });
+
+    app.post('/import', async (request, reply) => {
+      const command = parseRequest(ImportScenarioCommandSchema, request.body);
+      const scenario = await importScenario(command, dependencies);
 
       return reply.status(201).send(ScenarioDetailResponseSchema.parse({ scenario }));
     });

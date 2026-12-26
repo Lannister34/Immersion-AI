@@ -1,10 +1,8 @@
-import { type SaveLorebookCommand, SaveLorebookCommandSchema } from '@immersion/contracts/lorebooks';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useMemo, useState } from 'react';
 
-import { ApiError } from '../../../shared/api/api-error';
-import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { useLibraryImport } from '../../../shared/hooks/use-library-import';
 import { buildTagCloud, filterByTags, toggleTag } from '../../../shared/lib/catalog-tags';
 import { pluralRu } from '../../../shared/lib/plural';
 import { FileImportButton } from '../../../shared/ui/file-import-button';
@@ -12,7 +10,7 @@ import { FilterChips } from '../../../shared/ui/filter-chips';
 import { PlusIcon, SearchIcon } from '../../../shared/ui/icons';
 import { ListState } from '../../../shared/ui/list-state';
 import { Topbar } from '../../../shared/ui/topbar';
-import { createLorebook } from '../api/save-lorebook';
+import { importLorebook } from '../api/import-lorebook';
 import { LorebookRow } from '../components/lorebook-row';
 import { lorebookListQueryKey, lorebookListQueryOptions } from '../queries/lorebook-list-query';
 import {
@@ -38,64 +36,6 @@ function lorebookCountLabel(count: number): string {
   return `${pluralRu(count, ['лорбук', 'лорбука', 'лорбуков'])} в библиотеке`;
 }
 
-function normalizeEntryKeys(record: Record<string, unknown>): string[] {
-  const rawKeys = record.keys ?? record.key;
-  if (Array.isArray(rawKeys)) {
-    return rawKeys.filter((key): key is string => typeof key === 'string');
-  }
-  if (typeof record.key === 'string') {
-    return [record.key];
-  }
-  return [];
-}
-
-function normalizeEntryPriority(record: Record<string, unknown>): number {
-  if (typeof record.priority === 'number') {
-    return record.priority;
-  }
-  if (typeof record.order === 'number') {
-    return record.order;
-  }
-  return 0;
-}
-
-function normalizeEntryEnabled(record: Record<string, unknown>): boolean {
-  return record.enabled !== false && record.disable !== true;
-}
-
-function normalizeLorebookEntry(raw: unknown) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const record = raw as Record<string, unknown>;
-  return {
-    content: typeof record.content === 'string' ? record.content : '',
-    enabled: normalizeEntryEnabled(record),
-    keys: normalizeEntryKeys(record),
-    priority: normalizeEntryPriority(record),
-  };
-}
-
-function parseLorebookImportFile(raw: string): SaveLorebookCommand {
-  const parsed = JSON.parse(raw) as unknown;
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('The lorebook file must hold a JSON object.');
-  }
-  const record = parsed as Record<string, unknown>;
-  let entriesRaw: unknown[] = [];
-  if (Array.isArray(record.entries)) {
-    entriesRaw = record.entries;
-  } else if (record.entries && typeof record.entries === 'object') {
-    entriesRaw = Object.values(record.entries as Record<string, unknown>);
-  }
-  const entries = entriesRaw
-    .map((entry) => normalizeLorebookEntry(entry))
-    .filter((entry): entry is NonNullable<ReturnType<typeof normalizeLorebookEntry>> => entry !== null);
-  return SaveLorebookCommandSchema.parse({
-    entries,
-    name: typeof record.name === 'string' ? record.name : '',
-    tags: Array.isArray(record.tags) ? record.tags.filter((tag): tag is string => typeof tag === 'string') : [],
-  });
-}
-
 export function LorebooksScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -103,30 +43,14 @@ export function LorebooksScreen() {
   const [search, setSearch] = useState('');
   const [activeTags, setActiveTags] = useState<readonly string[]>([]);
   const [sortMode, setSortMode] = useState<LorebookSortMode>('updated');
-  const [importError, setImportError] = useState<string | null>(null);
-  const importMutation = useMutation({
-    mutationFn: async (file: File) => {
-      const text = await file.text();
-      const command = parseLorebookImportFile(text);
-      return createLorebook(command);
-    },
-    onSuccess: async (response) => {
+  const libraryImport = useLibraryImport({
+    failureMessage: 'Не удалось импортировать лорбук.',
+    onImported: async (response) => {
       await queryClient.invalidateQueries({ queryKey: lorebookListQueryKey });
       await navigate({ to: '/lorebooks/$lorebookId', params: { lorebookId: response.lorebook.id } });
     },
+    sendImport: importLorebook,
   });
-  const handleImportFile = (file: File) => {
-    setImportError(null);
-    importMutation.mutate(file, {
-      onError: (error) => {
-        setImportError(
-          error instanceof ApiError
-            ? getApiErrorMessage(error, 'Не удалось импортировать лорбук.')
-            : 'Не удалось прочитать файл лорбука: нужен JSON-объект лорбука.',
-        );
-      },
-    });
-  };
 
   const items = query.data?.items ?? [];
   const tagCloud = useMemo(() => buildTagCloud(items), [items]);
@@ -204,8 +128,8 @@ export function LorebooksScreen() {
           <>
             <FileImportButton
               accept=".json,application/json"
-              isPending={importMutation.isPending}
-              onFile={handleImportFile}
+              isPending={libraryImport.isPending}
+              onFile={libraryImport.importFile}
               title="Импорт .json-лорбука"
             />
             <Link className="btn btn--primary" to="/lorebooks/new">
@@ -221,7 +145,7 @@ export function LorebooksScreen() {
             <div>
               <h1 className="page__title">Лорбуки</h1>
               <div className="page__sub">{subtitle}</div>
-              {importError ? <div className="page__error">{importError}</div> : null}
+              {libraryImport.errorMessage ? <div className="page__error">{libraryImport.errorMessage}</div> : null}
             </div>
             <div className="row gap-8 page__actions">
               <div className="search search--wide">
