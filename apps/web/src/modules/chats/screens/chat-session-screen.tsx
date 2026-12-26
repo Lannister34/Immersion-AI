@@ -497,6 +497,7 @@ export function ChatSessionScreen({ chatId }: ChatSessionScreenProps) {
           chatId={chatId}
           effectiveSampling={promptPreviewQuery.data?.effectiveSettings.sampling}
           generationSettings={session.generationSettings}
+          ignoredPresetId={promptPreviewQuery.data?.effectiveSettings.ignoredChatSamplerPresetId ?? null}
           lorebookIds={session.lorebookIds}
           modelBindingPresetId={promptPreviewQuery.data?.effectiveSettings.modelBindingPresetId ?? null}
           onClose={closePanel}

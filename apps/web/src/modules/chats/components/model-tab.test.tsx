@@ -61,7 +61,13 @@ function createForm(): AutoSavedGenerationSettings {
 
 async function renderModelTab(form: AutoSavedGenerationSettings) {
   return renderWithProviders(
-    <ModelTab effectiveSampling={undefined} form={form} modelBindingPresetId={null} settings={SETTINGS} />,
+    <ModelTab
+      effectiveSampling={undefined}
+      form={form}
+      ignoredPresetId={null}
+      modelBindingPresetId={null}
+      settings={SETTINGS}
+    />,
   );
 }
 
@@ -91,7 +97,13 @@ describe('ModelTab', () => {
       sampler: { ...SETTINGS.sampler, activePresetId: chosen.id, presets: [DEFAULT_PRESET, chosen] },
     };
     await renderWithProviders(
-      <ModelTab effectiveSampling={undefined} form={form} modelBindingPresetId={null} settings={settings} />,
+      <ModelTab
+        effectiveSampling={undefined}
+        form={form}
+        ignoredPresetId={null}
+        modelBindingPresetId={null}
+        settings={settings}
+      />,
     );
 
     const presetSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Предустановка' });
@@ -110,6 +122,7 @@ describe('ModelTab', () => {
         ...SETTINGS,
         sampler: { ...SETTINGS.sampler, presets: PRESETS },
       },
+      ignoredPresetId: string | null = 'udalennyy',
     ) {
       const form = createForm();
       form.draft.samplerPresetId = 'udalennyy';
@@ -117,6 +130,7 @@ describe('ModelTab', () => {
         <ModelTab
           effectiveSampling={DEFAULT_PRESET}
           form={form}
+          ignoredPresetId={ignoredPresetId}
           modelBindingPresetId={modelBindingPresetId}
           settings={settings}
         />,
@@ -137,6 +151,13 @@ describe('ModelTab', () => {
         screen.getByText(`Предустановка, выбранная для этого чата, не найдена. Вместо неё используется ${used}.`),
       ).toBeTruthy();
       expect((document.getElementById('chat-sampling-maxTokens') as HTMLInputElement).value).toBe(replyLimit);
+    });
+
+    it('names no replacement while the prompt preview has not reported the preset as ignored', async () => {
+      await renderWithMissingPreset(null, undefined, null);
+
+      expect(screen.getByText('Предустановка, выбранная для этого чата, не найдена.')).toBeTruthy();
+      expect(screen.queryByText(/Вместо неё/u)).toBeNull();
     });
 
     it('lets the user agree with the preset used instead', async () => {
@@ -162,7 +183,13 @@ describe('ModelTab', () => {
     const form = createForm();
     form.draft.samplerPresetId = 'dolgiy';
     await renderWithProviders(
-      <ModelTab effectiveSampling={undefined} form={form} modelBindingPresetId={null} settings={undefined} />,
+      <ModelTab
+        effectiveSampling={undefined}
+        form={form}
+        ignoredPresetId={null}
+        modelBindingPresetId={null}
+        settings={undefined}
+      />,
     );
 
     expect(screen.queryByText(/не найдена/u)).toBeNull();

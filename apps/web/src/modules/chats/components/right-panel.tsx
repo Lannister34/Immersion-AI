@@ -22,6 +22,7 @@ export interface RightPanelProps {
   chatId: string;
   effectiveSampling?: InheritedSampling | undefined;
   generationSettings: ChatGenerationSettingsDto;
+  ignoredPresetId: string | null;
   lorebookIds: string[];
   modelBindingPresetId: string | null;
   onClose: () => void;
@@ -46,6 +47,7 @@ export function RightPanel({
   chatId,
   effectiveSampling,
   generationSettings,
+  ignoredPresetId,
   lorebookIds,
   modelBindingPresetId,
   onClose,
@@ -90,6 +92,7 @@ export function RightPanel({
           <ModelTab
             effectiveSampling={effectiveSampling}
             form={form}
+            ignoredPresetId={ignoredPresetId}
             isContextDraftSaved={isContextDraftSaved(form.draft, generationSettings)}
             modelBindingPresetId={modelBindingPresetId}
             pendingContext={pendingContext}

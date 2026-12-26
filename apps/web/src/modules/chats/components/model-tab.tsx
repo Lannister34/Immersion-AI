@@ -79,6 +79,7 @@ function ReplyLimitControls({ contextLength, inheritedLimit, onChange, row }: Re
 interface ModelTabProps {
   effectiveSampling: InheritedSampling | undefined;
   form: AutoSavedGenerationSettings;
+  ignoredPresetId: string | null;
   isContextDraftSaved?: boolean;
   modelBindingPresetId: string | null;
   pendingContext?: Omit<PendingContextNoticeProps, 'isDraftSaved'> | null;
@@ -88,6 +89,7 @@ interface ModelTabProps {
 export function ModelTab({
   effectiveSampling,
   form,
+  ignoredPresetId,
   isContextDraftSaved = true,
   modelBindingPresetId,
   pendingContext = null,
@@ -101,6 +103,10 @@ export function ModelTab({
   const pinnedPreset = presets.find((preset) => preset.id === pinnedPresetId);
   const isPinnedPresetMissing =
     pinnedPresetId !== INHERIT_PRESET_VALUE && settings !== undefined && pinnedPreset === undefined;
+  const isReplacementKnown = ignoredPresetId === pinnedPresetId && inheritedPreset !== undefined;
+  const missingPresetReplacement = isReplacementKnown
+    ? ` Вместо неё используется «${inheritedPreset.name}»${inheritedSuffix}.`
+    : '';
   const baselinePreset = pinnedPreset ?? inheritedPreset;
   const baseline: InheritedSampling | undefined = baselinePreset ?? effectiveSampling;
   const rows = toSamplingFieldViewModels(form.draft.sampling, form.errors, baseline);
@@ -148,9 +154,9 @@ export function ModelTab({
             );
           })}
         </select>
-        {isPinnedPresetMissing && inheritedPreset ? (
+        {isPinnedPresetMissing ? (
           <span className="rp-param__hint rp-param__hint--warn">
-            {`Предустановка, выбранная для этого чата, не найдена. Вместо неё используется «${inheritedPreset.name}»${inheritedSuffix}.`}
+            {`Предустановка, выбранная для этого чата, не найдена.${missingPresetReplacement}`}
           </span>
         ) : null}
       </div>
