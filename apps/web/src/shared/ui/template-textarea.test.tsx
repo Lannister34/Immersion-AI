@@ -54,6 +54,39 @@ describe('TemplateTextarea', () => {
     expect(highlightOf(container).marks).toEqual(['{{userPersona}}']);
   });
 
+  it('gives the field back the caret when the inserted variable replaces the same text', () => {
+    render(<EditedField initial="Это {{user}}." variables={TEMPLATE_VARIABLE_ALIASES} />);
+    input().setSelectionRange(4, 12);
+
+    fireEvent.click(screen.getByRole('button', { name: '{{user}}' }));
+
+    expect(input().value).toBe('Это {{user}}.');
+    expect(document.activeElement).toBe(input());
+    expect([input().selectionStart, input().selectionEnd]).toEqual([12, 12]);
+  });
+
+  it.each([
+    { inserted: 'Это{{user}}', limit: 11, name: 'fills the field to its limit', selection: [3, 3], value: 'Это' },
+    { inserted: null, limit: 10, name: 'is refused one character over the limit', selection: [3, 3], value: 'Это' },
+    {
+      inserted: '{{user}} и ещё',
+      limit: 5,
+      name: 'may shorten a stored text that is over the limit',
+      selection: [0, 13],
+      value: 'Имя персонажа и ещё',
+    },
+  ] as const)('an inserted variable $name', ({ inserted, limit, selection: [start, end], value }) => {
+    const onChange = vi.fn();
+    render(
+      <TemplateTextarea maxLength={limit} onChange={onChange} value={value} variables={TEMPLATE_VARIABLE_ALIASES} />,
+    );
+    input().setSelectionRange(start, end);
+
+    fireEvent.click(screen.getByRole('button', { name: '{{user}}' }));
+
+    expect(onChange.mock.calls).toEqual(inserted === null ? [] : [[inserted]]);
+  });
+
   it.each([
     '{{user}} и {{User}} в {{ scenario }}\n\n',
     '{{#if userPersona}}да{{/if}} {{{user}}} {{ {{char}} }}{{',

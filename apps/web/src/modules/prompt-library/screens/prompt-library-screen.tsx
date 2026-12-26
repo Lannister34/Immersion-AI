@@ -113,7 +113,8 @@ export function PromptLibraryScreen({ chatStarter }: PromptLibraryScreenProps) {
               <h1 className="page__title">Промпты</h1>
               <div className="page__sub">{subtitle}</div>
               <div className="muted page__note">
-                Готовые системные промпты: чат берёт себе копию и отправляет её как есть, без персонажа и сценария.
+                Готовые системные промпты: чат берёт себе копию и отправляет её вместо собранного промпта. Персонаж и
+                сценарий попадают в неё только через переменные.
               </div>
               {importMutation.isError ? (
                 <div className="page__error" role="alert">

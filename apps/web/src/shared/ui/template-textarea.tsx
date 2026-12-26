@@ -26,6 +26,11 @@ export interface TemplateTextareaProps {
   variables?: readonly TemplateVariableAlias[];
 }
 
+function placeCaret(element: HTMLTextAreaElement | null, caret: number): void {
+  element?.focus();
+  element?.setSelectionRange(caret, caret);
+}
+
 export function TemplateTextarea({
   'aria-describedby': describedBy,
   'aria-invalid': invalid,
@@ -56,10 +61,7 @@ export function TemplateTextarea({
     }
 
     pendingCaretRef.current = null;
-    const element = textareaRef.current;
-    element?.focus();
-    const safeCaret = Math.min(caret, value.length);
-    element?.setSelectionRange(safeCaret, safeCaret);
+    placeCaret(textareaRef.current, Math.min(caret, value.length));
   }, [value]);
 
   const handleInsert = (token: string) => {
@@ -67,6 +69,12 @@ export function TemplateTextarea({
     const selectionStart = element?.selectionStart ?? value.length;
     const selectionEnd = element?.selectionEnd ?? selectionStart;
     const result = insertTemplatePlaceholder(value, selectionStart, selectionEnd, token);
+
+    if (result.value === value) {
+      placeCaret(element, result.caret);
+      return;
+    }
+    if (maxLength !== undefined && result.value.length > Math.max(maxLength, value.length)) return;
 
     pendingCaretRef.current = result.caret;
     onChange(result.value);
