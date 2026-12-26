@@ -180,8 +180,9 @@ A failure after a stream has started arrives as one more `data:` event in that s
 
 A request with many images can be large: a body over `IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB`
 (see [Configuration](#configuration)) is answered with 413 and a message that names the limit.
-While a request runs, the API holds it in memory several times over: about 1.6 GB for 256 MiB, 2.2 GB
-when the text is not all Latin, and more than 4 GB for 500 MiB, which is close to Node's own limit.
+While a request runs, the API holds it in memory several times over: about 1.6 GB for one request of
+256 MiB, 2.2 GB when its text is not all Latin, and in that case more than 4 GB for 500 MiB, which is
+close to Node's own limit. Large requests sent at the same time add up, so send them one by one.
 
 ### Managing the provider
 
@@ -427,8 +428,9 @@ OpenAI-совместимым серверам. Облакам OpenAI и Anthrop
 
 Запрос со многими картинками бывает большим: на тело больше `IMMERSION_OPENAI_COMPAT_BODY_LIMIT_MB`
 (см. [Настройка](#настройка)) сервер отвечает 413, а сообщение называет лимит. Пока запрос
-выполняется, API держит его в памяти в нескольких копиях: около 1,6 ГБ на 256 МиБ, 2,2 ГБ, если текст
-не целиком латиницей, и больше 4 ГБ на 500 МиБ, а это почти предел самого Node.
+выполняется, API держит его в памяти в нескольких копиях: около 1,6 ГБ на один запрос в 256 МиБ,
+2,2 ГБ, если текст не целиком латиницей, и тогда же больше 4 ГБ на 500 МиБ, а это почти предел самого
+Node. Большие запросы, отправленные одновременно, складываются, поэтому отправляйте их по очереди.
 
 ### Управление провайдером
 
