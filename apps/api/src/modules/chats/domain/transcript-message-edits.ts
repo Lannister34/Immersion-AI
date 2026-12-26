@@ -70,7 +70,7 @@ export function continueLastAssistantMessage(
   const continued = {
     ...lastMessage,
     content: joinContinuationContent(lastMessage.content, continuation),
-    stoppedAtTokenLimit,
+    stoppedAtTokenLimit: stoppedAtTokenLimit && lastMessage.storedExtraFields !== null,
   };
 
   return withChangedMessages(transcript, messages.with(expectedMessageIndex - 1, continued), {

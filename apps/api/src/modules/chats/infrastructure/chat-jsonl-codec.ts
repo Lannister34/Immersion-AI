@@ -96,9 +96,9 @@ function isStoredHeaderRecord(record: StoredFields): boolean {
   return 'chat_metadata' in record || 'user_name' in record || 'character_name' in record;
 }
 
-function storedFieldsOf(value: unknown): StoredFields {
+function storedFieldsOf(value: unknown): StoredFields | null {
   const parsed = StoredChatRecordSchema.safeParse(value);
-  return parsed.success ? parsed.data : {};
+  return parsed.success ? parsed.data : null;
 }
 
 function attachmentsOf(values: readonly unknown[], damage: DamageCollector): ChatMessageAttachmentRecord[] {
@@ -132,7 +132,7 @@ function refusalOf(read: StoredLineRead): MalformedChatFileReason | null {
 
 function toTranscriptMessage(record: StoredFields, damage: DamageCollector): ChatTranscriptMessage {
   const line = StoredChatLineSchema.parse(record);
-  const storedExtraFields = storedFieldsOf(record.extra);
+  const storedExtraFields = record.extra === undefined ? {} : storedFieldsOf(record.extra);
   const extra = StoredChatLineExtraSchema.safeParse(record.extra);
   const isSystem = extra.success && extra.data.type === 'system';
 
@@ -155,7 +155,7 @@ function toTranscriptHeader(
 ): ChatTranscriptHeader {
   let worldNotesUnreadable = false;
   const header = StoredChatHeaderSchema.parse(record);
-  const storedMetadataFields = storedFieldsOf(record.chat_metadata);
+  const storedMetadataFields = storedFieldsOf(record.chat_metadata) ?? {};
   const metadata = StoredChatMetadataSchema.parse(storedMetadataFields);
   const generationSettings = decodeStoredChatGenerationSettings(record.generation_settings);
   damage.degradedGenerationSettingKeys.push(...generationSettings.degradedKeys);
@@ -279,7 +279,7 @@ function newStoredMessage(message: ChatTranscriptMessage): StoredFields {
 }
 
 function editedStoredExtra(storedExtra: unknown, message: ChatTranscriptMessage): unknown {
-  if (storedExtra !== undefined && !StoredChatRecordSchema.safeParse(storedExtra).success) {
+  if (message.storedExtraFields === null) {
     return storedExtra;
   }
 

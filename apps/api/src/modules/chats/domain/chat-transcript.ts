@@ -27,7 +27,7 @@ export interface ChatTranscriptMessage {
   readonly reasoning: string | null;
   readonly role: ChatMessageRoleRecord;
   readonly stoppedAtTokenLimit: boolean;
-  readonly storedExtraFields: StoredFields;
+  readonly storedExtraFields: StoredFields | null;
   readonly storedFields: StoredFields | null;
 }
 

@@ -579,6 +579,38 @@ describe('FileChatRepository', () => {
     expect(continued).toContain('"extra":{"__proto__":{"доп":5},"stopped_at_token_limit":true}');
   });
 
+  it.each([
+    ['a string', 'строка'],
+    ['an array', [1]],
+    ['null', null],
+  ])('answers a continuation cut at the token limit as the next read shows it when the stored extra is %s', async (_name, extra) => {
+    const chatId = 'odd-extra-chat';
+    const repository = createRepository();
+
+    await repository.create({
+      id: chatId,
+      title: 'Odd extra chat',
+      userName: 'Tester',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    const answer = { extra, is_user: false, mes: 'ответ', send_date: '2026-01-01T00:00:01.000Z' };
+    await fs.appendFile(resolveChatFilePath(chatId), `${JSON.stringify(answer)}\n`);
+
+    const answered = await repository.mutate(chatId, (chat) =>
+      continueLastAssistantMessage(chat, {
+        continuation: ' и продолжение',
+        expectedContentPrefix: 'ответ',
+        expectedMessageIndex: 1,
+        stoppedAtTokenLimit: true,
+      }),
+    );
+    const [, continued = ''] = (await fs.readFile(resolveChatFilePath(chatId), 'utf8')).split('\n');
+
+    expect(answered).toEqual(await repository.read(chatId));
+    expect(answered.messages).toMatchObject([{ content: 'ответ и продолжение', stoppedAtTokenLimit: false }]);
+    expect(JSON.parse(continued)).toEqual({ ...answer, mes: 'ответ и продолжение' });
+  });
+
   it('answers chat not found when mutating a chat that does not exist, without running the edit', async () => {
     const edit = vi.fn();
 
