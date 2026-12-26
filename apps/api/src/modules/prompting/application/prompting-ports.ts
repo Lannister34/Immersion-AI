@@ -1,5 +1,5 @@
 import type { CharacterDetailDto } from '@immersion/contracts/characters';
-import type { LorebookDetailDto } from '@immersion/contracts/lorebooks';
+import type { LorebookEntryDto } from '@immersion/contracts/lorebooks';
 import type { ScenarioDetailDto } from '@immersion/contracts/scenarios';
 
 export type PromptCharacterRecord = Pick<
@@ -7,7 +7,10 @@ export type PromptCharacterRecord = Pick<
   'description' | 'exampleDialogue' | 'name' | 'personality' | 'scenario' | 'systemPrompt'
 >;
 
-export type PromptLorebookRecord = Pick<LorebookDetailDto, 'entries' | 'name'>;
+export interface PromptLorebookRecord {
+  readonly entries: readonly Omit<LorebookEntryDto, 'id'>[];
+  readonly name: string;
+}
 
 export type PromptScenarioRecord = Pick<ScenarioDetailDto, 'concept' | 'content' | 'name'>;
 
