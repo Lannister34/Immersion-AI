@@ -4,11 +4,11 @@ import { ChatTranscriptChangedError } from '../domain/chat-errors.js';
 import { assertTrailingMessages } from './assert-trailing-messages.js';
 import type { TranscriptMessageFingerprint } from './transcript-precondition.js';
 
-const TRANSCRIPT: readonly TranscriptMessageFingerprint[] = [
+const TRANSCRIPT = [
   { content: 'Расскажи анекдот.', role: 'user' },
   { content: 'Заходит как-то улитка в бар,', role: 'assistant' },
   { content: 'а бармен её выставляет.', role: 'assistant' },
-];
+] as const satisfies readonly TranscriptMessageFingerprint[];
 
 const PLANNED_REPLIES: readonly TranscriptMessageFingerprint[] = TRANSCRIPT.slice(1);
 
@@ -29,9 +29,9 @@ describe('assertTrailingMessages', () => {
     {
       name: 'one of the planned replies was edited',
       messages: [
-        TRANSCRIPT[0]!,
+        TRANSCRIPT[0],
         { content: 'Заходит как-то черепаха в бар,', role: 'assistant' as const },
-        TRANSCRIPT[2]!,
+        TRANSCRIPT[2],
       ],
     },
     {

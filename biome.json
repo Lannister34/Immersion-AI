@@ -48,7 +48,7 @@
         "noForEach": "off"
       },
       "style": {
-        "noNonNullAssertion": "off",
+        "noNonNullAssertion": "error",
         "useDefaultParameterLast": "off",
         "noNestedTernary": "warn"
       },

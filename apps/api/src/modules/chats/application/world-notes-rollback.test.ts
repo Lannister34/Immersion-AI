@@ -10,7 +10,7 @@ interface TestMessage {
   readonly role: 'assistant' | 'user';
 }
 
-const TRANSCRIPT: readonly TestMessage[] = [
+const TRANSCRIPT = [
   { content: 'Картинка: маяк в тумане 🌫️', role: 'user' },
   { content: 'Смотритель маяка — Ингрид.', role: 'assistant' },
   { content: 'Я стучу в дверь.', role: 'user' },
@@ -19,7 +19,7 @@ const TRANSCRIPT: readonly TestMessage[] = [
   { content: 'Корабль «Сельма» разбился в шторм.', role: 'assistant' },
   { content: 'Я поднимаюсь наверх.', role: 'user' },
   { content: 'Наверху живёт кот Бруно.', role: 'assistant' },
-];
+] as const satisfies readonly TestMessage[];
 const WRITTEN_AT = '2026-12-06T10:00:00.000Z';
 
 function notesText(messageCount: number): string {
@@ -154,12 +154,12 @@ describe('world notes following the transcript', () => {
 
   it('keeps the notes anchored to a continued reply, and calls them behind until the model reads the rest', () => {
     const notes = modelNotesThrough(8);
-    const continued = withMessage(8, `${TRANSCRIPT[7]!.content} Он рыжий.`);
+    const continued = withMessage(8, `${TRANSCRIPT[7].content} Он рыжий.`);
 
     const reconciled = reconcileWorldNotesWithTranscript(notes, continued, {
       kind: 'extended',
       messageIndex: 8,
-      previous: TRANSCRIPT[7]!,
+      previous: TRANSCRIPT[7],
     });
 
     expect(reconciled).toMatchObject({

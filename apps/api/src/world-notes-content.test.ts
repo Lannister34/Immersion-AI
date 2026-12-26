@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { createManualTimers } from './test-support/manual-timers.js';
 import { ProviderChatRequestFixtureSchema } from './test-support/provider-chat-request-fixture-schema.js';
 import type { RecordedHttpRequest } from './test-support/recorded-http-request.js';
+import { recordedRequestAt } from './test-support/recorded-request-at.js';
 import { runChatReplyJob } from './test-support/run-chat-reply-job.js';
 import { storedSamplerPreset } from './test-support/stored-sampler-preset.js';
 import { useTestApi } from './test-support/use-test-api.js';
@@ -241,14 +242,17 @@ describe('world notes content', () => {
     await chat.useSmallContext(trim);
     chat.setFallbackAnswer(chronicleAnswer);
     const chatId = await chat.createChat();
-    const ranges: { from: number; to: number }[] = [];
+    let range = { from: 0, to: 0 };
+    let reachedDown = false;
 
     for (let turn = 1; turn <= 9; turn += 1) {
       const length = replyLengths[(turn - 1) % replyLengths.length] ?? 1;
       chat.storyAnswers().push(`[ответ ${turn}] ${PADDING.repeat(2).slice(0, Math.round(PADDING.length * length))}`);
       const status = await chat.sendAndUpdate(chatId, `[ход ${turn}] ${PADDING}`);
       expect(status).toMatchObject({ error: null, state: 'idle' });
-      ranges.push((await chat.readSession(chatId)).worldNotes.chronicle ?? { from: 0, to: 0 });
+      const next = (await chat.readSession(chatId)).worldNotes.chronicle ?? { from: 0, to: 0 };
+      reachedDown ||= next.from < range.from;
+      range = next;
     }
 
     const session = await chat.readSession(chatId);
@@ -257,7 +261,6 @@ describe('world notes content', () => {
       return block === null ? [] : [{ block, request }];
     });
     const chronicled = blocks.flatMap(({ block }) => markersIn(block));
-    const range = ranges.at(-1)!;
     const first = range.from;
     const expected = session.messages.slice(range.from, range.to).flatMap((message) => markersIn(message.content));
 
@@ -265,7 +268,7 @@ describe('world notes content', () => {
     expect([...chronicled].sort(byMarkerOrder)).toEqual(expected);
     expect(new Set(chronicled).size).toBe(chronicled.length);
     if (replyLengths.length > 1) {
-      expect(ranges.some((current, index) => index > 0 && current.from < ranges[index - 1]!.from)).toBe(true);
+      expect(reachedDown).toBe(true);
     }
     for (const { block, request } of blocks) {
       const transcript = messagesOf(request)
@@ -279,11 +282,8 @@ describe('world notes content', () => {
     } else {
       expect(first).toBeGreaterThan(0);
       const head = session.messages.slice(0, first).flatMap((message) => markersIn(message.content));
-      const lastStoryRequest = chat
-        .api()
-        .http.requests.filter((request) => !isNotesRequest(request))
-        .at(-1)!;
-      const storyTranscript = messagesOf(lastStoryRequest)
+      const storyRequests = chat.api().http.requests.filter((request) => !isNotesRequest(request));
+      const storyTranscript = messagesOf(recordedRequestAt(storyRequests, -1))
         .map((message) => message.content)
         .join('\n');
       expect(head.filter((marker) => storyTranscript.includes(marker))).toEqual(head);
@@ -315,7 +315,7 @@ describe('world notes content', () => {
 
     expect(skipped).not.toBeNull();
     expect(rangeAfterSkip).toEqual({ from: 0, to: 0 });
-    const lastBlock = droppedBlockOf(chat.notesRequests().at(-1)!);
+    const lastBlock = droppedBlockOf(recordedRequestAt(chat.notesRequests(), -1));
     expect(markersIn(lastBlock ?? '')[0]).toBe(markersIn(skipped ?? '')[0]);
     expect((await chat.readSession(chatId)).worldNotes.chronicle?.to).toBeGreaterThan(0);
   });
@@ -337,7 +337,7 @@ describe('world notes content', () => {
     const status = await chat.sendAndUpdate(chatId, 'Я вхожу в комнату смотрителя.');
 
     expect(status).toMatchObject({ error: null, state: 'idle' });
-    const compression = messagesOf(chat.notesRequests()[1]!);
+    const compression = messagesOf(recordedRequestAt(chat.notesRequests(), 1));
     expect(compression).toHaveLength(1);
     expect(compression[0]?.content).toContain('## Нити (at most 800 characters, now');
     expect(compression[0]?.content).not.toContain('## Персонажи (at most');

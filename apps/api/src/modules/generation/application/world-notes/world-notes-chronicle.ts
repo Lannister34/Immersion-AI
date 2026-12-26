@@ -2,6 +2,12 @@ import type { ChatMessageDto, ChatWorldNotesDto } from '@immersion/contracts/cha
 
 type ChronicleSourceMessage = Pick<ChatMessageDto, 'attachments' | 'content' | 'id' | 'role'>;
 
+interface PlacedMessage {
+  readonly index: number;
+  readonly message: ChronicleSourceMessage;
+  readonly trimmed: boolean;
+}
+
 export type WorldNotesChronicleRange = NonNullable<ChatWorldNotesDto['chronicle']>;
 
 export interface WorldNotesChronicleSpeakers {
@@ -43,45 +49,42 @@ function chronicleText(message: ChronicleSourceMessage, speakers: WorldNotesChro
   return `${speakerOf(message, speakers)}: ${[content, image].filter((part) => part.length > 0).join(' ')}`;
 }
 
+function trimmedEnd(placed: readonly PlacedMessage[]): number {
+  return placed.findLastIndex((entry) => entry.trimmed) + 1;
+}
+
 function resolveRange(
   chronicle: WorldNotesChronicleRange | null,
-  trimmedIndexes: readonly number[],
-  messageCount: number,
+  placed: readonly PlacedMessage[],
 ): WorldNotesChronicleRange {
   if (chronicle === null) {
-    const first = trimmedIndexes[0];
-    return first === undefined ? { from: 0, to: 0 } : { from: first, to: trimmedIndexes.at(-1)! + 1 };
+    const first = placed.findIndex((entry) => entry.trimmed);
+    return first === -1 ? { from: 0, to: 0 } : { from: first, to: trimmedEnd(placed) };
   }
 
-  const to = Math.min(chronicle.to, messageCount);
+  const to = Math.min(chronicle.to, placed.length);
   return { from: Math.min(chronicle.from, to), to };
 }
 
-function runBelow(trimmed: ReadonlySet<number>, from: number): number[] {
-  const run: number[] = [];
-  for (let index = from - 1; index >= 0 && trimmed.has(index); index -= 1) run.push(index);
-  return run;
+function nearestTrimmedBelow(placed: readonly PlacedMessage[], from: number): PlacedMessage[] {
+  const before = placed.slice(0, from);
+  return before.slice(before.findLastIndex((entry) => !entry.trimmed) + 1).reverse();
 }
 
-function pendingIndexes(
+function pendingMessages(
   range: WorldNotesChronicleRange,
-  trimmedIndexes: readonly number[],
-): { indexes: number[]; side: 'above' | 'below' } {
+  placed: readonly PlacedMessage[],
+): { entries: PlacedMessage[]; side: 'above' | 'below' } {
   if (range.from === range.to) {
-    return { indexes: [...trimmedIndexes], side: 'above' };
+    return { entries: placed.filter((entry) => entry.trimmed), side: 'above' };
   }
 
-  const below = runBelow(new Set(trimmedIndexes), range.from);
+  const below = nearestTrimmedBelow(placed, range.from);
   if (below.length > 0) {
-    return { indexes: below, side: 'below' };
+    return { entries: below, side: 'below' };
   }
 
-  const last = trimmedIndexes.at(-1);
-  const above =
-    last === undefined
-      ? []
-      : Array.from({ length: Math.max(0, last + 1 - range.to) }, (_, offset) => range.to + offset);
-  return { indexes: above, side: 'above' };
+  return { entries: placed.slice(range.to, trimmedEnd(placed)), side: 'above' };
 }
 
 export function selectWorldNotesChronicle({
@@ -90,12 +93,12 @@ export function selectWorldNotesChronicle({
   speakers,
   trimmedMessageIds,
 }: SelectWorldNotesChronicleInput): WorldNotesChronicleSelection {
-  const trimmedIndexes = messages.flatMap((message, index) => (trimmedMessageIds.has(message.id) ? [index] : []));
-  const range = resolveRange(chronicle, trimmedIndexes, messages.length);
-  const { indexes, side } = pendingIndexes(range, trimmedIndexes);
+  const placed = messages.map((message, index) => ({ index, message, trimmed: trimmedMessageIds.has(message.id) }));
+  const range = resolveRange(chronicle, placed);
+  const { entries, side } = pendingMessages(range, placed);
 
   return {
-    pending: indexes.map((index) => ({ index, text: chronicleText(messages[index]!, speakers) })),
+    pending: entries.map(({ index, message }) => ({ index, text: chronicleText(message, speakers) })),
     range,
     side,
   };
@@ -120,7 +123,7 @@ export function fitWorldNotesChronicle(
   tokenBudget: number,
 ): WorldNotesChronicleBlock | null {
   const { pending } = selection;
-  const first = pending[0];
+  const [first, ...later] = pending;
   if (first === undefined) {
     return null;
   }
@@ -133,11 +136,11 @@ export function fitWorldNotesChronicle(
 
   const included = [first];
   let used = firstTokens;
-  for (let position = 1; position < pending.length; position += 1) {
-    const tokens = Math.max(1, tokenCounts[position] ?? 1);
+  for (const [offset, message] of later.entries()) {
+    const tokens = Math.max(1, tokenCounts[offset + 1] ?? 1);
     if (used + tokens > tokenBudget) break;
     used += tokens;
-    included.push(pending[position]!);
+    included.push(message);
   }
 
   return {

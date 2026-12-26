@@ -229,13 +229,14 @@ describe('ProfileCard', () => {
   it('marks the variables that work in the system prompt and saves an inserted one', async () => {
     const server = serveProfile({ stored: { ...PROFILE, systemPromptTemplate: '{{User}} и {{scenario}}' } });
     const { container } = await openSettings(server);
-    const card = within(container.querySelector<HTMLElement>('#prompts')!);
+    const card = container.querySelector<HTMLElement>('#prompts');
+    if (card === null) throw new Error('The system prompt card is missing.');
     expect([...container.querySelectorAll('#prompts mark')].map(({ textContent }) => textContent)).toEqual([
       '{{scenario}}',
     ]);
 
     templateInput().setSelectionRange(0, '{{User}}'.length);
-    fireEvent.click(card.getByRole('button', { name: '{{user}}' }));
+    fireEvent.click(within(card).getByRole('button', { name: '{{user}}' }));
     fireEvent.click(saveButton());
 
     await waitFor(() => expect(server.received).toHaveLength(1));
