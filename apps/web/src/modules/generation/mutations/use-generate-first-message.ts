@@ -1,23 +1,18 @@
+import type { ChatSessionDto } from '@immersion/contracts/chats';
 import type { GenerateFirstMessageResponse } from '@immersion/contracts/generation';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { type UseMutationResult, useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { chatListQueryKey, chatSessionQueryKey } from '../../chats/data';
+import { applyChatSessionSnapshot, readCachedChatSession } from '../../chats/data';
 import { generateFirstMessage } from '../api/generate-first-message';
 
-export function useGenerateFirstMessage(chatId: string) {
+export function useGenerateFirstMessage(
+  chatId: string,
+): UseMutationResult<GenerateFirstMessageResponse, Error, void, ChatSessionDto | undefined> {
   const queryClient = useQueryClient();
-  const sessionKey = chatSessionQueryKey(chatId);
 
-  return useMutation<GenerateFirstMessageResponse, Error>({
+  return useMutation({
     mutationFn: () => generateFirstMessage(chatId),
-    onSuccess: async (response) => {
-      queryClient.setQueryData<GenerateFirstMessageResponse['session']>(sessionKey, (current) =>
-        current === undefined || current.messages.length === 0 ? response.session : current,
-      );
-      await Promise.all([
-        queryClient.invalidateQueries({ exact: true, queryKey: sessionKey }),
-        queryClient.invalidateQueries({ queryKey: chatListQueryKey }),
-      ]);
-    },
+    onMutate: () => readCachedChatSession(queryClient, chatId),
+    onSuccess: ({ session }, _variables, sentFrom) => applyChatSessionSnapshot(queryClient, session, sentFrom),
   });
 }

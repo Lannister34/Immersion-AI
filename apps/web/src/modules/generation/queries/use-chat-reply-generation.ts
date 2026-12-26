@@ -1,178 +1,104 @@
-import type { ChatMessageAttachmentDto, ChatSessionDto } from '@immersion/contracts/chats';
-import type { ListGenerationJobsResponse, StartChatReplyGenerationJobResponse } from '@immersion/contracts/generation';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ChatSessionDto } from '@immersion/contracts/chats';
+import type { GenerationJobDto } from '@immersion/contracts/generation';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { appendOptimisticUserMessage, chatSessionQueryKey, invalidateChatTranscript } from '../../chats/data';
+
+import { appendOptimisticUserMessage, useOptimisticChatSessionMutation } from '../../chats/data';
 import { cancelGenerationJob } from '../api/cancel-generation-job';
 import type { CancelGenerationJobCommand } from '../api/cancel-generation-job-command';
-import { regenerateChatReply } from '../api/regenerate-chat-reply';
-import { startChatReplyGenerationJob } from '../api/start-chat-reply-generation-job';
-import {
-  getLatestGenerationJob,
-  isActiveGenerationJob,
-  upsertGenerationJob,
-} from '../view-models/generation-job-state';
+import type { ChatReplyJobRequest } from '../api/chat-reply-job-request';
+import { sendChatReplyJobRequest } from '../api/send-chat-reply-job-request';
+import { getLatestGenerationJob, isActiveGenerationJob } from '../view-models/generation-job-state';
+import { applyChatReplyJobSettled, applyChatReplyJobStarted, writeChatReplyJob } from './chat-reply-job-cache';
 import { chatGenerationJobsQueryKey, chatGenerationJobsQueryOptions } from './generation-jobs-query';
 import { generationReadinessQueryKey } from './generation-readiness-query';
 import { createStreamedReplyStore } from './streamed-reply-store';
 import { useGenerationJobEvents } from './use-generation-job-events';
 import { useStreamedReply } from './use-streamed-reply';
 
-interface StartChatReplyGenerationMutationVariables {
-  attachments: ChatMessageAttachmentDto[];
-  message: string;
+export interface ChatReplyGeneration {
+  activeJob: GenerationJobDto | undefined;
+  cancel: () => void;
+  error: Error | null;
+  isPending: boolean;
+  isSendingMessage: boolean;
+  isStreamLost: boolean;
+  latestJob: GenerationJobDto | undefined;
+  request: (request: ChatReplyJobRequest) => Promise<void>;
+  streamedReasoning: string;
+  streamedReply: string;
 }
 
-interface StartChatReplyGenerationContext {
-  previousSession: ChatSessionDto | undefined;
-}
-
-function createOptimisticMessageId() {
+function createOptimisticMessageId(): string {
   return `optimistic:${
     typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}:${Math.random()}`
   }`;
 }
 
-export function useChatReplyGeneration(chatId: string) {
+function showSentMessage(session: ChatSessionDto, request: ChatReplyJobRequest): ChatSessionDto {
+  if (request.kind !== 'reply') {
+    return session;
+  }
+  return appendOptimisticUserMessage(session, {
+    attachments: [...request.attachments],
+    content: request.message,
+    createdAt: new Date().toISOString(),
+    id: createOptimisticMessageId(),
+  });
+}
+
+function refreshJobsAndReadiness(queryClient: QueryClient, chatId: string): void {
+  void queryClient.invalidateQueries({ queryKey: chatGenerationJobsQueryKey(chatId) });
+  void queryClient.invalidateQueries({ queryKey: generationReadinessQueryKey });
+}
+
+export function useChatReplyGeneration(chatId: string): ChatReplyGeneration {
   const queryClient = useQueryClient();
   const [streamedReplyStore] = useState(createStreamedReplyStore);
   const generationJobsQuery = useQuery(chatGenerationJobsQueryOptions(chatId));
-  const latestGenerationJob = getLatestGenerationJob(generationJobsQuery.data?.items);
-  const activeGenerationJob = generationJobsQuery.data?.items.find(isActiveGenerationJob);
+  const activeJob = generationJobsQuery.data?.items.find(isActiveGenerationJob);
 
-  const streamed = useStreamedReply(streamedReplyStore, activeGenerationJob?.id);
-  const connection = useGenerationJobEvents(chatId, activeGenerationJob?.id, streamedReplyStore);
+  const streamed = useStreamedReply(streamedReplyStore, activeJob?.id);
+  const connection = useGenerationJobEvents(chatId, activeJob?.id, streamedReplyStore);
 
-  const applyStartedJob = async (response: StartChatReplyGenerationJobResponse) => {
-    queryClient.setQueryData<ListGenerationJobsResponse>(chatGenerationJobsQueryKey(chatId), (current) => ({
-      items: upsertGenerationJob(current?.items ?? [], response.job),
-    }));
-    await invalidateChatTranscript(queryClient, chatId);
-  };
-  const invalidateAfterJobStartError = async () => {
-    await queryClient.invalidateQueries({
-      exact: true,
-      queryKey: chatSessionQueryKey(chatId),
-    });
-    await queryClient.invalidateQueries({
-      queryKey: chatGenerationJobsQueryKey(chatId),
-    });
-  };
-
-  const startGenerationMutation = useMutation({
-    mutationFn: ({ attachments, message }: StartChatReplyGenerationMutationVariables) =>
-      startChatReplyGenerationJob({
-        ...(attachments.length > 0 ? { attachmentIds: attachments.map((attachment) => attachment.id) } : {}),
-        chatId,
-        message,
-        mode: 'reply',
-      }),
-    onMutate: async ({ attachments, message }): Promise<StartChatReplyGenerationContext> => {
-      await queryClient.cancelQueries({
-        exact: true,
-        queryKey: chatSessionQueryKey(chatId),
-      });
-
-      const previousSession = queryClient.getQueryData<ChatSessionDto>(chatSessionQueryKey(chatId));
-
-      if (previousSession) {
-        queryClient.setQueryData(
-          chatSessionQueryKey(chatId),
-          appendOptimisticUserMessage(previousSession, {
-            attachments,
-            content: message,
-            createdAt: new Date().toISOString(),
-            id: createOptimisticMessageId(),
-          }),
-        );
-      }
-
-      return { previousSession };
-    },
-    onError: async (_error, _variables, context) => {
-      if (context?.previousSession) {
-        queryClient.setQueryData<ChatSessionDto>(chatSessionQueryKey(chatId), context.previousSession);
-      }
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: generationReadinessQueryKey,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: chatGenerationJobsQueryKey(chatId),
-        }),
-      ]);
-    },
-    onSuccess: applyStartedJob,
+  const startMutation = useOptimisticChatSessionMutation({
+    applyOptimistic: showSentMessage,
+    applyResponse: (client, response, sentFrom, { kind }) =>
+      applyChatReplyJobStarted(client, { kind, response, sentFrom }),
+    chatId,
+    mutationFn: (request: ChatReplyJobRequest) => sendChatReplyJobRequest(chatId, request),
+    mutationKey: ['generation', 'reply-job', 'start', chatId],
+    refreshAfterFailure: (client) => refreshJobsAndReadiness(client, chatId),
   });
-  const cancelGenerationMutation = useMutation({
+  const cancelMutation = useMutation({
     mutationFn: (command: CancelGenerationJobCommand) => cancelGenerationJob(command),
-    onSuccess: async (response) => {
-      queryClient.setQueryData<ListGenerationJobsResponse>(chatGenerationJobsQueryKey(chatId), (current) => ({
-        items: upsertGenerationJob(current?.items ?? [], response.job),
-      }));
-      await queryClient.invalidateQueries({
-        queryKey: chatSessionQueryKey(chatId),
-      });
+    mutationKey: ['generation', 'reply-job', 'cancel', chatId],
+    onSuccess: ({ job }) => {
+      if (job.status === 'completed') {
+        applyChatReplyJobSettled(queryClient, job, { sessionApplied: false });
+      } else {
+        writeChatReplyJob(queryClient, job);
+      }
     },
   });
-  const continueGenerationMutation = useMutation({
-    mutationFn: () =>
-      startChatReplyGenerationJob({
-        chatId,
-        mode: 'continue',
-      }),
-    onSuccess: applyStartedJob,
-    onError: invalidateAfterJobStartError,
-  });
-  const answerGenerationMutation = useMutation({
-    mutationFn: () =>
-      startChatReplyGenerationJob({
-        chatId,
-        mode: 'answer',
-      }),
-    onSuccess: applyStartedJob,
-    onError: invalidateAfterJobStartError,
-  });
-  const regenerateGenerationMutation = useMutation({
-    mutationFn: () => regenerateChatReply({ chatId }),
-    onSuccess: applyStartedJob,
-    onError: invalidateAfterJobStartError,
-  });
+  const cancelError = cancelMutation.variables?.jobId === activeJob?.id ? cancelMutation.error : null;
 
   return {
-    activeJob: activeGenerationJob,
-    isStreamLost: connection.isLost,
-    streamedReasoning: streamed.reasoning,
-    streamedReply: streamed.reply,
-    answerLast: () => answerGenerationMutation.mutateAsync(),
+    activeJob,
     cancel: () => {
-      if (activeGenerationJob) {
-        cancelGenerationMutation.mutate({
-          jobId: activeGenerationJob.id,
-        });
+      if (activeJob) {
+        cancelMutation.mutate({ jobId: activeJob.id });
       }
     },
-    continueLast: () => continueGenerationMutation.mutateAsync(),
-    error:
-      startGenerationMutation.error ??
-      cancelGenerationMutation.error ??
-      continueGenerationMutation.error ??
-      answerGenerationMutation.error ??
-      regenerateGenerationMutation.error,
-    isPending:
-      startGenerationMutation.isPending ||
-      cancelGenerationMutation.isPending ||
-      continueGenerationMutation.isPending ||
-      answerGenerationMutation.isPending ||
-      regenerateGenerationMutation.isPending ||
-      Boolean(activeGenerationJob && isActiveGenerationJob(activeGenerationJob)),
-    isSendingMessage: startGenerationMutation.isPending,
-    latestJob: latestGenerationJob,
-    regenerate: () => regenerateGenerationMutation.mutateAsync(),
-    start: (message: string, attachments: ChatMessageAttachmentDto[] = []) =>
-      startGenerationMutation.mutateAsync({
-        attachments,
-        message,
-      }),
+    error: cancelError ?? startMutation.error,
+    isPending: startMutation.isPending || cancelMutation.isPending || activeJob !== undefined,
+    isSendingMessage: startMutation.isPending && startMutation.variables.kind === 'reply',
+    isStreamLost: connection.isLost,
+    latestJob: getLatestGenerationJob(generationJobsQuery.data?.items),
+    request: async (request) => {
+      await startMutation.mutateAsync(request);
+    },
+    streamedReasoning: streamed.reasoning,
+    streamedReply: streamed.reply,
   };
 }
