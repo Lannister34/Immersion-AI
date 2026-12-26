@@ -37,7 +37,7 @@ export function CharacterCard({ character }: CharacterCardProps) {
           {character.chatCount > 0 ? (
             <Link
               className="muted char-card__chats"
-              search={{ character: character.name }}
+              search={{ characterId: character.id }}
               title="Показать чаты с этим персонажем"
               to="/chat"
             >

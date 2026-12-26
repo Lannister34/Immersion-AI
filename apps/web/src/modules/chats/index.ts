@@ -4,3 +4,4 @@ export { useLibraryPromptChatStarter } from './mutations/use-library-prompt-chat
 export { ChatListScreen } from './screens/chat-list-screen';
 export { ChatSessionScreen } from './screens/chat-session-screen';
 export { useChatPanelStore } from './store/chat-panel-store';
+export type { ChatListFilter } from './view-models/chat-list-filter';

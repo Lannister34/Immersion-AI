@@ -1,5 +1,6 @@
 import type { ChatMessageDto, ChatSessionDto } from '@immersion/contracts/chats';
 
+import { buildChatSummary } from './chat-summary-fixture';
 import { disabledWorldNotes } from './world-notes-fixture';
 
 export function buildChatMessage(overrides: Partial<ChatMessageDto> = {}): ChatMessageDto {
@@ -24,20 +25,12 @@ export function buildChatSession(chatId: string, contents: readonly string[]): C
     characterAvatarUrl: null,
     characterId: null,
     characterName: null,
-    chat: {
-      characterAvatarUrl: null,
-      characterId: null,
-      characterName: null,
-      createdAt: '2026-12-02T10:00:00.000Z',
+    chat: buildChatSummary({
       id: chatId,
       lastMessagePreview: contents.at(-1) ?? null,
-      lorebookIds: [],
       messageCount: contents.length,
-      scenarioId: null,
-      scenarioName: null,
       title: 'Тестовый чат',
-      updatedAt: '2026-12-02T10:00:00.000Z',
-    },
+    }),
     generationSettings: {
       additionalInstructions: null,
       samplerPresetId: null,

@@ -5,10 +5,12 @@ import type { ReactElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { ChatListFilter } from '../../modules/chats';
 import { type AppRouter, createAppRouter } from '.';
 
 interface ChatListScreenProps {
-  characterFilter: string | null;
+  filter: ChatListFilter;
+  onFilterChange: (filter: ChatListFilter) => void;
 }
 
 interface ChatSessionScreenProps {
@@ -60,7 +62,20 @@ vi.mock('../../modules/chats', async () => {
   }
 
   return {
-    ChatListScreen: ({ characterFilter }: ChatListScreenProps) => <p>{`chat list:${String(characterFilter)}`}</p>,
+    ChatListScreen: ({ filter, onFilterChange }: ChatListScreenProps) => (
+      <>
+        <p>{`chat list:${filter.kind === 'character' ? filter.characterId : filter.kind}`}</p>
+        <button onClick={() => onFilterChange({ kind: 'character', characterId: '123' })} type="button">
+          character 123
+        </button>
+        <button onClick={() => onFilterChange({ kind: 'free' })} type="button">
+          free
+        </button>
+        <button onClick={() => onFilterChange({ kind: 'all' })} type="button">
+          all
+        </button>
+      </>
+    ),
     ChatSessionScreen,
     useLibraryPromptChatStarter: () => ({ error: null, failedPromptId: null, pendingPromptId: null, start: () => {} }),
   };
@@ -164,16 +179,44 @@ describe('app router', () => {
     expect(await renderAt(url)).toContain(expected);
   });
 
-  it('hands the chat list search to the screen through the route api of /chat', async () => {
-    expect(await renderAt(`/chat?character=${encodeURIComponent('Мария')}`)).toContain('chat list:Мария');
-    expect(await renderAt('/chat')).toContain('chat list:null');
+  it.each([
+    ['/chat', 'all'],
+    [`/chat?characterId=${encodeURIComponent('шкипер.json')}`, 'шкипер.json'],
+    ['/chat?free=true', 'free'],
+    ['/chat?characterId=aria.json&free=true', 'aria.json'],
+  ])('hands the search of %s to the chat list as the filter %s', async (url, filter) => {
+    expect(await renderAt(url)).toContain(`<p>chat list:${filter}</p>`);
+  });
+
+  it.each([
+    `/chat?character=${encodeURIComponent('Мария')}`,
+    '/chat?characterId=%20',
+    '/chat?characterId=123',
+    '/chat?characterId=["a.json"]',
+    '/chat?free=false',
+    '/chat?free=1',
+  ])('opens the full chat list for the old or invalid search of %s', async (url) => {
+    expect(await renderAt(url)).toContain('<p>chat list:all</p>');
+  });
+
+  it('reads back the filter it wrote into the address, also for an id that looks like a number', async () => {
+    const { app, router } = await loadAppAt('/chat');
+    render(app);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'character 123' }));
+    expect(await screen.findByText('chat list:123')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'free' }));
+    expect(await screen.findByText('chat list:free')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'all' }));
+    expect(await screen.findByText('chat list:all')).toBeDefined();
+    expect(router.state.location.href).toBe('/chat');
   });
 
   it('redirects the root path to the chat list and leaves no root entry behind for the back button', async () => {
     const { app, router } = await loadAppAt('/');
     render(app);
 
-    expect(await screen.findByText('chat list:null')).toBeDefined();
+    expect(await screen.findByText('chat list:all')).toBeDefined();
     expect(router.state.location.pathname).toBe('/chat');
     expect(router.history.length).toBe(1);
   });

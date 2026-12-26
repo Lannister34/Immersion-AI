@@ -34,6 +34,14 @@ describe('CharacterCard', () => {
     expect(commands).toEqual([{ characterId: CHARACTER.id }]);
   });
 
+  it('links to the chats of the character by its id, not by its name', async () => {
+    await renderWithProviders(<CharacterCard character={{ ...CHARACTER, chatCount: 2 }} />);
+
+    const link = screen.getByRole<HTMLAnchorElement>('link', { name: '2 чата' });
+
+    expect(new URL(link.href).search).toBe(`?characterId=${encodeURIComponent(CHARACTER.id)}`);
+  });
+
   it('shows the initial in place of a picture that fails to load', async () => {
     await renderWithProviders(
       <CharacterCard character={{ ...CHARACTER, avatarUrl: '/api/characters/шкипер.json/avatar' }} />,

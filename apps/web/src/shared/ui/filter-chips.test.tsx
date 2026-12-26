@@ -23,6 +23,20 @@ describe('FilterChips', () => {
     expect(onToggle.mock.calls).toEqual([['море']]);
   });
 
+  it('shows a label in place of the option and tells two options of one label apart', () => {
+    const onToggle = vi.fn();
+    const namesakes = [
+      ['a.json', 2, 'Лиара'],
+      ['b.json', 1, 'Лиара'],
+    ] as const;
+    render(<FilterChips active={['b.json']} onClear={vi.fn()} onToggle={onToggle} options={namesakes} />);
+    expect(pressedNames()).toEqual(['Лиара 1']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Лиара 2' }));
+
+    expect(onToggle.mock.calls).toEqual([['a.json']]);
+  });
+
   it('presses «Все» when nothing is active and keeps it apart from an option of the same name', () => {
     const onClear = vi.fn();
     const onToggle = vi.fn();
