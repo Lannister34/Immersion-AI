@@ -9,7 +9,6 @@ import {
   beginChatDraftUploads,
   type ChatDraftContent,
   type ChatDraftState,
-  dismissChatDraftSendError,
   failChatDraftUpload,
   finishChatDraftSend,
   finishChatDraftUpload,
@@ -18,7 +17,7 @@ import {
   restoreFailedChatDraftSend,
   setChatDraftText,
 } from '../drafts/chat-draft';
-import { useChatDraftState } from '../drafts/use-chat-draft-state';
+import { useChatDraftSelection } from '../drafts/use-chat-draft-selection';
 import { useChatDraftStore } from '../drafts/use-chat-draft-store';
 import { findAttachmentRefusal } from '../view-models/attachment-refusal';
 
@@ -28,7 +27,6 @@ export type SendChatMessage = (text: string, attachments: ChatMessageAttachmentD
 
 export interface ChatDraft extends ChatDraftState {
   attach: (files: readonly File[]) => void;
-  dismissSendError: () => void;
   remove: (attachmentId: string) => void;
   send: (sendMessage: SendChatMessage) => Promise<void>;
   setText: (text: string) => void;
@@ -36,7 +34,7 @@ export interface ChatDraft extends ChatDraftState {
 
 export function useChatDraft(chatId: string): ChatDraft {
   const store = useChatDraftStore();
-  const state = useChatDraftState(chatId);
+  const state = useChatDraftSelection(chatId, (draft) => draft);
 
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
@@ -86,7 +84,6 @@ export function useChatDraft(chatId: string): ChatDraft {
   return {
     ...state,
     attach,
-    dismissSendError: () => store.update(chatId, dismissChatDraftSendError),
     remove: (attachmentId) => store.update(chatId, (draft) => removeChatDraftAttachment(draft, attachmentId)),
     send,
     setText: (text) => store.update(chatId, (draft) => setChatDraftText(draft, text)),

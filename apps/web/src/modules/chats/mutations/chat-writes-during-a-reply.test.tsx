@@ -9,7 +9,7 @@ import { buildRunningJob } from '../../../test-support/generation-job-fixture';
 import { renderHookWithProviders } from '../../../test-support/render-with-providers';
 import { type EventSourceStub, stubEventSource } from '../../../test-support/stub-event-source';
 import { stubFetch } from '../../../test-support/stub-fetch';
-import { useChatReplyGeneration } from '../../generation';
+import { useChatReplyGeneration, useStreamedReply } from '../../generation';
 import { chatSessionQueryOptions } from '../queries/chat-session-query';
 import { toGenerationSettingsDraft } from '../view-models/generation-settings-draft';
 import {
@@ -65,12 +65,16 @@ function serveReply(): ReplyServer {
 }
 
 async function renderStreamingChat(eventSources: EventSourceStub) {
-  const { result } = await renderHookWithProviders(() => ({
-    generation: useChatReplyGeneration(CHAT_ID),
-    rename: useUpdateChatTitle(CHAT_ID),
-    saveSettings: useUpdateChatGenerationSettings(CHAT_ID),
-    session: useQuery(chatSessionQueryOptions(CHAT_ID)),
-  }));
+  const { result } = await renderHookWithProviders(() => {
+    const generation = useChatReplyGeneration(CHAT_ID);
+    return {
+      generation,
+      rename: useUpdateChatTitle(CHAT_ID),
+      saveSettings: useUpdateChatGenerationSettings(CHAT_ID),
+      session: useQuery(chatSessionQueryOptions(CHAT_ID)),
+      streamed: useStreamedReply(generation.streamedReply, generation.activeJob?.id),
+    };
+  });
   await waitFor(() => expect(eventSources.opened).toHaveLength(1));
   await waitFor(() => expect(result.current.session.isSuccess).toBe(true));
   act(() => eventSources.latest().emit('chat.reply.delta', { channel: 'reply', delta: 'Там горит', job: RUNNING_JOB }));
@@ -100,13 +104,13 @@ describe('a chat write that settles around a streaming reply', () => {
     await waitFor(() => expect(result.current.saveSettings.isSuccess).toBe(true));
 
     expect(result.current.session.data?.generationSettings).toEqual(SETTINGS);
-    expect(result.current.generation.streamedReply).toBe('Там горит');
+    expect(result.current.streamed.reply).toBe('Там горит');
     expect(messages()).toEqual(TRANSCRIPT);
 
     finishReply(server, eventSources);
     await waitFor(() => expect(messages()).toEqual(WITH_REPLY));
     expect(result.current.generation.activeJob).toBeUndefined();
-    expect(result.current.generation.streamedReply).toBe('');
+    expect(result.current.streamed.reply).toBe('');
   });
 
   it('a settings answer from before the reply does not take the saved reply away', async () => {
@@ -124,7 +128,7 @@ describe('a chat write that settles around a streaming reply', () => {
     await waitFor(() => expect(result.current.saveSettings.isSuccess).toBe(true));
 
     expect(messages()).toEqual(WITH_REPLY);
-    expect(result.current.generation.streamedReply).toBe('');
+    expect(result.current.streamed.reply).toBe('');
   });
 
   it('a failed rename does not roll the saved reply back, even while the re-read hangs', async () => {

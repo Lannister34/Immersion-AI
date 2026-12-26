@@ -2,6 +2,7 @@ import type { GenerationJobDto, GenerationReadinessResponse } from '@immersion/c
 import { waitFor } from '@testing-library/react';
 
 import { buildChatReplyPromptPreview } from './chat-reply-prompt-preview-fixture';
+import type { ChatScreenRequest } from './chat-screen-server';
 import { buildChatSession } from './chat-session-fixture';
 import { createDeferred } from './create-deferred';
 import { buildReplyJob } from './generation-job-fixture';
@@ -32,6 +33,7 @@ interface HeldReplyStart {
 
 export interface ReplyJobServer {
   answerCancel: (job: GenerationJobDto) => Response;
+  answerFirst: (request: ChatScreenRequest) => Promise<Response> | Response | undefined;
   heldStart: (order: number) => Promise<HeldReplyStart>;
   isSessionHeld: boolean;
   jobs: GenerationJobDto[];
@@ -49,6 +51,7 @@ export function serveReplyJobs(transcripts: Record<string, string[]>): ReplyJobS
       server.jobs = server.jobs.map((item) => (item.id === job.id ? canceled : item));
       return Response.json({ job: canceled });
     },
+    answerFirst: () => undefined,
     heldStart: (order) =>
       waitFor(() => {
         const start = server.starts[order - 1];
@@ -89,7 +92,10 @@ export function serveReplyJobs(transcripts: Record<string, string[]>): ReplyJobS
     const openedChatId = /^\/api\/chats\/([^/]+)$/u.exec(pathname)?.[1];
     const canceledJobId = /^\/api\/generation\/jobs\/([^/]+)\/cancel$/u.exec(pathname)?.[1];
     const canceledJob = server.jobs.find((job) => job.id === canceledJobId);
+    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+    const answered = server.answerFirst({ body, method: init?.method ?? 'GET', pathname });
 
+    if (answered) return answered;
     if (openedChatId) {
       return server.isSessionHeld
         ? new Promise<Response>(() => {})

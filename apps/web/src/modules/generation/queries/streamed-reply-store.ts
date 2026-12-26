@@ -5,10 +5,13 @@ import {
   type StreamedReplyEvent,
 } from '../view-models/streamed-reply';
 
-export interface StreamedReplyStore {
-  dispatch: (event: StreamedReplyEvent) => void;
+export interface StreamedReplySource {
   read: () => StreamedReplyBuffer;
   subscribe: (listener: () => void) => () => void;
+}
+
+export interface StreamedReplyStore extends StreamedReplySource {
+  dispatch: (event: StreamedReplyEvent) => void;
 }
 
 export function createStreamedReplyStore(): StreamedReplyStore {

@@ -1,7 +1,7 @@
 import type { ChatGenerationSettingsDto, ChatSystemPromptOriginDto } from '@immersion/contracts/chats';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { useChatDraftState } from '../drafts/use-chat-draft-state';
+import { useChatDraftSelection } from '../drafts/use-chat-draft-selection';
 import {
   type GenerationSettingsDraft,
   generationSettingsDraftsEqual,
@@ -50,7 +50,7 @@ export function useAutoSavedGenerationSettings(
   chatId: string,
   generationSettings: ChatGenerationSettingsDto,
 ): AutoSavedGenerationSettings {
-  const { refusedSettings } = useChatDraftState(chatId);
+  const refusedSettings = useChatDraftSelection(chatId, (chatDraft) => chatDraft.refusedSettings);
   const baseline = useMemo(() => toGenerationSettingsDraft(generationSettings), [generationSettings]);
   const [edit, setEdit] = useState<GenerationSettingsEdit>(() =>
     refusedSettings === null
