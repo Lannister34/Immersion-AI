@@ -6,12 +6,11 @@ import type {
 } from '../../../application/chat-completion-client.js';
 import { ProviderGenerationError } from '../../../application/generation-errors.js';
 import { parseStreamFrame } from '../parse-stream-frame.js';
+import { readJsonPayload } from '../read-json-payload.js';
 import type { ProviderStreamSink } from '../reply-reader.js';
 import type { ServerSentEvent } from '../sse-event-reader.js';
-import { unreadableProviderReply } from '../unreadable-provider-reply.js';
 import {
   LlamaServerStreamErrorFieldSchema,
-  type OpenAiChatCompletionReply,
   OpenAiChatCompletionReplySchema,
   OpenAiStreamChunkSchema,
   OpenAiStreamErrorSchema,
@@ -115,15 +114,7 @@ export function readOpenAiStreamEvent(event: ServerSentEvent, sink: ProviderStre
 }
 
 export async function readOpenAiJsonReply(response: Response): Promise<ChatCompletionResponse> {
-  const responseText = await response.text();
-  let payload: OpenAiChatCompletionReply;
-
-  try {
-    payload = OpenAiChatCompletionReplySchema.parse(JSON.parse(responseText));
-  } catch (error) {
-    throw unreadableProviderReply('Provider returned an invalid response', error);
-  }
-
+  const payload = await readJsonPayload(response, OpenAiChatCompletionReplySchema);
   const choice = payload.choices[0];
   const message = choice?.message;
   const split = splitReply(message?.content ?? '');

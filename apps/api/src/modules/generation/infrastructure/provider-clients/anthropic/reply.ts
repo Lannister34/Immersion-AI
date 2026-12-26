@@ -1,15 +1,14 @@
 import type { ReplyChannel } from '@immersion/domain/generation';
 
-import { isAbortError } from '../../../../../platform/abort-error.js';
 import type {
   ChatCompletionFinishReason,
   ChatCompletionResponse,
 } from '../../../application/chat-completion-client.js';
 import { ProviderGenerationError } from '../../../application/generation-errors.js';
 import { parseStreamFrame } from '../parse-stream-frame.js';
+import { readJsonPayload } from '../read-json-payload.js';
 import type { ProviderStreamSink } from '../reply-reader.js';
 import type { ServerSentEvent } from '../sse-event-reader.js';
-import { unreadableProviderReply } from '../unreadable-provider-reply.js';
 import {
   type AnthropicInputUsage,
   type AnthropicMessageResponse,
@@ -115,17 +114,5 @@ export function readAnthropicStreamEvent(frame: ServerSentEvent, sink: ProviderS
 }
 
 export async function readAnthropicJsonReply(response: Response): Promise<ChatCompletionResponse> {
-  let payload: AnthropicMessageResponse;
-
-  try {
-    payload = AnthropicMessageResponseSchema.parse(JSON.parse(await response.text()));
-  } catch (error) {
-    if (isAbortError(error)) {
-      throw error;
-    }
-
-    throw unreadableProviderReply('Provider returned an invalid response', error);
-  }
-
-  return readResponseBlocks(payload);
+  return readResponseBlocks(await readJsonPayload(response, AnthropicMessageResponseSchema));
 }
