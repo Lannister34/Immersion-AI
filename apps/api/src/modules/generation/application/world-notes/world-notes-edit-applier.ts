@@ -12,8 +12,8 @@ import type { WorldNotesEdit, WorldNotesEditKind } from './world-notes-edit.js';
 import {
   isWorldNotesLooseTextTitle,
   normalizeWorldNotesKey,
-  WORLD_NOTES_SECTIONS,
   worldNotesSectionKeyOf,
+  worldNotesSectionSpec,
 } from './world-notes-sections.js';
 
 export type WorldNotesEditIssueReason =
@@ -52,9 +52,10 @@ export interface WorldNotesEditContext {
 
 const WRITING_KINDS: ReadonlySet<WorldNotesEditKind> = new Set(['add', 'replace', 'set']);
 
-function pick<T>(candidates: readonly T[]): Lookup<T> {
-  if (candidates.length === 1) return { kind: 'found', value: candidates[0]! };
-  return { kind: candidates.length === 0 ? 'absent' : 'ambiguous' };
+function pick<T extends number | object>(candidates: readonly T[]): Lookup<T> {
+  const [only, ...others] = candidates;
+  if (only === undefined) return { kind: 'absent' };
+  return others.length === 0 ? { kind: 'found', value: only } : { kind: 'ambiguous' };
 }
 
 function findBlock(document: WorldNotesDocument, section: string): Lookup<WorldNotesBlock> {
@@ -101,9 +102,7 @@ function withLineEnding(document: WorldNotesDocument, text: string): string {
 }
 
 function takeTrailingBlank(lines: string[]): string[] {
-  let first = lines.length;
-  while (first > 0 && isBlankWorldNotesLine(lines[first - 1]!)) first -= 1;
-  return lines.splice(first);
+  return lines.splice(lines.findLastIndex((line) => !isBlankWorldNotesLine(line)) + 1);
 }
 
 function lastLinesOf(block: WorldNotesBlock): string[] {
@@ -153,14 +152,13 @@ function replaceAllLines(document: WorldNotesDocument, lines: string[], next: re
 function findLine(lines: readonly string[], wanted: string): Lookup<number> {
   const normalized = normalizeWorldNotesLine(wanted);
   if (normalized.length === 0) return { kind: 'absent' };
-  const indexes = lines.flatMap((line, index) => (isBlankWorldNotesLine(line) ? [] : [index]));
-  const exact = indexes.filter((index) => normalizeWorldNotesLine(lines[index]!) === normalized);
+  const known = lines.flatMap((line, index) =>
+    isBlankWorldNotesLine(line) ? [] : [{ index, text: normalizeWorldNotesLine(line) }],
+  );
+  const exact = known.filter(({ text }) => text === normalized);
+  const matching = exact.length > 0 ? exact : known.filter(({ text }) => text.startsWith(normalized));
 
-  if (exact.length > 0) {
-    return pick(exact);
-  }
-
-  return pick(indexes.filter((index) => normalizeWorldNotesLine(lines[index]!).startsWith(normalized)));
+  return pick(matching.map(({ index }) => index));
 }
 
 export class WorldNotesEditApplier {
@@ -229,8 +227,7 @@ export class WorldNotesEditApplier {
       return null;
     }
 
-    const spec = WORLD_NOTES_SECTIONS.find((candidate) => candidate.key === key)!;
-    return appendBlock(document, spec.title);
+    return appendBlock(document, worldNotesSectionSpec(key).title);
   }
 
   private applyToBlock(edit: WorldNotesEdit, block: WorldNotesBlock): boolean {
@@ -356,7 +353,7 @@ export class WorldNotesEditApplier {
     const index = block.subsections.indexOf(subsection);
     const trailing = takeTrailingBlank(subsection.lines);
     block.subsections.splice(index, 1);
-    keepSeparator(index === 0 ? block.lines : block.subsections[index - 1]!.lines, trailing);
+    keepSeparator((block.subsections[index - 1] ?? block).lines, trailing);
     return true;
   }
 

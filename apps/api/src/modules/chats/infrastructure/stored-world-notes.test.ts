@@ -2,7 +2,11 @@ import { WORLD_NOTES_PINNED_MAX_LENGTH, WORLD_NOTES_TEXT_MAX_LENGTH } from '@imm
 import { describe, expect, it, vi } from 'vitest';
 import { worldNotesCoverageOf } from '../application/world-notes-coverage.js';
 import { WORLD_NOTES_HISTORY_MAX_SNAPSHOTS } from '../application/world-notes-history.js';
-import { type ChatWorldNotesRecord, createDefaultChatWorldNotes } from '../domain/chat-records.js';
+import {
+  type ChatWorldNotesRecord,
+  createDefaultChatWorldNotes,
+  type WorldNotesSnapshotRecord,
+} from '../domain/chat-records.js';
 import { parseStoredWorldNotes, serializeWorldNotes } from './stored-world-notes.js';
 import { StoredWorldNotesHistorySchema } from './stored-world-notes-schema.js';
 
@@ -10,20 +14,22 @@ const EARLY = { lastMessageHash: 'fedcba9876543210', messageCount: 2 };
 const LATE = { lastMessageHash: '0123456789abcdef', messageCount: 4 };
 const EARLY_TEXT = 'Раньше: туман 🌫️';
 
+const EARLY_SNAPSHOT: WorldNotesSnapshotRecord = {
+  anchor: EARLY,
+  chronicle: { from: 0, to: 0 },
+  coverage: EARLY,
+  text: EARLY_TEXT,
+  updatedAt: '2026-12-03T09:00:00.000Z',
+  updatedBy: 'model',
+};
+
 const NOTES_AT_CAP: ChatWorldNotesRecord = {
   anchor: { lastMessageHash: 'aaaaaaaaaaaaaaaa', messageCount: 5 },
   chronicle: { from: 1, to: 3 },
   coverage: LATE,
   enabled: true,
   history: [
-    {
-      anchor: EARLY,
-      chronicle: { from: 0, to: 0 },
-      coverage: EARLY,
-      text: EARLY_TEXT,
-      updatedAt: '2026-12-03T09:00:00.000Z',
-      updatedBy: 'model',
-    },
+    EARLY_SNAPSHOT,
     {
       anchor: LATE,
       chronicle: { from: 0, to: 2 },
@@ -227,7 +233,7 @@ describe('stored world notes', () => {
 
   it('reads a stored history past the snapshot cap as its newest snapshots', () => {
     const history = Array.from({ length: WORLD_NOTES_HISTORY_MAX_SNAPSHOTS + 3 }, (_, index) => ({
-      ...NOTES_AT_CAP.history[0]!,
+      ...EARLY_SNAPSHOT,
       anchor: { lastMessageHash: 'fedcba9876543210', messageCount: index + 1 },
     }));
 

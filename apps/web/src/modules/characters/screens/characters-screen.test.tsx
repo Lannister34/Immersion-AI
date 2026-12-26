@@ -1,4 +1,5 @@
 import type { CharacterSummaryDto } from '@immersion/contracts/characters';
+import { LIBRARY_IMPORT_MAX_BYTES } from '@immersion/contracts/fields';
 import { createEvent, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -191,5 +192,27 @@ describe('CharactersScreen import', () => {
     fireEvent.change(input, { target: { files: [new File(['card'], 'irma.png', { type: 'image/png' })] } });
 
     expect(await screen.findByText(message)).toBeDefined();
+  });
+
+  it.each([
+    [
+      'picked',
+      (file: File) => {
+        const input = document.querySelector('input[type="file"]');
+        if (!input) throw new Error('The import file input is missing.');
+        fireEvent.change(input, { target: { files: [file] } });
+      },
+    ],
+    [
+      'dropped',
+      (file: File) => fireEvent.drop(screen.getByRole('main'), { dataTransfer: { files: [file], types: ['Files'] } }),
+    ],
+  ])('refuses a %s card over the size limit without sending it', async (_way, give) => {
+    await renderLibrary();
+
+    give(new File([new Uint8Array(LIBRARY_IMPORT_MAX_BYTES + 1)], 'irma.png', { type: 'image/png' }));
+
+    expect(await screen.findByText('Файл больше 7 МБ — импорт невозможен.')).toBeDefined();
+    expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([]);
   });
 });

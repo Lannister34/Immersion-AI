@@ -1,5 +1,9 @@
+import { useEditorDraft } from '../../../shared/drafts/use-editor-draft';
 import { LibraryPromptForm } from '../components/library-prompt-form';
+import type { LibraryPromptDraft } from '../hooks/use-library-prompt-form';
 
 export function LibraryPromptNewScreen() {
-  return <LibraryPromptForm saved={null} />;
+  const draft = useEditorDraft<LibraryPromptDraft>({ entityId: null, kind: 'library-prompt', savedVersion: null });
+
+  return <LibraryPromptForm draft={draft} saved={null} />;
 }

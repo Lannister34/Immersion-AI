@@ -31,11 +31,15 @@ interface PromptTemplateToken {
   text: string;
 }
 
-interface PromptConditionalFrame {
-  children: PromptTemplateNode[];
-  condition: string;
-  nodes: PromptTemplateNode[];
-  opening: PromptTemplateToken | null;
+interface OpenPromptCondition {
+  readonly children: PromptTemplateNode[];
+  readonly condition: string;
+  readonly opening: PromptTemplateToken;
+}
+
+interface PromptTemplateParseState {
+  readonly root: PromptTemplateNode[];
+  open: OpenPromptCondition | null;
 }
 
 export function normalizePromptWhitespace(value: string): string {
@@ -57,46 +61,40 @@ function parseErrorAt(template: string, defect: PromptTemplateDefect, token: Pro
   return new PromptTemplateParseError(defect, excerptAroundToken(template, token.start, token.text.length));
 }
 
-function parseToken(template: string, token: PromptTemplateToken, stack: PromptConditionalFrame[]) {
-  const currentFrame = stack[stack.length - 1]!;
-  const currentNodes = currentFrame.nodes;
+function currentNodes({ open, root }: PromptTemplateParseState): PromptTemplateNode[] {
+  return open?.children ?? root;
+}
+
+function parseToken(template: string, token: PromptTemplateToken, state: PromptTemplateParseState) {
   const content = token.text.slice(2, -2).trim();
 
   if (content === '/if') {
-    if (stack.length === 1) {
+    if (state.open === null) {
       throw parseErrorAt(template, 'stray-condition-end', token);
     }
 
-    const frame = stack.pop()!;
-    const parentNodes = stack[stack.length - 1]!.nodes;
+    const { children, condition } = state.open;
 
-    parentNodes.push({
+    state.root.push({
       type: 'if',
-      condition: frame.condition,
-      canonicalKey: resolvePromptVariableKey(frame.condition),
-      children: frame.children,
+      condition,
+      canonicalKey: resolvePromptVariableKey(condition),
+      children,
     });
+    state.open = null;
     return;
   }
 
   if (content.startsWith('#if ')) {
-    const condition = content.slice(4).trim();
-
-    if (stack.length > 1) {
+    if (state.open !== null) {
       throw parseErrorAt(template, 'nested-condition', token);
     }
 
-    stack.push({
-      condition,
-      children: [],
-      nodes: [],
-      opening: token,
-    });
-    stack[stack.length - 1]!.nodes = stack[stack.length - 1]!.children;
+    state.open = { children: [], condition: content.slice(4).trim(), opening: token };
     return;
   }
 
-  currentNodes.push({
+  currentNodes(state).push({
     type: 'variable',
     name: content,
     canonicalKey: resolvePromptVariableKey(content),
@@ -104,36 +102,26 @@ function parseToken(template: string, token: PromptTemplateToken, stack: PromptC
 }
 
 export function parsePromptTemplate(template: string): ParsedPromptTemplate {
-  const rootFrame: PromptConditionalFrame = {
-    condition: '__root__',
-    children: [],
-    nodes: [],
-    opening: null,
-  };
-  rootFrame.nodes = rootFrame.children;
-  const stack: PromptConditionalFrame[] = [rootFrame];
+  const state: PromptTemplateParseState = { open: null, root: [] };
   const tokenPattern = /\{\{#if [^}]+\}\}|\{\{\/if\}\}|\{\{[^}]+\}\}/g;
   let cursor = 0;
 
   for (const match of template.matchAll(tokenPattern)) {
     const index = match.index ?? 0;
     const token = match[0];
-    const currentNodes = stack[stack.length - 1]!.nodes;
 
-    pushText(currentNodes, template.slice(cursor, index));
-    parseToken(template, { start: index, text: token }, stack);
+    pushText(currentNodes(state), template.slice(cursor, index));
+    parseToken(template, { start: index, text: token }, state);
     cursor = index + token.length;
   }
 
-  pushText(stack[stack.length - 1]!.nodes, template.slice(cursor));
+  pushText(currentNodes(state), template.slice(cursor));
 
-  const unclosed = stack[stack.length - 1]!.opening;
-
-  if (unclosed) {
-    throw parseErrorAt(template, 'unclosed-condition', unclosed);
+  if (state.open !== null) {
+    throw parseErrorAt(template, 'unclosed-condition', state.open.opening);
   }
 
   return {
-    nodes: rootFrame.children,
+    nodes: state.root,
   };
 }

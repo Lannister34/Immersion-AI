@@ -1,13 +1,12 @@
 import type { CharacterSummaryDto } from '@immersion/contracts/characters';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type DragEvent, type ReactNode, useMemo, useState } from 'react';
 
-import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { useLibraryImport } from '../../../shared/hooks/use-library-import';
 import { dragLeavesZone } from '../../../shared/lib/drag-leaves-zone';
 import { readPreference, writePreference } from '../../../shared/lib/persisted-preference';
 import { pluralRu } from '../../../shared/lib/plural';
-import { readFileAsBase64 } from '../../../shared/lib/read-file-as-base64';
 import { FileImportButton } from '../../../shared/ui/file-import-button';
 import { GridIcon, ListIcon, PlusIcon, SearchIcon, SortIcon } from '../../../shared/ui/icons';
 import { ListState } from '../../../shared/ui/list-state';
@@ -91,15 +90,13 @@ export function CharactersScreen() {
     return [...searchCharacters(items, search)].sort(CHARACTER_ORDER[sortMode]);
   }, [items, search, sortMode]);
 
-  const importMutation = useMutation({
-    mutationFn: async (file: File) => {
-      const contentBase64 = await readFileAsBase64(file);
-      return importCharacterCard({ contentBase64, fileName: file.name });
-    },
-    onSuccess: async (response) => {
+  const libraryImport = useLibraryImport({
+    failureMessage: 'Не удалось импортировать карточку.',
+    onImported: async (response) => {
       await queryClient.invalidateQueries({ queryKey: characterListQueryKey });
       await navigate({ to: '/characters/$characterId', params: { characterId: response.character.id } });
     },
+    sendImport: importCharacterCard,
   });
 
   const handleDragOver = (event: DragEvent<HTMLElement>) => {
@@ -122,13 +119,9 @@ export function CharactersScreen() {
       candidate.name.toLowerCase().endsWith('.png'),
     );
     if (file) {
-      importMutation.mutate(file);
+      libraryImport.importFile(file);
     }
   };
-
-  const importErrorMessage = importMutation.error
-    ? getApiErrorMessage(importMutation.error, 'Не удалось импортировать карточку.')
-    : null;
 
   let subtitle = characterCardsLabel(items.length);
   if (query.isLoading) {
@@ -156,8 +149,8 @@ export function CharactersScreen() {
           <>
             <FileImportButton
               accept={CHARACTER_CARD_ACCEPT}
-              isPending={importMutation.isPending}
-              onFile={importMutation.mutate}
+              isPending={libraryImport.isPending}
+              onFile={libraryImport.importFile}
             >
               Импорт PNG
             </FileImportButton>
@@ -198,8 +191,8 @@ export function CharactersScreen() {
           <>
             <FileImportButton
               accept={CHARACTER_CARD_ACCEPT}
-              isPending={importMutation.isPending}
-              onFile={importMutation.mutate}
+              isPending={libraryImport.isPending}
+              onFile={libraryImport.importFile}
               title="Импорт карточки PNG SillyTavern"
             />
             <Link className="btn btn--primary" to="/characters/new">
@@ -215,7 +208,7 @@ export function CharactersScreen() {
             <div>
               <h1 className="page__title">Персонажи</h1>
               <div className="page__sub">{subtitle}</div>
-              {importErrorMessage ? <div className="page__error">{importErrorMessage}</div> : null}
+              {libraryImport.errorMessage ? <div className="page__error">{libraryImport.errorMessage}</div> : null}
             </div>
             <div className="row gap-8 page__actions">
               <div className="search">

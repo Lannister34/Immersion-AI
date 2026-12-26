@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { ImportFileCommandSchema } from '../fields/import-file.js';
 import {
   LOREBOOK_ENTRY_CONTENT_MAX_LENGTH,
   LOREBOOK_ENTRY_ID_MAX_LENGTH,
@@ -75,3 +76,6 @@ export const SaveLorebookCommandSchema = z.object({
   tags: TagListSchema.default([]),
 });
 export type SaveLorebookCommand = z.infer<typeof SaveLorebookCommandSchema>;
+
+export const ImportLorebookCommandSchema = ImportFileCommandSchema;
+export type ImportLorebookCommand = z.infer<typeof ImportLorebookCommandSchema>;

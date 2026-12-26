@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { LorebookNotFoundError, LorebookUnreadableError } from '../../application/lorebook-errors.js';
+import {
+  InvalidLorebookFileError,
+  LorebookNotFoundError,
+  LorebookUnreadableError,
+} from '../../application/lorebook-errors.js';
 import { lorebooksProblems } from './lorebooks-problems.js';
 
 describe('lorebooksProblems', () => {
@@ -17,6 +21,21 @@ describe('lorebooksProblems', () => {
         code: 'lorebook_unreadable',
         message: 'Файл лорбука повреждён, поэтому он не читается и не перезаписывается.',
       },
+    });
+  });
+
+  it.each([
+    ['empty', 'Файл пуст.'],
+    ['invalid_utf8', 'Файл не в кодировке UTF-8.'],
+    ['invalid_json', 'Файл не является JSON.'],
+    ['not_an_object', 'Файл лорбука должен содержать JSON-объект.'],
+    ['schema_mismatch', 'Файл лорбука должен содержать JSON-объект.'],
+    ['too_deep', 'В файле больше 64 уровней вложенности — импорт невозможен.'],
+    ['too_large', 'В библиотеке файл занял бы больше 30 МБ — импорт невозможен.'],
+  ] as const)('answers an imported file refused as %s with 400 invalid_lorebook_file and the reason in Russian', (refusal, message) => {
+    expect(lorebooksProblems.map(new InvalidLorebookFileError(refusal))).toEqual({
+      statusCode: 400,
+      body: { code: 'invalid_lorebook_file', message },
     });
   });
 });

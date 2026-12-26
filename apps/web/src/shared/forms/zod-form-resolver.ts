@@ -3,12 +3,28 @@ import type { z } from 'zod';
 
 import { describeZodIssue } from './zod-issue-message';
 
-function issuesToFieldErrors<TValues extends FieldValues>(issues: readonly z.core.$ZodIssue[]): FieldErrors<TValues> {
+function fieldNameOf(path: readonly PropertyKey[], values: FieldValues): string {
+  const name: string[] = [];
+  let value: unknown = values;
+
+  for (const key of path) {
+    if (typeof value !== 'object' || value === null) break;
+    name.push(String(key));
+    value = (value as Record<PropertyKey, unknown>)[key];
+  }
+
+  return name.join('.');
+}
+
+function issuesToFieldErrors<TValues extends FieldValues>(
+  issues: readonly z.core.$ZodIssue[],
+  values: TValues,
+): FieldErrors<TValues> {
   const errors: FieldErrors<TValues> = {};
   const seen = new Set<string>();
 
   for (const issue of issues) {
-    const name = issue.path.map(String).join('.');
+    const name = fieldNameOf(issue.path, values);
     if (seen.has(name)) continue;
     seen.add(name);
     const error: FieldError = { message: describeZodIssue(issue), type: issue.code };
@@ -28,6 +44,6 @@ export function zodFormResolver<TValues extends FieldValues, TCommand>(
       return { errors: {}, values: result.data };
     }
 
-    return { errors: issuesToFieldErrors<TValues>(result.error.issues), values: {} };
+    return { errors: issuesToFieldErrors(result.error.issues, values), values: {} };
   };
 }

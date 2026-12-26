@@ -21,7 +21,7 @@ export function FileImportButton({ accept, children, isPending, onFile, title }:
 
   return (
     <>
-      <input accept={accept} hidden onChange={handleChange} ref={inputRef} type="file" />
+      <input accept={accept} disabled={isPending} hidden onChange={handleChange} ref={inputRef} type="file" />
       <button
         className="btn"
         disabled={isPending}

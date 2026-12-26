@@ -6,10 +6,10 @@ export interface FieldProps {
   action?: ReactNode;
   children: ReactNode;
   error?: string | undefined;
-  hint?: string;
+  hint?: string | undefined;
   id: string;
   label: string;
-  required?: boolean;
+  required?: boolean | undefined;
 }
 
 export function Field({ action, children, error, hint, id, label, required }: FieldProps) {
