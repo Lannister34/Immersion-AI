@@ -5,17 +5,14 @@ import {
   CreateChatResponseSchema,
   GetChatSessionResponseSchema,
 } from '@immersion/contracts/chats';
-import {
-  ChatReplyPromptPreviewResponseSchema,
-  StartChatReplyGenerationJobResponseSchema,
-} from '@immersion/contracts/generation';
+import { ChatReplyPromptPreviewResponseSchema } from '@immersion/contracts/generation';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { chatGenerationSettingsFixture } from './test-support/chat-generation-settings-fixture.js';
 import { snapshotDataRoot } from './test-support/data-root-snapshot.js';
-import { waitForGenerationJob } from './test-support/generation-jobs.js';
 import { readProviderChatRequest } from './test-support/provider-chat-request.js';
 import { openAiChatCompletion } from './test-support/provider-responses.js';
+import { runChatReplyJob, runChatReplyRegenerationJob } from './test-support/run-chat-reply-job.js';
 import { readStoredChatFile } from './test-support/stored-chat-file.js';
 import { storedSamplerPreset } from './test-support/stored-sampler-preset.js';
 import { useTestApi } from './test-support/use-test-api.js';
@@ -23,7 +20,6 @@ import { waitForWorldNotesUpdate } from './test-support/world-notes-updates.js';
 
 const PROVIDER_URL = 'http://127.0.0.1:6023';
 const COMPLETIONS_URL = `${PROVIDER_URL}/v1/chat/completions`;
-const JOBS_URL = '/api/generation/chat-reply-jobs';
 const MODEL = 'Автор/Квен-7B.gguf';
 const DELETED_PRESET_ID = 'удалённый';
 const ACTIVE_TOP_K = 11;
@@ -89,13 +85,6 @@ describe('a chat whose sampler preset was deleted', () => {
     return (await readStoredChatFile(file)).header.generation_settings?.sampler_preset_id;
   }
 
-  async function runJob(url: string, payload: Record<string, unknown>): Promise<void> {
-    const started = await send('POST', url, payload);
-    expect(started.status).toBe(202);
-    const { job } = StartChatReplyGenerationJobResponseSchema.parse(started.body);
-    await waitForGenerationJob(api(), job.id, 'completed');
-  }
-
   async function runWaited(url: string, payload: Record<string, unknown>): Promise<void> {
     expect((await send('POST', url, payload)).status).toBe(200);
   }
@@ -117,24 +106,19 @@ describe('a chat whose sampler preset was deleted', () => {
 
   it.each<{
     operation: string;
-    run: (chatId: string) => Promise<void>;
+    run: (chatId: string) => Promise<unknown>;
     turns: ('assistant' | 'user')[];
   }>([
-    {
-      operation: 'a reply that is waited for',
-      run: (chatId) => runWaited('/api/generation/chat-reply', { chatId, message: 'Что с маяком?' }),
-      turns: [],
-    },
-    { operation: 'a reply', run: (chatId) => runJob(JOBS_URL, { chatId, message: 'Что с маяком?' }), turns: [] },
+    { operation: 'a reply', run: (chatId) => runChatReplyJob(api(), { chatId, message: 'Что с маяком?' }), turns: [] },
     {
       operation: 'a continuation',
-      run: (chatId) => runJob(JOBS_URL, { chatId, mode: 'continue' }),
+      run: (chatId) => runChatReplyJob(api(), { chatId, mode: 'continue' }),
       turns: ['user', 'assistant'],
     },
-    { operation: 'an answer', run: (chatId) => runJob(JOBS_URL, { chatId, mode: 'answer' }), turns: ['user'] },
+    { operation: 'an answer', run: (chatId) => runChatReplyJob(api(), { chatId, mode: 'answer' }), turns: ['user'] },
     {
       operation: 'a regeneration',
-      run: (chatId) => runJob(`${JOBS_URL}/regenerate`, { chatId }),
+      run: (chatId) => runChatReplyRegenerationJob(api(), chatId),
       turns: ['user', 'assistant'],
     },
     {
@@ -163,7 +147,7 @@ describe('a chat whose sampler preset was deleted', () => {
     await api().settings.patch({ modelPresetMap: {} });
     const chatId = await createChatWithDeletedPreset({ sampling: { ...NO_SAMPLING_OVERRIDES, temperature: 0.4 } });
 
-    await runJob(JOBS_URL, { chatId, message: 'Что с маяком?' });
+    await runChatReplyJob(api(), { chatId, message: 'Что с маяком?' });
 
     expect(readProviderChatRequest(api().http)).toMatchObject({ temperature: 0.4, top_k: ACTIVE_TOP_K });
   });

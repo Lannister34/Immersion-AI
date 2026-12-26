@@ -328,6 +328,7 @@ describe('optional reply limit', () => {
       expect(response.json()).toMatchObject({ code: 'prompt_exceeds_context' });
       expect(response.json<{ message: string }>().message).toContain('32256');
       expect(response.json<{ message: string }>().message).toContain('32225');
+      expect(api().dependencies.generationJobs.list({ chatId: chat.id })).toEqual([]);
       expect((await readSession(chat.id)).messages).toEqual([]);
       expect(providerCalls()).toEqual([]);
     });

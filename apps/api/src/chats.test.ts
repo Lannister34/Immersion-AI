@@ -19,6 +19,7 @@ import { FileChatRepository } from './modules/chats/index.js';
 import { createKeyedSerialQueue } from './platform/concurrency/keyed-serial-queue.js';
 import { createCapturingLogger } from './test-support/capturing-logger.js';
 import { snapshotDataRoot } from './test-support/data-root-snapshot.js';
+import { runChatReplyJob } from './test-support/run-chat-reply-job.js';
 import { readStoredChatFile } from './test-support/stored-chat-file.js';
 import type { StoredUserSettingsFixture } from './test-support/stored-user-settings-fixture-schema.js';
 import { createTemporaryProject } from './test-support/temporary-project.js';
@@ -695,13 +696,8 @@ describe('chat routes', () => {
         firstMessage,
       ]);
 
-      const reply = await api().app.inject({
-        method: 'POST',
-        url: '/api/generation/chat-reply',
-        payload: { chatId: 'future-chat', message: 'Как дела?' },
-      });
+      await runChatReplyJob(api(), { chatId: 'future-chat', message: 'Как дела?' });
 
-      expect(reply.statusCode).toBe(200);
       const stored = await readStoredChatFile(chatFilePath('future-chat'));
       expect(stored.messages.map((message) => message.mes)).toEqual(['Привет', 'Как дела?', 'Ответ.']);
       expect(stored.header.generation_settings).toMatchObject({

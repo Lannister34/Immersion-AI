@@ -1,13 +1,9 @@
-import {
-  ActiveGenerationJobProblemSchema,
-  ChatReplyGenerationErrorResponseSchema,
-} from '@immersion/contracts/generation';
+import { ActiveGenerationJobProblemSchema } from '@immersion/contracts/generation';
 
 import { contractProblem, problem } from '../../../../platform/http/problem.js';
 import { createProblemTable, type ProblemTable, problemFor } from '../../../../platform/http/problem-table.js';
 import {
   ChatNotEmptyError,
-  ChatReplyGenerationFailedError,
   ChatTranscriptEmptyError,
   GenerationJobNotFoundError,
   NoAssistantMessageToRegenerateError,
@@ -49,14 +45,6 @@ export const generationProblems: ProblemTable = createProblemTable(
       job: error.job,
     }),
   ),
-  problemFor(ChatReplyGenerationFailedError, (error) => ({
-    ...contractProblem(error.statusCode, ChatReplyGenerationErrorResponseSchema, {
-      code: error.code,
-      message: error.message,
-      session: error.session,
-    }),
-    loggedMessage: error.loggedMessage,
-  })),
   problemFor(PromptExceedsContextError, (error) => problem(409, 'prompt_exceeds_context', error.message)),
   problemFor(ProviderGenerationError, (error) => problem(502, 'provider_generation_failed', error.message)),
   problemFor(GenerationJobNotFoundError, () =>

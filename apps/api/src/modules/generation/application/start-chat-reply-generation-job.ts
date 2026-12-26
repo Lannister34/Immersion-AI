@@ -1,9 +1,10 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
-import {
-  type ContinueChatReplyCommand,
-  type StartChatReplyGenerationCommand,
-  type StartChatReplyGenerationJobResponse,
-  StartChatReplyGenerationJobResponseSchema,
+import type {
+  AnswerChatReplyCommand,
+  ContinueChatReplyCommand,
+  StartChatReplyCommand,
+  StartChatReplyGenerationCommand,
+  StartChatReplyGenerationJobResponse,
 } from '@immersion/contracts/generation';
 
 import { ChatNotFoundError } from '../../chats/index.js';
@@ -16,42 +17,66 @@ import {
   getContinuableAssistantMessage,
   refuseNewChatReplyThatCannotFit,
 } from './chat-reply-generation.js';
+import { type ChatReplyJobSpec, launchChatReplyJob } from './chat-reply-job-launcher.js';
 import type { GenerationJobRegistry } from './generation-job-registry.js';
 
-export interface StartChatReplyGenerationJobDependencies extends Omit<ChatReplyGenerationDependencies, 'commit'> {
+export interface StartChatReplyGenerationJobDependencies extends ChatReplyGenerationDependencies {
   readonly generationJobs: GenerationJobRegistry;
 }
 
-function startContinueChatReplyJob(
-  command: ContinueChatReplyCommand,
+interface ChatReplyCommandByMode {
+  readonly answer: AnswerChatReplyCommand;
+  readonly continue: ContinueChatReplyCommand;
+  readonly reply: StartChatReplyCommand;
+}
+
+type ChatReplyMode = StartChatReplyGenerationCommand['mode'];
+
+type ChatReplyModes = {
+  readonly [Mode in ChatReplyMode]: (
+    command: ChatReplyCommandByMode[Mode],
+    session: ChatSessionDto,
+    dependencies: ChatReplyGenerationDependencies,
+  ) => Promise<ChatReplyJobSpec>;
+};
+
+const CHAT_REPLY_MODES: ChatReplyModes = {
+  answer: async (command, session, dependencies) => {
+    getAnswerableUserMessage(command.chatId, session);
+
+    return {
+      chatId: command.chatId,
+      complete: (preparedSession, run) => completeChatReplyForSession(command, preparedSession, dependencies, run),
+      prepare: async () => session,
+    };
+  },
+  continue: async (command, session, dependencies) => {
+    getContinuableAssistantMessage(command.chatId, session);
+
+    return {
+      chatId: command.chatId,
+      complete: (preparedSession, run) =>
+        completeChatReplyContinuationForSession(command, preparedSession, dependencies, run),
+      prepare: async () => session,
+    };
+  },
+  reply: async (command, session, dependencies) => {
+    await refuseNewChatReplyThatCannotFit(command, session, dependencies);
+
+    return {
+      chatId: command.chatId,
+      complete: (preparedSession, run) => completeChatReplyForSession(command, preparedSession, dependencies, run),
+      prepare: () => appendUserMessageForChatReply(command, dependencies),
+    };
+  },
+};
+
+function specChatReplyJob<Mode extends ChatReplyMode>(
+  command: ChatReplyCommandByMode[Mode] & { readonly mode: Mode },
   session: ChatSessionDto,
-  dependencies: StartChatReplyGenerationJobDependencies,
-): StartChatReplyGenerationJobResponse {
-  getContinuableAssistantMessage(command.chatId, session);
-
-  const job = dependencies.generationJobs.createChatReplyJob({
-    chatId: command.chatId,
-    command,
-  });
-
-  dependencies.generationJobs.runChatReplyJob(job.id, async ({ commit, publishDelta, signal }) => {
-    const response = await completeChatReplyContinuationForSession(
-      command,
-      session,
-      { ...dependencies, commit },
-      {
-        onDelta: publishDelta,
-        signal,
-      },
-    );
-
-    return response.session;
-  });
-
-  return StartChatReplyGenerationJobResponseSchema.parse({
-    job,
-    session,
-  });
+  dependencies: ChatReplyGenerationDependencies,
+): Promise<ChatReplyJobSpec> {
+  return CHAT_REPLY_MODES[command.mode](command, session, dependencies);
 }
 
 export async function startChatReplyGenerationJob(
@@ -64,69 +89,5 @@ export async function startChatReplyGenerationJob(
     throw new ChatNotFoundError(command.chatId);
   }
 
-  if (command.mode === 'continue') {
-    return startContinueChatReplyJob(command, session, dependencies);
-  }
-
-  if (command.mode === 'answer') {
-    getAnswerableUserMessage(command.chatId, session);
-
-    const answerJob = dependencies.generationJobs.createChatReplyJob({
-      chatId: command.chatId,
-      command,
-    });
-
-    dependencies.generationJobs.runChatReplyJob(answerJob.id, async ({ commit, publishDelta, signal }) => {
-      const response = await completeChatReplyForSession(
-        command,
-        session,
-        { ...dependencies, commit },
-        {
-          onDelta: publishDelta,
-          signal,
-        },
-      );
-
-      return response.session;
-    });
-
-    return StartChatReplyGenerationJobResponseSchema.parse({
-      job: answerJob,
-      session,
-    });
-  }
-
-  await refuseNewChatReplyThatCannotFit(command, session, dependencies);
-
-  const job = dependencies.generationJobs.createChatReplyJob({
-    chatId: command.chatId,
-    command,
-  });
-  let sessionAfterUserMessage: ChatSessionDto;
-
-  try {
-    sessionAfterUserMessage = await appendUserMessageForChatReply(command, dependencies);
-  } catch (error) {
-    dependencies.generationJobs.fail(job.id, error);
-    throw error;
-  }
-
-  dependencies.generationJobs.runChatReplyJob(job.id, async ({ commit, publishDelta, signal }) => {
-    const response = await completeChatReplyForSession(
-      command,
-      sessionAfterUserMessage,
-      { ...dependencies, commit },
-      {
-        onDelta: publishDelta,
-        signal,
-      },
-    );
-
-    return response.session;
-  });
-
-  return StartChatReplyGenerationJobResponseSchema.parse({
-    job,
-    session: sessionAfterUserMessage,
-  });
+  return launchChatReplyJob(dependencies.generationJobs, await specChatReplyJob(command, session, dependencies));
 }

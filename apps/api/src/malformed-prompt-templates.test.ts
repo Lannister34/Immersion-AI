@@ -281,15 +281,6 @@ describe('malformed prompt templates', () => {
       expect(await refusal('POST', url, { chatId, draftUserMessage: 'Привет' })).toBe(message);
     });
 
-    it('in a reply that is waited for, without writing the text of the prompt to the log', async () => {
-      const chatId = await createChat();
-      await breakStoredChatPrompt(chatId);
-
-      const url = '/api/generation/chat-reply';
-      expect(await refusal('POST', url, { chatId, message: 'Привет' })).toBe(FIELD.chatPrompt);
-      expect(JSON.stringify(api().logs.lines)).not.toContain(SECRET);
-    });
-
     it('in a reply job, which keeps the user message and asks no provider', async () => {
       const chatId = await createChat();
       await breakStoredChatPrompt(chatId);

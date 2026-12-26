@@ -17,6 +17,7 @@ import { z } from 'zod';
 
 import { buildPng } from './test-support/png-image.js';
 import { readProviderChatRequest } from './test-support/provider-chat-request.js';
+import { runChatReplyJob } from './test-support/run-chat-reply-job.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
 const PROVIDER_URL = 'http://127.0.0.1:6006';
@@ -103,12 +104,7 @@ describe('library prompts in chats', () => {
       payload: { contentBase64: buildPng().toString('base64'), mimeType: 'image/png' },
     });
     const attachment = UploadChatAttachmentResponseSchema.parse(upload.json()).attachment;
-    const reply = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { attachmentIds: [attachment.id], chatId, message: '' },
-    });
-    expect(reply.statusCode).toBe(200);
+    await runChatReplyJob(api(), { attachmentIds: [attachment.id], chatId, message: '' });
   }
 
   it('starts a free chat with a copy of the built-in game master and sends it with an image-only message', async () => {
@@ -180,13 +176,8 @@ describe('library prompts in chats', () => {
     const prompt = await createPrompt('Рассказчик', 'Ты {{char}}, рассказчик для {{user}}.');
     const chatId = await createChat({ characterId: 'Aria.json', systemPromptId: prompt.id });
 
-    const reply = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId, message: 'Начнём.' },
-    });
+    await runChatReplyJob(api(), { chatId, message: 'Начнём.' });
 
-    expect(reply.statusCode).toBe(200);
     const sent = readProviderChatRequest(api().http);
     expect(sent.messages.filter((message) => message.role === 'system')).toEqual([
       { content: 'Ты Ария, рассказчик для Алексей.', role: 'system' },
@@ -199,11 +190,7 @@ describe('library prompts in chats', () => {
     const prompt = await createPrompt('Без персонажа', 'Ты {{char}}.');
     const chatId = await createChat({ systemPromptId: prompt.id });
 
-    await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId, message: 'Кто ты?' },
-    });
+    await runChatReplyJob(api(), { chatId, message: 'Кто ты?' });
 
     expect(readProviderChatRequest(api().http).messages[0]).toEqual({ content: 'Ты .', role: 'system' });
   });
@@ -250,11 +237,7 @@ describe('library prompts in chats', () => {
   it('keeps the copy and its origin when the source prompt is deleted, and carries both into a branch', async () => {
     const prompt = await createPrompt('Ведущий', 'Исходный текст.');
     const chatId = await createChat({ systemPromptId: prompt.id });
-    await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId, message: 'Привет.' },
-    });
+    await runChatReplyJob(api(), { chatId, message: 'Привет.' });
 
     await api().app.inject({ method: 'DELETE', url: `/api/prompt-library/${encodeURIComponent(prompt.id)}` });
     const branched = await api().app.inject({
@@ -297,11 +280,7 @@ describe('library prompts in chats', () => {
   it('carries the copy and its origin through an export and an import', async () => {
     const prompt = await createPrompt('Ведущий', 'Исходный текст.');
     const chatId = await createChat({ systemPromptId: prompt.id });
-    await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId, message: 'Привет.' },
-    });
+    await runChatReplyJob(api(), { chatId, message: 'Привет.' });
     const exported = await api().app.inject({ method: 'GET', url: `/api/chats/${chatId}/export` });
     expect(exported.statusCode).toBe(200);
 
@@ -317,11 +296,7 @@ describe('library prompts in chats', () => {
   it('imports a chat whose origin is malformed with its prompt, dropping the origin without a warning', async () => {
     const prompt = await createPrompt('Ведущий', 'Исходный текст.');
     const chatId = await createChat({ systemPromptId: prompt.id });
-    await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId, message: 'Привет.' },
-    });
+    await runChatReplyJob(api(), { chatId, message: 'Привет.' });
     const exported = await api().app.inject({ method: 'GET', url: `/api/chats/${chatId}/export` });
     const [header = '', ...rest] = exported.body.split('\n');
     const parsed = StoredHeaderSchema.parse(JSON.parse(header));

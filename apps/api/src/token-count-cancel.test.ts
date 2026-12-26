@@ -63,13 +63,6 @@ describe('a cancelled request stops counting tokens on the built-in server', () 
     await expectDisconnectToAbortTheCount('/api/generation/first-message', { chatId: await createChat() });
   });
 
-  it('when the client drops a direct reply', async () => {
-    await expectDisconnectToAbortTheCount('/api/generation/chat-reply', {
-      chatId: await createChatWithQuestion(),
-      mode: 'answer',
-    });
-  });
-
   it('but still refuses a new message that cannot fit, instead of storing it, when its client leaves during the check', async () => {
     await api().settings.patch({
       activePresetId: 'tight',
@@ -79,7 +72,7 @@ describe('a cancelled request stops counting tokens on the built-in server', () 
     const chatId = await createChat();
     const tokenize = api().http.hold('POST', TOKENIZE_URL);
     api().http.on('POST', TOKENIZE_URL, () => Response.json({ tokens: [1, 2] }));
-    const client = openSocketRequest(`${await api().listen()}/api/generation/chat-reply`, {
+    const client = openSocketRequest(`${await api().listen()}/api/generation/chat-reply-jobs`, {
       chatId,
       message: 'Кто здесь?',
     });

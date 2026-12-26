@@ -1,10 +1,5 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
-import type {
-  GenerationJobDto,
-  GenerationJobEvent,
-  GenerationJobId,
-  StartChatReplyGenerationCommand,
-} from '@immersion/contracts/generation';
+import type { GenerationJobDto, GenerationJobEvent, GenerationJobId } from '@immersion/contracts/generation';
 import type { ReplyChannel } from '@immersion/domain/generation';
 
 export type GenerationJobEventSubscriber = (event: GenerationJobEvent) => void;
@@ -17,7 +12,6 @@ export interface ChatReplyGenerationJobRunnerInput {
 
 export interface CreateChatReplyGenerationJobInput {
   chatId: string;
-  command: StartChatReplyGenerationCommand;
 }
 
 export interface GenerationJobRegistry {

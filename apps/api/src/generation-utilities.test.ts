@@ -6,6 +6,7 @@ import { GenerateChatTitleResponseSchema, GenerateFirstMessageResponseSchema } f
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { chatGenerationSettingsFixture } from './test-support/chat-generation-settings-fixture.js';
+import { CLIENT_DISCONNECT_LOG_MESSAGE, clientDisconnectOutcome } from './test-support/client-disconnect-outcome.js';
 import { openSocketRequest } from './test-support/open-socket-request.js';
 import { readProviderChatRequest } from './test-support/provider-chat-request.js';
 import { openAiChatCompletion, providerFailure } from './test-support/provider-responses.js';
@@ -520,10 +521,11 @@ describe('generation utility routes', () => {
   });
 
   describe('a client that disconnects mid-generation', () => {
-    async function expectDisconnectToAbortTheProviderCall(url: string, chatId: string) {
+    async function expectLoggedDisconnectToAbortTheProviderCall(url: string, chatId: string) {
       const provider = api().http.hold('POST', CHAT_COMPLETIONS_URL);
       const client = openSocketRequest(`${await api().listen()}${url}`, { chatId });
       const providerRequest = await provider.started;
+      const outcome = clientDisconnectOutcome(api().logs);
 
       expect(providerRequest.signal?.aborted).toBe(false);
 
@@ -531,19 +533,25 @@ describe('generation utility routes', () => {
       await provider.aborted;
 
       expect(providerRequest.signal?.aborted).toBe(true);
+      expect(await outcome).toMatchObject({
+        level: 'info',
+        msg: CLIENT_DISCONNECT_LOG_MESSAGE,
+        reqId: expect.any(String),
+      });
+      expect(api().logs.lines.filter((line) => line.level === 'error')).toEqual([]);
     }
 
     it('aborts the provider call of a chat title', async () => {
       const chat = await createChat();
       await seedChatMessages(chat.id);
 
-      await expectDisconnectToAbortTheProviderCall('/api/generation/chat-title', chat.id);
+      await expectLoggedDisconnectToAbortTheProviderCall('/api/generation/chat-title', chat.id);
     });
 
     it('aborts the provider call of a first message', async () => {
       const chat = await createChat();
 
-      await expectDisconnectToAbortTheProviderCall('/api/generation/first-message', chat.id);
+      await expectLoggedDisconnectToAbortTheProviderCall('/api/generation/first-message', chat.id);
     });
   });
 });

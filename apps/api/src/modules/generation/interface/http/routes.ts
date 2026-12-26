@@ -29,7 +29,6 @@ import type { ChatCompletionClient } from '../../application/chat-completion-cli
 import { generateCharacterAvatarPrompt } from '../../application/generate-character-avatar-prompt.js';
 import { generateCharacterDraft } from '../../application/generate-character-draft.js';
 import { generateCharacterField } from '../../application/generate-character-field.js';
-import { generateChatReply } from '../../application/generate-chat-reply.js';
 import { generateChatTitle } from '../../application/generate-chat-title.js';
 import { generateFirstMessage } from '../../application/generate-first-message.js';
 import { generateLorebookDraft } from '../../application/generate-lorebook-draft.js';
@@ -93,12 +92,6 @@ export function createGenerationRoutes(dependencies: GenerationRoutesDependencie
       return ChatReplyPromptPreviewResponseSchema.parse(
         await previewChatReplyPrompt(command, dependencies, { signal: clientDisconnectSignal(reply.raw) }),
       );
-    });
-
-    app.post('/chat-reply', async (request, reply) => {
-      const command = parseRequest(StartChatReplyGenerationCommandSchema, request.body);
-
-      return generateChatReply(command, dependencies, { signal: clientDisconnectSignal(reply.raw) });
     });
 
     app.post('/chat-title', async (request, reply) => {

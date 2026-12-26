@@ -1,12 +1,10 @@
 import type { ChatMessageDto, ChatSessionDto } from '@immersion/contracts/chats';
 import type {
-  ChatReplyGenerationResponse,
   ContinueChatReplyCommand,
   PromptMissingReferences,
   StartChatReplyCommand,
 } from '@immersion/contracts/generation';
 import type { ResponseLanguage, SettingsOverviewResponse } from '@immersion/contracts/settings';
-import type { ReplyChannel } from '@immersion/domain/generation';
 import { InvalidPromptTemplateError } from '@immersion/domain/prompting';
 
 import type { Clock } from '../../../platform/clock/clock.js';
@@ -33,11 +31,11 @@ import {
   PromptExceedsContextError,
   ProviderGenerationError,
 } from './generation-errors.js';
+import type { ChatReplyGenerationJobRunnerInput } from './generation-job-registry.js';
 import type {
   AssistantRepliesReplacement,
   AssistantReply,
   ChatSessionPort,
-  GenerationOptions,
   GenerationSettingsSource,
   PromptPlanPort,
   ProviderEndpointResolver,
@@ -57,7 +55,6 @@ export interface ChatReplyGenerationDependencies {
     | 'replaceTrailingAssistantMessages'
   >;
   readonly clock: Clock;
-  commit<T>(persist: () => Promise<T>): Promise<T>;
   readonly logger: LogPort;
   readonly prompting: Pick<PromptPlanPort, 'loadChatPromptContext' | 'resolveChatReplyGenerationPlan'>;
   readonly providers: ProviderEndpointResolver;
@@ -71,10 +68,6 @@ export interface FittingChatReplyDependencies {
   readonly providers: ProviderEndpointResolver;
   readonly settings: GenerationSettingsSource;
   readonly tokenCounter: TokenCounter;
-}
-
-export interface ChatReplyGenerationOptions extends GenerationOptions {
-  readonly onDelta?: ((delta: string, channel: ReplyChannel) => void) | undefined;
 }
 
 const REPLY_NOT_SAVED_MESSAGE = 'Чат изменился во время генерации — ответ не был сохранён.';
@@ -93,23 +86,21 @@ const CONTINUATION_LANGUAGE_SENTENCES: Record<ResponseLanguage, string> = {
   ru: 'Write the continuation in Russian.',
 };
 
-function mapChatReplyGenerationError(error: unknown, session: ChatSessionDto): unknown {
+function mapChatReplyGenerationError(error: unknown): unknown {
   if (error instanceof GenerationProviderUnavailableError) {
-    return new ChatReplyGenerationFailedError(409, 'generation_provider_unavailable', error.message, session);
+    return new ChatReplyGenerationFailedError('generation_provider_unavailable', error.message);
   }
 
   if (error instanceof InvalidPromptTemplateError) {
-    const message = describeInvalidPromptTemplate(error);
-
-    return new ChatReplyGenerationFailedError(422, 'invalid_prompt_template', message, session, error.message);
+    return new ChatReplyGenerationFailedError('invalid_prompt_template', describeInvalidPromptTemplate(error));
   }
 
   if (error instanceof PromptExceedsContextError) {
-    return new ChatReplyGenerationFailedError(409, 'prompt_exceeds_context', error.message, session);
+    return new ChatReplyGenerationFailedError('prompt_exceeds_context', error.message);
   }
 
   if (error instanceof ProviderGenerationError) {
-    return new ChatReplyGenerationFailedError(502, 'provider_generation_failed', error.message, session);
+    return new ChatReplyGenerationFailedError('provider_generation_failed', error.message);
   }
 
   return error;
@@ -187,44 +178,42 @@ export async function refuseNewChatReplyThatCannotFit(
 async function runChatCompletionForSession(
   session: ChatSessionDto,
   dependencies: ChatReplyGenerationDependencies,
-  options: ChatReplyGenerationOptions,
+  { publishDelta, signal }: ChatReplyGenerationJobRunnerInput,
   buildTrailingInstruction?: (settings: SettingsOverviewResponse) => string,
 ): Promise<ChatCompletionResponse> {
   try {
-    options.signal?.throwIfAborted();
+    signal.throwIfAborted();
 
     const { endpoint, generationPlan, missingReferences, settings } = await planFittingChatReply(
       session,
       dependencies,
-      { buildTrailingInstruction, signal: options.signal },
+      { buildTrailingInstruction, signal },
     );
     warnAboutMissingReferences(session.chat.id, missingReferences, dependencies.logger);
     const messages = await attachPromptImages(
       session.chat.id,
       generationPlan.providerRequest.messages,
       dependencies.chats,
-      options,
+      { signal },
     );
-    const streamingDelta = settings.profile.streamingEnabled ? options.onDelta : undefined;
     const completion = await dependencies.chatCompletionClient.completeChat({
       endpoint,
       maxTokens: generationPlan.providerRequest.maxTokens,
       messages,
-      ...(streamingDelta ? { onDelta: streamingDelta } : {}),
+      ...(settings.profile.streamingEnabled ? { onDelta: publishDelta } : {}),
       sampling: generationPlan.providerRequest.sampling,
-      signal: options.signal,
+      signal,
     });
 
-    options.signal?.throwIfAborted();
+    signal.throwIfAborted();
 
     return completion;
   } catch (error) {
-    throw mapChatReplyGenerationError(error, session);
+    throw mapChatReplyGenerationError(error);
   }
 }
 
 async function saveOntoTranscriptRead(
-  session: ChatSessionDto,
   notSavedMessage: string,
   save: () => Promise<ChatSessionDto>,
 ): Promise<ChatSessionDto> {
@@ -232,7 +221,7 @@ async function saveOntoTranscriptRead(
     return await save();
   } catch (error) {
     if (error instanceof ChatTranscriptChangedError) {
-      throw new ChatReplyGenerationFailedError(409, 'chat_changed_during_generation', notSavedMessage, session);
+      throw new ChatReplyGenerationFailedError('chat_changed_during_generation', notSavedMessage);
     }
 
     throw error;
@@ -275,26 +264,21 @@ export async function completeChatReplyForSession(
   command: Pick<StartChatReplyCommand, 'chatId'>,
   sessionAfterUserMessage: ChatSessionDto,
   dependencies: ChatReplyGenerationDependencies,
-  options: ChatReplyGenerationOptions = {},
-): Promise<ChatReplyGenerationResponse> {
-  const completion = await runChatCompletionForSession(sessionAfterUserMessage, dependencies, options);
-  const sessionAfterGeneratedExchange = await saveOntoTranscriptRead(
-    sessionAfterUserMessage,
-    REPLY_NOT_SAVED_MESSAGE,
-    () =>
-      dependencies.commit(() =>
-        dependencies.chats.appendChatMessages(
-          command.chatId,
-          [{ ...assistantReplyOf(completion, dependencies), role: 'assistant' }],
-          { expected: transcriptPreconditionOf(sessionAfterUserMessage.messages) },
-        ),
+  run: ChatReplyGenerationJobRunnerInput,
+): Promise<ChatSessionDto> {
+  const completion = await runChatCompletionForSession(sessionAfterUserMessage, dependencies, run);
+  const sessionAfterGeneratedExchange = await saveOntoTranscriptRead(REPLY_NOT_SAVED_MESSAGE, () =>
+    run.commit(() =>
+      dependencies.chats.appendChatMessages(
+        command.chatId,
+        [{ ...assistantReplyOf(completion, dependencies), role: 'assistant' }],
+        { expected: transcriptPreconditionOf(sessionAfterUserMessage.messages) },
       ),
+    ),
   );
   scheduleWorldNotesUpdate(sessionAfterGeneratedExchange, dependencies);
 
-  return {
-    session: sessionAfterGeneratedExchange,
-  };
+  return sessionAfterGeneratedExchange;
 }
 
 export async function completeChatReplyRegeneration(
@@ -302,11 +286,11 @@ export async function completeChatReplyRegeneration(
   sessionForPrompt: ChatSessionDto,
   replaced: Omit<AssistantRepliesReplacement, 'reply'>,
   dependencies: ChatReplyGenerationDependencies,
-  options: ChatReplyGenerationOptions = {},
-): Promise<ChatReplyGenerationResponse> {
-  const completion = await runChatCompletionForSession(sessionForPrompt, dependencies, options);
-  const sessionAfterRegeneration = await saveOntoTranscriptRead(sessionForPrompt, REPLY_NOT_SAVED_MESSAGE, () =>
-    dependencies.commit(() =>
+  run: ChatReplyGenerationJobRunnerInput,
+): Promise<ChatSessionDto> {
+  const completion = await runChatCompletionForSession(sessionForPrompt, dependencies, run);
+  const sessionAfterRegeneration = await saveOntoTranscriptRead(REPLY_NOT_SAVED_MESSAGE, () =>
+    run.commit(() =>
       dependencies.chats.replaceTrailingAssistantMessages(command.chatId, {
         ...replaced,
         reply: assistantReplyOf(completion, dependencies),
@@ -315,9 +299,7 @@ export async function completeChatReplyRegeneration(
   );
   scheduleWorldNotesUpdate(sessionAfterRegeneration, dependencies);
 
-  return {
-    session: sessionAfterRegeneration,
-  };
+  return sessionAfterRegeneration;
 }
 
 export function getAnswerableUserMessage(chatId: string, session: ChatSessionDto): ChatMessageDto {
@@ -346,18 +328,18 @@ export async function completeChatReplyContinuationForSession(
   command: ContinueChatReplyCommand,
   session: ChatSessionDto,
   dependencies: ChatReplyGenerationDependencies,
-  options: ChatReplyGenerationOptions = {},
-): Promise<ChatReplyGenerationResponse> {
+  run: ChatReplyGenerationJobRunnerInput,
+): Promise<ChatSessionDto> {
   const lastMessage = getContinuableAssistantMessage(command.chatId, session);
   const continuationResponse = await runChatCompletionForSession(
     session,
     dependencies,
-    options,
+    run,
     (settings) => `${CONTINUE_REPLY_INSTRUCTION} ${CONTINUATION_LANGUAGE_SENTENCES[settings.profile.responseLanguage]}`,
   );
 
-  const sessionAfterContinuation = await saveOntoTranscriptRead(session, CONTINUATION_NOT_SAVED_MESSAGE, () =>
-    dependencies.commit(() =>
+  const sessionAfterContinuation = await saveOntoTranscriptRead(CONTINUATION_NOT_SAVED_MESSAGE, () =>
+    run.commit(() =>
       dependencies.chats.appendAssistantMessageContinuation(command.chatId, {
         continuation: continuationResponse.content,
         expectedContentPrefix: lastMessage.content,
@@ -369,7 +351,5 @@ export async function completeChatReplyContinuationForSession(
   );
   scheduleWorldNotesUpdate(sessionAfterContinuation, dependencies);
 
-  return {
-    session: sessionAfterContinuation,
-  };
+  return sessionAfterContinuation;
 }
