@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { createKeyedSerialQueue } from '../../../platform/concurrency/keyed-serial-queue.js';
-import { createCapturingLogger } from '../../../test-support/capturing-logger.js';
+import { type CapturingLogger, createCapturingLogger } from '../../../test-support/capturing-logger.js';
 import { createManualClock } from '../../../test-support/manual-clock.js';
 import { useTemporaryDataRoot } from '../../../test-support/use-temporary-data-root.js';
 import type { LorebookFields, LorebookStore } from '../application/lorebook-store.js';
@@ -20,11 +20,11 @@ const EDITED: LorebookFields = {
 describe('createFileLorebookStore', () => {
   const dataRoot = useTemporaryDataRoot();
   const filePath = (fileName: string): string => path.join(dataRoot(), fileName);
-  const createStore = (): LorebookStore =>
+  const createStore = (logs: CapturingLogger = createCapturingLogger()): LorebookStore =>
     createFileLorebookStore({
       clock: createManualClock({ start: new Date(SAVED_AT) }),
       directory: dataRoot(),
-      logger: createCapturingLogger().logger,
+      logger: logs.logger,
       writeQueue: createKeyedSerialQueue(),
     });
 
@@ -43,7 +43,7 @@ describe('createFileLorebookStore', () => {
 
     expect(detail).toEqual({
       createdAt: null,
-      entries: [{ content: 'Город у моря.', enabled: true, keys: ['порт'], priority: 0 }],
+      entries: [{ content: 'Город у моря.', enabled: true, id: '0', keys: ['порт'], priority: 0 }],
       id: 'Порт.json',
       name: 'Порт',
       tags: [],
@@ -83,14 +83,67 @@ describe('createFileLorebookStore', () => {
       'utf8',
     );
 
-    await createStore().replace('Порт.json', EDITED);
+    await createStore().update('Порт.json', EDITED);
 
     expect(JSON.parse(await fs.readFile(filePath('Порт.json'), 'utf8'))).toEqual({
       ...unknownFields,
-      ...EDITED,
+      entries: {
+        0: expect.objectContaining({ content: 'Маяк погас.', disable: false, key: ['маяк'], order: 5, uid: 0 }),
+      },
+      name: 'Порт',
+      tags: ['море'],
       createdAt: '2026-01-01T00:00:00+03:00',
       updatedAt: SAVED_AT,
     });
+  });
+
+  it('a save merges into the entries the file holds now, not the ones the editor read', async () => {
+    const entry = { content: 'Город у моря.', disable: false, key: ['порт'], order: 100, uid: 0 };
+    await fs.writeFile(filePath('Порт.json'), JSON.stringify({ entries: { 0: entry }, name: 'Порт' }), 'utf8');
+    const store = createStore();
+    const read = await store.read('Порт.json');
+    await fs.writeFile(
+      filePath('Порт.json'),
+      JSON.stringify({ entries: { 0: { ...entry, depth: 9, sticky: 2 } }, name: 'Порт' }),
+      'utf8',
+    );
+
+    await store.update('Порт.json', { entries: read?.entries ?? [], name: 'Гавань', tags: [] });
+
+    expect(JSON.parse(await fs.readFile(filePath('Порт.json'), 'utf8'))).toMatchObject({
+      entries: { 0: { ...entry, depth: 9, sticky: 2 } },
+      name: 'Гавань',
+    });
+  });
+
+  it('warns about values that are not entries once, without their text, until the file or its cause goes', async () => {
+    const write = (entries: object): Promise<void> =>
+      fs.writeFile(filePath('Порт.json'), JSON.stringify({ entries, name: 'Порт' }), 'utf8');
+    const damaged = { 0: 'тайный текст', 1: { key: ['порт'] } };
+    const logs = createCapturingLogger();
+    const store = createStore(logs);
+
+    await write(damaged);
+    await store.list();
+    const read = await store.read('Порт.json');
+    await store.update('Порт.json', { entries: read?.entries ?? [], name: 'Гавань', tags: [] });
+    expect(logs.lines).toEqual([expect.objectContaining({ entries: ['0'], fileName: 'Порт.json', level: 'warn' })]);
+    expect(JSON.stringify(logs.lines)).not.toContain('тайный');
+
+    await store.delete('Порт.json');
+    await write(damaged);
+    await store.list();
+    expect(logs.lines).toHaveLength(2);
+
+    await fs.rm(filePath('Порт.json'));
+    await store.list();
+    await write(damaged);
+    await store.list();
+    expect(logs.lines).toHaveLength(3);
+
+    await write({ ...damaged, 2: null });
+    await store.list();
+    expect(logs.lines).toHaveLength(4);
   });
 
   it('a file starting with a byte order mark is read', async () => {

@@ -1,0 +1,60 @@
+{
+  "entries": {
+    "0": {
+      "uid": 0,
+      "key": ["маяк", "смотритель"],
+      "keysecondary": ["шторм"],
+      "comment": "Старый маяк",
+      "content": "Маяк на мысе погас сто лет назад.",
+      "constant": false,
+      "vectorized": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "addMemo": true,
+      "order": 100,
+      "position": 4,
+      "disable": false,
+      "excludeRecursion": false,
+      "probability": 100,
+      "useProbability": true,
+      "depth": 7,
+      "group": "",
+      "role": 0,
+      "sticky": null,
+      "displayIndex": 0,
+      "extensions": { "погода": "туман" }
+    },
+    "1": {
+      "uid": 1,
+      "key": ["маяк"],
+      "keysecondary": [],
+      "comment": "Тайна маяка",
+      "content": "Под маяком спрятан вход в грот.",
+      "constant": true,
+      "selective": true,
+      "order": 120,
+      "position": 1,
+      "disable": true,
+      "probability": 100,
+      "useProbability": true,
+      "depth": 4,
+      "displayIndex": 1
+    },
+    "2": {
+      "uid": 2,
+      "key": ["порт", "маяк"],
+      "keysecondary": [],
+      "comment": "Порт",
+      "content": "Порт живёт рыбой и контрабандой.",
+      "constant": false,
+      "selective": false,
+      "order": 150,
+      "position": 0,
+      "disable": false,
+      "probability": 100,
+      "useProbability": true,
+      "depth": 4,
+      "displayIndex": 2
+    }
+  }
+}

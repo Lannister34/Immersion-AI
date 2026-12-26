@@ -1,5 +1,9 @@
-import type { LorebookDetailDto } from '@immersion/contracts/lorebooks';
-import { fireEvent, screen } from '@testing-library/react';
+import {
+  type LorebookDetailDto,
+  type SaveLorebookCommand,
+  SaveLorebookCommandSchema,
+} from '@immersion/contracts/lorebooks';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { createEditorDraftStore, type EditorDraftStore } from '../../../shared/drafts/editor-draft-store';
@@ -117,5 +121,89 @@ describe('LorebookEditorScreen delete', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(refusal.message);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Да, удалить' }).disabled).toBe(false);
     expect(field('Название *').value).toBe(SAVED_LOREBOOK.name);
+  });
+});
+
+describe('LorebookEditorScreen save', () => {
+  const LIGHTHOUSE = { content: 'Маяк погас.', enabled: false, id: '0', keys: ['маяк'], priority: 150 };
+
+  function serveLorebook() {
+    let stored: LorebookDetailDto = { ...SAVED_LOREBOOK, entries: [LIGHTHOUSE] };
+    const commands: SaveLorebookCommand[] = [];
+    const answers: (() => void)[] = [];
+
+    stubFetch().mockImplementation((input, init) => {
+      if (!String(input).endsWith(`/api/lorebooks/${SAVED_LOREBOOK.id}`)) return new Promise<Response>(() => {});
+      if (init?.method !== 'PUT') return Promise.resolve(Response.json({ lorebook: stored }));
+
+      const command = SaveLorebookCommandSchema.parse(JSON.parse(String(init.body)));
+      commands.push(command);
+      stored = {
+        ...stored,
+        entries: command.entries.map((entry, index) => ({ ...entry, id: entry.id ?? String(index) })),
+        name: command.name,
+        updatedAt: `2026-11-13T10:00:0${commands.length}.000Z`,
+      };
+      const answered = Response.json({ lorebook: stored });
+      return new Promise<Response>((resolve) => {
+        answers.push(() => resolve(answered));
+      });
+    });
+
+    return { answers, commands };
+  }
+
+  const saveButton = (name = 'Сохранить'): HTMLButtonElement => screen.getByRole('button', { name });
+  const priorities = (): HTMLInputElement[] => screen.getAllByLabelText('приоритет');
+
+  async function openLorebook(): Promise<void> {
+    await renderWithProviders(<LorebookEditorScreen lorebookId={SAVED_LOREBOOK.id} />);
+    await waitFor(() => expect(priorities()).toHaveLength(1));
+  }
+
+  async function submit({ answers }: ReturnType<typeof serveLorebook>, beforeAnswer = () => {}): Promise<void> {
+    const pending = answers.length;
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(answers).toHaveLength(pending + 1));
+    beforeAnswer();
+    answers[pending]?.();
+    await screen.findByRole('button', { name: 'Сохранить' });
+  }
+
+  it('shows a SillyTavern order as the priority, in a field that accepts it', async () => {
+    serveLorebook();
+    await openLorebook();
+
+    expect(priorities()[0]?.value).toBe('150');
+    expect(priorities()[0]?.checkValidity()).toBe(true);
+  });
+
+  it('sends the id a new entry got from the first save with the second one, without a reload', async () => {
+    const server = serveLorebook();
+    await openLorebook();
+    fireEvent.click(screen.getByRole('button', { name: /Добавить запись/ }));
+
+    await submit(server);
+    expect(saveButton().disabled).toBe(true);
+    type('Название *', 'Порт у мыса');
+    await submit(server);
+
+    expect(server.commands.map(({ entries }) => entries.map(({ id }) => id))).toEqual([
+      ['0', null],
+      ['0', '1'],
+    ]);
+    expect(server.commands[1]?.entries[0]).toEqual(LIGHTHOUSE);
+  });
+
+  it('keeps an entry added while the save runs, and still learns the ids of the saved ones', async () => {
+    const server = serveLorebook();
+    await openLorebook();
+    fireEvent.click(screen.getByRole('button', { name: /Добавить запись/ }));
+
+    await submit(server, () => fireEvent.click(screen.getByRole('button', { name: /Добавить запись/ })));
+    expect(priorities()).toHaveLength(3);
+    await submit(server);
+
+    expect(server.commands[1]?.entries.map(({ id }) => id)).toEqual(['0', '1', null]);
   });
 });

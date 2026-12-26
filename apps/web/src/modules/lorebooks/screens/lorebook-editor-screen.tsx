@@ -1,4 +1,4 @@
-import type { LorebookDetailDto, LorebookEntryDto, SaveLorebookCommand } from '@immersion/contracts/lorebooks';
+import type { LorebookDetailDto, SaveLorebookCommand } from '@immersion/contracts/lorebooks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
@@ -16,7 +16,8 @@ import { Topbar } from '../../../shared/ui/topbar';
 import { generateLorebookDraft, useGenerationReadiness } from '../../generation';
 import { createLorebook, updateLorebook } from '../api/save-lorebook';
 import { LorebookEntryCard } from '../components/lorebook-entry-card';
-import type { EditorEntry } from '../forms/editor-entry';
+import { adoptSavedEntries } from '../forms/adopt-saved-entries';
+import { type EditorEntry, newEditorEntry, toEditorEntry, toEntryCommand } from '../forms/editor-entry';
 import { useDeleteLorebook } from '../mutations/use-delete-lorebook';
 import { lorebookDetailQueryKey, lorebookDetailQueryOptions } from '../queries/lorebook-detail-query';
 import { lorebookListQueryKey } from '../queries/lorebook-list-query';
@@ -40,51 +41,26 @@ interface LorebookEditorDraft {
   fields: LorebookFormState;
 }
 
-function entryToEditor(entry: LorebookEntryDto): EditorEntry {
-  return {
-    content: entry.content,
-    enabled: entry.enabled,
-    keysText: entry.keys.join(', '),
-    priority: entry.priority,
-  };
-}
-
 function toFormState(detail: LorebookDetailDto | null): LorebookFormState {
   if (!detail) {
     return { entries: [], name: '', tagsText: '' };
   }
   return {
-    entries: detail.entries.map(entryToEditor),
+    entries: detail.entries.map(toEditorEntry),
     name: detail.name,
     tagsText: detail.tags.join(', '),
   };
 }
 
-function editorToEntry(entry: EditorEntry): LorebookEntryDto {
-  return {
-    content: entry.content,
-    enabled: entry.enabled,
-    keys: entry.keysText
-      .split(',')
-      .map((key) => key.trim())
-      .filter((key) => key.length > 0),
-    priority: Number.isFinite(entry.priority) ? Math.trunc(entry.priority) : 0,
-  };
-}
-
 function toCommand(state: LorebookFormState): SaveLorebookCommand {
   return {
-    entries: state.entries.map(editorToEntry),
+    entries: state.entries.map(toEntryCommand),
     name: state.name.trim(),
     tags: state.tagsText
       .split(',')
       .map((tag) => tag.trim())
       .filter((tag) => tag.length > 0),
   };
-}
-
-function emptyEntry(): EditorEntry {
-  return { content: '', enabled: true, keysText: '', priority: 0 };
 }
 
 function entriesEqual(left: EditorEntry[], right: EditorEntry[]): boolean {
@@ -95,6 +71,7 @@ function entriesEqual(left: EditorEntry[], right: EditorEntry[]): boolean {
       other !== undefined &&
       entry.content === other.content &&
       entry.enabled === other.enabled &&
+      entry.id === other.id &&
       entry.keysText === other.keysText &&
       entry.priority === other.priority
     );
@@ -155,16 +132,22 @@ export function LorebookEditorScreen({ lorebookId }: LorebookEditorScreenProps) 
   };
 
   const saveMutation = useMutation({
-    mutationFn: async () => {
-      const command = toCommand(form);
+    mutationFn: async (submitted: LorebookFormState) => {
+      const command = toCommand(submitted);
       if (isNew) {
         return createLorebook(command);
       }
       return updateLorebook(lorebookId, command);
     },
-    onSuccess: async (response) => {
+    onSuccess: async (response, submitted) => {
+      const saved = toFormState(response.lorebook);
       editorDraft.markSaved();
       queryClient.setQueryData(lorebookDetailQueryKey(response.lorebook.id), response);
+      setForm((current) => {
+        if (current === submitted) return saved;
+        const entries = adoptSavedEntries(current.entries, { saved: saved.entries, submitted: submitted.entries });
+        return { ...current, entries };
+      });
       await queryClient.invalidateQueries({ queryKey: lorebookListQueryKey });
       if (isNew) {
         await navigate({ to: '/lorebooks/$lorebookId', params: { lorebookId: response.lorebook.id } });
@@ -186,15 +169,7 @@ export function LorebookEditorScreen({ lorebookId }: LorebookEditorScreenProps) 
     onSuccess: (draft) => {
       setForm((current) => ({
         ...current,
-        entries: [
-          ...current.entries,
-          ...draft.entries.map((entry) => ({
-            content: entry.content,
-            enabled: true,
-            keysText: entry.keys.join(', '),
-            priority: 0,
-          })),
-        ],
+        entries: [...current.entries, ...draft.entries.map(({ content, keys }) => newEditorEntry(content, keys))],
         name: current.name.trim().length > 0 ? current.name : draft.name,
       }));
     },
@@ -204,11 +179,11 @@ export function LorebookEditorScreen({ lorebookId }: LorebookEditorScreenProps) 
     event.preventDefault();
     const trimmed = form.name.trim();
     if (!trimmed) return;
-    saveMutation.mutate();
+    saveMutation.mutate(form);
   };
 
   const addEntry = () => {
-    setForm((current) => ({ ...current, entries: [...current.entries, emptyEntry()] }));
+    setForm((current) => ({ ...current, entries: [...current.entries, newEditorEntry()] }));
   };
 
   const updateEntry = (index: number, patch: Partial<EditorEntry>) => {
@@ -413,7 +388,7 @@ export function LorebookEditorScreen({ lorebookId }: LorebookEditorScreenProps) 
                       busy={saveMutation.isPending}
                       entry={entry}
                       index={index}
-                      key={index}
+                      key={entry.id === null ? `new-${index}` : `saved-${entry.id}`}
                       onChange={(patch) => updateEntry(index, patch)}
                       onRemove={() => removeEntry(index)}
                     />

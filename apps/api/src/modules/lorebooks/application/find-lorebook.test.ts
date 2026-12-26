@@ -6,7 +6,7 @@ import type { LorebookRecord, LorebookStore } from './lorebook-store.js';
 
 const RECORD: LorebookRecord = {
   createdAt: null,
-  entries: [{ content: 'Город у моря.', enabled: true, keys: ['Порт'], priority: 0 }],
+  entries: [{ content: 'Город у моря.', enabled: true, id: '0', keys: ['Порт'], priority: 0 }],
   id: 'Мир.json',
   name: 'Мир',
   tags: [],
