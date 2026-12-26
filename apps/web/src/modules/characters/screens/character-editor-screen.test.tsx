@@ -1,10 +1,12 @@
 import type { CharacterDetailDto } from '@immersion/contracts/characters';
 import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/fields';
+import { TEMPLATE_VARIABLE_ALIASES } from '@immersion/contracts/templates';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createEditorDraftStore, type EditorDraftStore } from '../../../shared/drafts/editor-draft-store';
 import { createTestQueryClient } from '../../../test-support/create-test-query-client';
+import { offeredVariables } from '../../../test-support/offered-variables';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { CharacterEditorScreen } from './character-editor-screen';
@@ -250,5 +252,18 @@ describe('CharacterEditorScreen delete', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(refusal.message);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Да, удалить' }).disabled).toBe(false);
     expect(field('Имя *').value).toBe('Шкипер');
+  });
+});
+
+describe('CharacterEditorScreen template variables', () => {
+  it('offers each field the variables that expand in it, and never the one the field fills', async () => {
+    serveCharacters();
+    await openNewCharacter(createEditorDraftStore());
+
+    const all = TEMPLATE_VARIABLE_ALIASES.map((alias) => `{{${alias}}}`);
+    expect(offeredVariables(field('Примеры диалогов'))).toEqual(all.filter((name) => name !== '{{mesExample}}'));
+    expect(offeredVariables(field('Сцена'))).toEqual(all.filter((name) => name !== '{{scenario}}'));
+    expect(offeredVariables(field('Первая фраза'))).toEqual(all);
+    expect(offeredVariables(field('System Prompt (опционально)'))).toEqual(all);
   });
 });

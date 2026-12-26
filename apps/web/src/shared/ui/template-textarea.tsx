@@ -1,34 +1,58 @@
-import { useEffect, useRef } from 'react';
+import type { TemplateVariableAlias } from '@immersion/contracts/templates';
+import { type Ref, useEffect, useImperativeHandle, useRef } from 'react';
 
 import {
   insertTemplatePlaceholder,
   splitTemplateText,
   TEMPLATE_PLACEHOLDER_TITLES,
-  TEMPLATE_PLACEHOLDERS,
+  templatePlaceholder,
 } from '../lib/template-placeholders';
 
 export interface TemplateTextareaProps {
-  disabled?: boolean;
-  id: string;
-  maxLength?: number;
+  'aria-describedby'?: string | undefined;
+  'aria-invalid'?: boolean | undefined;
+  'aria-label'?: string;
+  className?: string;
+  disabled?: boolean | undefined;
+  id?: string;
+  maxLength?: number | undefined;
+  name?: string;
+  onBlur?: () => void;
   onChange: (value: string) => void;
   placeholder?: string;
+  ref?: Ref<HTMLTextAreaElement | null>;
   rows?: number;
   value: string;
+  variables?: readonly TemplateVariableAlias[];
+}
+
+function placeCaret(element: HTMLTextAreaElement | null, caret: number): void {
+  element?.focus();
+  element?.setSelectionRange(caret, caret);
 }
 
 export function TemplateTextarea({
+  'aria-describedby': describedBy,
+  'aria-invalid': invalid,
+  'aria-label': label,
+  className = '',
   disabled = false,
   id,
   maxLength,
+  name,
+  onBlur,
   onChange,
   placeholder,
+  ref,
   rows = 4,
   value,
+  variables = [],
 }: TemplateTextareaProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const pendingCaretRef = useRef<number | null>(null);
+
+  useImperativeHandle<HTMLTextAreaElement | null, HTMLTextAreaElement | null>(ref, () => textareaRef.current, []);
 
   useEffect(() => {
     const caret = pendingCaretRef.current;
@@ -37,10 +61,7 @@ export function TemplateTextarea({
     }
 
     pendingCaretRef.current = null;
-    const element = textareaRef.current;
-    element?.focus();
-    const safeCaret = Math.min(caret, value.length);
-    element?.setSelectionRange(safeCaret, safeCaret);
+    placeCaret(textareaRef.current, Math.min(caret, value.length));
   }, [value]);
 
   const handleInsert = (token: string) => {
@@ -48,6 +69,12 @@ export function TemplateTextarea({
     const selectionStart = element?.selectionStart ?? value.length;
     const selectionEnd = element?.selectionEnd ?? selectionStart;
     const result = insertTemplatePlaceholder(value, selectionStart, selectionEnd, token);
+
+    if (result.value === value) {
+      placeCaret(element, result.caret);
+      return;
+    }
+    if (maxLength !== undefined && result.value.length > Math.max(maxLength, value.length)) return;
 
     pendingCaretRef.current = result.caret;
     onChange(result.value);
@@ -65,8 +92,8 @@ export function TemplateTextarea({
   return (
     <div className="col gap-4">
       <div className="tpl-field">
-        <div aria-hidden="true" className="textarea tpl-field__backdrop" ref={backdropRef}>
-          {splitTemplateText(value).map((segment, index) =>
+        <div aria-hidden="true" className={`textarea tpl-field__backdrop ${className}`} ref={backdropRef}>
+          {splitTemplateText(value, variables).map((segment, index) =>
             segment.isPlaceholder ? (
               <mark className="tpl-mark" key={`${index}-${segment.value}`}>
                 {segment.value}
@@ -78,10 +105,15 @@ export function TemplateTextarea({
           {'\n'}
         </div>
         <textarea
+          aria-describedby={describedBy}
+          aria-invalid={invalid}
+          aria-label={label}
           autoComplete="off"
-          className="textarea tpl-field__input"
+          className={`textarea tpl-field__input ${className}`}
           disabled={disabled}
           id={id}
+          name={name}
+          onBlur={onBlur}
           onChange={(event) => onChange(event.currentTarget.value)}
           onScroll={syncScroll}
           placeholder={placeholder}
@@ -91,21 +123,23 @@ export function TemplateTextarea({
           maxLength={maxLength}
         />
       </div>
-      <div className="row gap-6">
-        <span className="note note--small">Вставить:</span>
-        {TEMPLATE_PLACEHOLDERS.map((token) => (
-          <button
-            className="btn btn--xs mono"
-            disabled={disabled}
-            key={token}
-            onClick={() => handleInsert(token)}
-            title={TEMPLATE_PLACEHOLDER_TITLES[token]}
-            type="button"
-          >
-            {token}
-          </button>
-        ))}
-      </div>
+      {variables.length > 0 ? (
+        <div className="row row--wrapping gap-6">
+          <span className="note note--small">Вставить:</span>
+          {variables.map((alias) => (
+            <button
+              className="btn btn--xs mono"
+              disabled={disabled}
+              key={alias}
+              onClick={() => handleInsert(templatePlaceholder(alias))}
+              title={TEMPLATE_PLACEHOLDER_TITLES[alias]}
+              type="button"
+            >
+              {templatePlaceholder(alias)}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

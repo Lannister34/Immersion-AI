@@ -151,6 +151,13 @@ const GREETING_CASES: PlanCase<string | null>[] = [
     expected: 'Смотритель маяка.',
   },
   {
+    rule: 'leaves every character variable of a scenario greeting empty without a character',
+    given: {
+      scenario: { ...HARBOR, firstMessage: '[{{char}}{{description}}{{personality}}{{mesExample}}] {{scenario}}' },
+    },
+    expected: '[] Порт в тумане.',
+  },
+  {
     rule: 'keeps the text of example messages with a broken template as it is written',
     given: { character: { ...ARIA, exampleDialogue: '{{#if user}}обрыв', firstMessage: '{{mesExample}}' } },
     expected: '{{#if user}}обрыв',

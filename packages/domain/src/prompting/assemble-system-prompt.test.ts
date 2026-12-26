@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { type AssembleSystemPromptInput, assembleSystemPrompt } from './assemble-system-prompt.js';
+import { buildLorebookSections } from './build-lorebook-sections.js';
 import type { PromptSubject } from './prompt-subject.js';
 
 const CHARACTER: PromptSubject = {
@@ -77,5 +78,23 @@ describe('assembleSystemPrompt', () => {
 
     expect(text).toContain('Подруга Вера.\n\n{{#if user}}не закрыт\n\n');
     expect(diagnostics.invalidVariableTemplates).toEqual(['character.personality']);
+  });
+
+  it.each([
+    '{{user}} ждёт {{char}}.',
+    '{{#if user}}Идёт дождь.{{/if}}',
+    '{{#if user}}не закрыт',
+  ])('keeps %j in a lorebook entry as written, beside a template that renders', (content) => {
+    const { diagnostics, text } = assemble({
+      lorebookSections: buildLorebookSections([{ entries: [{ content, keys: ['маяк'], priority: 0 }], name: 'Мир' }]),
+      profile: { responseLanguage: 'none', systemPromptTemplate: '{{user}} ведёт {{char}}.', userPersona: '' },
+      subject: SCENARIO,
+    });
+
+    expect(text?.split('\n\n').slice(0, 2)).toEqual([
+      `World context:\nLorebook «Мир»:\n- (маяк): ${content}`,
+      'Вера ведёт Пикник.',
+    ]);
+    expect(diagnostics.invalidVariableTemplates).toEqual([]);
   });
 });

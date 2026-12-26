@@ -1,6 +1,8 @@
+import { TEMPLATE_VARIABLE_ALIASES } from '@immersion/contracts/templates';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { offeredVariables } from '../../../test-support/offered-variables';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { LibraryPromptNewScreen } from './library-prompt-new-screen';
@@ -79,5 +81,14 @@ describe('LibraryPromptNewScreen', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/prompts/Ведущий.json'));
     expect(created).toEqual([{ keepWorldNotes: true, name: 'Ведущий', text: 'Ты ведущий.' }]);
+  });
+
+  it('offers every template variable for the text', async () => {
+    stubFetch().mockImplementation(() => new Promise<Response>(() => {}));
+    await renderWithProviders(<LibraryPromptNewScreen />);
+
+    expect(offeredVariables(screen.getByLabelText(/Текст промпта/))).toEqual(
+      TEMPLATE_VARIABLE_ALIASES.map((alias) => `{{${alias}}}`),
+    );
   });
 });

@@ -4,6 +4,7 @@ import {
   type LibraryPromptDetailDto,
   type LibraryPromptDetailResponse,
 } from '@immersion/contracts/prompt-library';
+import { TEMPLATE_VARIABLE_ALIASES } from '@immersion/contracts/templates';
 import { type UseMutationResult, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
@@ -259,7 +260,7 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
               />
             </Field>
             <Field
-              hint="Уходит в модель как есть, вместо собранного промпта: без персонажа, сценария и лорбуков. Подставляются {{user}} и {{char}}."
+              hint="Уходит в модель вместо собранного промпта: лорбуки в него не добавляются, персонаж и сценарий — только через переменные. В чате без персонажа и сценария подставляется только {{user}}."
               id="library-prompt-text"
               label="Текст промпта"
               required
@@ -281,6 +282,7 @@ export function LibraryPromptForm({ saved }: LibraryPromptFormProps) {
                   onChange={(text) => setForm((current) => ({ ...current, text }))}
                   rows={18}
                   value={form.text}
+                  variables={TEMPLATE_VARIABLE_ALIASES}
                 />
               )}
             </Field>
