@@ -3,6 +3,7 @@ import { type FieldValues, type UseFormReturn, useForm } from 'react-hook-form';
 import type { z } from 'zod';
 
 import { structurallyEqual } from '../lib/structurally-equal';
+import { commandsDiffer } from './commands-differ';
 import { zodFormResolver } from './zod-form-resolver';
 
 export interface EntityFormConfig<TValues extends FieldValues, TCommand> {
@@ -18,21 +19,6 @@ export interface EntityForm<TValues extends FieldValues, TCommand> {
   rebase: (saved: TValues) => TValues | null;
   restore: (edited: TValues) => void;
   submit: (send: (command: TCommand) => void) => (event?: BaseSyntheticEvent) => Promise<void>;
-}
-
-function commandsDiffer<TValues extends FieldValues, TCommand>(
-  schema: z.ZodType<TCommand, TValues>,
-  current: unknown,
-  baseline: unknown,
-): boolean {
-  const currentCommand = schema.safeParse(current);
-  const baselineCommand = schema.safeParse(baseline);
-
-  if (currentCommand.success && baselineCommand.success) {
-    return !structurallyEqual(currentCommand.data, baselineCommand.data);
-  }
-
-  return !structurallyEqual(current, baseline);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

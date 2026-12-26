@@ -14,6 +14,19 @@
   margin-bottom: 8px;
 }
 
+.editor-columns__concept {
+  flex-wrap: wrap;
+}
+
+.editor-columns__concept-input {
+  flex: 1 1 100px;
+}
+
+.editor-columns__concept-button {
+  text-align: start;
+  white-space: normal;
+}
+
 .editor-columns__avatar-prompt {
   margin-top: 10px;
 }
