@@ -46,5 +46,3 @@ export const OpenAiChatCompletionReplySchema = z.object({
     .min(1),
   usage: ReportedOpenAiUsageSchema,
 });
-
-export type OpenAiChatCompletionReply = z.infer<typeof OpenAiChatCompletionReplySchema>;

@@ -1,9 +1,14 @@
-import type { PromptMissingReferences } from '@immersion/contracts/generation';
+import type { GenerationJobId, PromptMissingReferences } from '@immersion/contracts/generation';
 
 import type { LogPort } from '../../../platform/logging/log-port.js';
 
+export interface PromptOwner {
+  readonly chatId: string;
+  readonly jobId?: GenerationJobId | undefined;
+}
+
 export function warnAboutMissingReferences(
-  chatId: string,
+  { chatId, jobId }: PromptOwner,
   missingReferences: PromptMissingReferences,
   logger: LogPort,
 ): void {
@@ -13,5 +18,8 @@ export function warnAboutMissingReferences(
     return;
   }
 
-  logger.warn({ chatId, missingReferences }, 'Generation: the chat refers to library records the prompt goes without');
+  logger.warn(
+    { chatId, ...(jobId === undefined ? {} : { jobId }), missingReferences },
+    'Generation: the chat refers to library records the prompt goes without',
+  );
 }

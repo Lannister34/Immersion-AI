@@ -5,11 +5,11 @@ import { countTokensUntilOver, type TokenCounter } from '../../prompting/index.j
 import { attachPromptImages } from './attach-prompt-images.js';
 import type { ChatCompletionClient } from './chat-completion-client.js';
 import {
+  type ChatReplyPlanOptions,
   type FittingChatReplyDependencies,
-  type FittingChatReplyOptions,
   type FittingChatReplyPlan,
   planFittingChatReply,
-} from './chat-reply-generation.js';
+} from './chat-reply-request.js';
 import { PromptExceedsContextError } from './generation-errors.js';
 import type { ChatSessionPort } from './generation-ports.js';
 import { compressWorldNotesWithModel } from './world-notes/compress-world-notes-with-model.js';
@@ -66,7 +66,7 @@ function promptBudgetOf({ generationPlan }: FittingChatReplyPlan): number {
 async function planUnlessItExceedsContext(
   session: ChatSessionDto,
   dependencies: UpdateWorldNotesFromModelDependencies,
-  options: FittingChatReplyOptions,
+  options: ChatReplyPlanOptions,
 ): Promise<FittingChatReplyPlan | null> {
   try {
     return await planFittingChatReply(session, dependencies, options);
