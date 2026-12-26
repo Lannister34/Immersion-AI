@@ -1,17 +1,15 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { StartChatReplyGenerationJobResponseSchema } from '@immersion/contracts/generation';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { LogLine } from '../../../../test-support/capturing-logger.js';
-import { waitForGenerationJob } from '../../../../test-support/generation-jobs.js';
 import { openAiChatCompletion } from '../../../../test-support/provider-responses.js';
+import { runChatReplyJob, runChatReplyRegenerationJob } from '../../../../test-support/run-chat-reply-job.js';
 import { useTestApi } from '../../../../test-support/use-test-api.js';
 import { waitForWorldNotesUpdate } from '../../../../test-support/world-notes-updates.js';
 
 const PROVIDER_URL = 'http://127.0.0.1:6024';
-const JOBS_URL = '/api/generation/chat-reply-jobs';
 const CHAT_ID = 'lost-links';
 const MISSING_REFERENCES = {
   characterId: 'card-7.json',
@@ -72,14 +70,8 @@ describe('the log of library records missing from a generated prompt', () => {
     return response;
   }
 
-  async function runWaited(url: string, payload: Record<string, unknown> = {}): Promise<void> {
-    await send('POST', url, { chatId: CHAT_ID, ...payload }, 200);
-  }
-
-  async function runJob(url: string, payload: Record<string, unknown> = {}): Promise<void> {
-    const started = await send('POST', url, { chatId: CHAT_ID, ...payload }, 202);
-    const { job } = StartChatReplyGenerationJobResponseSchema.parse(started.json());
-    await waitForGenerationJob(api(), job.id, 'completed');
+  async function runWaited(url: string): Promise<void> {
+    await send('POST', url, { chatId: CHAT_ID }, 200);
   }
 
   async function refreshWorldNotes(): Promise<void> {
@@ -97,16 +89,23 @@ describe('the log of library records missing from a generated prompt', () => {
     return warnings().filter((line) => 'missingReferences' in line);
   }
 
-  it.each<{ operation: string; roles: Role[]; run: () => Promise<void> }>([
+  it.each<{ operation: string; roles: Role[]; run: () => Promise<unknown> }>([
     {
-      operation: 'a reply that is waited for',
+      operation: 'a reply job',
       roles: [],
-      run: () => runWaited('/api/generation/chat-reply', { message: 'Где маяк?' }),
+      run: () => runChatReplyJob(api(), { chatId: CHAT_ID, message: 'Где маяк?' }),
     },
-    { operation: 'a reply job', roles: [], run: () => runJob(JOBS_URL, { message: 'Где маяк?' }) },
-    { operation: 'an answer', roles: ['user'], run: () => runJob(JOBS_URL, { mode: 'answer' }) },
-    { operation: 'a continuation', roles: ['user', 'assistant'], run: () => runJob(JOBS_URL, { mode: 'continue' }) },
-    { operation: 'a regeneration', roles: ['user', 'assistant'], run: () => runJob(`${JOBS_URL}/regenerate`) },
+    { operation: 'an answer', roles: ['user'], run: () => runChatReplyJob(api(), { chatId: CHAT_ID, mode: 'answer' }) },
+    {
+      operation: 'a continuation',
+      roles: ['user', 'assistant'],
+      run: () => runChatReplyJob(api(), { chatId: CHAT_ID, mode: 'continue' }),
+    },
+    {
+      operation: 'a regeneration',
+      roles: ['user', 'assistant'],
+      run: () => runChatReplyRegenerationJob(api(), CHAT_ID),
+    },
     { operation: 'a first message', roles: [], run: () => runWaited('/api/generation/first-message') },
   ])('$operation warns once, with the ids of the records it goes without', async ({ roles, run }) => {
     await storeChat(LINKS_TO_NOTHING, roles);
@@ -121,7 +120,7 @@ describe('the log of library records missing from a generated prompt', () => {
   it('names no person, no title and no chat text, and does not repeat the words of the store about a damaged file', async () => {
     await storeChat(LINKS_TO_NOTHING, ['user']);
 
-    await runJob(JOBS_URL, { mode: 'answer' });
+    await runChatReplyJob(api(), { chatId: CHAT_ID, mode: 'answer' });
 
     const [storeWarning, generationWarning, ...others] = warnings();
     expect(others).toEqual([]);
@@ -145,7 +144,7 @@ describe('the log of library records missing from a generated prompt', () => {
   it('a chat whose links all resolve, or that only names its character, gets no warning', async () => {
     await storeChat({ character_name: 'Ингрид', lorebook_ids: ['harbour.json'] }, ['user']);
 
-    await runJob(JOBS_URL, { mode: 'answer' });
+    await runChatReplyJob(api(), { chatId: CHAT_ID, mode: 'answer' });
 
     expect(warnings()).toEqual([]);
   });

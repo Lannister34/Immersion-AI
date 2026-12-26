@@ -715,7 +715,6 @@ describe('generation draft routes', () => {
   });
 
   it.each([
-    ['/api/generation/chat-reply', { chatId: 'ceramics-chat', message: '   ' }],
     ['/api/generation/chat-title', { chatId: 42 }],
     ['/api/generation/first-message', {}],
     ['/api/generation/character', { concept: '   ' }],

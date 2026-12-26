@@ -20,10 +20,7 @@ function countTimersKeepingProcessAlive() {
 describe('InMemoryGenerationJobRegistry eviction', () => {
   it('does not keep the process alive while a finished job waits for eviction', () => {
     const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
-    const job = registry.createChatReplyJob({
-      chatId: 'chat-0',
-      command: { chatId: 'chat-0', message: 'hi', mode: 'reply' },
-    });
+    const job = registry.createChatReplyJob({ chatId: 'chat-0' });
     const timersBeforeFinish = countTimersKeepingProcessAlive();
 
     registry.fail(job.id, new Error('boom'));
@@ -38,10 +35,7 @@ describe('InMemoryGenerationJobRegistry eviction', () => {
 
   it('evicts failed jobs after the configured TTL', async () => {
     const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock(), finishedJobTtlMs: 20 });
-    const job = registry.createChatReplyJob({
-      chatId: 'chat-1',
-      command: { chatId: 'chat-1', message: 'hi', mode: 'reply' },
-    });
+    const job = registry.createChatReplyJob({ chatId: 'chat-1' });
 
     registry.fail(job.id, new Error('boom'));
     expect(registry.get(job.id)?.status).toBe('failed');
@@ -54,10 +48,7 @@ describe('InMemoryGenerationJobRegistry eviction', () => {
 
   it('evicts canceled jobs after the configured TTL', async () => {
     const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock(), finishedJobTtlMs: 20 });
-    const job = registry.createChatReplyJob({
-      chatId: 'chat-2',
-      command: { chatId: 'chat-2', message: 'hi', mode: 'reply' },
-    });
+    const job = registry.createChatReplyJob({ chatId: 'chat-2' });
 
     registry.cancel(job.id);
     expect(registry.get(job.id)?.status).toBe('canceled');
@@ -69,10 +60,7 @@ describe('InMemoryGenerationJobRegistry eviction', () => {
 
   it('keeps active jobs alive', async () => {
     const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock(), finishedJobTtlMs: 20 });
-    const job = registry.createChatReplyJob({
-      chatId: 'chat-3',
-      command: { chatId: 'chat-3', message: 'hi', mode: 'reply' },
-    });
+    const job = registry.createChatReplyJob({ chatId: 'chat-3' });
 
     await wait(60);
 
@@ -86,14 +74,8 @@ describe('InMemoryGenerationJobRegistry activity', () => {
 
     expect(registry.hasActiveJob()).toBe(false);
 
-    const first = registry.createChatReplyJob({
-      chatId: 'chat-a',
-      command: { chatId: 'chat-a', message: 'hi', mode: 'reply' },
-    });
-    const second = registry.createChatReplyJob({
-      chatId: 'chat-b',
-      command: { chatId: 'chat-b', message: 'hi', mode: 'reply' },
-    });
+    const first = registry.createChatReplyJob({ chatId: 'chat-a' });
+    const second = registry.createChatReplyJob({ chatId: 'chat-b' });
 
     expect(registry.hasActiveJob()).toBe(true);
 
@@ -110,10 +92,7 @@ describe('InMemoryGenerationJobRegistry activity', () => {
 describe('InMemoryGenerationJobRegistry failures', () => {
   it('reports a chat save that Windows kept locked as the platform storage_file_busy problem, without its paths', () => {
     const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
-    const job = registry.createChatReplyJob({
-      chatId: 'chat-locked',
-      command: { chatId: 'chat-locked', message: 'привет', mode: 'reply' },
-    });
+    const job = registry.createChatReplyJob({ chatId: 'chat-locked' });
     const lock = Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
 
     const failed = registry.fail(
@@ -136,10 +115,7 @@ describe('InMemoryGenerationJobRegistry failures', () => {
 describe('InMemoryGenerationJobRegistry deltas', () => {
   it('stops relaying deltas once the job is canceled, so subscribers end on the canceled status', async () => {
     const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
-    const job = registry.createChatReplyJob({
-      chatId: 'chat-4',
-      command: { chatId: 'chat-4', message: 'hi', mode: 'reply' },
-    });
+    const job = registry.createChatReplyJob({ chatId: 'chat-4' });
     const events: GenerationJobEvent[] = [];
     registry.subscribe(job.id, (event) => events.push(event));
     let publishReply: (delta: string) => void = () => undefined;
@@ -172,10 +148,7 @@ describe('InMemoryGenerationJobRegistry clock', () => {
     const clock = createManualClock({ start: new Date('2026-03-01T10:00:00.000Z'), stepMs: 0 });
     const registry = new InMemoryGenerationJobRegistry({ clock });
     const session = new InMemoryChatSessions().create('chat-5', '2026-03-01T09:00:00.000Z');
-    const job = registry.createChatReplyJob({
-      chatId: 'chat-5',
-      command: { chatId: 'chat-5', message: 'hi', mode: 'reply' },
-    });
+    const job = registry.createChatReplyJob({ chatId: 'chat-5' });
     const completed = new Promise<GenerationJobDto>((resolve) => {
       registry.subscribe(job.id, (event) => {
         if (event.type === 'generation.job.updated' && event.job.status === 'completed') {
@@ -233,10 +206,7 @@ describe('InMemoryGenerationJobRegistry commit', () => {
   it('lets a reply being persisted finish when cancel arrives mid-commit', async () => {
     const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
     const session = new InMemoryChatSessions().create('чат-сохранение', '2026-03-01T09:00:00.000Z');
-    const job = registry.createChatReplyJob({
-      chatId: 'чат-сохранение',
-      command: { chatId: 'чат-сохранение', message: 'Привет', mode: 'reply' },
-    });
+    const job = registry.createChatReplyJob({ chatId: 'чат-сохранение' });
     const events: GenerationJobEvent[] = [];
     registry.subscribe(job.id, (event) => events.push(event));
     const settled = waitForSettledGenerationJob(registry, job.id);
@@ -260,10 +230,7 @@ describe('InMemoryGenerationJobRegistry commit', () => {
   it('keeps a job that has saved its reply running through a cancel until its runner returns', async () => {
     const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
     const session = new InMemoryChatSessions().create('чат-после-записи', '2026-03-01T09:00:00.000Z');
-    const job = registry.createChatReplyJob({
-      chatId: 'чат-после-записи',
-      command: { chatId: 'чат-после-записи', message: 'Привет', mode: 'reply' },
-    });
+    const job = registry.createChatReplyJob({ chatId: 'чат-после-записи' });
     const events: GenerationJobEvent[] = [];
     registry.subscribe(job.id, (event) => events.push(event));
     const settled = waitForSettledGenerationJob(registry, job.id);
@@ -296,10 +263,7 @@ describe('InMemoryGenerationJobRegistry commit', () => {
   it('refuses to start a commit after cancel', async () => {
     const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
     const session = new InMemoryChatSessions().create('чат-отмена', '2026-03-01T09:00:00.000Z');
-    const job = registry.createChatReplyJob({
-      chatId: 'чат-отмена',
-      command: { chatId: 'чат-отмена', message: 'Привет', mode: 'reply' },
-    });
+    const job = registry.createChatReplyJob({ chatId: 'чат-отмена' });
     const events: GenerationJobEvent[] = [];
     registry.subscribe(job.id, (event) => events.push(event));
     const persist = vi.fn(() => Promise.resolve(session));
@@ -329,10 +293,7 @@ describe('InMemoryGenerationJobRegistry commit', () => {
 
   it('reports a write that fails after a mid-commit cancel as failed, not canceled', async () => {
     const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
-    const job = registry.createChatReplyJob({
-      chatId: 'чат-сбой',
-      command: { chatId: 'чат-сбой', message: 'Привет', mode: 'reply' },
-    });
+    const job = registry.createChatReplyJob({ chatId: 'чат-сбой' });
     const events: GenerationJobEvent[] = [];
     registry.subscribe(job.id, (event) => events.push(event));
     const settled = waitForSettledGenerationJob(registry, job.id);
@@ -364,10 +325,7 @@ describe('InMemoryGenerationJobRegistry commit', () => {
   it('lets a reply being persisted finish when the registry closes mid-commit', async () => {
     const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
     const session = new InMemoryChatSessions().create('чат-закрытие', '2026-03-01T09:00:00.000Z');
-    const job = registry.createChatReplyJob({
-      chatId: 'чат-закрытие',
-      command: { chatId: 'чат-закрытие', message: 'Привет', mode: 'reply' },
-    });
+    const job = registry.createChatReplyJob({ chatId: 'чат-закрытие' });
     const settled = waitForSettledGenerationJob(registry, job.id);
     const persist = runJobWithHeldPersist(registry, job.id, session);
 
@@ -390,15 +348,9 @@ describe('InMemoryGenerationJobRegistry close', () => {
       vi.useRealTimers();
     });
     const registry = new InMemoryGenerationJobRegistry({ clock: createManualClock() });
-    const finished = registry.createChatReplyJob({
-      chatId: 'chat-6',
-      command: { chatId: 'chat-6', message: 'hi', mode: 'reply' },
-    });
+    const finished = registry.createChatReplyJob({ chatId: 'chat-6' });
     registry.fail(finished.id, new Error('boom'));
-    const active = registry.createChatReplyJob({
-      chatId: 'chat-7',
-      command: { chatId: 'chat-7', message: 'hi', mode: 'reply' },
-    });
+    const active = registry.createChatReplyJob({ chatId: 'chat-7' });
     const events: GenerationJobEvent[] = [];
     registry.subscribe(active.id, (event) => events.push(event));
     const runnerSignal = new Promise<AbortSignal>((resolveSignal) => {

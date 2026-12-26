@@ -1,10 +1,7 @@
-import type { ChatSessionDto } from '@immersion/contracts/chats';
 import type { GenerationJobDto } from '@immersion/contracts/generation';
 import { describe, expect, it } from 'vitest';
-import { disabledWorldNotes } from '../../../../test-support/world-notes-fixture.js';
 import {
   ChatNotEmptyError,
-  ChatReplyGenerationFailedError,
   ChatTranscriptEmptyError,
   GenerationJobNotFoundError,
   NoAssistantMessageToRegenerateError,
@@ -28,60 +25,6 @@ const ACTIVE_JOB: GenerationJobDto = {
   startedAt: '2026-01-01T00:00:01.000Z',
   status: 'running',
   updatedAt: '2026-01-01T00:00:01.000Z',
-};
-
-const SESSION: ChatSessionDto = {
-  characterAvatarUrl: null,
-  characterId: null,
-  characterName: null,
-  chat: {
-    characterAvatarUrl: null,
-    characterId: null,
-    characterName: null,
-    createdAt: '2026-01-01T00:00:00.000Z',
-    id: CHAT_ID,
-    lastMessagePreview: 'Расскажи про обжиг керамики.',
-    lorebookIds: [],
-    messageCount: 1,
-    scenarioId: null,
-    scenarioName: null,
-    title: 'Обжиг',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-  },
-  generationSettings: {
-    additionalInstructions: null,
-    samplerPresetId: null,
-    sampling: {
-      contextTrimStrategy: null,
-      maxContextLength: null,
-      maxTokens: null,
-      minP: null,
-      presencePenalty: null,
-      repeatPenalty: null,
-      repeatPenaltyRange: null,
-      temperature: null,
-      topK: null,
-      topP: null,
-    },
-    systemPrompt: null,
-    systemPromptOrigin: null,
-  },
-  lorebookIds: [],
-  messages: [
-    {
-      attachments: [],
-      content: 'Расскажи про обжиг керамики.',
-      createdAt: '2026-01-01T00:00:00.000Z',
-      id: 'message-1',
-      reasoning: null,
-      stoppedAtTokenLimit: false,
-      role: 'user',
-    },
-  ],
-  scenarioId: null,
-  scenarioName: null,
-  userName: 'Миша',
-  worldNotes: disabledWorldNotes(),
 };
 
 describe('generationProblems', () => {
@@ -127,24 +70,6 @@ describe('generationProblems', () => {
         code: 'active_generation_job_exists',
         job: ACTIVE_JOB,
         message: 'В этом чате уже идёт генерация.',
-      },
-    });
-  });
-
-  it('answers a failed chat reply with the status it carries and the session the user message was kept in', () => {
-    const error = new ChatReplyGenerationFailedError(
-      409,
-      'chat_changed_during_generation',
-      'Чат изменился во время генерации — продолжение не было сохранено.',
-      SESSION,
-    );
-
-    expect(generationProblems.map(error)).toEqual({
-      statusCode: 409,
-      body: {
-        code: 'chat_changed_during_generation',
-        message: 'Чат изменился во время генерации — продолжение не было сохранено.',
-        session: SESSION,
       },
     });
   });

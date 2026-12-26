@@ -17,6 +17,7 @@ import { waitForGenerationJob } from './test-support/generation-jobs.js';
 import { buildPng } from './test-support/png-image.js';
 import { readProviderChatRequest } from './test-support/provider-chat-request.js';
 import { openAiChatCompletion } from './test-support/provider-responses.js';
+import { runChatReplyJob } from './test-support/run-chat-reply-job.js';
 import { storedSamplerPreset } from './test-support/stored-sampler-preset.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
@@ -208,16 +209,11 @@ describe('images in the context budget of a chat', () => {
     await appendImageTurn(chatId, 'Что тут?');
 
     const shown = await preview(chatId);
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId, mode: 'answer' },
-    });
+    await runChatReplyJob(api(), { chatId, mode: 'answer' });
 
     expect(shown.provider.readiness.visionSupport).toBe('unsupported');
     expect(shown.diagnostics.tokenCountMethod).toBe('approximate');
     expect(shown.diagnostics.tokenEstimate.finalTotal).toBeGreaterThan(1024);
-    expect(response.statusCode, response.body).toBe(200);
     expect(sentImageCount()).toBe(1);
   });
 
@@ -226,13 +222,8 @@ describe('images in the context budget of a chat', () => {
     const chatId = await createChat();
     const attachmentIds = await uploadImages(chatId, 4);
 
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { attachmentIds, chatId, message: 'Сравни.' },
-    });
+    await runChatReplyJob(api(), { attachmentIds, chatId, message: 'Сравни.' });
 
-    expect(response.statusCode, response.body).toBe(200);
     expect(sentImageCount()).toBe(4);
   });
 });

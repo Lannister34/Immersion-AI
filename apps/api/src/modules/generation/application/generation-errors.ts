@@ -1,4 +1,3 @@
-import type { ChatSessionDto } from '@immersion/contracts/chats';
 import type { ApiProblem } from '@immersion/contracts/problems';
 
 export class ProviderGenerationError extends Error {
@@ -113,21 +112,11 @@ export class GenerationJobNotFoundError extends Error {
 }
 
 export class ChatReplyGenerationFailedError extends Error {
-  declare readonly session: ChatSessionDto;
-
   constructor(
-    readonly statusCode: number,
     readonly code: ApiProblem['code'],
     message: string,
-    session: ChatSessionDto,
-    readonly loggedMessage?: string,
   ) {
     super(message);
     this.name = 'ChatReplyGenerationFailedError';
-    Object.defineProperty(this, 'session', {
-      value: session,
-      enumerable: false,
-      writable: false,
-    });
   }
 }

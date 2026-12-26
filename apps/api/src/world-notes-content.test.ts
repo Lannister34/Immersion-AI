@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { createManualTimers } from './test-support/manual-timers.js';
 import { ProviderChatRequestFixtureSchema } from './test-support/provider-chat-request-fixture-schema.js';
 import type { RecordedHttpRequest } from './test-support/recorded-http-request.js';
+import { runChatReplyJob } from './test-support/run-chat-reply-job.js';
 import { storedSamplerPreset } from './test-support/stored-sampler-preset.js';
 import { useTestApi } from './test-support/use-test-api.js';
 import { waitForWorldNotesUpdate } from './test-support/world-notes-updates.js';
@@ -122,12 +123,7 @@ function useNotesContentApi() {
   }
 
   async function sendAndUpdate(chatId: string, message: string) {
-    const response = await api().app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId, message },
-    });
-    expect(response.statusCode).toBe(200);
+    await runChatReplyJob(api(), { chatId, message });
     return waitForWorldNotesUpdate(api().modules.generation.worldNotesUpdates, chatId);
   }
 

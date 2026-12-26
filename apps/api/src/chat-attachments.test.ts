@@ -16,6 +16,7 @@ import { snapshotDataRoot } from './test-support/data-root-snapshot.js';
 import { waitForGenerationJob } from './test-support/generation-jobs.js';
 import { buildPng } from './test-support/png-image.js';
 import { anthropicMessage, openAiChatCompletion } from './test-support/provider-responses.js';
+import { runChatReplyJob } from './test-support/run-chat-reply-job.js';
 import type { TestApi } from './test-support/test-api.js';
 import { useTestApi } from './test-support/use-test-api.js';
 
@@ -190,13 +191,18 @@ describe('chat attachments', () => {
       provider: 'replies',
       providerBody: { choices: [{ message: { content: 'Чёрный пиксель.' } }] },
       providerStatus: 200,
-      replyStatus: 200,
+      jobStatus: 'completed' as const,
     },
-    { provider: 'fails with 500', providerBody: { error: 'provider failed' }, providerStatus: 500, replyStatus: 502 },
+    {
+      provider: 'fails with 500',
+      providerBody: { error: 'provider failed' },
+      providerStatus: 500,
+      jobStatus: 'failed' as const,
+    },
   ])('sends the image and keeps the attachment on the user message when the provider $provider', async ({
+    jobStatus,
     providerBody,
     providerStatus,
-    replyStatus,
   }) => {
     const { app, http } = api();
     http.on('POST', `${PROVIDER_URL}/v1/chat/completions`, () =>
@@ -205,13 +211,12 @@ describe('chat attachments', () => {
     const chat = await createChat(app);
     const attachment = await uploadPng(app, chat.id);
 
-    const generation = await app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { attachmentIds: [attachment.id], chatId: chat.id, message: 'Что на картинке?' },
-    });
+    await runChatReplyJob(
+      api(),
+      { attachmentIds: [attachment.id], chatId: chat.id, message: 'Что на картинке?' },
+      jobStatus,
+    );
 
-    expect(generation.statusCode).toBe(replyStatus);
     expect(http.requests.map((request) => request.url)).toEqual([`${PROVIDER_URL}/v1/chat/completions`]);
     expect(http.requests[0]?.json(ChatCompletionRequestBodySchema)).toMatchObject({
       messages: expect.arrayContaining([
@@ -268,13 +273,8 @@ describe('chat attachments', () => {
     const chat = await createChat(app);
     const attachment = await uploadPng(app, chat.id);
 
-    const generation = await app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { attachmentIds: [attachment.id], chatId: chat.id, message: 'Что на картинке?' },
-    });
+    await runChatReplyJob(api(), { attachmentIds: [attachment.id], chatId: chat.id, message: 'Что на картинке?' });
 
-    expect(generation.statusCode, generation.body).toBe(200);
     expect(http.requests.at(-1)?.json(ChatCompletionRequestBodySchema).messages.at(-1)).toEqual({
       content: [imagePart, { text: 'Что на картинке?', type: 'text' }],
       role: 'user',
@@ -293,13 +293,13 @@ describe('chat attachments', () => {
       role: 'user',
     };
 
-    const failed = await app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { attachmentIds: [attachment.id], chatId: chat.id, message: '  ' },
-    });
+    const failed = await runChatReplyJob(
+      api(),
+      { attachmentIds: [attachment.id], chatId: chat.id, message: '  ' },
+      'failed',
+    );
 
-    expect(failed.statusCode).toBe(502);
+    expect(failed.error).toMatchObject({ code: 'provider_generation_failed' });
     expect(http.requests[0]?.json(ChatCompletionRequestBodySchema).messages.at(-1)).toEqual(imageOnlyTurn);
 
     const afterFailure = GetChatSessionResponseSchema.parse(
@@ -314,13 +314,8 @@ describe('chat attachments', () => {
     http.on('POST', `${PROVIDER_URL}/v1/chat/completions`, () =>
       Response.json({ choices: [{ message: { content: 'Чёрный пиксель.' } }] }),
     );
-    const answered = await app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId: chat.id, mode: 'answer' },
-    });
+    await runChatReplyJob(api(), { chatId: chat.id, mode: 'answer' });
 
-    expect(answered.statusCode).toBe(200);
     expect(http.requests[1]?.json(ChatCompletionRequestBodySchema).messages.at(-1)).toEqual(imageOnlyTurn);
     const afterAnswer = GetChatSessionResponseSchema.parse(
       (await app.inject({ method: 'GET', url: `/api/chats/${chat.id}` })).json(),
@@ -367,7 +362,7 @@ describe('chat attachments', () => {
 
     const response = await app.inject({
       method: 'POST',
-      url: '/api/generation/chat-reply',
+      url: '/api/generation/chat-reply-jobs',
       payload: { attachmentIds: [], chatId: chat.id, message: ' \n ' },
     });
 
@@ -381,7 +376,7 @@ describe('chat attachments', () => {
 
     const response = await app.inject({
       method: 'POST',
-      url: '/api/generation/chat-reply',
+      url: '/api/generation/chat-reply-jobs',
       payload: { attachmentIds: ['missing.png'], chatId: 'missing-chat', message: 'Что на картинке?' },
     });
 
@@ -396,7 +391,7 @@ describe('chat attachments', () => {
 
     const response = await app.inject({
       method: 'POST',
-      url: '/api/generation/chat-reply',
+      url: '/api/generation/chat-reply-jobs',
       payload: { attachmentIds: ['missing.png'], chatId: chat.id, message: 'Что на картинке?' },
     });
 
@@ -459,13 +454,8 @@ describe('chat attachments', () => {
     await fs.rm(path.join(dataRoot, 'chats', '_no_character_', `${chat.id}.files`, attachment.id));
 
     await expect(modules.chats.readChatAttachmentDataUrl(chat.id, attachment.id)).resolves.toBeNull();
-    const answered = await app.inject({
-      method: 'POST',
-      url: '/api/generation/chat-reply',
-      payload: { chatId: chat.id, mode: 'answer' },
-    });
+    await runChatReplyJob(api(), { chatId: chat.id, mode: 'answer' });
 
-    expect(answered.statusCode).toBe(200);
     expect(JSON.stringify(http.requests[0]?.json(ChatCompletionRequestBodySchema))).not.toContain('image_url');
     expect(
       logs.lines.filter((line) => line.msg === 'Chat attachment file is missing; the image is left out of the prompt'),
