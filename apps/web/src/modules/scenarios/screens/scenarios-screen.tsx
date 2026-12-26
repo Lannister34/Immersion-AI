@@ -1,18 +1,18 @@
-import { type SaveScenarioCommand, SaveScenarioCommandSchema } from '@immersion/contracts/scenarios';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useMemo, useState } from 'react';
 
-import { ApiError } from '../../../shared/api/api-error';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { buildTagCloud, filterByTags, toggleTag } from '../../../shared/lib/catalog-tags';
+import { findImportFileRefusal } from '../../../shared/lib/import-file-refusal';
 import { pluralRu } from '../../../shared/lib/plural';
+import { readImportFile } from '../../../shared/lib/read-import-file';
 import { FileImportButton } from '../../../shared/ui/file-import-button';
 import { FilterChips } from '../../../shared/ui/filter-chips';
 import { PlusIcon, SearchIcon } from '../../../shared/ui/icons';
 import { ListState } from '../../../shared/ui/list-state';
 import { Topbar } from '../../../shared/ui/topbar';
-import { createScenario } from '../api/save-scenario';
+import { importScenario } from '../api/import-scenario';
 import { ScenarioRow } from '../components/scenario-row';
 import { scenarioListQueryKey, scenarioListQueryOptions } from '../queries/scenario-list-query';
 import {
@@ -24,21 +24,6 @@ import {
 
 function scenarioCountLabel(count: number): string {
   return `${pluralRu(count, ['сценарий', 'сценария', 'сценариев'])} в библиотеке`;
-}
-
-function parseScenarioImportFile(raw: string): SaveScenarioCommand {
-  const parsed = JSON.parse(raw) as unknown;
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('The scenario file must hold a JSON object.');
-  }
-  const record = parsed as Record<string, unknown>;
-  return SaveScenarioCommandSchema.parse({
-    concept: typeof record.concept === 'string' ? record.concept : '',
-    content: typeof record.content === 'string' ? record.content : '',
-    firstMessage: typeof record.firstMessage === 'string' ? record.firstMessage : '',
-    name: typeof record.name === 'string' ? record.name : '',
-    tags: Array.isArray(record.tags) ? record.tags.filter((tag): tag is string => typeof tag === 'string') : [],
-  });
 }
 
 const SCENARIO_SKELETON_CARD_COUNT = 3;
@@ -62,11 +47,7 @@ export function ScenariosScreen() {
   const [sortMode, setSortMode] = useState<ScenarioSortMode>('updated');
   const [importError, setImportError] = useState<string | null>(null);
   const importMutation = useMutation({
-    mutationFn: async (file: File) => {
-      const text = await file.text();
-      const command = parseScenarioImportFile(text);
-      return createScenario(command);
-    },
+    mutationFn: async (file: File) => importScenario(await readImportFile(file)),
     onSuccess: async (response) => {
       await queryClient.invalidateQueries({ queryKey: scenarioListQueryKey });
       await navigate({ to: '/scenarios/$scenarioId', params: { scenarioId: response.scenario.id } });
@@ -74,15 +55,11 @@ export function ScenariosScreen() {
   });
 
   const handleImportFile = (file: File) => {
-    setImportError(null);
+    const refusal = findImportFileRefusal(file);
+    setImportError(refusal);
+    if (refusal !== null) return;
     importMutation.mutate(file, {
-      onError: (error) => {
-        setImportError(
-          error instanceof ApiError
-            ? getApiErrorMessage(error, 'Не удалось импортировать сценарий.')
-            : 'Не удалось прочитать файл сценария: нужен JSON-объект сценария.',
-        );
-      },
+      onError: (error) => setImportError(getApiErrorMessage(error, 'Не удалось импортировать сценарий.')),
     });
   };
 

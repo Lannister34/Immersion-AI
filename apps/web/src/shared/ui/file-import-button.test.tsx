@@ -45,6 +45,7 @@ describe('FileImportButton', () => {
     render(<FileImportButton accept=".json" isPending onFile={vi.fn()} />);
 
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Импорт…' }).disabled).toBe(true);
+    expect(fileInput().disabled).toBe(true);
   });
 
   it('keeps a label of its own while an import runs', () => {

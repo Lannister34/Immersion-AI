@@ -221,6 +221,84 @@ describe('createJsonFileCollection', () => {
     expect(await fs.readFile(filePath('Мир.json'), 'utf8')).toBe('{ "text": "мир" }');
   });
 
+  it('an import keeps every field of the file, names it after the file and stamps both times', async () => {
+    const collection = createCollection();
+    const bytes = Buffer.from(
+      `\uFEFF${JSON.stringify({ createdAt: '2020-01-01', name: ' ', text: 'маяк', чужое: { поле: [1, null] } })}`,
+      'utf8',
+    );
+
+    const first = await collection.importFile({ bytes, fileName: 'Мой мыс v1.2.JSON' });
+    const second = await collection.importFile({ bytes, fileName: 'Мой мыс v1.2.JSON' });
+
+    if (first.kind !== 'created' || second.kind !== 'created') throw new Error('the import was refused');
+    expect(first.document).toEqual({
+      createdAt: START,
+      id: 'Мой_мыс_v1.2.json',
+      stored: { text: 'маяк' },
+      updatedAt: START,
+    });
+    expect(second.document.id).toMatch(/^Мой_мыс_v1\.2-[0-9a-f]{8}\.json$/u);
+    expect(JSON.parse(await fs.readFile(filePath(first.document.id), 'utf8'))).toEqual({
+      createdAt: START,
+      name: 'Мой мыс v1.2',
+      text: 'маяк',
+      updatedAt: START,
+      чужое: { поле: [1, null] },
+    });
+  });
+
+  it('an import takes the name the file holds before the name of the file', async () => {
+    const collection = createCollection();
+
+    const imported = await collection.importFile({
+      bytes: Buffer.from('{ "name": "Гавань", "text": "" }', 'utf8'),
+      fileName: 'export (1).json',
+    });
+
+    expect(imported).toMatchObject({ document: { id: 'Гавань.json' }, kind: 'created' });
+  });
+
+  it.each([
+    '../../побег.json',
+    '..\\побег.json',
+    '/',
+    '.json',
+    'CON.json',
+  ])('an import of a file named %j stays inside the directory and can be read back', async (fileName) => {
+    const collection = createCollection();
+
+    const imported = await collection.importFile({ bytes: Buffer.from('{ "text": "маяк" }', 'utf8'), fileName });
+
+    if (imported.kind !== 'created') throw new Error('the import was refused');
+    expect(await fs.readdir(dataRoot())).toEqual(['заметки']);
+    expect(await fs.readdir(directory())).toEqual([imported.document.id]);
+    expect(await collection.read(imported.document.id)).toEqual({ document: imported.document, kind: 'found' });
+  });
+
+  it.each([
+    ['empty', Buffer.alloc(0)],
+    ['invalid_utf8', Buffer.from('{ "text": "\xFF" }', 'latin1')],
+    ['invalid_json', Buffer.from('{ "text": "маяк"', 'utf8')],
+    ['not_an_object', Buffer.from('[{ "text": "маяк" }]', 'utf8')],
+    ['schema_mismatch', Buffer.from('{ "text": 7 }', 'utf8')],
+    ['too_deep', Buffer.from(`{"text":"маяк","чужое":${'['.repeat(5_000)}${']'.repeat(5_000)}}`, 'utf8')],
+    [
+      'too_large',
+      Buffer.from(
+        `{"text":"маяк","чужое":[${Array(5_500)
+          .fill(`${'['.repeat(60)}1${']'.repeat(60)}`)
+          .join()}]}`,
+        'utf8',
+      ),
+    ],
+  ])('refuses to import a file as %s and writes nothing', async (refusal, bytes) => {
+    const collection = createCollection();
+
+    expect(await collection.importFile({ bytes, fileName: 'Мыс.json' })).toEqual({ kind: 'refused', refusal });
+    await expect(fs.access(directory())).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('an update keeps the unknown fields and the creation time as written, and stamps the update time', async () => {
     await seed(
       'Мир.json',

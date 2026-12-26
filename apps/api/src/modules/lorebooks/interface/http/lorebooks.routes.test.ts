@@ -2,6 +2,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CreateChatResponseSchema } from '@immersion/contracts/chats';
+import {
+  LOREBOOK_ENTRY_CONTENT_MAX_LENGTH,
+  LOREBOOK_ENTRY_MAX_COUNT,
+  LOREBOOK_NAME_MAX_LENGTH,
+} from '@immersion/contracts/fields';
 import { ChatReplyPromptPreviewResponseSchema } from '@immersion/contracts/generation';
 import {
   type LorebookDetailDto,
@@ -338,5 +343,136 @@ describe('lorebook routes: a SillyTavern world', () => {
     expect(prompt).toContain('Порт живёт рыбой');
     expect(prompt.indexOf('Порт живёт рыбой')).toBeLessThan(prompt.indexOf('Маяк на мысе погас'));
     expect(prompt).not.toContain('спрятан вход в грот');
+  });
+});
+
+describe('lorebook routes: importing a file', () => {
+  const api = useTestApi();
+
+  const directory = (): string => path.join(api().dataRoot, 'worlds');
+  const storedFile = async (id: string): Promise<unknown> =>
+    JSON.parse(await fs.readFile(path.join(directory(), id), 'utf8')) as unknown;
+
+  const importBytes = (bytes: Buffer, fileName: string) =>
+    api().app.inject({
+      method: 'POST',
+      payload: { contentBase64: bytes.toString('base64'), fileName },
+      url: '/api/lorebooks/import',
+    });
+
+  async function importContent(content: object, fileName: string): Promise<LorebookDetailDto> {
+    const response = await importBytes(Buffer.from(JSON.stringify(content), 'utf8'), fileName);
+    expect(response.statusCode, response.body).toBe(201);
+    return LorebookDetailResponseSchema.parse(response.json()).lorebook;
+  }
+
+  async function readLorebook(id: string): Promise<LorebookDetailDto> {
+    const response = await api().app.inject({ method: 'GET', url: `/api/lorebooks/${encodeURIComponent(id)}` });
+    expect(response.statusCode, response.body).toBe(200);
+    return LorebookDetailResponseSchema.parse(response.json()).lorebook;
+  }
+
+  it('reads a SillyTavern world as the same file in the data folder, and keeps its entries as they are', async () => {
+    const bytes = await fs.readFile(SILLYTAVERN_WORLD);
+
+    const response = await importBytes(bytes, 'sillytavern-world.json');
+    expect(response.statusCode, response.body).toBe(201);
+    const imported = LorebookDetailResponseSchema.parse(response.json()).lorebook;
+    await fs.copyFile(SILLYTAVERN_WORLD, path.join(directory(), 'Копия.json'));
+
+    expect(imported).toMatchObject({ id: 'sillytavern-world.json', name: 'sillytavern-world' });
+    expect(imported.entries).toEqual((await readLorebook('Копия.json')).entries);
+    expect(await readLorebook(imported.id)).toEqual(imported);
+    expect(await storedFile(imported.id)).toEqual({
+      ...(JSON.parse(bytes.toString('utf8')) as object),
+      createdAt: imported.createdAt,
+      name: 'sillytavern-world',
+      updatedAt: imported.updatedAt,
+    });
+  });
+
+  it('keeps an entry that SillyTavern switched off switched off', async () => {
+    const imported = await importContent(
+      {
+        entries: {
+          0: { content: 'Порт живёт рыбой.', disable: false, key: ['порт'], order: 150 },
+          1: { content: 'Смотритель и есть убийца.', disable: true, key: ['смотритель'], order: 100 },
+        },
+        name: 'Мыс',
+      },
+      'Мыс.json',
+    );
+
+    expect(imported.entries).toEqual([
+      { content: 'Порт живёт рыбой.', enabled: true, id: '0', keys: ['порт'], priority: 150 },
+      { content: 'Смотритель и есть убийца.', enabled: false, id: '1', keys: ['смотритель'], priority: 100 },
+    ]);
+  });
+
+  it('keeps unknown fields and values that are not entries, and reads a single text key', async () => {
+    const content = {
+      entries: [null, { content: 'Маяк горит.', key: 'маяк' }],
+      extensions: { погода: 'туман' },
+      name: 'Побережье',
+      tags: ['море', 7],
+    };
+
+    const imported = await importContent(content, 'export (1).json');
+
+    expect(imported).toMatchObject({
+      entries: [{ content: 'Маяк горит.', enabled: true, keys: ['маяк'], priority: 0 }],
+      id: 'Побережье.json',
+      name: 'Побережье',
+      tags: ['море'],
+    });
+    expect(await storedFile(imported.id)).toMatchObject(content);
+  });
+
+  it('keeps a world over the save limits as it is', async () => {
+    const longText = 'ё'.repeat(LOREBOOK_ENTRY_CONTENT_MAX_LENGTH + 1);
+    const entries = Array.from({ length: LOREBOOK_ENTRY_MAX_COUNT + 1 }, () => ({ content: longText, keys: ['маяк'] }));
+    const content = { entries: entries.slice(0, 60), name: 'Я'.repeat(LOREBOOK_NAME_MAX_LENGTH + 1) };
+
+    const long = await importContent(content, 'Длинный.json');
+    const crowded = await importContent({ entries: entries.map((entry) => ({ ...entry, content: '' })) }, 'Много.json');
+
+    expect(long.name).toBe(content.name);
+    expect(long.entries.map((entry) => entry.content.length)).toEqual(Array(60).fill(longText.length));
+    expect(crowded.entries).toHaveLength(LOREBOOK_ENTRY_MAX_COUNT + 1);
+    expect(await readLorebook(long.id)).toEqual(long);
+  });
+
+  it('makes two lorebooks of one file imported twice at once', async () => {
+    const twice = [importContent({ entries: [] }, 'Мой мыс.json'), importContent({ entries: [] }, 'Мой мыс.json')];
+
+    const [first, second] = await Promise.all(twice);
+
+    expect(first?.id).not.toBe(second?.id);
+    expect([first?.name, second?.name]).toEqual(['Мой мыс', 'Мой мыс']);
+    expect((await fs.readdir(directory())).sort()).toEqual([first?.id, second?.id].sort());
+  });
+
+  it.each([
+    ['empty', Buffer.alloc(0), 'Файл пуст.'],
+    ['not UTF-8', Buffer.from('{ "name": "\xCC\xFB\xF1" }', 'latin1'), 'Файл не в кодировке UTF-8.'],
+    ['cut off', Buffer.from('{ "name": "Мыс"', 'utf8'), 'Файл не является JSON.'],
+    ['null', Buffer.from('null', 'utf8'), 'Файл лорбука должен содержать JSON-объект.'],
+    ['a list', Buffer.from('[1, 2, 3]', 'utf8'), 'Файл лорбука должен содержать JSON-объект.'],
+    [
+      'nested as deep as its size allows',
+      Buffer.from(`{"entries":${'['.repeat(3_000_000)}${']'.repeat(3_000_000)}}`, 'utf8'),
+      'В файле больше 64 уровней вложенности — импорт невозможен.',
+    ],
+    [
+      'far larger once indented',
+      Buffer.from(`{"чужое":${'['.repeat(60)}1${',1'.repeat(300_000)}${']'.repeat(60)}}`, 'utf8'),
+      'В библиотеке файл занял бы больше 30 МБ — импорт невозможен.',
+    ],
+  ])('refuses a file that is %s with 400, names the problem in Russian and writes nothing', async (_case, bytes, message) => {
+    const response = await importBytes(bytes, 'Мыс.json');
+
+    expect(response.statusCode).toBe(400);
+    expect(ApiProblemSchema.parse(response.json())).toEqual({ code: 'invalid_lorebook_file', message });
+    await expect(fs.access(directory())).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });

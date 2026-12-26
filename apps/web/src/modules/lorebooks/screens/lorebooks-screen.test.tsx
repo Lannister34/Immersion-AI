@@ -1,102 +1,107 @@
-import type { LorebookSummaryDto } from '@immersion/contracts/lorebooks';
-import { fireEvent, screen } from '@testing-library/react';
+import { LIBRARY_IMPORT_MAX_BYTES } from '@immersion/contracts/fields';
+import type { LorebookDetailDto, LorebookSummaryDto } from '@immersion/contracts/lorebooks';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { createDeferred } from '../../../test-support/create-deferred';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { LorebooksScreen } from './lorebooks-screen';
 
-const LOREBOOK_FILE = JSON.stringify({ entries: [{ content: 'Маяк горит.', keys: ['маяк'] }], name: 'Побережье' });
+const IMPORTED: LorebookDetailDto = {
+  createdAt: null,
+  entries: [],
+  id: 'Побережье.json',
+  name: 'Побережье',
+  tags: [],
+  updatedAt: '2026-12-26T09:00:00.000Z',
+};
 
-function serveImportAnswer(answer: () => Response): { importRequests: () => number } {
-  let importRequests = 0;
+function serveImportAnswer(answer: () => Response | Promise<Response>): { sentFiles: () => unknown[] } {
+  const sentFiles: unknown[] = [];
   stubFetch().mockImplementation(async (input, init) => {
-    if (String(input).endsWith('/api/lorebooks') && init?.method === 'POST') {
-      importRequests += 1;
+    if (String(input).endsWith('/api/lorebooks/import') && init?.method === 'POST') {
+      sentFiles.push(JSON.parse(String(init.body)));
       return answer();
     }
     return Response.json({ items: [] });
   });
-  return { importRequests: () => importRequests };
+  return { sentFiles: () => sentFiles };
 }
 
-function importFile(content: string): void {
+function importFile(content: BlobPart): void {
   const input = document.querySelector('input[type="file"]');
   if (!(input instanceof HTMLInputElement)) throw new Error('no import input');
   fireEvent.change(input, { target: { files: [new File([content], 'Побережье.json')] } });
 }
 
 describe('LorebooksScreen import', () => {
-  it('keeps an entry that SillyTavern switched off switched off', async () => {
-    const imported: unknown[] = [];
-    stubFetch().mockImplementation(async (_input, init) => {
-      if (init?.method === 'POST') {
-        imported.push(JSON.parse(String(init.body)));
-        return Response.json({ code: 'lorebook_import_refused', message: 'Не сохранено.' }, { status: 409 });
-      }
-      return Response.json({ items: [] });
-    });
-    await renderWithProviders(<LorebooksScreen />);
+  it('sends the file as it is, holds the button while the API works and then opens the lorebook', async () => {
+    const answer = createDeferred<Response>();
+    const server = serveImportAnswer(() => answer.promise);
+    const { router } = await renderWithProviders(<LorebooksScreen />);
 
-    importFile(
-      JSON.stringify({
-        entries: {
-          0: { content: 'Порт живёт рыбой.', disable: false, key: ['порт'], order: 150 },
-          1: { content: 'Смотритель и есть убийца.', disable: true, key: ['смотритель'], order: 100 },
-        },
-        name: 'Мыс',
-      }),
+    importFile('{"key": "море"}');
+
+    const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Импорт…' });
+    expect(button.disabled).toBe(true);
+    await waitFor(() =>
+      expect(server.sentFiles()).toEqual([
+        { contentBase64: 'eyJrZXkiOiAi0LzQvtGA0LUifQ==', fileName: 'Побережье.json' },
+      ]),
     );
 
-    expect(await screen.findByText('Не сохранено.')).toBeDefined();
-    expect(imported).toMatchObject([
-      {
-        entries: [
-          { enabled: true, keys: ['порт'], priority: 150 },
-          { enabled: false, keys: ['смотритель'], priority: 100 },
-        ],
-      },
-    ]);
+    answer.resolve(Response.json({ lorebook: IMPORTED }, { status: 201 }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/lorebooks/Побережье.json'));
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Импорт' })).disabled).toBe(false);
   });
 
-  it("shows the server's message for a problem the lorebooks module reports", async () => {
-    serveImportAnswer(() =>
-      Response.json({ code: 'lorebook_import_refused', message: 'Лорбук с таким именем уже есть.' }, { status: 409 }),
-    );
+  it("shows the API's reason for a file it refuses, until the next import", async () => {
+    const answers = [
+      () => Response.json({ code: 'invalid_lorebook_file', message: 'Файл не является JSON.' }, { status: 400 }),
+      () => Response.json({ lorebook: IMPORTED }, { status: 201 }),
+    ];
+    const server = serveImportAnswer(() => answers.shift()?.() ?? new Response('', { status: 500 }));
     await renderWithProviders(<LorebooksScreen />);
 
-    importFile(LOREBOOK_FILE);
+    importFile('не JSON');
+    expect(await screen.findByText('Файл не является JSON.')).toBeDefined();
 
-    expect(await screen.findByText('Лорбук с таким именем уже есть.')).toBeDefined();
+    importFile('{}');
+    await waitFor(() => expect(server.sentFiles()).toHaveLength(2));
+    expect(screen.queryByText('Файл не является JSON.')).toBeNull();
   });
 
-  it('shows its own message for an unexpected server failure', async () => {
-    serveImportAnswer(() => Response.json({ code: 'internal_error', message: 'Unexpected error.' }, { status: 500 }));
+  it.each([
+    [
+      'an unexpected server failure',
+      () => Response.json({ code: 'internal_error', message: 'Unexpected error.' }, { status: 500 }),
+    ],
+    [
+      'a refusal of the request itself',
+      () => Response.json({ code: 'validation_error', message: 'fileName: Too big' }, { status: 400 }),
+    ],
+    ['a bare HTTP 500', () => new Response('', { status: 500 })],
+  ])('shows its own message, without technical text, for %s', async (_case, answer) => {
+    serveImportAnswer(answer);
     await renderWithProviders(<LorebooksScreen />);
 
-    importFile(LOREBOOK_FILE);
+    importFile('{}');
 
     expect(await screen.findByText('Не удалось импортировать лорбук.')).toBeDefined();
-    expect(screen.queryByText('Unexpected error.')).toBeNull();
+    expect(screen.queryByText(/Unexpected error|Too big/u)).toBeNull();
   });
 
-  it('shows its own message for a bare HTTP 500', async () => {
-    serveImportAnswer(() => new Response('', { status: 500 }));
+  it('refuses a file over the size limit without sending it', async () => {
+    const server = serveImportAnswer(() => Response.json({ lorebook: IMPORTED }, { status: 201 }));
     await renderWithProviders(<LorebooksScreen />);
 
-    importFile(LOREBOOK_FILE);
+    importFile(new Uint8Array(LIBRARY_IMPORT_MAX_BYTES + 1));
 
-    expect(await screen.findByText('Не удалось импортировать лорбук.')).toBeDefined();
-  });
-
-  it('names the file as the problem, without schema details, when it is not a lorebook', async () => {
-    const server = serveImportAnswer(() => Response.json({}, { status: 201 }));
-    await renderWithProviders(<LorebooksScreen />);
-
-    importFile(JSON.stringify({ entries: [], name: '' }));
-
-    expect(await screen.findByText('Не удалось прочитать файл лорбука: нужен JSON-объект лорбука.')).toBeDefined();
-    expect(server.importRequests()).toBe(0);
+    expect(await screen.findByText('Файл больше 7 МБ — импорт невозможен.')).toBeDefined();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Импорт' }).disabled).toBe(false);
+    expect(server.sentFiles()).toEqual([]);
   });
 });
 

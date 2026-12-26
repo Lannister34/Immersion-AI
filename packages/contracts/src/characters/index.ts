@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { base64LengthFor } from '../fields/base64-length.js';
 import { ImageMimeTypeSchema } from '../fields/image-mime-type.js';
+import { ImportFileCommandSchema } from '../fields/import-file.js';
 import { CHARACTER_FIELD_MAX_LENGTH } from '../fields/library-limits.js';
 import { TagListSchema } from '../fields/tag-list.js';
 import { IMAGE_UPLOAD_MAX_BYTES } from '../fields/upload-limits.js';
@@ -48,10 +49,7 @@ export const CharacterDetailResponseSchema = z.object({
 });
 export type CharacterDetailResponse = z.infer<typeof CharacterDetailResponseSchema>;
 
-export const ImportCharacterCardCommandSchema = z.object({
-  contentBase64: z.string().min(1).max(10_000_000),
-  fileName: z.string().trim().min(1).max(200),
-});
+export const ImportCharacterCardCommandSchema = ImportFileCommandSchema;
 export type ImportCharacterCardCommand = z.infer<typeof ImportCharacterCardCommandSchema>;
 
 export const CharacterAvatarQuerySchema = z.object({

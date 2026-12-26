@@ -185,6 +185,18 @@ describe('character routes: file names as ids', () => {
     expect(await listedIds()).toEqual([]);
   });
 
+  it('importing an empty file answers 400 and says in Russian that it is empty', async () => {
+    const response = await api().app.inject({
+      method: 'POST',
+      url: '/api/characters/import',
+      payload: { contentBase64: '', fileName: 'Пусто.png' },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ code: 'invalid_character_card', message: 'Загруженный файл пуст.' });
+    expect(await listedIds()).toEqual([]);
+  });
+
   it('an imported card without a name is called Импортированный персонаж, and so is its file', async () => {
     const response = await api().app.inject({
       method: 'POST',

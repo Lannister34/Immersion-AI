@@ -1,18 +1,18 @@
-import { type SaveLorebookCommand, SaveLorebookCommandSchema } from '@immersion/contracts/lorebooks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useMemo, useState } from 'react';
 
-import { ApiError } from '../../../shared/api/api-error';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { buildTagCloud, filterByTags, toggleTag } from '../../../shared/lib/catalog-tags';
+import { findImportFileRefusal } from '../../../shared/lib/import-file-refusal';
 import { pluralRu } from '../../../shared/lib/plural';
+import { readImportFile } from '../../../shared/lib/read-import-file';
 import { FileImportButton } from '../../../shared/ui/file-import-button';
 import { FilterChips } from '../../../shared/ui/filter-chips';
 import { PlusIcon, SearchIcon } from '../../../shared/ui/icons';
 import { ListState } from '../../../shared/ui/list-state';
 import { Topbar } from '../../../shared/ui/topbar';
-import { createLorebook } from '../api/save-lorebook';
+import { importLorebook } from '../api/import-lorebook';
 import { LorebookRow } from '../components/lorebook-row';
 import { lorebookListQueryKey, lorebookListQueryOptions } from '../queries/lorebook-list-query';
 import {
@@ -38,64 +38,6 @@ function lorebookCountLabel(count: number): string {
   return `${pluralRu(count, ['лорбук', 'лорбука', 'лорбуков'])} в библиотеке`;
 }
 
-function normalizeEntryKeys(record: Record<string, unknown>): string[] {
-  const rawKeys = record.keys ?? record.key;
-  if (Array.isArray(rawKeys)) {
-    return rawKeys.filter((key): key is string => typeof key === 'string');
-  }
-  if (typeof record.key === 'string') {
-    return [record.key];
-  }
-  return [];
-}
-
-function normalizeEntryPriority(record: Record<string, unknown>): number {
-  if (typeof record.priority === 'number') {
-    return record.priority;
-  }
-  if (typeof record.order === 'number') {
-    return record.order;
-  }
-  return 0;
-}
-
-function normalizeEntryEnabled(record: Record<string, unknown>): boolean {
-  return record.enabled !== false && record.disable !== true;
-}
-
-function normalizeLorebookEntry(raw: unknown) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const record = raw as Record<string, unknown>;
-  return {
-    content: typeof record.content === 'string' ? record.content : '',
-    enabled: normalizeEntryEnabled(record),
-    keys: normalizeEntryKeys(record),
-    priority: normalizeEntryPriority(record),
-  };
-}
-
-function parseLorebookImportFile(raw: string): SaveLorebookCommand {
-  const parsed = JSON.parse(raw) as unknown;
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('The lorebook file must hold a JSON object.');
-  }
-  const record = parsed as Record<string, unknown>;
-  let entriesRaw: unknown[] = [];
-  if (Array.isArray(record.entries)) {
-    entriesRaw = record.entries;
-  } else if (record.entries && typeof record.entries === 'object') {
-    entriesRaw = Object.values(record.entries as Record<string, unknown>);
-  }
-  const entries = entriesRaw
-    .map((entry) => normalizeLorebookEntry(entry))
-    .filter((entry): entry is NonNullable<ReturnType<typeof normalizeLorebookEntry>> => entry !== null);
-  return SaveLorebookCommandSchema.parse({
-    entries,
-    name: typeof record.name === 'string' ? record.name : '',
-    tags: Array.isArray(record.tags) ? record.tags.filter((tag): tag is string => typeof tag === 'string') : [],
-  });
-}
-
 export function LorebooksScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -105,26 +47,18 @@ export function LorebooksScreen() {
   const [sortMode, setSortMode] = useState<LorebookSortMode>('updated');
   const [importError, setImportError] = useState<string | null>(null);
   const importMutation = useMutation({
-    mutationFn: async (file: File) => {
-      const text = await file.text();
-      const command = parseLorebookImportFile(text);
-      return createLorebook(command);
-    },
+    mutationFn: async (file: File) => importLorebook(await readImportFile(file)),
     onSuccess: async (response) => {
       await queryClient.invalidateQueries({ queryKey: lorebookListQueryKey });
       await navigate({ to: '/lorebooks/$lorebookId', params: { lorebookId: response.lorebook.id } });
     },
   });
   const handleImportFile = (file: File) => {
-    setImportError(null);
+    const refusal = findImportFileRefusal(file);
+    setImportError(refusal);
+    if (refusal !== null) return;
     importMutation.mutate(file, {
-      onError: (error) => {
-        setImportError(
-          error instanceof ApiError
-            ? getApiErrorMessage(error, 'Не удалось импортировать лорбук.')
-            : 'Не удалось прочитать файл лорбука: нужен JSON-объект лорбука.',
-        );
-      },
+      onError: (error) => setImportError(getApiErrorMessage(error, 'Не удалось импортировать лорбук.')),
     });
   };
 

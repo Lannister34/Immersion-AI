@@ -6,7 +6,7 @@ import {
   type StoredDocument,
   type StoredDocumentRead,
 } from '../../../platform/storage/json-file-collection.js';
-import { LorebookUnreadableError } from '../application/lorebook-errors.js';
+import { InvalidLorebookFileError, LorebookUnreadableError } from '../application/lorebook-errors.js';
 import type { LorebookRecord, LorebookStore } from '../application/lorebook-store.js';
 import { toLorebookRecord, toStoredLorebook } from './stored-lorebook.js';
 import { type StoredLorebook, StoredLorebookSchema } from './stored-lorebook-schema.js';
@@ -55,6 +55,11 @@ export function createFileLorebookStore({
     },
     read: async (id) => recordFromRead(id, await lorebooks.read(id)),
     create: async (fields) => recordFrom(await lorebooks.create(fields.name, toStoredLorebook(fields))),
+    async importFile(file) {
+      const result = await lorebooks.importFile(file);
+      if (result.kind === 'refused') throw new InvalidLorebookFileError(result.refusal);
+      return recordFrom(result.document);
+    },
     update: async (id, fields) =>
       recordFromRead(id, await lorebooks.update(id, (stored) => toStoredLorebook(fields, stored))),
     async delete(id) {
