@@ -9,11 +9,8 @@ export interface LlamaServerBinaryLocator {
   locate(): LlamaServerBinary | null;
 }
 
-export type LlamaServerOutputStream = 'stderr' | 'stdout';
-
-export type LlamaServerOutputListener = (stream: LlamaServerOutputStream, line: string) => void;
-
 export interface LaunchedLlamaServer {
+  readonly logError: Error | null;
   readonly pid: number | null;
   onError(listener: (error: Error) => void): void;
   onExit(listener: (code: number | null) => void): void;
@@ -22,7 +19,7 @@ export interface LaunchedLlamaServer {
 }
 
 export interface LlamaServerLauncher {
-  launch(executablePath: string, args: readonly string[], onOutputLine: LlamaServerOutputListener): LaunchedLlamaServer;
+  launch(executablePath: string, args: readonly string[]): LaunchedLlamaServer;
 }
 
 export interface OsProcessControl {
@@ -66,9 +63,6 @@ export interface RuntimeProcessRecordStore {
   remove(): Promise<void>;
 }
 
-export interface RuntimeLogFile {
-  open(): void;
-  write(line: string): void;
-  close(): void;
-  readTail(maxLines: number): string[];
+export interface RuntimeLogTail {
+  readTail(maxLines: number): Promise<string[]>;
 }

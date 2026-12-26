@@ -2,7 +2,6 @@ export type { DirectoryPicker } from './application/directory-picker.js';
 export type {
   LaunchedLlamaServer,
   LlamaServerHost,
-  LlamaServerOutputStream,
   RuntimeProcessRecord,
   RuntimeProcessRecordStore,
 } from './application/llama-server-ports.js';
@@ -15,7 +14,7 @@ export { ModelDirectoryScanner } from './infrastructure/model-directory-scanner.
 export { createNativeDirectoryPicker } from './infrastructure/native-directory-picker.js';
 export { createNodeLlamaServerHost } from './infrastructure/node-llama-server-host.js';
 export { RuntimeConfigRepository } from './infrastructure/runtime-config-repository.js';
-export { createRuntimeLogFile } from './infrastructure/runtime-log-file.js';
+export { createRuntimeLogTail } from './infrastructure/runtime-log-tail.js';
 export { createRuntimeProcessRecordFile } from './infrastructure/runtime-process-record-file.js';
 export { runtimeProblems } from './interface/http/runtime-problems.js';
 export { createRuntimeModule, type RuntimeModule } from './runtime-module.js';

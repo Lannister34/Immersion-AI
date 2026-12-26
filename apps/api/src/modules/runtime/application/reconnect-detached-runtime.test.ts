@@ -35,8 +35,8 @@ function arrange(models: ScannedModelSummary[] = []) {
   const runtimeProcess = new LlmProcessManager({
     binaryLocator: { locate: () => null },
     host,
-    logFile: { close: () => undefined, open: () => undefined, readTail: () => [], write: () => undefined },
     logger,
+    logTail: { readTail: async () => [] },
     platform: 'linux',
     processRecord,
     projectRoot: path.dirname(MODELS_DIR),

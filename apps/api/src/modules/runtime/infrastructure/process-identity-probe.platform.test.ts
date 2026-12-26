@@ -1,8 +1,11 @@
+import path from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { nodeCommandRunner } from '../../../platform/process/node-command-runner.js';
 import { launchIdleProcess } from '../../../test-support/launch-idle-process.js';
 import { PID_NO_SYSTEM_ASSIGNS } from '../../../test-support/pid-no-system-assigns.js';
+import { useTemporaryDataRoot } from '../../../test-support/use-temporary-data-root.js';
 import { findProcessMismatch } from '../domain/process-identity.js';
 import { createNodeLlamaServerLauncher } from './node-llama-server-launcher.js';
 import { createProcessIdentityProbe } from './process-identity-probe.js';
@@ -16,10 +19,13 @@ function readIdentity(pid: number) {
 }
 
 describe('process identity probe against the operating system', () => {
+  const dataRoot = useTemporaryDataRoot();
+
   it(
     'names the path a child was launched by and the same start time on every read',
     async () => {
-      const { pid } = launchIdleProcess(createNodeLlamaServerLauncher(), { extraArgs: ['Модель 14B.gguf'] });
+      const launcher = createNodeLlamaServerLauncher({ logFilePath: path.join(dataRoot(), 'llm-server.log') });
+      const { pid } = launchIdleProcess(launcher, { extraArgs: ['Модель 14B.gguf'] });
 
       const first = await readIdentity(pid);
       const second = await readIdentity(pid);

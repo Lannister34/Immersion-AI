@@ -10,9 +10,10 @@ export interface RuntimeStartConfig extends Omit<RuntimeConfigSnapshot, 'modelsD
 
 export interface RuntimeProcess {
   getState(): RuntimeStatusSnapshot;
+  isStopAwaited(): boolean;
   getEngineInfo(): RuntimeEngineInfo;
   getVisionProjectorPath(): string | null;
-  getLogs(): string[];
+  getLogs(): Promise<string[]>;
   start(config: RuntimeStartConfig): Promise<void>;
   stop(turns: SerialQueue): Promise<void>;
   renameModel(modelPath: string, modelName: string): void;

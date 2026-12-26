@@ -2,6 +2,7 @@ import type { RuntimeServerStatus } from '@immersion/contracts/runtime';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
 import { pollingInterval } from '../../../shared/api/poll-backoff';
 import { useCopyFeedback } from '../../../shared/hooks/use-copy-feedback';
 import { useStickToBottom } from '../../../shared/hooks/use-stick-to-bottom';
@@ -14,12 +15,14 @@ const pollRuntimeLogs = pollingInterval(2_000);
 const LOGS_BOTTOM_THRESHOLD_PX = 40;
 
 interface ServerLogsCardProps {
+  pid: number | null;
   status: RuntimeServerStatus;
 }
 
-export function ServerLogsCard({ status }: ServerLogsCardProps) {
+export function ServerLogsCard({ pid, status }: ServerLogsCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [lastStatus, setLastStatus] = useState<RuntimeServerStatus>(status);
+  const [launchPid, setLaunchPid] = useState(pid);
   const copyFeedback = useCopyFeedback();
   const logsScroll = useStickToBottom(LOGS_BOTTOM_THRESHOLD_PX);
 
@@ -30,8 +33,12 @@ export function ServerLogsCard({ status }: ServerLogsCardProps) {
     }
   }
 
+  if (pid !== null && pid !== launchPid) {
+    setLaunchPid(pid);
+  }
+
   const logsQuery = useQuery({
-    ...runtimeLogsQueryOptions(),
+    ...runtimeLogsQueryOptions(launchPid),
     enabled: expanded,
     refetchInterval: expanded ? pollRuntimeLogs : false,
   });
@@ -40,16 +47,17 @@ export function ServerLogsCard({ status }: ServerLogsCardProps) {
   const lineCount = lines.length;
 
   let logsBody: string;
-  if (lineCount > 0) {
+  if (logsQuery.isError) {
+    const problem = getApiErrorMessage(logsQuery.error, 'Не удалось загрузить логи сервера.');
+    logsBody = lineCount > 0 ? [...lines, '', problem].join('\n') : problem;
+  } else if (lineCount > 0) {
     logsBody = lines.join('\n');
   } else if (logsQuery.isPending) {
     logsBody = 'Загрузка логов…';
-  } else if (logsQuery.isError) {
-    logsBody = 'Не удалось загрузить логи сервера.';
   } else {
     logsBody =
       status === 'running'
-        ? 'Логи пусты: модель запущена прежней версией API, её файл логов не сохранился. Перезапустите модель, чтобы увидеть вывод.'
+        ? 'Логи пусты: вывод этой модели не сохранился. Перезапустите модель, чтобы увидеть вывод.'
         : 'Логи пусты. Запустите модель, чтобы увидеть вывод llama-server.';
   }
 

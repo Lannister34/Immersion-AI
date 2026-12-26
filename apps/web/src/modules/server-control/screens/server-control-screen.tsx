@@ -143,7 +143,7 @@ export function ServerControlScreen() {
                 search={search}
               />
 
-              <ServerLogsCard status={status} />
+              <ServerLogsCard pid={overview.serverStatus.pid} status={status} />
             </>
           ) : (
             runtimeFallback

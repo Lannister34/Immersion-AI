@@ -4,6 +4,8 @@ import {
   DirectoryPickerFailedError,
   PathPickerUnsupportedError,
   RuntimeBinaryMissingError,
+  RuntimeLogNotWrittenError,
+  RuntimeLogUnreadableError,
   RuntimeModelNotFoundError,
   RuntimeProjectorNotFoundError,
 } from '../../application/runtime-errors.js';
@@ -37,6 +39,31 @@ describe('runtimeProblems', () => {
       body: {
         code: 'runtime_unavailable',
         message: 'llama-server не найден. Проверьте bin/ в основном рабочем дереве.',
+      },
+    });
+  });
+
+  it('answers a log that cannot be read with 500 runtime_log_unreadable naming the file, which the logs card shows', () => {
+    const unreadable = new RuntimeLogUnreadableError('D:/Данные/logs/llm-server.log', { cause: new Error('EBUSY') });
+
+    expect(runtimeProblems.map(unreadable)).toEqual({
+      statusCode: 500,
+      body: {
+        code: 'runtime_log_unreadable',
+        message: 'Не удалось прочитать файл логов llama-server: D:/Данные/logs/llm-server.log.',
+      },
+    });
+  });
+
+  it('answers for a model that runs without a log with 409 runtime_log_not_written, naming the file and what to do', () => {
+    const notWritten = new RuntimeLogNotWrittenError('D:/Данные/logs/llm-server.log', { cause: new Error('EBUSY') });
+
+    expect(runtimeProblems.map(notWritten)).toEqual({
+      statusCode: 409,
+      body: {
+        code: 'runtime_log_not_written',
+        message:
+          'Вывод последней запущенной модели не записан: не удалось открыть файл логов D:/Данные/logs/llm-server.log. Проверьте, не занят ли он другой программой, и перезапустите модель.',
       },
     });
   });

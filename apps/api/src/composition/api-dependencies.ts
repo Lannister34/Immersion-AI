@@ -27,7 +27,7 @@ import {
   createLlamaServerBinaryLocator,
   createNativeDirectoryPicker,
   createNodeLlamaServerHost,
-  createRuntimeLogFile,
+  createRuntimeLogTail,
   createRuntimeProcessRecordFile,
   type DirectoryPicker,
   type LlamaServerHost,
@@ -93,16 +93,22 @@ export function createApiDependencies(config: ApiConfig, overrides: ApiDependenc
       logger,
       queue: createSerialQueue(),
     });
+  const llamaServerLogPath = path.join(config.dataRoot, 'logs', 'llm-server.log');
   const llamaServerHost =
     overrides.llamaServerHost ??
-    createNodeLlamaServerHost({ commandRunner: nodeCommandRunner, httpFetch, platform: process.platform });
+    createNodeLlamaServerHost({
+      commandRunner: nodeCommandRunner,
+      httpFetch,
+      logFilePath: llamaServerLogPath,
+      platform: process.platform,
+    });
   const runtimeProcess =
     overrides.runtimeProcess ??
     new LlmProcessManager({
       binaryLocator: createLlamaServerBinaryLocator({ projectRoot: config.projectRoot }),
       host: llamaServerHost,
-      logFile: createRuntimeLogFile({ filePath: path.join(config.dataRoot, 'logs', 'llm-server.log'), logger }),
       logger,
+      logTail: createRuntimeLogTail({ filePath: llamaServerLogPath }),
       platform: process.platform,
       processRecord: createRuntimeProcessRecordFile({
         filePath: path.join(config.dataRoot, '.llm-server.json'),

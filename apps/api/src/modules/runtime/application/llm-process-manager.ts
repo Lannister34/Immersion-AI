@@ -28,7 +28,7 @@ import type {
   LaunchedLlamaServer,
   LlamaServerBinaryLocator,
   LlamaServerHost,
-  RuntimeLogFile,
+  RuntimeLogTail,
   RuntimeProcessRecord,
   RuntimeProcessRecordStore,
 } from './llama-server-ports.js';
@@ -52,8 +52,8 @@ const SIGNALLED_LIVENESS_CHECK_MS = 100;
 export interface LlmProcessManagerOptions {
   readonly binaryLocator: LlamaServerBinaryLocator;
   readonly host: LlamaServerHost;
-  readonly logFile: RuntimeLogFile;
   readonly logger: LogPort;
+  readonly logTail: RuntimeLogTail;
   readonly platform: NodeJS.Platform;
   readonly processRecord: RuntimeProcessRecordStore;
   readonly projectRoot: string;
@@ -101,7 +101,7 @@ export class LlmProcessManager implements RuntimeProcess {
   private readonly binaryLocator: LlamaServerBinaryLocator;
   private readonly host: LlamaServerHost;
   private readonly processRecord: RuntimeProcessRecordStore;
-  private readonly logFile: RuntimeLogFile;
+  private readonly logTail: RuntimeLogTail;
   private readonly platform: NodeJS.Platform;
   private readonly disposal = new AbortController();
   private lifecycle: RuntimeLifecycle = initialRuntimeLifecycle();
@@ -113,15 +113,15 @@ export class LlmProcessManager implements RuntimeProcess {
   private healthPollTimer: ReturnType<typeof setInterval> | null = null;
   private startTimeout: ReturnType<typeof setTimeout> | null = null;
   private livenessTimer: ReturnType<typeof setInterval> | null = null;
-  private readonly logBuffer: string[] = [];
+  private logError: Error | null = null;
   private readonly endWaiters: Array<() => void> = [];
   private readonly settleWaiters: Array<(state: RuntimeStatusSnapshot) => void> = [];
 
   constructor({
     binaryLocator,
     host,
-    logFile,
     logger,
+    logTail,
     platform,
     processRecord,
     projectRoot,
@@ -131,7 +131,7 @@ export class LlmProcessManager implements RuntimeProcess {
     this.binaryLocator = binaryLocator;
     this.host = host;
     this.processRecord = processRecord;
-    this.logFile = logFile;
+    this.logTail = logTail;
     this.platform = platform;
   }
 
@@ -148,7 +148,11 @@ export class LlmProcessManager implements RuntimeProcess {
   getState(): RuntimeStatusSnapshot {
     const snapshot = toRuntimeStatusSnapshot(this.lifecycle);
 
-    return this.stopsAwaitingTurn > 0 ? toStatusBeforeAwaitedStop(snapshot) : snapshot;
+    return this.isStopAwaited() ? toStatusBeforeAwaitedStop(snapshot) : snapshot;
+  }
+
+  isStopAwaited(): boolean {
+    return this.stopsAwaitingTurn > 0;
   }
 
   renameModel(modelPath: string, modelName: string): void {
@@ -159,8 +163,12 @@ export class LlmProcessManager implements RuntimeProcess {
     return this.lifecycle.status === 'running' ? this.lifecycle.launch.mmprojPath : null;
   }
 
-  getLogs(): string[] {
-    return this.logBuffer.length > 0 ? [...this.logBuffer] : this.logFile.readTail(MAX_LOG_LINES);
+  async getLogs(): Promise<string[]> {
+    if (this.logError !== null) {
+      throw this.logError;
+    }
+
+    return this.logTail.readTail(MAX_LOG_LINES);
   }
 
   async start(config: RuntimeStartConfig): Promise<void> {
@@ -237,7 +245,6 @@ export class LlmProcessManager implements RuntimeProcess {
     this.disposal.abort();
     this.stopWatchingStartup();
     this.stopWatchingLiveness();
-    this.logFile.close();
     this.releaseSettleWaiters();
   }
 
@@ -289,11 +296,7 @@ export class LlmProcessManager implements RuntimeProcess {
     }
 
     if (trackedPid(previous) !== null && trackedPid(current) === null) {
-      this.forgetEndedProcess(previous.status);
-    }
-
-    if (current.status === 'idle') {
-      this.logFile.close();
+      this.forgetEndedProcess();
     }
 
     if (current.status === 'error' && (previous.status !== 'error' || previous.message !== current.message)) {
@@ -308,16 +311,12 @@ export class LlmProcessManager implements RuntimeProcess {
     }
   }
 
-  private forgetEndedProcess(lastStatus: RuntimeLifecycle['status']): void {
+  private forgetEndedProcess(): void {
     this.childProcess = null;
     this.adoptedRecord = null;
     this.ending = null;
     this.stopWatchingLiveness();
     void this.processRecord.remove();
-
-    if (lastStatus === 'error') {
-      this.logFile.close();
-    }
 
     for (const resolve of this.endWaiters.splice(0)) {
       resolve();
@@ -331,26 +330,28 @@ export class LlmProcessManager implements RuntimeProcess {
   }
 
   private async launch(executablePath: string, config: RuntimeStartConfig, launch: RuntimeLaunch): Promise<void> {
-    this.logBuffer.length = 0;
+    this.logError = null;
     this.dispatch({ launch, type: 'launch-requested' });
-    this.logFile.open();
 
     let launched: LaunchedLlamaServer;
 
     try {
-      launched = this.host.launcher.launch(executablePath, buildLlamaServerArgs(config), (stream, line) => {
-        this.pushLog(stream === 'stderr' ? `[stderr] ${line}` : line);
-      });
+      launched = this.host.launcher.launch(executablePath, buildLlamaServerArgs(config));
     } catch (error) {
       this.dispatch({ reason: describeCause(error), type: 'launch-failed' });
       return;
     }
 
-    const { pid } = launched;
+    const { logError, pid } = launched;
+    this.logError = logError;
     launched.onError((error) => this.handleChildError(launched, error));
 
     if (pid === null) {
       return;
+    }
+
+    if (logError !== null) {
+      this.logger.warn({ err: logError, pid }, 'llm-process: llama-server runs without a log file');
     }
 
     this.childProcess = launched;
@@ -681,15 +682,5 @@ export class LlmProcessManager implements RuntimeProcess {
       clearTimeout(this.startTimeout);
       this.startTimeout = null;
     }
-  }
-
-  private pushLog(line: string): void {
-    this.logBuffer.push(line);
-
-    if (this.logBuffer.length > MAX_LOG_LINES) {
-      this.logBuffer.shift();
-    }
-
-    this.logFile.write(line);
   }
 }

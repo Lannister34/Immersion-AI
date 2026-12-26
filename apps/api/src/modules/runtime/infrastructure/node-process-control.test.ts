@@ -1,9 +1,12 @@
+import path from 'node:path';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import type { CommandRunner } from '../../../platform/process/command-runner.js';
 import { nodeCommandRunner } from '../../../platform/process/node-command-runner.js';
 import { launchIdleProcess } from '../../../test-support/launch-idle-process.js';
 import { PID_NO_SYSTEM_ASSIGNS } from '../../../test-support/pid-no-system-assigns.js';
+import { useTemporaryDataRoot } from '../../../test-support/use-temporary-data-root.js';
 import { createNodeLlamaServerLauncher } from './node-llama-server-launcher.js';
 import { createNodeProcessControl } from './node-process-control.js';
 
@@ -12,9 +15,15 @@ function taskkillAnswering(exitCode: number, stderr = '') {
 }
 
 describe('node process control', () => {
+  const dataRoot = useTemporaryDataRoot();
+
+  function launchProcess() {
+    return launchIdleProcess(createNodeLlamaServerLauncher({ logFilePath: path.join(dataRoot(), 'llm-server.log') }));
+  }
+
   it('sees a running process as alive and ends it, so an adopted llama-server can be stopped', async () => {
     const control = createNodeProcessControl({ commandRunner: nodeCommandRunner, platform: process.platform });
-    const { exited, pid } = launchIdleProcess(createNodeLlamaServerLauncher());
+    const { exited, pid } = launchProcess();
 
     expect(control.isAlive(pid)).toBe(true);
     await control.kill(pid);
@@ -25,7 +34,7 @@ describe('node process control', () => {
 
   it('ends a process by a signal off Windows, running no command', async () => {
     const commandRunner = taskkillAnswering(0);
-    const { exited, pid } = launchIdleProcess(createNodeLlamaServerLauncher());
+    const { exited, pid } = launchProcess();
 
     await createNodeProcessControl({ commandRunner, platform: 'linux' }).kill(pid);
     await exited;

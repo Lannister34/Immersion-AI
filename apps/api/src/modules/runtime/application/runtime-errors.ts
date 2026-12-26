@@ -19,6 +19,23 @@ export class RuntimeBinaryMissingError extends Error {
   }
 }
 
+export class RuntimeLogNotWrittenError extends Error {
+  constructor(filePath: string, options?: ErrorOptions) {
+    super(
+      `Вывод последней запущенной модели не записан: не удалось открыть файл логов ${filePath}. Проверьте, не занят ли он другой программой, и перезапустите модель.`,
+      options,
+    );
+    this.name = 'RuntimeLogNotWrittenError';
+  }
+}
+
+export class RuntimeLogUnreadableError extends Error {
+  constructor(filePath: string, options?: ErrorOptions) {
+    super(`Не удалось прочитать файл логов llama-server: ${filePath}.`, options);
+    this.name = 'RuntimeLogUnreadableError';
+  }
+}
+
 export class RuntimeNotRunningError extends Error {
   constructor() {
     super('Модель не запущена: применять контекст некуда. Запустите модель на странице сервера.');
@@ -50,34 +67,44 @@ export interface RuntimeRestartFailure {
 export interface RuntimeContextApplyFailure extends RuntimeRestartFailure {
   readonly previousContextSize: number;
   readonly requestedContextSize: number;
-  readonly rollback: RuntimeRestartFailure | null;
+  readonly rollback: RuntimeRestartFailure | 'left-to-awaited-stop' | null;
 }
 
 function toSentence(text: string): string {
   return /[.!?…]$/u.test(text) ? text : `${text}.`;
 }
 
-function describeFailedStop(failure: RuntimeContextApplyFailure): string {
-  const head = `Контекст ${failure.requestedContextSize} не применён: ${toSentence(failure.reason)}`;
+function describeNotApplied(failure: RuntimeContextApplyFailure): string {
+  return `Контекст ${failure.requestedContextSize} не применён: ${toSentence(failure.reason)}`;
+}
 
-  if (failure.rollback === null) {
+function describeFailedStop(failure: RuntimeContextApplyFailure, rollback: RuntimeRestartFailure | null): string {
+  const head = describeNotApplied(failure);
+
+  if (rollback === null) {
     return `${head} Модель снова запущена с прежним контекстом ${failure.previousContextSize}.`;
   }
 
-  return failure.rollback.stage === 'stop'
+  return rollback.stage === 'stop'
     ? `${head} Попробуйте остановить модель на странице API.`
-    : `${head} Запустить модель с прежним контекстом ${failure.previousContextSize} тоже не удалось: ${toSentence(failure.rollback.reason)}`;
+    : `${head} Запустить модель с прежним контекстом ${failure.previousContextSize} тоже не удалось: ${toSentence(rollback.reason)}`;
 }
 
 function describeContextApplyFailure(failure: RuntimeContextApplyFailure): string {
+  const { rollback } = failure;
+
+  if (rollback === 'left-to-awaited-stop') {
+    return `${describeNotApplied(failure)} Модель останавливается: её попросили остановить, поэтому прежний контекст ${failure.previousContextSize} не возвращён.`;
+  }
+
   if (failure.stage === 'stop') {
-    return describeFailedStop(failure);
+    return describeFailedStop(failure, rollback);
   }
 
   const head = `Модель не запустилась с контекстом ${failure.requestedContextSize}: ${toSentence(failure.reason)}`;
 
-  if (failure.rollback !== null) {
-    return `${head} Запустить её с прежним контекстом ${failure.previousContextSize} тоже не удалось: ${toSentence(failure.rollback.reason)}`;
+  if (rollback !== null) {
+    return `${head} Запустить её с прежним контекстом ${failure.previousContextSize} тоже не удалось: ${toSentence(rollback.reason)}`;
   }
 
   return `${head} Она снова работает с прежним контекстом ${failure.previousContextSize}.`;

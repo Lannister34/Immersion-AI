@@ -1,11 +1,4 @@
 {
   "transitional": [],
-  "permanent": [
-    {
-      "file": "apps/api/src/modules/runtime/infrastructure/runtime-log-file.ts",
-      "call": "createWriteStream",
-      "count": 1,
-      "reason": "The llama-server output log is an append-only stream, not a document, so a temporary file and a rename do not apply; RT-10 removes this entry if it moves the log."
-    }
-  ]
+  "permanent": []
 }

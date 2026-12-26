@@ -11,6 +11,7 @@ import {
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { manualQueryIntervals } from '../../../test-support/manual-query-intervals';
 import { renderWithProviders } from '../../../test-support/render-with-providers';
 import { stubFetch } from '../../../test-support/stub-fetch';
 import { stubResizeObserver } from '../../../test-support/stub-resize-observer';
@@ -20,7 +21,7 @@ import { runtimeOverviewQueryKey } from '../queries/runtime-overview-query';
 
 const MODELS_DIR = 'D:\\Модели';
 const START_FAILURE = 'Process exited with code 1';
-const FAILED_LOAD_LOG_LINE = '[stderr] llama_model_load: не удалось выделить буфер CUDA';
+const FAILED_LOAD_LOG_LINE = 'llama_model_load: не удалось выделить буфер CUDA';
 
 type ListedModel = Omit<RuntimeModelSummary, 'isActive'>;
 
@@ -103,6 +104,16 @@ const STILL_STARTING: GenerationReadinessResponse = {
   status: 'blocked',
 };
 
+const LOG_NOT_WRITTEN: ApiProblem = {
+  code: 'runtime_log_not_written',
+  message: 'Вывод этой модели не записывается: не удалось открыть файл логов.',
+};
+
+const LOG_UNREADABLE: ApiProblem = {
+  code: 'runtime_log_unreadable',
+  message: 'Не удалось прочитать файл логов llama-server.',
+};
+
 const LOGS: RuntimeLogsResponse = { lines: [FAILED_LOAD_LOG_LINE], status: 'error' };
 
 interface RuntimeApiRequest {
@@ -112,6 +123,7 @@ interface RuntimeApiRequest {
 }
 
 interface FakeRuntimeApi {
+  logs: () => Response;
   overview: RuntimeOverviewResponse;
   readiness: () => Response;
   requests: RuntimeApiRequest[];
@@ -137,6 +149,7 @@ function arrangeRuntimeApi(
   readiness: GenerationReadinessResponse,
 ): FakeRuntimeApi {
   const api: FakeRuntimeApi = {
+    logs: () => json(LOGS),
     overview: initialOverview,
     readiness: () => json(readiness),
     requests: [],
@@ -157,7 +170,7 @@ function arrangeRuntimeApi(
       case 'GET /api/runtime/overview':
         return json(api.overview);
       case 'GET /api/runtime/logs':
-        return json(LOGS);
+        return api.logs();
       case 'POST /api/runtime/start':
         if (api.startRefusal !== null) {
           return new Response(JSON.stringify(api.startRefusal), {
@@ -287,5 +300,85 @@ describe('ServerControlScreen', () => {
     await queryClient.refetchQueries({ queryKey: runtimeOverviewQueryKey });
 
     expect(await screen.findByText(FAILED_LOAD_LOG_LINE)).toBeDefined();
+  });
+
+  it('drops the lines of the previous launch once another one runs, also when that one has no log', async () => {
+    stubResizeObserver();
+    const { api, queryClient } = await renderServerPage(RUNNING_NESTED_STARTED_BY_SCRIPT);
+    fireEvent.click(screen.getByRole('button', { name: /Логи сервера/ }));
+    expect(await screen.findByText(FAILED_LOAD_LOG_LINE)).toBeDefined();
+
+    api.logs = () => Response.json(LOG_NOT_WRITTEN, { status: 409 });
+    api.overview = overviewWith(
+      { model: 'secondary.gguf', modelPath: NESTED.path, pid: 5151, status: 'running' },
+      NESTED,
+    );
+    await queryClient.refetchQueries({ queryKey: runtimeOverviewQueryKey });
+
+    expect(await screen.findByText(LOG_NOT_WRITTEN.message)).toBeDefined();
+    expect(screen.queryByText(FAILED_LOAD_LOG_LINE)).toBeNull();
+  });
+
+  it('does not bring the lines of an earlier launch back once a launch without a log has ended', async () => {
+    stubResizeObserver();
+    const { api, queryClient } = await renderServerPage(IDLE);
+    fireEvent.click(screen.getByRole('button', { name: /Логи сервера/ }));
+    expect(await screen.findByText(FAILED_LOAD_LOG_LINE)).toBeDefined();
+
+    api.logs = () => Response.json(LOG_NOT_WRITTEN, { status: 409 });
+    api.overview = STARTING_NESTED;
+    await queryClient.refetchQueries({ queryKey: runtimeOverviewQueryKey });
+    expect(await screen.findByText(LOG_NOT_WRITTEN.message)).toBeDefined();
+
+    api.overview = FAILED_NESTED;
+    await queryClient.refetchQueries({ queryKey: runtimeOverviewQueryKey });
+    await screen.findByText(START_FAILURE);
+    manualQueryIntervals.fire();
+
+    expect(await screen.findByText(LOG_NOT_WRITTEN.message)).toBeDefined();
+    expect(screen.queryByText(new RegExp(FAILED_LOAD_LOG_LINE))).toBeNull();
+  });
+
+  it('keeps the lines of a launch on screen after it ends, also when the log cannot be read any more', async () => {
+    stubResizeObserver();
+    const { api, queryClient } = await renderServerPage(RUNNING_NESTED_STARTED_BY_SCRIPT);
+    fireEvent.click(screen.getByRole('button', { name: /Логи сервера/ }));
+    expect(await screen.findByText(FAILED_LOAD_LOG_LINE)).toBeDefined();
+
+    api.logs = () => Response.json(LOG_UNREADABLE, { status: 500 });
+    api.overview = IDLE;
+    await queryClient.refetchQueries({ queryKey: runtimeOverviewQueryKey });
+    manualQueryIntervals.fire();
+
+    const body = await screen.findByText(new RegExp(LOG_UNREADABLE.message));
+    expect(body.textContent).toBe(`${FAILED_LOAD_LOG_LINE}\n\n${LOG_UNREADABLE.message}`);
+  });
+
+  it('drops the lines of the previous launch when the next one fails to start and has no log', async () => {
+    stubResizeObserver();
+    const { api } = await renderServerPage(IDLE);
+    fireEvent.click(screen.getByRole('button', { name: /Логи сервера/ }));
+    expect(await screen.findByText(FAILED_LOAD_LOG_LINE)).toBeDefined();
+
+    api.logs = () => Response.json(LOG_NOT_WRITTEN, { status: 409 });
+    api.startRefusal = { code: 'runtime_start_failed', message: START_FAILURE };
+    fireEvent.click(within(modelRow('mistral/secondary.gguf')).getByRole('button', { name: /Запустить/ }));
+
+    expect(await screen.findByText(LOG_NOT_WRITTEN.message)).toBeDefined();
+  });
+
+  it('reads the log again as soon as a model is started, without waiting for the next poll', async () => {
+    stubResizeObserver();
+    const { api } = await renderServerPage(IDLE);
+    api.logs = () => Response.json(LOG_NOT_WRITTEN, { status: 409 });
+    fireEvent.click(screen.getByRole('button', { name: /Логи сервера/ }));
+    expect(await screen.findByText(LOG_NOT_WRITTEN.message)).toBeDefined();
+
+    api.logs = () => json(LOGS);
+    api.startRefusal = { code: 'runtime_start_failed', message: START_FAILURE };
+    fireEvent.click(within(modelRow('mistral/secondary.gguf')).getByRole('button', { name: /Запустить/ }));
+
+    expect(await screen.findByText(FAILED_LOAD_LOG_LINE)).toBeDefined();
+    expect(screen.queryByText(LOG_NOT_WRITTEN.message)).toBeNull();
   });
 });

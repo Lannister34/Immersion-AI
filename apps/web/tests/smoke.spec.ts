@@ -91,7 +91,7 @@ test('adds and removes a models directory on /server without a save step, keepin
 
 test('shows a failed model start with its error and logs and lets it be retried', async ({ page }) => {
   const startFailure = 'Process exited with code 1';
-  const failedLoadLogLine = '[stderr] llama_model_load: не удалось выделить буфер CUDA';
+  const failedLoadLogLine = 'llama_model_load: не удалось выделить буфер CUDA';
   const modelsDir = '/smoke-models';
   const failedModel = {
     name: 'nested/secondary.gguf',
