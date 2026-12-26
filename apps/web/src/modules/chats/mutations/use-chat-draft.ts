@@ -17,7 +17,7 @@ import {
   restoreFailedChatDraftSend,
   setChatDraftText,
 } from '../drafts/chat-draft';
-import { useChatDraftState } from '../drafts/use-chat-draft-state';
+import { useChatDraftSelection } from '../drafts/use-chat-draft-selection';
 import { useChatDraftStore } from '../drafts/use-chat-draft-store';
 import { findAttachmentRefusal } from '../view-models/attachment-refusal';
 
@@ -34,7 +34,7 @@ export interface ChatDraft extends ChatDraftState {
 
 export function useChatDraft(chatId: string): ChatDraft {
   const store = useChatDraftStore();
-  const state = useChatDraftState(chatId);
+  const state = useChatDraftSelection(chatId, (draft) => draft);
 
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
