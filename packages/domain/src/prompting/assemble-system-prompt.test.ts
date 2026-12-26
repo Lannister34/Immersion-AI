@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import { type AssembleSystemPromptInput, assembleSystemPrompt } from './assemble-system-prompt.js';
-import { buildLorebookSections } from './build-lorebook-sections.js';
 import type { PromptSubject } from './prompt-subject.js';
 import type { TriggeredLorebook } from './select-triggered-lorebooks.js';
 
@@ -102,7 +101,7 @@ describe('assembleSystemPrompt', () => {
     '{{#if user}}не закрыт',
   ])('keeps %j in a lorebook entry as written, beside a template that renders', (content) => {
     const { diagnostics, text } = assemble({
-      lorebookSections: buildLorebookSections([{ entries: [{ content, keys: ['маяк'], priority: 0 }], name: 'Мир' }]),
+      lorebooks: [{ entries: [{ content, keys: ['маяк'], priority: 0 }], name: 'Мир' }],
       profile: { responseLanguage: 'none', systemPromptTemplate: '{{user}} ведёт {{char}}.', userPersona: '' },
       subject: SCENARIO,
     });
