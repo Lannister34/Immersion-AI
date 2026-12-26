@@ -9,7 +9,6 @@ import {
   beginChatDraftUploads,
   type ChatDraftContent,
   type ChatDraftState,
-  dismissChatDraftSendError,
   failChatDraftUpload,
   finishChatDraftSend,
   finishChatDraftUpload,
@@ -28,7 +27,6 @@ export type SendChatMessage = (text: string, attachments: ChatMessageAttachmentD
 
 export interface ChatDraft extends ChatDraftState {
   attach: (files: readonly File[]) => void;
-  dismissSendError: () => void;
   remove: (attachmentId: string) => void;
   send: (sendMessage: SendChatMessage) => Promise<void>;
   setText: (text: string) => void;
@@ -86,7 +84,6 @@ export function useChatDraft(chatId: string): ChatDraft {
   return {
     ...state,
     attach,
-    dismissSendError: () => store.update(chatId, dismissChatDraftSendError),
     remove: (attachmentId) => store.update(chatId, (draft) => removeChatDraftAttachment(draft, attachmentId)),
     send,
     setText: (text) => store.update(chatId, (draft) => setChatDraftText(draft, text)),

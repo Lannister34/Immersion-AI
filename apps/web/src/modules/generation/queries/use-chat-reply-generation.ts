@@ -1,7 +1,7 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 import type { GenerationJobDto } from '@immersion/contracts/generation';
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import { appendOptimisticUserMessage, useOptimisticChatSessionMutation } from '../../chats/data';
 import { cancelGenerationJob } from '../api/cancel-generation-job';
@@ -12,9 +12,8 @@ import { getLatestGenerationJob, isActiveGenerationJob } from '../view-models/ge
 import { applyChatReplyJobSettled, applyChatReplyJobStarted, writeChatReplyJob } from './chat-reply-job-cache';
 import { chatGenerationJobsQueryKey, chatGenerationJobsQueryOptions } from './generation-jobs-query';
 import { generationReadinessQueryKey } from './generation-readiness-query';
-import { createStreamedReplyStore } from './streamed-reply-store';
+import { createStreamedReplyStore, type StreamedReplySource } from './streamed-reply-store';
 import { useGenerationJobEvents } from './use-generation-job-events';
-import { useStreamedReply } from './use-streamed-reply';
 
 export interface ChatReplyGeneration {
   activeJob: GenerationJobDto | undefined;
@@ -25,8 +24,7 @@ export interface ChatReplyGeneration {
   isStreamLost: boolean;
   latestJob: GenerationJobDto | undefined;
   request: (request: ChatReplyJobRequest) => Promise<void>;
-  streamedReasoning: string;
-  streamedReply: string;
+  streamedReply: StreamedReplySource;
 }
 
 function createOptimisticMessageId(): string {
@@ -58,7 +56,6 @@ export function useChatReplyGeneration(chatId: string): ChatReplyGeneration {
   const generationJobsQuery = useQuery(chatGenerationJobsQueryOptions(chatId));
   const activeJob = generationJobsQuery.data?.items.find(isActiveGenerationJob);
 
-  const streamed = useStreamedReply(streamedReplyStore, activeJob?.id);
   const connection = useGenerationJobEvents(chatId, activeJob?.id, streamedReplyStore);
 
   const startMutation = useOptimisticChatSessionMutation({
@@ -81,6 +78,13 @@ export function useChatReplyGeneration(chatId: string): ChatReplyGeneration {
       }
     },
   });
+  const { mutateAsync: start } = startMutation;
+  const request = useCallback(
+    async (jobRequest: ChatReplyJobRequest) => {
+      await start(jobRequest);
+    },
+    [start],
+  );
   const cancelError = cancelMutation.variables?.jobId === activeJob?.id ? cancelMutation.error : null;
 
   return {
@@ -95,10 +99,7 @@ export function useChatReplyGeneration(chatId: string): ChatReplyGeneration {
     isSendingMessage: startMutation.isPending && startMutation.variables.kind === 'reply',
     isStreamLost: connection.isLost,
     latestJob: getLatestGenerationJob(generationJobsQuery.data?.items),
-    request: async (request) => {
-      await startMutation.mutateAsync(request);
-    },
-    streamedReasoning: streamed.reasoning,
-    streamedReply: streamed.reply,
+    request,
+    streamedReply: streamedReplyStore,
   };
 }
