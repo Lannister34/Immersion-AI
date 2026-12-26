@@ -336,7 +336,7 @@ export function ScenarioEditorScreen({ scenarioId }: ScenarioEditorScreenProps) 
               </Field>
               {draftGenerationError ? <div className="error-line">{draftGenerationError}</div> : null}
               <Field
-                hint="Полное описание сцены. Переменные вставляются кнопками под полем."
+                hint="Полное описание сцены. В чате без персонажа {{char}} — название сценария, {{description}} — его концепт, а {{personality}} и {{mesExample}} пусты."
                 id="scenario-content"
                 label="Сцена"
               >
@@ -372,7 +372,7 @@ export function ScenarioEditorScreen({ scenarioId }: ScenarioEditorScreenProps) 
                     {firstMessageMutation.isPending ? 'Генерируем…' : 'Сгенерировать первую фразу'}
                   </button>
                 }
-                hint="Приветствие сцены — вставляется при создании чата с этим сценарием."
+                hint="Приветствие сцены — вставляется при создании чата с этим сценарием. В чате без персонажа {{char}}, {{description}}, {{personality}} и {{mesExample}} в нём пусты."
                 id="scenario-first-message"
                 label="Первая фраза"
               >

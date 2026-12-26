@@ -359,4 +359,20 @@ describe('ScenarioEditorScreen template variables', () => {
     expect(offeredVariables(screen.getByLabelText('Сцена'))).toEqual(all.filter((name) => name !== '{{scenario}}'));
     expect(offeredVariables(screen.getByLabelText('Первая фраза'))).toEqual(all);
   });
+
+  it('says what the character variables of each field become in a chat without a character', async () => {
+    serveScenario();
+    await renderWithProviders(<ScenarioEditorScreen scenarioId={null} />);
+
+    expect(
+      screen.getByText(
+        /В чате без персонажа \{\{char\}\} — название сценария, \{\{description\}\} — его концепт, а \{\{personality\}\} и \{\{mesExample\}\} пусты/u,
+      ),
+    ).toBeDefined();
+    expect(
+      screen.getByText(
+        /В чате без персонажа \{\{char\}\}, \{\{description\}\}, \{\{personality\}\} и \{\{mesExample\}\} в нём пусты/u,
+      ),
+    ).toBeDefined();
+  });
 });
