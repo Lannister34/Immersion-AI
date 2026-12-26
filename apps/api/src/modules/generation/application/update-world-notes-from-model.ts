@@ -1,7 +1,7 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 
 import type { LogPort } from '../../../platform/logging/log-port.js';
-import type { TokenCounter } from '../../prompting/index.js';
+import { countTokensUntilOver, type TokenCounter } from '../../prompting/index.js';
 import { attachPromptImages } from './attach-prompt-images.js';
 import type { ChatCompletionClient } from './chat-completion-client.js';
 import {
@@ -62,12 +62,14 @@ async function planNotesUpdate(
   session: ChatSessionDto,
   dependencies: UpdateWorldNotesFromModelDependencies,
   instruction: string,
+  signal: AbortSignal,
 ): Promise<FittingChatReplyPlan> {
+  const options = { buildTrailingInstruction: () => instruction, signal };
   try {
-    return await planFittingChatReply(withNotesReplyBudget(session), dependencies, () => instruction);
+    return await planFittingChatReply(withNotesReplyBudget(session), dependencies, options);
   } catch (error) {
     if (!(error instanceof PromptExceedsContextError)) throw error;
-    return planFittingChatReply(session, dependencies, () => instruction);
+    return planFittingChatReply(session, dependencies, options);
   }
 }
 
@@ -85,6 +87,7 @@ async function planChronicle(
   session: ChatSessionDto,
   storyPlan: FittingChatReplyPlan,
   tokenCounter: TokenCounter,
+  signal: AbortSignal,
 ): Promise<ChroniclePlan> {
   const trimmedMessageIds = new Set(storyPlan.generationPlan.prompt.diagnostics.trimmedMessageIds);
   const selection = selectWorldNotesChronicle({
@@ -101,9 +104,11 @@ async function planChronicle(
     return { block: null, range: selection.range, trimmedMessageIds };
   }
 
-  const { counts } = await tokenCounter.countTokens(selection.pending.map((message) => message.text));
+  const tokenBudget = chronicleTokenBudget(storyPlan);
+  const texts = selection.pending.map((message) => message.text);
+  const counts = await countTokensUntilOver(texts, tokenBudget, tokenCounter, { signal });
   return {
-    block: fitWorldNotesChronicle(selection, counts, chronicleTokenBudget(storyPlan)),
+    block: fitWorldNotesChronicle(selection, counts, tokenBudget),
     range: selection.range,
     trimmedMessageIds,
   };
@@ -126,8 +131,8 @@ export async function updateWorldNotesFromModel(
   if (!notes.enabled || (!notes.behindTranscript && !force)) return 'done';
 
   signal.throwIfAborted();
-  const storyPlan = await planFittingChatReply(session, dependencies);
-  const chronicle = await planChronicle(session, storyPlan, dependencies.tokenCounter);
+  const storyPlan = await planFittingChatReply(session, dependencies, { signal });
+  const chronicle = await planChronicle(session, storyPlan, dependencies.tokenCounter, signal);
   const visibleSession: ChatSessionDto = {
     ...session,
     messages: session.messages.filter((message) => !chronicle.trimmedMessageIds.has(message.id)),
@@ -138,7 +143,7 @@ export async function updateWorldNotesFromModel(
     protagonist: protagonistOf(session),
   });
   signal.throwIfAborted();
-  const plan = await planNotesUpdate(visibleSession, dependencies, instruction);
+  const plan = await planNotesUpdate(visibleSession, dependencies, instruction, signal);
   const messages = await attachPromptImages(chatId, plan.generationPlan.providerRequest.messages, dependencies.chats, {
     signal,
   });

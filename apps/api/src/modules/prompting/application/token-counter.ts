@@ -5,8 +5,12 @@ export interface TokenCountResult {
   method: TokenCountMethod;
 }
 
+export interface TokenCountOptions {
+  readonly signal?: AbortSignal | undefined;
+}
+
 export interface TokenCounter {
-  countTokens(texts: string[]): Promise<TokenCountResult>;
+  countTokens(texts: string[], options?: TokenCountOptions): Promise<TokenCountResult>;
 }
 
 export function estimateTokensHeuristic(text: string): number {

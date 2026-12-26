@@ -42,6 +42,27 @@ describe('bindTokenizeTarget', () => {
     expect(lines).toEqual([]);
   });
 
+  it("passes the caller's signal on to the counter", async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const { logger } = createCapturingLogger();
+    const bound = bindTokenizeTarget({
+      counter: {
+        countTokens: (texts, _target, options) => {
+          signals.push(options?.signal);
+
+          return heuristicTokenCounter.countTokens(texts);
+        },
+      },
+      log: logger,
+      resolveTarget: () => Promise.resolve(FIRST),
+    });
+    const { signal } = new AbortController();
+
+    await bound.countTokens(['Привет.'], { signal });
+
+    expect(signals).toEqual([signal]);
+  });
+
   it('logs a failed lookup and counts without a target', async () => {
     const { counter, targets } = recordTargets();
     const { lines, logger } = createCapturingLogger();

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { type BudgetedPart, type ContextBudgetSettings, planContextBudget } from './plan-context-budget.js';
+import { type ContextBudgetSettings, planContextBudget } from './plan-context-budget.js';
+import type { BudgetedPart } from './prompt-sections.js';
 
 function system(tokens: number): BudgetedPart {
   return { kind: 'system', tokens };

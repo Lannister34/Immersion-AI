@@ -38,6 +38,7 @@ export interface ResolveChatReplyGenerationPlanInput {
   providerModelName: string | null;
   session: ChatSessionDto;
   settings?: SettingsOverviewResponse;
+  signal?: AbortSignal | undefined;
   tokenCounter?: TokenCounter;
   trailingUserInstruction?: string | null;
 }
@@ -83,6 +84,7 @@ export async function resolveChatReplyGenerationPlan(
       trailingUserInstruction: input.trailingUserInstruction ?? null,
     },
     input.tokenCounter ?? heuristicTokenCounter,
+    { signal: input.signal },
   );
 
   return {
