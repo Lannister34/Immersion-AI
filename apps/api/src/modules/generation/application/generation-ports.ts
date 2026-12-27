@@ -136,5 +136,5 @@ export interface DraftGenerationDependencies {
 }
 
 export interface GenerationOptions {
-  readonly signal?: AbortSignal;
+  readonly signal?: AbortSignal | undefined;
 }

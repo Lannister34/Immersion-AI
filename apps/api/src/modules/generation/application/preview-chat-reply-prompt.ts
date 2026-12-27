@@ -7,20 +7,12 @@ import {
 } from '@immersion/contracts/generation';
 
 import { ChatMessageNotFoundError, ChatNotFoundError, deriveLastMessagePreview } from '../../chats/index.js';
-import type { TokenCounter } from '../../prompting/index.js';
-import type {
-  ChatSessionPort,
-  GenerationOptions,
-  GenerationSettingsSource,
-  PromptPlanPort,
-} from './generation-ports.js';
+import { type ChatReplyPlanDependencies, planChatReply } from './chat-reply-request.js';
+import type { ChatSessionPort, GenerationOptions } from './generation-ports.js';
 import { type GenerationReadinessDependencies, getGenerationReadiness } from './get-generation-readiness.js';
 
-export interface PreviewChatReplyPromptDependencies extends GenerationReadinessDependencies {
+export interface PreviewChatReplyPromptDependencies extends ChatReplyPlanDependencies, GenerationReadinessDependencies {
   readonly chats: Pick<ChatSessionPort, 'getChatSession'>;
-  readonly prompting: Pick<PromptPlanPort, 'loadChatPromptContext' | 'resolveChatReplyGenerationPlan'>;
-  readonly settings: GenerationSettingsSource;
-  readonly tokenCounter: TokenCounter;
 }
 
 function withMessageOverrides(
@@ -104,17 +96,12 @@ export async function previewChatReplyPrompt(
   const { contextSize, model } = usability.ok ? usability.endpoint : { contextSize: null, model: null };
   const sessionWithOverrides = withMessageOverrides(session, command.messageOverrides);
   const sessionForPlan = withDraftUserMessage(sessionWithOverrides, command.draftUserMessage);
-  const promptContext = await dependencies.prompting.loadChatPromptContext(sessionForPlan);
-  const generationPlan = await dependencies.prompting.resolveChatReplyGenerationPlan({
-    providerContextSize: contextSize,
-    providerModelName: model,
-    session: sessionForPlan,
-    settings: dependencies.settings.getSettingsOverview(),
-    signal: options.signal,
-    subject: promptContext.subject,
-    tokenCounter: dependencies.tokenCounter,
-    triggeredLorebooks: promptContext.triggeredLorebooks,
-  });
+  const { generationPlan, missingReferences } = await planChatReply(
+    sessionForPlan,
+    { contextSize, model },
+    dependencies,
+    options,
+  );
   const { systemMessageIncluded } = generationPlan.prompt.diagnostics;
   const systemMessageCount = systemMessageIncluded ? 1 : 0;
 
@@ -125,7 +112,7 @@ export async function previewChatReplyPrompt(
       contextWindow: generationPlan.contextWindow,
       droppedLorebookEntryCount: generationPlan.prompt.diagnostics.droppedLorebookEntryCount,
       messageCount: generationPlan.providerRequest.messages.length,
-      missingReferences: promptContext.missingReferences,
+      missingReferences,
       promptSource: {
         kind: generationPlan.prompt.diagnostics.promptSource.kind,
       },

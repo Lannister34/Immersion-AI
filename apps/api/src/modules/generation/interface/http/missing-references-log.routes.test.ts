@@ -117,6 +117,15 @@ describe('the log of library records missing from a generated prompt', () => {
     ]);
   });
 
+  it('names the job a reply was built for, and none for a first message', async () => {
+    await storeChat(LINKS_TO_NOTHING, []);
+    await runWaited('/api/generation/first-message');
+
+    const job = await runChatReplyJob(api(), { chatId: CHAT_ID, message: 'Где маяк?' });
+
+    expect(missingReferenceWarnings().map(({ jobId }) => jobId)).toEqual([undefined, job.id]);
+  });
+
   it('names no person, no title and no chat text, and does not repeat the words of the store about a damaged file', async () => {
     await storeChat(LINKS_TO_NOTHING, ['user']);
 

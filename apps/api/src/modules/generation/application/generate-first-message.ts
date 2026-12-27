@@ -6,32 +6,17 @@ import {
 } from '@immersion/contracts/generation';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import type { LogPort } from '../../../platform/logging/log-port.js';
 import { ChatNotFoundError, ChatTranscriptChangedError, transcriptPreconditionOf } from '../../chats/index.js';
-import type { TokenCounter } from '../../prompting/index.js';
-import { assertPromptFitsContext } from './assert-prompt-fits-context.js';
-import { attachPromptImages } from './attach-prompt-images.js';
 import type { ChatCompletionClient } from './chat-completion-client.js';
+import { buildChatReplyRequest, type ChatReplyRequestDependencies } from './chat-reply-request.js';
 import { ChatNotEmptyError } from './generation-errors.js';
-import type {
-  ChatSessionPort,
-  GenerationOptions,
-  GenerationSettingsSource,
-  PromptPlanPort,
-  ProviderEndpointResolver,
-} from './generation-ports.js';
+import type { ChatSessionPort, GenerationOptions } from './generation-ports.js';
 import { buildOpeningInstruction } from './opening-instruction.js';
-import { warnAboutMissingReferences } from './warn-about-missing-references.js';
 
-export interface GenerateFirstMessageDependencies {
+export interface GenerateFirstMessageDependencies extends ChatReplyRequestDependencies {
   readonly chatCompletionClient: ChatCompletionClient;
   readonly chats: Pick<ChatSessionPort, 'appendChatMessages' | 'getChatSession' | 'readChatAttachmentDataUrl'>;
   readonly clock: Clock;
-  readonly logger: LogPort;
-  readonly prompting: Pick<PromptPlanPort, 'loadChatPromptContext' | 'resolveChatReplyGenerationPlan'>;
-  readonly providers: ProviderEndpointResolver;
-  readonly settings: GenerationSettingsSource;
-  readonly tokenCounter: TokenCounter;
 }
 
 export async function generateFirstMessage(
@@ -49,38 +34,16 @@ export async function generateFirstMessage(
     throw new ChatNotEmptyError(command.chatId);
   }
 
-  const endpoint = await dependencies.providers.resolveGenerationProviderEndpoint();
-  const settings = dependencies.settings.getSettingsOverview();
-  const promptContext = await dependencies.prompting.loadChatPromptContext(session);
-  const generationPlan = await dependencies.prompting.resolveChatReplyGenerationPlan({
-    providerContextSize: endpoint.contextSize,
-    providerModelName: endpoint.model,
-    session,
-    settings,
-    signal: options.signal,
-    subject: promptContext.subject,
-    tokenCounter: dependencies.tokenCounter,
-    trailingUserInstruction: buildOpeningInstruction({
-      responseLanguage: settings.profile.responseLanguage,
-      subject: promptContext.subject,
-      userName: session.userName,
-    }),
-    triggeredLorebooks: promptContext.triggeredLorebooks,
-  });
-  assertPromptFitsContext(generationPlan);
-  warnAboutMissingReferences(command.chatId, promptContext.missingReferences, dependencies.logger);
-  const completion = await dependencies.chatCompletionClient.completeChat({
-    endpoint,
-    maxTokens: generationPlan.providerRequest.maxTokens,
-    messages: await attachPromptImages(
-      command.chatId,
-      generationPlan.providerRequest.messages,
-      dependencies.chats,
-      options,
-    ),
-    sampling: generationPlan.providerRequest.sampling,
+  const request = await buildChatReplyRequest(session, dependencies, {
+    buildTrailingInstruction: ({ settings, subject }) =>
+      buildOpeningInstruction({
+        responseLanguage: settings.profile.responseLanguage,
+        subject,
+        userName: session.userName,
+      }),
     signal: options.signal,
   });
+  const completion = await dependencies.chatCompletionClient.completeChat(request);
   let sessionAfterFirstMessage: ChatSessionDto;
   try {
     sessionAfterFirstMessage = await dependencies.chats.appendChatMessages(
