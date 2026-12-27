@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import type { ChatMessageRecord, ChatWorldNotesRecord, WorldNotesCoverageRecord } from '../domain/chat-records.js';
+import type { ChatMessageRecord, ChatWorldNotesRecord, WorldNotesCoverageRecord } from './chat-records.js';
 
 type CoveredMessage = Pick<ChatMessageRecord, 'content' | 'role'>;
 

@@ -7,7 +7,7 @@ import {
   createFileCharacterAvatarStore,
   createFileCharacterCardStore,
 } from '../modules/characters/index.js';
-import { type ChatAttachmentStore, type ChatRepository, FileChatRepository } from '../modules/chats/index.js';
+import { type ChatAttachmentStore, type ChatTranscriptStore, FileChatRepository } from '../modules/chats/index.js';
 import {
   type ChatCompletionClient,
   type GenerationJobRegistry,
@@ -19,7 +19,7 @@ import {
   type UpdaterTimers,
   type WorldNotesUpdateTiming,
 } from '../modules/generation/index.js';
-import { type ChatIndex, InMemoryChatIndex } from '../modules/indexing/index.js';
+import { type ChatIndex, type ChatIndexSource, InMemoryChatIndex } from '../modules/indexing/index.js';
 import { createFileLorebookStore, type LorebookStore } from '../modules/lorebooks/index.js';
 import { createFileLibraryPromptStore, type LibraryPromptStore } from '../modules/prompt-library/index.js';
 import { ProviderVisionProbe, type VisionProbe } from '../modules/providers/index.js';
@@ -67,7 +67,7 @@ export interface ApiDependencies {
   readonly lorebookStore: LorebookStore;
   readonly scenarioStore: ScenarioStore;
   readonly libraryPromptStore: LibraryPromptStore;
-  readonly chatRepository: ChatRepository & ChatAttachmentStore;
+  readonly chatRepository: ChatTranscriptStore & ChatAttachmentStore & ChatIndexSource;
   readonly chatIndex: ChatIndex;
   readonly generationJobs: GenerationJobRegistry;
   readonly tokenCounter: TargetedTokenCounter;

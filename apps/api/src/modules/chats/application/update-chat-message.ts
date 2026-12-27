@@ -1,9 +1,10 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import { ChatMessageNotFoundError, ChatNotFoundError } from '../domain/chat-errors.js';
-import type { ChatRepository } from './chat-repository.js';
+import { touchTranscript } from '../domain/transcript-header-edits.js';
+import { replaceMessageContent } from '../domain/transcript-message-edits.js';
 import { toChatSessionResponse } from './chat-session-response.js';
+import type { ChatTranscriptStore } from './chat-transcript-store.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
 
 export interface UpdateChatMessageCommand {
@@ -13,35 +14,19 @@ export interface UpdateChatMessageCommand {
 }
 
 export interface UpdateChatMessageDependencies {
-  readonly chatRepository: Pick<ChatRepository, 'getGenericChatSession' | 'updateGenericChatMessage'>;
   readonly clock: Clock;
   readonly profile: ProfileUserNameSource;
+  readonly transcripts: Pick<ChatTranscriptStore, 'mutate'>;
 }
 
 export async function updateChatMessage(
   { chatId, content, messageIndex }: UpdateChatMessageCommand,
-  { chatRepository, clock, profile }: UpdateChatMessageDependencies,
+  { clock, profile, transcripts }: UpdateChatMessageDependencies,
 ): Promise<ChatSessionDto> {
-  const existing = await chatRepository.getGenericChatSession(chatId);
-
-  if (!existing) {
-    throw new ChatNotFoundError(chatId);
-  }
-
-  if (messageIndex < 1 || messageIndex > existing.messages.length) {
-    throw new ChatMessageNotFoundError(chatId, messageIndex);
-  }
-
-  const session = await chatRepository.updateGenericChatMessage(
-    chatId,
-    messageIndex,
-    content,
-    clock.now().toISOString(),
+  const updatedAt = clock.now().toISOString();
+  const session = await transcripts.mutate(chatId, (transcript) =>
+    touchTranscript(replaceMessageContent(transcript, messageIndex, content), updatedAt),
   );
-
-  if (!session) {
-    throw new ChatMessageNotFoundError(chatId, messageIndex);
-  }
 
   return toChatSessionResponse(session, profile);
 }

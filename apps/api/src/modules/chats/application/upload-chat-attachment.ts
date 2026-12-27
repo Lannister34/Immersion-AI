@@ -12,7 +12,6 @@ import { NEW_IMAGE_FILE_EXTENSION } from '../../../platform/images/image-file-ex
 import { ChatNotFoundError, InvalidChatAttachmentError } from '../domain/chat-errors.js';
 import { toChatMessageAttachmentDto } from './chat-attachment-dto.js';
 import type { ChatAttachmentStore } from './chat-attachment-store.js';
-import type { ChatRepository } from './chat-repository.js';
 
 const ATTACHMENT_REFUSAL_MESSAGES: ImageUploadRefusalMessages = {
   empty: 'Файл изображения пуст.',
@@ -20,8 +19,7 @@ const ATTACHMENT_REFUSAL_MESSAGES: ImageUploadRefusalMessages = {
 };
 
 export interface UploadChatAttachmentDependencies {
-  readonly chatAttachmentStore: Pick<ChatAttachmentStore, 'saveAttachment'>;
-  readonly chatRepository: Pick<ChatRepository, 'chatExists'>;
+  readonly chatAttachmentStore: Pick<ChatAttachmentStore, 'chatExists' | 'saveAttachment'>;
 }
 
 export interface UploadChatAttachmentInput extends UploadChatAttachmentCommand {
@@ -30,9 +28,9 @@ export interface UploadChatAttachmentInput extends UploadChatAttachmentCommand {
 
 export async function uploadChatAttachment(
   { chatId, ...command }: UploadChatAttachmentInput,
-  { chatAttachmentStore, chatRepository }: UploadChatAttachmentDependencies,
+  { chatAttachmentStore }: UploadChatAttachmentDependencies,
 ): Promise<UploadChatAttachmentResponse> {
-  if (!(await chatRepository.chatExists(chatId))) {
+  if (!(await chatAttachmentStore.chatExists(chatId))) {
     throw new ChatNotFoundError(chatId);
   }
 

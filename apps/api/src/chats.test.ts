@@ -1512,7 +1512,7 @@ describe('chat routes', () => {
   it('exports a chat through the repository', async () => {
     const storedBody = '{"chat_metadata":{"title":"Из репозитория"}}\n';
     class ElsewhereStoredChats extends FileChatRepository {
-      override async readChatExport(chatId: string) {
+      override async readExport(chatId: string) {
         return chatId === 'stored-elsewhere' ? { body: storedBody, title: 'Из репозитория' } : null;
       }
     }

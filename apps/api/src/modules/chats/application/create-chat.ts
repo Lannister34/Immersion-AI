@@ -3,8 +3,8 @@ import crypto from 'node:crypto';
 import { type CreateChatCommand, type CreateChatResponse, CreateChatResponseSchema } from '@immersion/contracts/chats';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import type { ChatRepository } from './chat-repository.js';
 import { toChatSummaryDto } from './chat-session-response.js';
+import type { ChatTranscriptStore } from './chat-transcript-store.js';
 import type {
   ChatCharacterReader,
   ChatLibraryPromptReader,
@@ -16,16 +16,16 @@ import { planNewChat } from './plan-new-chat.js';
 
 export interface CreateChatDependencies {
   readonly characters: ChatCharacterReader;
-  readonly chatRepository: Pick<ChatRepository, 'createGenericChat'>;
   readonly clock: Clock;
   readonly libraryPrompts: ChatLibraryPromptReader;
   readonly profile: ProfileUserNameSource & ProfileUserPersonaSource;
   readonly scenarios: ChatScenarioReader;
+  readonly transcripts: Pick<ChatTranscriptStore, 'create'>;
 }
 
 export async function createChat(
   command: CreateChatCommand,
-  { characters, chatRepository, clock, libraryPrompts, profile, scenarios }: CreateChatDependencies,
+  { characters, clock, libraryPrompts, profile, scenarios, transcripts }: CreateChatDependencies,
 ): Promise<CreateChatResponse> {
   const createdAt = clock.now().toISOString();
   const userName = profile.getProfileUserName();
@@ -44,7 +44,7 @@ export async function createChat(
     userPersona,
   });
 
-  const summary = await chatRepository.createGenericChat({
+  const summary = await transcripts.create({
     characterId: character?.id ?? null,
     characterName: character?.name ?? null,
     scenarioId: scenario?.id ?? null,

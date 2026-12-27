@@ -1,19 +1,19 @@
 import type { GetChatSessionResponse } from '@immersion/contracts/chats';
 
-import type { ChatRepository } from './chat-repository.js';
 import { toChatSessionResponse } from './chat-session-response.js';
+import type { ChatTranscriptStore } from './chat-transcript-store.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
 
 export interface GetChatSessionDependencies {
-  readonly chatRepository: Pick<ChatRepository, 'getGenericChatSession'>;
   readonly profile: ProfileUserNameSource;
+  readonly transcripts: Pick<ChatTranscriptStore, 'read'>;
 }
 
 export async function getChatSession(
   { chatId }: { chatId: string },
-  { chatRepository, profile }: GetChatSessionDependencies,
+  { profile, transcripts }: GetChatSessionDependencies,
 ): Promise<GetChatSessionResponse | null> {
-  const session = await chatRepository.getGenericChatSession(chatId);
+  const session = await transcripts.read(chatId);
   if (!session) {
     return null;
   }

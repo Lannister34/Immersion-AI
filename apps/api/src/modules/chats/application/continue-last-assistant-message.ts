@@ -1,28 +1,34 @@
 import type { ChatSessionDto } from '@immersion/contracts/chats';
 
-import { ChatNotFoundError } from '../domain/chat-errors.js';
-import type { AppendContinuationToLastAssistantMessageInput, ChatRepository } from './chat-repository.js';
+import { touchTranscript } from '../domain/transcript-header-edits.js';
+import {
+  continueLastAssistantMessage,
+  type LastAssistantMessageContinuation,
+} from '../domain/transcript-message-edits.js';
 import { toChatSessionResponse } from './chat-session-response.js';
+import type { ChatTranscriptStore } from './chat-transcript-store.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
 
-export interface AppendAssistantMessageContinuationCommand extends AppendContinuationToLastAssistantMessageInput {
+export interface AssistantMessageContinuationInput extends LastAssistantMessageContinuation {
+  updatedAt: string;
+}
+
+export interface AppendAssistantMessageContinuationCommand extends AssistantMessageContinuationInput {
   chatId: string;
 }
 
 export interface AppendAssistantMessageContinuationDependencies {
-  readonly chatRepository: Pick<ChatRepository, 'appendContinuationToLastAssistantMessage'>;
   readonly profile: ProfileUserNameSource;
+  readonly transcripts: Pick<ChatTranscriptStore, 'mutate'>;
 }
 
 export async function appendAssistantMessageContinuation(
-  { chatId, ...input }: AppendAssistantMessageContinuationCommand,
-  dependencies: AppendAssistantMessageContinuationDependencies,
+  { chatId, updatedAt, ...continuation }: AppendAssistantMessageContinuationCommand,
+  { profile, transcripts }: AppendAssistantMessageContinuationDependencies,
 ): Promise<ChatSessionDto> {
-  const session = await dependencies.chatRepository.appendContinuationToLastAssistantMessage(chatId, input);
+  const session = await transcripts.mutate(chatId, (transcript) =>
+    touchTranscript(continueLastAssistantMessage(transcript, continuation), updatedAt),
+  );
 
-  if (!session) {
-    throw new ChatNotFoundError(chatId);
-  }
-
-  return toChatSessionResponse(session, dependencies.profile);
+  return toChatSessionResponse(session, profile);
 }

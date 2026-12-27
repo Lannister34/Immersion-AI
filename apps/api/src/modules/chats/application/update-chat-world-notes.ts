@@ -1,12 +1,13 @@
 import type { ChatSessionDto, UpdateChatWorldNotesCommand } from '@immersion/contracts/chats';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import { ChatNotFoundError, ChatWorldNotesConflictError } from '../domain/chat-errors.js';
-import type { ChatRepository } from './chat-repository.js';
+import { ChatWorldNotesConflictError } from '../domain/chat-errors.js';
+import { changeTranscriptWorldNotes, touchChangedTranscript } from '../domain/transcript-header-edits.js';
+import { worldNotesCoverageOf } from '../domain/world-notes-coverage.js';
+import { recordWorldNotesSnapshot } from '../domain/world-notes-history.js';
 import { toChatSessionResponse } from './chat-session-response.js';
+import type { ChatTranscriptStore } from './chat-transcript-store.js';
 import type { ProfileUserNameSource } from './chats-ports.js';
-import { worldNotesCoverageOf } from './world-notes-coverage.js';
-import { recordWorldNotesSnapshot } from './world-notes-history.js';
 
 export interface UpdateChatWorldNotesInput {
   chatId: string;
@@ -14,19 +15,18 @@ export interface UpdateChatWorldNotesInput {
 }
 
 export interface UpdateChatWorldNotesDependencies {
-  readonly chatRepository: Pick<ChatRepository, 'updateGenericChatWorldNotes'>;
   readonly clock: Clock;
   readonly profile: ProfileUserNameSource;
+  readonly transcripts: Pick<ChatTranscriptStore, 'mutate'>;
 }
 
 export async function updateChatWorldNotes(
   { chatId, command }: UpdateChatWorldNotesInput,
-  { chatRepository, clock, profile }: UpdateChatWorldNotesDependencies,
+  { clock, profile, transcripts }: UpdateChatWorldNotesDependencies,
 ): Promise<ChatSessionDto> {
   const updatedAt = clock.now().toISOString();
-  const session = await chatRepository.updateGenericChatWorldNotes(
-    chatId,
-    (current, messages) => {
+  const session = await transcripts.mutate(chatId, (transcript) => {
+    const saved = changeTranscriptWorldNotes(transcript, (current, messages) => {
       if (current.text === command.text && current.pinned === command.pinned) {
         return current;
       }
@@ -48,13 +48,10 @@ export async function updateChatWorldNotes(
             });
 
       return { ...edited, pinned: command.pinned, revision: current.revision + 1 };
-    },
-    updatedAt,
-  );
+    });
 
-  if (!session) {
-    throw new ChatNotFoundError(chatId);
-  }
+    return touchChangedTranscript(transcript, saved, updatedAt);
+  });
 
   return toChatSessionResponse(session, profile);
 }

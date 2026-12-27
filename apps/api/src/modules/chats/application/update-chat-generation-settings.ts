@@ -11,10 +11,11 @@ import {
 
 import type { Clock } from '../../../platform/clock/clock.js';
 import { ReplyLimitExceedsContextError } from '../../settings/index.js';
-import { ChatNotFoundError, InvalidChatGenerationSettingsError } from '../domain/chat-errors.js';
+import { InvalidChatGenerationSettingsError } from '../domain/chat-errors.js';
 import type { ChatGenerationSettingsRecord } from '../domain/chat-records.js';
-import type { ChatRepository } from './chat-repository.js';
+import { setTranscriptGenerationSettings, touchTranscript } from '../domain/transcript-header-edits.js';
 import { toChatSessionResponse } from './chat-session-response.js';
+import type { ChatTranscriptStore } from './chat-transcript-store.js';
 import type { ProfileUserNameSource, SamplerPresetReader } from './chats-ports.js';
 
 function impossibleReplyBudget(
@@ -72,45 +73,39 @@ export interface UpdateChatGenerationSettingsInput {
 }
 
 export interface UpdateChatGenerationSettingsDependencies {
-  readonly chatRepository: Pick<ChatRepository, 'updateGenericChatGenerationSettings'>;
   readonly clock: Clock;
   readonly profile: ProfileUserNameSource;
   readonly samplerPresets: SamplerPresetReader;
+  readonly transcripts: Pick<ChatTranscriptStore, 'mutate'>;
 }
 
 export async function updateChatGenerationSettings(
   { chatId, settings: command }: UpdateChatGenerationSettingsInput,
-  { chatRepository, clock, profile, samplerPresets }: UpdateChatGenerationSettingsDependencies,
+  { clock, profile, samplerPresets, transcripts }: UpdateChatGenerationSettingsDependencies,
 ): Promise<UpdateChatGenerationSettingsResponse> {
   const { samplerPresetId } = command;
   const chatPreset = samplerPresetId === null ? null : samplerPresets.findSamplerPreset(samplerPresetId);
   const unknownPresetId = chatPreset === null ? samplerPresetId : null;
   const impossibleBudget = impossibleReplyBudget(command.sampling, chatPreset);
   const nextSettings = toChatGenerationSettingsRecord(command);
-  const session = await chatRepository.updateGenericChatGenerationSettings(
-    chatId,
-    nextSettings,
-    clock.now().toISOString(),
-    {
-      assertWritable: (current) => {
-        if (unknownPresetId !== null && unknownPresetId !== current.samplerPresetId) {
-          throw new InvalidChatGenerationSettingsError(`Предустановка не найдена: ${unknownPresetId}`);
-        }
-        if (impossibleBudget && !keepsReplyBudgetFields(current, nextSettings)) {
-          throw new ReplyLimitExceedsContextError(impossibleBudget);
-        }
-        assertWritablePromptTemplate({
-          field: 'chat-system-prompt',
-          stored: current.systemPrompt,
-          template: nextSettings.systemPrompt ?? '',
-        });
-      },
-    },
-  );
+  const updatedAt = clock.now().toISOString();
+  const session = await transcripts.mutate(chatId, (transcript) => {
+    const current = transcript.header.generationSettings;
 
-  if (!session) {
-    throw new ChatNotFoundError(chatId);
-  }
+    if (unknownPresetId !== null && unknownPresetId !== current.samplerPresetId) {
+      throw new InvalidChatGenerationSettingsError(`Предустановка не найдена: ${unknownPresetId}`);
+    }
+    if (impossibleBudget && !keepsReplyBudgetFields(current, nextSettings)) {
+      throw new ReplyLimitExceedsContextError(impossibleBudget);
+    }
+    assertWritablePromptTemplate({
+      field: 'chat-system-prompt',
+      stored: current.systemPrompt,
+      template: nextSettings.systemPrompt ?? '',
+    });
+
+    return touchTranscript(setTranscriptGenerationSettings(transcript, nextSettings), updatedAt);
+  });
 
   return UpdateChatGenerationSettingsResponseSchema.parse(toChatSessionResponse(session, profile));
 }

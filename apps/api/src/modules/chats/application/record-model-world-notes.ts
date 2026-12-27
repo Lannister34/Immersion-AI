@@ -1,15 +1,12 @@
 import { WORLD_NOTES_TEXT_MAX_LENGTH } from '@immersion/contracts/chats';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import type {
-  ChatMessageRecord,
-  ChatWorldNotesRecord,
-  WorldNotesChronicleRecord,
-  WorldNotesCoverageRecord,
-} from '../domain/chat-records.js';
-import type { ChatRepository } from './chat-repository.js';
-import { worldNotesCoverageOf } from './world-notes-coverage.js';
-import { recordWorldNotesSnapshot, sameWorldNotesAnchor } from './world-notes-history.js';
+import { ChatNotFoundError } from '../domain/chat-errors.js';
+import type { ChatMessageRecord, WorldNotesChronicleRecord, WorldNotesCoverageRecord } from '../domain/chat-records.js';
+import { changeTranscriptWorldNotes, type WorldNotesChange } from '../domain/transcript-header-edits.js';
+import { worldNotesCoverageOf } from '../domain/world-notes-coverage.js';
+import { recordWorldNotesSnapshot, sameWorldNotesAnchor } from '../domain/world-notes-history.js';
+import type { ChatTranscriptStore } from './chat-transcript-store.js';
 
 type CoveredMessage = Pick<ChatMessageRecord, 'content' | 'role'>;
 
@@ -30,8 +27,8 @@ export type RecordModelWorldNotesOutcome =
   | 'written';
 
 export interface RecordModelWorldNotesDependencies {
-  readonly chatRepository: Pick<ChatRepository, 'updateGenericChatWorldNotes'>;
   readonly clock: Clock;
+  readonly transcripts: Pick<ChatTranscriptStore, 'mutate'>;
 }
 
 function sameCoverage(left: WorldNotesCoverageRecord | null, right: WorldNotesCoverageRecord): boolean {
@@ -53,7 +50,7 @@ function startsWithCoveredMessages(messages: readonly CoveredMessage[], covered:
 
 export async function recordModelWorldNotes(
   input: RecordModelWorldNotesInput,
-  { chatRepository, clock }: RecordModelWorldNotesDependencies,
+  { clock, transcripts }: RecordModelWorldNotesDependencies,
 ): Promise<RecordModelWorldNotesOutcome> {
   if (input.text !== null && input.text.length > WORLD_NOTES_TEXT_MAX_LENGTH) {
     throw new RangeError(`World notes text exceeds ${WORLD_NOTES_TEXT_MAX_LENGTH} characters.`);
@@ -65,55 +62,60 @@ export async function recordModelWorldNotes(
   const coverage = worldNotesCoverageOf(input.coveredMessages);
   let outcome: RecordModelWorldNotesOutcome = 'written';
 
-  const session = await chatRepository.updateGenericChatWorldNotes(
-    input.chatId,
-    (current, messages): ChatWorldNotesRecord => {
-      if (!current.enabled) {
-        outcome = 'disabled';
+  const recordNotes: WorldNotesChange = (current, messages) => {
+    if (!current.enabled) {
+      outcome = 'disabled';
+      return current;
+    }
+    if (current.revision !== input.expectedRevision) {
+      outcome = 'revision-changed';
+      return current;
+    }
+    if (!startsWithCoveredMessages(messages, input.coveredMessages)) {
+      outcome = 'transcript-changed';
+      return current;
+    }
+
+    if (input.text === null || input.text === current.text) {
+      outcome = 'unchanged';
+      if (
+        sameCoverage(current.coverage, coverage) &&
+        sameWorldNotesAnchor(current.anchor, coverage) &&
+        sameChronicle(current.chronicle, input.chronicle)
+      ) {
         return current;
       }
-      if (current.revision !== input.expectedRevision) {
-        outcome = 'revision-changed';
-        return current;
-      }
-      if (!startsWithCoveredMessages(messages, input.coveredMessages)) {
-        outcome = 'transcript-changed';
-        return current;
-      }
+      return recordWorldNotesSnapshot(current, {
+        anchor: coverage,
+        chronicle: input.chronicle,
+        coverage,
+        text: current.text,
+        updatedAt: current.updatedAt,
+        updatedBy: current.updatedBy,
+      });
+    }
 
-      if (input.text === null || input.text === current.text) {
-        outcome = 'unchanged';
-        if (
-          sameCoverage(current.coverage, coverage) &&
-          sameWorldNotesAnchor(current.anchor, coverage) &&
-          sameChronicle(current.chronicle, input.chronicle)
-        ) {
-          return current;
-        }
-        return recordWorldNotesSnapshot(current, {
-          anchor: coverage,
-          chronicle: input.chronicle,
-          coverage,
-          text: current.text,
-          updatedAt: current.updatedAt,
-          updatedBy: current.updatedBy,
-        });
-      }
+    return {
+      ...recordWorldNotesSnapshot(current, {
+        anchor: coverage,
+        chronicle: input.chronicle,
+        coverage,
+        text: input.text,
+        updatedAt,
+        updatedBy: 'model',
+      }),
+      revision: current.revision + 1,
+    };
+  };
 
-      return {
-        ...recordWorldNotesSnapshot(current, {
-          anchor: coverage,
-          chronicle: input.chronicle,
-          coverage,
-          text: input.text,
-          updatedAt,
-          updatedBy: 'model',
-        }),
-        revision: current.revision + 1,
-      };
-    },
-    null,
-  );
+  try {
+    await transcripts.mutate(input.chatId, (transcript) => changeTranscriptWorldNotes(transcript, recordNotes));
+  } catch (error) {
+    if (error instanceof ChatNotFoundError) {
+      return 'missing';
+    }
+    throw error;
+  }
 
-  return session === null ? 'missing' : outcome;
+  return outcome;
 }

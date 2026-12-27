@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-
-import { ChatTranscriptChangedError } from '../domain/chat-errors.js';
 import { assertTrailingMessages } from './assert-trailing-messages.js';
+import { ChatTranscriptChangedError } from './chat-errors.js';
 import type { TranscriptMessageFingerprint } from './transcript-precondition.js';
 
 const TRANSCRIPT = [

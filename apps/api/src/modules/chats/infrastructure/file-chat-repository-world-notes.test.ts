@@ -7,13 +7,30 @@ import { z } from 'zod';
 import { createKeyedSerialQueue } from '../../../platform/concurrency/keyed-serial-queue.js';
 import { type CapturingLogger, createCapturingLogger } from '../../../test-support/capturing-logger.js';
 import { createTemporaryProject } from '../../../test-support/temporary-project.js';
-import { transcriptPreconditionOf } from '../application/transcript-precondition-of.js';
-import { isWorldNotesBehindTranscript, worldNotesCoverageOf } from '../application/world-notes-coverage.js';
+import { ChatNotFoundError } from '../domain/chat-errors.js';
 import {
   type AppendChatMessageInput,
   type ChatWorldNotesRecord,
   createDefaultChatWorldNotes,
 } from '../domain/chat-records.js';
+import { forkChatTranscript } from '../domain/fork-chat-transcript.js';
+import {
+  changeTranscriptWorldNotes,
+  renameTranscript,
+  setTranscriptLorebooks,
+  touchChangedTranscript,
+  touchTranscript,
+} from '../domain/transcript-header-edits.js';
+import {
+  appendMessages,
+  continueLastAssistantMessage,
+  removeMessage,
+  replaceMessageContent,
+  replaceTrailingMessages,
+  truncateMessagesFrom,
+} from '../domain/transcript-message-edits.js';
+import { transcriptPreconditionOf } from '../domain/transcript-precondition-of.js';
+import { isWorldNotesBehindTranscript, worldNotesCoverageOf } from '../domain/world-notes-coverage.js';
 import { FileChatRepository } from './file-chat-repository.js';
 
 const CREATED_AT = '2026-12-03T09:00:00.000Z';
@@ -78,7 +95,7 @@ describe('FileChatRepository world notes', () => {
   }
 
   async function createChatWithNotes(repository: FileChatRepository, chatId: string): Promise<void> {
-    await repository.createGenericChat({
+    await repository.create({
       createdAt: CREATED_AT,
       id: chatId,
       seedMessages: TRANSCRIPT,
@@ -96,7 +113,7 @@ describe('FileChatRepository world notes', () => {
   it('stores notes with the chat and reads them back after a fresh start', async () => {
     await createChatWithNotes(createRepository(), 'notes-chat');
 
-    const session = await createRepository().getGenericChatSession('notes-chat');
+    const session = await createRepository().read('notes-chat');
 
     expect(session?.worldNotes).toEqual(modelNotesAfterSecondReply());
   });
@@ -105,26 +122,44 @@ describe('FileChatRepository world notes', () => {
     const repository = createRepository();
     await createChatWithNotes(repository, 'busy-chat');
 
-    await repository.appendGenericChatMessages('busy-chat', [{ content: 'Ещё', createdAt: LATER, role: 'user' }]);
-    await repository.updateGenericChatTitle('busy-chat', 'Маяк на скале', LATER);
-    await repository.updateGenericChatLorebooks('busy-chat', ['Остров.json'], LATER);
+    await repository.mutate('busy-chat', (chat) =>
+      touchTranscript(appendMessages(chat, [{ content: 'Ещё', createdAt: LATER, role: 'user' }]), LATER),
+    );
+    await repository.mutate('busy-chat', (chat) =>
+      touchTranscript(renameTranscript(chat, { title: 'Маяк на скале' }), LATER),
+    );
+    await repository.mutate('busy-chat', (chat) =>
+      touchTranscript(setTranscriptLorebooks(chat, ['Остров.json']), LATER),
+    );
 
-    expect((await repository.getGenericChatSession('busy-chat'))?.worldNotes).toEqual(modelNotesAfterSecondReply());
+    expect((await repository.read('busy-chat'))?.worldNotes).toEqual(modelNotesAfterSecondReply());
   });
 
   it('applies a notes change inside the chat queue and skips the write when nothing changes', async () => {
     const repository = createRepository();
     await createChatWithNotes(repository, 'edit-chat');
 
-    const unchanged = await repository.updateGenericChatWorldNotes('edit-chat', (current) => current, LATER);
-    const changed = await repository.updateGenericChatWorldNotes(
-      'edit-chat',
-      (current) => ({ ...current, revision: current.revision + 1, text: 'Новые заметки' }),
-      LATER,
+    const unchanged = await repository.mutate('edit-chat', (chat) =>
+      touchChangedTranscript(
+        chat,
+        changeTranscriptWorldNotes(chat, (current) => current),
+        LATER,
+      ),
+    );
+    const changed = await repository.mutate('edit-chat', (chat) =>
+      touchChangedTranscript(
+        chat,
+        changeTranscriptWorldNotes(chat, (current) => ({
+          ...current,
+          revision: current.revision + 1,
+          text: 'Новые заметки',
+        })),
+        LATER,
+      ),
     );
 
-    expect(unchanged?.chat.updatedAt).toBe(CREATED_AT);
-    expect(changed?.worldNotes).toMatchObject({ revision: 4, text: 'Новые заметки' });
+    expect(unchanged.chat.updatedAt).toBe(CREATED_AT);
+    expect(changed.worldNotes).toMatchObject({ revision: 4, text: 'Новые заметки' });
     expect(await readHeader('edit-chat')).toMatchObject({ world_notes: { revision: 4, text: 'Новые заметки' } });
   });
 
@@ -133,51 +168,64 @@ describe('FileChatRepository world notes', () => {
     await createChatWithNotes(repository, 'refusing-chat');
 
     await expect(
-      repository.updateGenericChatWorldNotes(
-        'refusing-chat',
-        () => {
-          throw new Error('Версия устарела');
-        },
-        LATER,
+      repository.mutate('refusing-chat', (chat) =>
+        touchChangedTranscript(
+          chat,
+          changeTranscriptWorldNotes(chat, () => {
+            throw new Error('Версия устарела');
+          }),
+          LATER,
+        ),
       ),
     ).rejects.toThrow('Версия устарела');
-    expect((await repository.getGenericChatSession('refusing-chat'))?.worldNotes).toEqual(modelNotesAfterSecondReply());
+    expect((await repository.read('refusing-chat'))?.worldNotes).toEqual(modelNotesAfterSecondReply());
   });
 
   it('does not bring a deleted chat back when its notes are written', async () => {
     const repository = createRepository();
     await createChatWithNotes(repository, 'gone-chat');
-    await repository.deleteGenericChat('gone-chat');
+    await repository.delete('gone-chat');
 
-    const result = await repository.updateGenericChatWorldNotes('gone-chat', (current) => current, LATER);
-
-    expect(result).toBeNull();
+    await expect(
+      repository.mutate('gone-chat', (chat) =>
+        changeTranscriptWorldNotes(chat, (current) => ({ ...current, text: 'Поздние заметки' })),
+      ),
+    ).rejects.toBeInstanceOf(ChatNotFoundError);
     await expect(fs.access(path.join(chatsDirectory, 'gone-chat.jsonl'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it.each([
     [
       'truncating the reply away',
-      (repository: FileChatRepository) => repository.truncateGenericChatMessagesFromIndex('rollback-chat', 4, LATER),
+      (repository: FileChatRepository) =>
+        repository.mutate('rollback-chat', (chat) => touchTranscript(truncateMessagesFrom(chat, 4), LATER)),
     ],
     [
       'replacing the reply with a regenerated one',
       (repository: FileChatRepository) =>
-        repository.replaceTrailingGenericChatMessages('rollback-chat', {
-          answered: SECOND_QUESTION,
-          expected: transcriptPreconditionOf(TRANSCRIPT),
-          replaced: [SECOND_REPLY],
-          replacement: { content: 'Дверь открывает мальчик Тим.', createdAt: LATER, role: 'assistant' },
-        }),
+        repository.mutate('rollback-chat', (chat) =>
+          touchTranscript(
+            replaceTrailingMessages(chat, {
+              answered: SECOND_QUESTION,
+              expected: transcriptPreconditionOf(TRANSCRIPT),
+              replaced: [SECOND_REPLY],
+              replacement: { content: 'Дверь открывает мальчик Тим.', createdAt: LATER, role: 'assistant' },
+            }),
+            LATER,
+          ),
+        ),
     ],
     [
       'deleting the reply',
-      (repository: FileChatRepository) => repository.deleteGenericChatMessage('rollback-chat', 4, LATER),
+      (repository: FileChatRepository) =>
+        repository.mutate('rollback-chat', (chat) => touchTranscript(removeMessage(chat, 4), LATER)),
     ],
     [
       'editing the reply',
       (repository: FileChatRepository) =>
-        repository.updateGenericChatMessage('rollback-chat', 4, 'Дверь открывает мальчик Тим.', LATER),
+        repository.mutate('rollback-chat', (chat) =>
+          touchTranscript(replaceMessageContent(chat, 4, 'Дверь открывает мальчик Тим.'), LATER),
+        ),
     ],
   ])('rolls model notes back to the version before the last reply on %s', async (_name, change) => {
     const repository = createRepository();
@@ -185,7 +233,7 @@ describe('FileChatRepository world notes', () => {
 
     const session = await change(repository);
 
-    expect(session?.worldNotes).toEqual({
+    expect(session.worldNotes).toEqual({
       ...modelNotesAfterSecondReply(),
       anchor: EARLY_COVERAGE,
       coverage: EARLY_COVERAGE,
@@ -199,17 +247,21 @@ describe('FileChatRepository world notes', () => {
     const repository = createRepository();
     await createChatWithNotes(repository, 'continued-chat');
 
-    const session = await repository.appendContinuationToLastAssistantMessage('continued-chat', {
-      continuation: ' Она улыбается.',
-      expectedContentPrefix: SECOND_REPLY.content,
-      expectedMessageIndex: 4,
-      stoppedAtTokenLimit: false,
-      updatedAt: LATER,
-    });
+    const session = await repository.mutate('continued-chat', (chat) =>
+      touchTranscript(
+        continueLastAssistantMessage(chat, {
+          continuation: ' Она улыбается.',
+          expectedContentPrefix: SECOND_REPLY.content,
+          expectedMessageIndex: 4,
+          stoppedAtTokenLimit: false,
+        }),
+        LATER,
+      ),
+    );
 
-    expect(session?.worldNotes).toMatchObject({ coverage: worldNotesCoverageOf(TRANSCRIPT), text: LATE_NOTES });
-    expect(session?.worldNotes.anchor).toEqual(worldNotesCoverageOf(session?.messages ?? []));
-    expect(session && isWorldNotesBehindTranscript(session.worldNotes, session.messages)).toBe(true);
+    expect(session.worldNotes).toMatchObject({ coverage: worldNotesCoverageOf(TRANSCRIPT), text: LATE_NOTES });
+    expect(session.worldNotes.anchor).toEqual(worldNotesCoverageOf(session.messages));
+    expect(isWorldNotesBehindTranscript(session.worldNotes, session.messages)).toBe(true);
   });
 
   it('skips a damaged history entry with one warning and drops it on the next notes write', async () => {
@@ -221,12 +273,18 @@ describe('FileChatRepository world notes', () => {
     header.world_notes.history.snapshots.push({ anchor: 'сломано' });
     await fs.writeFile(filePath, [JSON.stringify(header), ...rest].join('\n'));
 
-    const first = await repository.getGenericChatSession('damaged-history');
-    await repository.getGenericChatSession('damaged-history');
-    await repository.updateGenericChatWorldNotes(
-      'damaged-history',
-      (current) => ({ ...current, revision: current.revision + 1, text: 'Новые заметки' }),
-      LATER,
+    const first = await repository.read('damaged-history');
+    await repository.read('damaged-history');
+    await repository.mutate('damaged-history', (chat) =>
+      touchChangedTranscript(
+        chat,
+        changeTranscriptWorldNotes(chat, (current) => ({
+          ...current,
+          revision: current.revision + 1,
+          text: 'Новые заметки',
+        })),
+        LATER,
+      ),
     );
 
     expect(first?.worldNotes).toEqual(modelNotesAfterSecondReply());
@@ -240,25 +298,25 @@ describe('FileChatRepository world notes', () => {
     const repository = createRepository();
     await createChatWithNotes(repository, 'source-chat');
 
-    const fullBranch = await repository.forkGenericChat({
-      createdAt: LATER,
-      newChatId: 'full-branch',
-      sourceChatId: 'source-chat',
-      throughIndex: 4,
-      title: 'Ветка',
-    });
-    const shortBranch = await repository.forkGenericChat({
-      createdAt: LATER,
-      newChatId: 'short-branch',
-      sourceChatId: 'source-chat',
-      throughIndex: 2,
-      title: 'Ветка',
-    });
+    await repository.fork('source-chat', (source) =>
+      forkChatTranscript(source, {
+        createdAt: LATER,
+        newChatId: 'full-branch',
+        throughIndex: 4,
+        title: 'Ветка',
+      }),
+    );
+    await repository.fork('source-chat', (source) =>
+      forkChatTranscript(source, {
+        createdAt: LATER,
+        newChatId: 'short-branch',
+        throughIndex: 2,
+        title: 'Ветка',
+      }),
+    );
 
-    expect(fullBranch).not.toBeNull();
-    expect(shortBranch).not.toBeNull();
-    expect((await repository.getGenericChatSession('full-branch'))?.worldNotes).toEqual(modelNotesAfterSecondReply());
-    expect((await repository.getGenericChatSession('short-branch'))?.worldNotes).toMatchObject({
+    expect((await repository.read('full-branch'))?.worldNotes).toEqual(modelNotesAfterSecondReply());
+    expect((await repository.read('short-branch'))?.worldNotes).toMatchObject({
       enabled: true,
       pinned: 'Игрок — археолог Вера.',
       text: EARLY_NOTES,
@@ -267,7 +325,7 @@ describe('FileChatRepository world notes', () => {
 
   it('reads malformed stored notes as disabled, warns once per chat, and leaves the stored block alone', async () => {
     const repository = createRepository();
-    await repository.createGenericChat({
+    await repository.create({
       createdAt: CREATED_AT,
       id: 'broken-chat',
       title: 'Сломано',
@@ -281,9 +339,11 @@ describe('FileChatRepository world notes', () => {
       [JSON.stringify({ ...JSON.parse(headerLine), world_notes: brokenNotes }), ...rest].join('\n'),
     );
 
-    const first = await repository.getGenericChatSession('broken-chat');
-    await repository.getGenericChatSession('broken-chat');
-    await repository.updateGenericChatTitle('broken-chat', 'Всё ещё сломано', LATER);
+    const first = await repository.read('broken-chat');
+    await repository.read('broken-chat');
+    await repository.mutate('broken-chat', (chat) =>
+      touchTranscript(renameTranscript(chat, { title: 'Всё ещё сломано' }), LATER),
+    );
 
     expect(first?.worldNotes).toEqual(createDefaultChatWorldNotes());
     expect(logs.lines.filter((line) => line.level === 'warn' && line.chatId === 'broken-chat')).toHaveLength(1);
@@ -313,9 +373,11 @@ describe('FileChatRepository world notes', () => {
       updated_by: 'user',
     });
 
-    const session = await repository.updateGenericChatMessage('legacy-chat', 1, 'Картинка: замок', LATER);
+    const session = await repository.mutate('legacy-chat', (chat) =>
+      touchTranscript(replaceMessageContent(chat, 1, 'Картинка: замок'), LATER),
+    );
 
-    expect(session?.worldNotes).toMatchObject({ anchor: null, revision: 5, text: 'Факты, записанные игроком.' });
+    expect(session.worldNotes).toMatchObject({ anchor: null, revision: 5, text: 'Факты, записанные игроком.' });
   });
 
   it('keeps the stored notes byte for byte, damaged history included, through a change that touches no anchor', async () => {
@@ -328,8 +390,12 @@ describe('FileChatRepository world notes', () => {
     const damaged = { ...stored, history: { ...stored.history, snapshots: [...stored.history.snapshots, 'сломано'] } };
     await rewriteStoredNotes('untouched-chat', damaged);
 
-    await repository.updateGenericChatMessage('untouched-chat', 3, 'Стучу громче.', LATER);
-    await repository.appendGenericChatMessages('untouched-chat', [{ content: 'Ещё', createdAt: LATER, role: 'user' }]);
+    await repository.mutate('untouched-chat', (chat) =>
+      touchTranscript(replaceMessageContent(chat, 3, 'Стучу громче.'), LATER),
+    );
+    await repository.mutate('untouched-chat', (chat) =>
+      touchTranscript(appendMessages(chat, [{ content: 'Ещё', createdAt: LATER, role: 'user' }]), LATER),
+    );
 
     expect((await readHeader('untouched-chat')).world_notes).toEqual(damaged);
   });

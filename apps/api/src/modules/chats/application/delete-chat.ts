@@ -1,15 +1,15 @@
 import { ChatNotFoundError } from '../domain/chat-errors.js';
-import type { ChatRepository } from './chat-repository.js';
+import type { ChatTranscriptStore } from './chat-transcript-store.js';
 
 export interface DeleteChatDependencies {
-  readonly chatRepository: Pick<ChatRepository, 'deleteGenericChat'>;
+  readonly transcripts: Pick<ChatTranscriptStore, 'delete'>;
 }
 
 export async function deleteChat(
   { chatId }: { chatId: string },
-  { chatRepository }: DeleteChatDependencies,
+  { transcripts }: DeleteChatDependencies,
 ): Promise<void> {
-  const deleted = await chatRepository.deleteGenericChat(chatId);
+  const deleted = await transcripts.delete(chatId);
 
   if (!deleted) {
     throw new ChatNotFoundError(chatId);

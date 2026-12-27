@@ -2,13 +2,12 @@ import type { ChatSessionDto, ChatSummaryDto, GetChatSessionResponse } from '@im
 import type { FastifyPluginAsync } from 'fastify';
 
 import type { LogPort } from '../../platform/logging/log-port.js';
-import { appendChatMessages } from './application/append-chat-messages.js';
+import { type AppendChatMessagesOptions, appendChatMessages } from './application/append-chat-messages.js';
 import { type AppendUserMessageInput, appendUserMessage } from './application/append-user-message.js';
-import type {
-  AppendContinuationToLastAssistantMessageInput,
-  AppendGenericChatMessagesOptions,
-} from './application/chat-repository.js';
-import { appendAssistantMessageContinuation } from './application/continue-last-assistant-message.js';
+import {
+  type AssistantMessageContinuationInput,
+  appendAssistantMessageContinuation,
+} from './application/continue-last-assistant-message.js';
 import { getChatSession } from './application/get-chat-session.js';
 import { type ChatSessionPrefixQuery, getChatSessionPrefix } from './application/get-chat-session-prefix.js';
 import { readChatAttachmentDataUrl } from './application/read-chat-attachment-data-url.js';
@@ -31,14 +30,11 @@ export interface ChatsModuleDependencies extends ChatsRoutesDependencies {
 
 export interface ChatsModule {
   readonly routes: FastifyPluginAsync;
-  appendAssistantMessageContinuation(
-    chatId: string,
-    input: AppendContinuationToLastAssistantMessageInput,
-  ): Promise<ChatSessionDto>;
+  appendAssistantMessageContinuation(chatId: string, input: AssistantMessageContinuationInput): Promise<ChatSessionDto>;
   appendChatMessages(
     chatId: string,
     messages: AppendChatMessageInput[],
-    options?: AppendGenericChatMessagesOptions,
+    options?: AppendChatMessagesOptions,
   ): Promise<ChatSessionDto>;
   appendUserMessage(chatId: string, input: AppendUserMessageInput): Promise<ChatSessionDto>;
   getChatSession(chatId: string): Promise<GetChatSessionResponse | null>;

@@ -12,9 +12,11 @@ import {
   type ChatWorldNotesRecord,
   createDefaultChatWorldNotes,
 } from '../domain/chat-records.js';
+import { touchTranscript } from '../domain/transcript-header-edits.js';
+import { replaceMessageContent } from '../domain/transcript-message-edits.js';
+import { worldNotesCoverageOf } from '../domain/world-notes-coverage.js';
 import { FileChatRepository } from '../infrastructure/file-chat-repository.js';
 import { recordModelWorldNotes } from './record-model-world-notes.js';
-import { worldNotesCoverageOf } from './world-notes-coverage.js';
 
 const CREATED_AT = '2026-12-03T09:00:00.000Z';
 const CHAT_ID = 'notes-chat';
@@ -65,7 +67,7 @@ describe('recordModelWorldNotes', () => {
   });
 
   async function createChat(worldNotes: ChatWorldNotesRecord): Promise<void> {
-    await repository.createGenericChat({
+    await repository.create({
       createdAt: CREATED_AT,
       id: CHAT_ID,
       seedMessages: [OPENING, FIRST_REPLY, SECOND_QUESTION, SECOND_REPLY],
@@ -76,7 +78,7 @@ describe('recordModelWorldNotes', () => {
   }
 
   async function storedNotes(): Promise<ChatWorldNotesRecord | undefined> {
-    return (await repository.getGenericChatSession(CHAT_ID))?.worldNotes;
+    return (await repository.read(CHAT_ID))?.worldNotes;
   }
 
   function record(text: string | null, expectedRevision = 2, chronicle = { from: 0, to: 0 }) {
@@ -88,7 +90,7 @@ describe('recordModelWorldNotes', () => {
         expectedRevision,
         text,
       },
-      { chatRepository: repository, clock },
+      { clock, transcripts: repository },
     );
   }
 
@@ -118,12 +120,12 @@ describe('recordModelWorldNotes', () => {
 
   it('leaves the chat where it is in the list: a model write does not touch its last activity', async () => {
     await createChat(notesAfterFirstReply());
-    const before = (await repository.getGenericChatSession(CHAT_ID))?.chat.updatedAt;
+    const before = (await repository.read(CHAT_ID))?.chat.updatedAt;
 
     await record(LATE_NOTES);
     await record(null, 3);
 
-    expect((await repository.getGenericChatSession(CHAT_ID))?.chat.updatedAt).toBe(before);
+    expect((await repository.read(CHAT_ID))?.chat.updatedAt).toBe(before);
   });
 
   it('only moves the coverage forward when the model found nothing new, without a new revision', async () => {
@@ -159,7 +161,9 @@ describe('recordModelWorldNotes', () => {
     [1, 'Картинка: замок в горах'],
   ])('refuses notes written from a transcript whose message %i has since been edited', async (index, content) => {
     await createChat(notesAfterFirstReply());
-    await repository.updateGenericChatMessage(CHAT_ID, index, content, CREATED_AT);
+    await repository.mutate(CHAT_ID, (chat) =>
+      touchTranscript(replaceMessageContent(chat, index, content), CREATED_AT),
+    );
     const afterEdit = await storedNotes();
 
     expect(await record(LATE_NOTES)).toBe('transcript-changed');

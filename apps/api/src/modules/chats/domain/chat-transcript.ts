@@ -17,6 +17,7 @@ export interface ChatTranscriptHeader {
   readonly updatedAt: string | null;
   readonly userName: string | null;
   readonly worldNotes: ChatWorldNotesRecord;
+  readonly worldNotesUnreadable: boolean;
 }
 
 export interface ChatTranscriptMessage {
@@ -26,12 +27,14 @@ export interface ChatTranscriptMessage {
   readonly reasoning: string | null;
   readonly role: ChatMessageRoleRecord;
   readonly stoppedAtTokenLimit: boolean;
-  readonly storedExtraFields: StoredFields;
-  readonly storedFields: StoredFields;
+  readonly storedExtraFields: StoredFields | null;
+  readonly storedFields: StoredFields | null;
 }
 
 export interface ChatTranscript {
   readonly chatId: string;
-  readonly header: ChatTranscriptHeader | null;
+  readonly header: ChatTranscriptHeader;
   readonly messages: readonly ChatTranscriptMessage[];
 }
+
+export type TranscriptEdit = (transcript: ChatTranscript) => ChatTranscript;

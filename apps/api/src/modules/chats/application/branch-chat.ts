@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto';
 import type { ChatSummaryDto } from '@immersion/contracts/chats';
 
 import type { Clock } from '../../../platform/clock/clock.js';
-import { ChatMessageNotFoundError, ChatNotFoundError } from '../domain/chat-errors.js';
-import type { ChatRepository } from './chat-repository.js';
+import { projectChatTitle } from '../domain/chat-session-projection.js';
+import { forkChatTranscript } from '../domain/fork-chat-transcript.js';
 import { toChatSummaryDto } from './chat-session-response.js';
+import type { ChatTranscriptStore } from './chat-transcript-store.js';
 
 export interface BranchChatCommand {
   sourceChatId: string;
@@ -14,8 +15,8 @@ export interface BranchChatCommand {
 }
 
 export interface BranchChatDependencies {
-  readonly chatRepository: Pick<ChatRepository, 'forkGenericChat' | 'getGenericChatSession'>;
   readonly clock: Clock;
+  readonly transcripts: Pick<ChatTranscriptStore, 'fork'>;
 }
 
 const BRANCH_TITLE_SUFFIX = ' (ветка)';
@@ -38,29 +39,18 @@ function deriveBranchTitle(sourceTitle: string, requestedTitle?: string) {
 
 export async function branchChat(
   { sourceChatId, throughIndex, title }: BranchChatCommand,
-  { chatRepository, clock }: BranchChatDependencies,
+  { clock, transcripts }: BranchChatDependencies,
 ): Promise<ChatSummaryDto> {
-  const sourceSession = await chatRepository.getGenericChatSession(sourceChatId);
-
-  if (!sourceSession) {
-    throw new ChatNotFoundError(sourceChatId);
-  }
-
-  if (throughIndex < 1 || throughIndex > sourceSession.messages.length) {
-    throw new ChatMessageNotFoundError(sourceChatId, throughIndex);
-  }
-
-  const summary = await chatRepository.forkGenericChat({
-    createdAt: clock.now().toISOString(),
-    newChatId: randomUUID(),
-    sourceChatId,
-    throughIndex,
-    title: deriveBranchTitle(sourceSession.chat.title, title),
-  });
-
-  if (!summary) {
-    throw new ChatMessageNotFoundError(sourceChatId, throughIndex);
-  }
+  const createdAt = clock.now().toISOString();
+  const newChatId = randomUUID();
+  const summary = await transcripts.fork(sourceChatId, (source) =>
+    forkChatTranscript(source, {
+      createdAt,
+      newChatId,
+      throughIndex,
+      title: deriveBranchTitle(projectChatTitle(source), title),
+    }),
+  );
 
   return toChatSummaryDto(summary);
 }

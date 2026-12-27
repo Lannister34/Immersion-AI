@@ -10,14 +10,25 @@ import { type CapturingLogger, createCapturingLogger } from '../../../test-suppo
 import { failFileStatOf } from '../../../test-support/failing-file-operations.js';
 import { readStoredChatFile } from '../../../test-support/stored-chat-file.js';
 import { createTemporaryProject } from '../../../test-support/temporary-project.js';
-import { transcriptPreconditionOf } from '../application/transcript-precondition-of.js';
 import {
   ChatAttachmentNotFoundError,
   ChatAttachmentsBusyError,
+  ChatMessageNotFoundError,
+  ChatNotFoundError,
   ChatTranscriptChangedError,
   MalformedChatFileError,
 } from '../domain/chat-errors.js';
-import type { ChatMessageRecord } from '../domain/chat-records.js';
+import type { AppendChatMessageInput, ChatMessageRecord, ChatSessionRecord } from '../domain/chat-records.js';
+import { forkChatTranscript } from '../domain/fork-chat-transcript.js';
+import { setTranscriptGenerationSettings, touchTranscript } from '../domain/transcript-header-edits.js';
+import {
+  appendMessages,
+  continueLastAssistantMessage,
+  replaceMessageContent,
+  replaceTrailingMessages,
+  truncateMessagesFrom,
+} from '../domain/transcript-message-edits.js';
+import { transcriptPreconditionOf } from '../domain/transcript-precondition-of.js';
 import { FileChatRepository } from './file-chat-repository.js';
 
 function errnoError(code: string, syscall: string): NodeJS.ErrnoException {
@@ -31,6 +42,18 @@ async function readDirectoryTree(directory: string): Promise<Record<string, stri
     tree[path.relative(directory, entryPath)] = entry.isFile() ? await fs.readFile(entryPath, 'utf8') : '<folder>';
   }
   return tree;
+}
+
+async function append(
+  repository: FileChatRepository,
+  chatId: string,
+  messages: readonly AppendChatMessageInput[],
+): Promise<ChatSessionRecord> {
+  return repository.mutate(
+    chatId,
+    (chat) => touchTranscript(appendMessages(chat, messages), messages.at(-1)?.createdAt ?? ''),
+    { newAttachmentIds: messages.flatMap(({ attachments = [] }) => attachments.map(({ id }) => id)) },
+  );
 }
 
 type StoredMessage = Pick<ChatMessageRecord, 'content' | 'role'>;
@@ -135,7 +158,7 @@ describe('FileChatRepository', () => {
       createdAt: `2026-01-01T00:00:${index.toString().padStart(2, '0')}.000Z`,
     }));
 
-    await repository.createGenericChat({
+    await repository.create({
       id: chatId,
       title: 'Concurrent chat',
       userName: 'Tester',
@@ -144,7 +167,7 @@ describe('FileChatRepository', () => {
 
     await Promise.all(
       expectedMessages.map((message) =>
-        repository.appendGenericChatMessages(chatId, [
+        append(repository, chatId, [
           {
             role: 'user',
             content: message.content,
@@ -154,7 +177,7 @@ describe('FileChatRepository', () => {
       ),
     );
 
-    const session = await repository.getGenericChatSession(chatId);
+    const session = await repository.read(chatId);
 
     if (!session) {
       throw new Error('Expected chat session to exist after concurrent appends.');
@@ -181,29 +204,26 @@ describe('FileChatRepository', () => {
     const chatId = 'edit-chat';
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: chatId,
       title: 'Edit chat',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
-    await repository.appendGenericChatMessages(chatId, [
+    await append(repository, chatId, [
       { role: 'user', content: 'first', createdAt: '2026-01-01T00:00:01.000Z' },
       { role: 'assistant', content: 'second', createdAt: '2026-01-01T00:00:02.000Z' },
       { role: 'user', content: 'third', createdAt: '2026-01-01T00:00:03.000Z' },
     ]);
 
-    const updatedSession = await repository.updateGenericChatMessage(
-      chatId,
-      2,
-      'second-edited',
-      '2026-01-01T00:00:10.000Z',
+    const updatedSession = await repository.mutate(chatId, (chat) =>
+      touchTranscript(replaceMessageContent(chat, 2, 'second-edited'), '2026-01-01T00:00:10.000Z'),
     );
 
-    expect(updatedSession?.messages.map((message) => message.content)).toEqual(['first', 'second-edited', 'third']);
-    expect(updatedSession?.messages.map((message) => message.role)).toEqual(['user', 'assistant', 'user']);
-    expect(updatedSession?.chat.updatedAt).toBe('2026-01-01T00:00:10.000Z');
-    expect(updatedSession?.chat.messageCount).toBe(3);
+    expect(updatedSession.messages.map((message) => message.content)).toEqual(['first', 'second-edited', 'third']);
+    expect(updatedSession.messages.map((message) => message.role)).toEqual(['user', 'assistant', 'user']);
+    expect(updatedSession.chat.updatedAt).toBe('2026-01-01T00:00:10.000Z');
+    expect(updatedSession.chat.messageCount).toBe(3);
 
     const chatFilePath = resolveChatFilePath(chatId);
     const { messages } = await readStoredChatFile(chatFilePath);
@@ -215,28 +235,30 @@ describe('FileChatRepository', () => {
     expect(directoryEntries.filter((entry) => entry.endsWith('.tmp'))).toEqual([]);
   });
 
-  it('returns null when editing a non-existent message index', async () => {
+  it('refuses to edit a message index the chat does not have', async () => {
     const chatId = 'missing-edit-chat';
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: chatId,
       title: 'Missing edit chat',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
-    await repository.appendGenericChatMessages(chatId, [
-      { role: 'user', content: 'only', createdAt: '2026-01-01T00:00:01.000Z' },
-    ]);
+    await append(repository, chatId, [{ role: 'user', content: 'only', createdAt: '2026-01-01T00:00:01.000Z' }]);
 
     await expect(
-      repository.updateGenericChatMessage(chatId, 7, 'oops', '2026-01-01T00:00:02.000Z'),
-    ).resolves.toBeNull();
+      repository.mutate(chatId, (chat) =>
+        touchTranscript(replaceMessageContent(chat, 7, 'oops'), '2026-01-01T00:00:02.000Z'),
+      ),
+    ).rejects.toBeInstanceOf(ChatMessageNotFoundError);
     await expect(
-      repository.updateGenericChatMessage(chatId, 0, 'oops', '2026-01-01T00:00:02.000Z'),
-    ).resolves.toBeNull();
+      repository.mutate(chatId, (chat) =>
+        touchTranscript(replaceMessageContent(chat, 0, 'oops'), '2026-01-01T00:00:02.000Z'),
+      ),
+    ).rejects.toBeInstanceOf(ChatMessageNotFoundError);
 
-    const session = await repository.getGenericChatSession(chatId);
+    const session = await repository.read(chatId);
     expect(session?.messages.map((message) => message.content)).toEqual(['only']);
   });
 
@@ -244,29 +266,27 @@ describe('FileChatRepository', () => {
     const chatId = 'truncate-chat';
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: chatId,
       title: 'Truncate chat',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
-    await repository.appendGenericChatMessages(chatId, [
+    await append(repository, chatId, [
       { role: 'user', content: 'keep-1', createdAt: '2026-01-01T00:00:01.000Z' },
       { role: 'assistant', content: 'keep-2', createdAt: '2026-01-01T00:00:02.000Z' },
       { role: 'user', content: 'drop-1', createdAt: '2026-01-01T00:00:03.000Z' },
       { role: 'assistant', content: 'drop-2', createdAt: '2026-01-01T00:00:04.000Z' },
     ]);
 
-    const truncatedSession = await repository.truncateGenericChatMessagesFromIndex(
-      chatId,
-      3,
-      '2026-01-01T00:01:39.000Z',
+    const truncatedSession = await repository.mutate(chatId, (chat) =>
+      touchTranscript(truncateMessagesFrom(chat, 3), '2026-01-01T00:01:39.000Z'),
     );
 
-    expect(truncatedSession?.messages.map((message) => message.content)).toEqual(['keep-1', 'keep-2']);
-    expect(truncatedSession?.chat.messageCount).toBe(2);
-    expect(truncatedSession?.chat.updatedAt).toBe('2026-01-01T00:01:39.000Z');
-    expect(truncatedSession?.chat.lastMessagePreview).toBe('keep-2');
+    expect(truncatedSession.messages.map((message) => message.content)).toEqual(['keep-1', 'keep-2']);
+    expect(truncatedSession.chat.messageCount).toBe(2);
+    expect(truncatedSession.chat.updatedAt).toBe('2026-01-01T00:01:39.000Z');
+    expect(truncatedSession.chat.lastMessagePreview).toBe('keep-2');
 
     const chatFilePath = resolveChatFilePath(chatId);
     expect((await readStoredChatFile(chatFilePath)).messages.map((line) => line.mes)).toEqual(['keep-1', 'keep-2']);
@@ -275,28 +295,26 @@ describe('FileChatRepository', () => {
     expect(directoryEntries.filter((entry) => entry.endsWith('.tmp'))).toEqual([]);
   });
 
-  it('returns null when truncating with an out-of-range index', async () => {
+  it('refuses to truncate from an index the chat does not have', async () => {
     const chatId = 'missing-truncate-chat';
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: chatId,
       title: 'Missing truncate chat',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
-    await repository.appendGenericChatMessages(chatId, [
-      { role: 'user', content: 'only', createdAt: '2026-01-01T00:00:01.000Z' },
-    ]);
+    await append(repository, chatId, [{ role: 'user', content: 'only', createdAt: '2026-01-01T00:00:01.000Z' }]);
 
     await expect(
-      repository.truncateGenericChatMessagesFromIndex(chatId, 5, '2026-01-01T00:00:02.000Z'),
-    ).resolves.toBeNull();
+      repository.mutate(chatId, (chat) => touchTranscript(truncateMessagesFrom(chat, 5), '2026-01-01T00:00:02.000Z')),
+    ).rejects.toBeInstanceOf(ChatMessageNotFoundError);
     await expect(
-      repository.truncateGenericChatMessagesFromIndex(chatId, 0, '2026-01-01T00:00:02.000Z'),
-    ).resolves.toBeNull();
+      repository.mutate(chatId, (chat) => touchTranscript(truncateMessagesFrom(chat, 0), '2026-01-01T00:00:02.000Z')),
+    ).rejects.toBeInstanceOf(ChatMessageNotFoundError);
 
-    const session = await repository.getGenericChatSession(chatId);
+    const session = await repository.read(chatId);
     expect(session?.messages.map((message) => message.content)).toEqual(['only']);
   });
 
@@ -309,13 +327,14 @@ describe('FileChatRepository', () => {
     const chatId = 'guarded-replace-chat';
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: chatId,
       title: 'Guarded replace chat',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
-    await repository.appendGenericChatMessages(
+    await append(
+      repository,
       chatId,
       messagesOnDisk.map((message) => ({ ...message, createdAt: '2026-01-01T00:00:01.000Z' })),
     );
@@ -323,12 +342,17 @@ describe('FileChatRepository', () => {
     const [answered = { role: 'user', content: '' }, ...replaced] = messagesRead;
 
     await expect(
-      repository.replaceTrailingGenericChatMessages(chatId, {
-        answered,
-        expected: transcriptPreconditionOf(messagesRead),
-        replaced,
-        replacement: { role: 'assistant', content: 'новый ответ', createdAt: '2026-01-01T00:00:03.000Z' },
-      }),
+      repository.mutate(chatId, (chat) =>
+        touchTranscript(
+          replaceTrailingMessages(chat, {
+            answered,
+            expected: transcriptPreconditionOf(messagesRead),
+            replaced,
+            replacement: { role: 'assistant', content: 'новый ответ', createdAt: '2026-01-01T00:00:03.000Z' },
+          }),
+          '2026-01-01T00:00:03.000Z',
+        ),
+      ),
     ).rejects.toBeInstanceOf(ChatTranscriptChangedError);
 
     expect(await fs.readFile(resolveChatFilePath(chatId), 'utf8')).toBe(fileBefore);
@@ -338,39 +362,44 @@ describe('FileChatRepository', () => {
     const chatId = 'matching-replace-chat';
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: chatId,
       title: 'Matching replace chat',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
-    const read = await repository.appendGenericChatMessages(chatId, [
+    const read = await append(repository, chatId, [
       { role: 'user', content: 'вопрос', createdAt: '2026-01-01T00:00:01.000Z' },
       { role: 'assistant', content: 'ответ', createdAt: '2026-01-01T00:00:02.000Z' },
       { role: 'assistant', content: 'продолжение', createdAt: '2026-01-01T00:00:03.000Z' },
     ]);
 
-    const replaced = await repository.replaceTrailingGenericChatMessages(chatId, {
-      answered: { role: 'user', content: 'вопрос' },
-      expected: transcriptPreconditionOf(read?.messages ?? []),
-      replaced: [
-        { role: 'assistant', content: 'ответ' },
-        { role: 'assistant', content: 'продолжение' },
-      ],
-      replacement: {
-        role: 'assistant',
-        content: 'новый ответ 🌊',
-        createdAt: '2026-01-01T00:00:04.000Z',
-        reasoning: 'размышление',
-      },
-    });
+    const replaced = await repository.mutate(chatId, (chat) =>
+      touchTranscript(
+        replaceTrailingMessages(chat, {
+          answered: { role: 'user', content: 'вопрос' },
+          expected: transcriptPreconditionOf(read.messages),
+          replaced: [
+            { role: 'assistant', content: 'ответ' },
+            { role: 'assistant', content: 'продолжение' },
+          ],
+          replacement: {
+            role: 'assistant',
+            content: 'новый ответ 🌊',
+            createdAt: '2026-01-01T00:00:04.000Z',
+            reasoning: 'размышление',
+          },
+        }),
+        '2026-01-01T00:00:04.000Z',
+      ),
+    );
 
-    expect(replaced?.messages.map(({ content, role }) => ({ content, role }))).toEqual([
+    expect(replaced.messages.map(({ content, role }) => ({ content, role }))).toEqual([
       { role: 'user', content: 'вопрос' },
       { role: 'assistant', content: 'новый ответ 🌊' },
     ]);
-    expect(replaced?.messages.at(-1)?.reasoning).toBe('размышление');
-    expect(replaced?.chat).toMatchObject({ messageCount: 2, updatedAt: '2026-01-01T00:00:04.000Z' });
+    expect(replaced.messages.at(-1)?.reasoning).toBe('размышление');
+    expect(replaced.chat).toMatchObject({ messageCount: 2, updatedAt: '2026-01-01T00:00:04.000Z' });
     expect((await readStoredChatFile(resolveChatFilePath(chatId))).messages.map((line) => line.mes)).toEqual([
       'вопрос',
       'новый ответ 🌊',
@@ -381,17 +410,17 @@ describe('FileChatRepository', () => {
     const chatId = 'non-object-line-replace-chat';
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: chatId,
       title: 'Non-object line replace chat',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
-    await repository.appendGenericChatMessages(chatId, [
+    await append(repository, chatId, [
       { role: 'user', content: 'вопрос', createdAt: '2026-01-01T00:00:01.000Z' },
       { role: 'assistant', content: 'ответ', createdAt: '2026-01-01T00:00:02.000Z' },
     ]);
-    const read = await repository.getGenericChatSession(chatId);
+    const read = await repository.read(chatId);
     const [header = '', question = '', answer = ''] = (await fs.readFile(resolveChatFilePath(chatId), 'utf8'))
       .split('\n')
       .filter((line) => line.length > 0);
@@ -399,12 +428,17 @@ describe('FileChatRepository', () => {
     await fs.writeFile(resolveChatFilePath(chatId), corrupted);
 
     await expect(
-      repository.replaceTrailingGenericChatMessages(chatId, {
-        answered: { role: 'user', content: 'вопрос' },
-        expected: transcriptPreconditionOf(read?.messages ?? []),
-        replaced: [{ role: 'assistant', content: 'ответ' }],
-        replacement: { role: 'assistant', content: 'новый ответ', createdAt: '2026-01-01T00:00:03.000Z' },
-      }),
+      repository.mutate(chatId, (chat) =>
+        touchTranscript(
+          replaceTrailingMessages(chat, {
+            answered: { role: 'user', content: 'вопрос' },
+            expected: transcriptPreconditionOf(read?.messages ?? []),
+            replaced: [{ role: 'assistant', content: 'ответ' }],
+            replacement: { role: 'assistant', content: 'новый ответ', createdAt: '2026-01-01T00:00:03.000Z' },
+          }),
+          '2026-01-01T00:00:03.000Z',
+        ),
+      ),
     ).rejects.toMatchObject({ name: 'MalformedChatFileError', reason: 'not-an-object', lineNumber: 3 });
     expect(await fs.readFile(resolveChatFilePath(chatId), 'utf8')).toBe(corrupted);
   });
@@ -413,13 +447,13 @@ describe('FileChatRepository', () => {
     const chatId = 'null-line-edit-chat';
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: chatId,
       title: 'Null line edit chat',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
-    await repository.appendGenericChatMessages(chatId, [
+    await append(repository, chatId, [
       { role: 'user', content: 'вопрос', createdAt: '2026-01-01T00:00:01.000Z' },
       { role: 'assistant', content: 'ответ', createdAt: '2026-01-01T00:00:02.000Z' },
     ]);
@@ -430,7 +464,9 @@ describe('FileChatRepository', () => {
     await fs.writeFile(resolveChatFilePath(chatId), corrupted);
 
     await expect(
-      repository.updateGenericChatMessage(chatId, 2, 'правка', '2026-01-01T00:00:03.000Z'),
+      repository.mutate(chatId, (chat) =>
+        touchTranscript(replaceMessageContent(chat, 2, 'правка'), '2026-01-01T00:00:03.000Z'),
+      ),
     ).rejects.toBeInstanceOf(MalformedChatFileError);
     expect(await fs.readFile(resolveChatFilePath(chatId), 'utf8')).toBe(corrupted);
   });
@@ -439,7 +475,7 @@ describe('FileChatRepository', () => {
     const chatId = 'unknown-line-fields-chat';
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: chatId,
       title: 'Unknown line fields chat',
       userName: 'Tester',
@@ -461,14 +497,20 @@ describe('FileChatRepository', () => {
       [header, storedLine('вопрос', true), storedLine('ответ', false), ''].join('\n'),
     );
 
-    await repository.updateGenericChatMessage(chatId, 1, 'новый вопрос', '2026-01-01T00:00:02.000Z');
-    await repository.appendContinuationToLastAssistantMessage(chatId, {
-      continuation: ' и продолжение',
-      expectedContentPrefix: 'ответ',
-      expectedMessageIndex: 2,
-      stoppedAtTokenLimit: true,
-      updatedAt: '2026-01-01T00:00:03.000Z',
-    });
+    await repository.mutate(chatId, (chat) =>
+      touchTranscript(replaceMessageContent(chat, 1, 'новый вопрос'), '2026-01-01T00:00:02.000Z'),
+    );
+    await repository.mutate(chatId, (chat) =>
+      touchTranscript(
+        continueLastAssistantMessage(chat, {
+          continuation: ' и продолжение',
+          expectedContentPrefix: 'ответ',
+          expectedMessageIndex: 2,
+          stoppedAtTokenLimit: true,
+        }),
+        '2026-01-01T00:00:03.000Z',
+      ),
+    );
     const [, edited, continued] = (await fs.readFile(resolveChatFilePath(chatId), 'utf8'))
       .split('\n')
       .filter((line) => line.length > 0)
@@ -498,7 +540,7 @@ describe('FileChatRepository', () => {
     const chatId = 'proto-key-chat';
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: chatId,
       title: 'Proto key chat',
       userName: 'Tester',
@@ -513,17 +555,21 @@ describe('FileChatRepository', () => {
       '{"__proto__":{"keep":4},"extra":{"__proto__":{"доп":5}},"is_user":false,"mes":"ответ","send_date":"2026-01-01T00:00:02.000Z"}';
     await fs.writeFile(resolveChatFilePath(chatId), [header, question, answer, ''].join('\n'));
 
-    await repository.updateGenericChatMessage(chatId, 1, 'новый вопрос', '2026-01-01T00:00:03.000Z');
-    await repository.appendContinuationToLastAssistantMessage(chatId, {
-      continuation: ' и продолжение',
-      expectedContentPrefix: 'ответ',
-      expectedMessageIndex: 2,
-      stoppedAtTokenLimit: true,
-      updatedAt: '2026-01-01T00:00:04.000Z',
-    });
-    await repository.appendGenericChatMessages(chatId, [
-      { role: 'user', content: 'ещё вопрос', createdAt: '2026-01-01T00:00:05.000Z' },
-    ]);
+    await repository.mutate(chatId, (chat) =>
+      touchTranscript(replaceMessageContent(chat, 1, 'новый вопрос'), '2026-01-01T00:00:03.000Z'),
+    );
+    await repository.mutate(chatId, (chat) =>
+      touchTranscript(
+        continueLastAssistantMessage(chat, {
+          continuation: ' и продолжение',
+          expectedContentPrefix: 'ответ',
+          expectedMessageIndex: 2,
+          stoppedAtTokenLimit: true,
+        }),
+        '2026-01-01T00:00:04.000Z',
+      ),
+    );
+    await append(repository, chatId, [{ role: 'user', content: 'ещё вопрос', createdAt: '2026-01-01T00:00:05.000Z' }]);
     const [storedHeader, edited, continued] = (await fs.readFile(resolveChatFilePath(chatId), 'utf8')).split('\n');
 
     expect(storedHeader).toContain('{"__proto__":{"keep":1},');
@@ -533,50 +579,43 @@ describe('FileChatRepository', () => {
     expect(continued).toContain('"extra":{"__proto__":{"доп":5},"stopped_at_token_limit":true}');
   });
 
-  it('answers null when replacing the replies of a chat that does not exist', async () => {
-    await expect(
-      createRepository().replaceTrailingGenericChatMessages('missing-replace-chat', {
-        answered: { role: 'user', content: 'вопрос' },
-        expected: transcriptPreconditionOf([]),
-        replaced: [],
-        replacement: { role: 'assistant', content: 'ответ', createdAt: '2026-01-01T00:00:01.000Z' },
-      }),
-    ).resolves.toBeNull();
-  });
-
-  it('appends onto the transcript it was read from and refuses one whose last message changed', async () => {
-    const chatId = 'guarded-append-chat';
+  it.each([
+    ['a string', 'строка'],
+    ['an array', [1]],
+    ['null', null],
+  ])('answers a continuation cut at the token limit as the next read shows it when the stored extra is %s', async (_name, extra) => {
+    const chatId = 'odd-extra-chat';
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: chatId,
-      title: 'Guarded append chat',
+      title: 'Odd extra chat',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
-    const read = await repository.appendGenericChatMessages(chatId, [
-      { role: 'user', content: 'Сколько ступеней у маяка?', createdAt: '2026-01-01T00:00:01.000Z' },
-    ]);
-    const expected = transcriptPreconditionOf(read?.messages ?? []);
-    await repository.updateGenericChatMessage(chatId, 1, 'Сколько окон у маяка?', '2026-01-01T00:00:02.000Z');
-    const fileBefore = await fs.readFile(resolveChatFilePath(chatId), 'utf8');
+    const answer = { extra, is_user: false, mes: 'ответ', send_date: '2026-01-01T00:00:01.000Z' };
+    await fs.appendFile(resolveChatFilePath(chatId), `${JSON.stringify(answer)}\n`);
 
-    await expect(
-      repository.appendGenericChatMessages(
-        chatId,
-        [{ role: 'assistant', content: 'Двести двенадцать.', createdAt: '2026-01-01T00:00:03.000Z' }],
-        { expected },
-      ),
-    ).rejects.toBeInstanceOf(ChatTranscriptChangedError);
-    expect(await fs.readFile(resolveChatFilePath(chatId), 'utf8')).toBe(fileBefore);
-
-    const appended = await repository.appendGenericChatMessages(
-      chatId,
-      [{ role: 'assistant', content: 'Девять.', createdAt: '2026-01-01T00:00:04.000Z' }],
-      { expected: transcriptPreconditionOf((await repository.getGenericChatSession(chatId))?.messages ?? []) },
+    const answered = await repository.mutate(chatId, (chat) =>
+      continueLastAssistantMessage(chat, {
+        continuation: ' и продолжение',
+        expectedContentPrefix: 'ответ',
+        expectedMessageIndex: 1,
+        stoppedAtTokenLimit: true,
+      }),
     );
+    const [, continued = ''] = (await fs.readFile(resolveChatFilePath(chatId), 'utf8')).split('\n');
 
-    expect(appended?.messages.map(({ content }) => content)).toEqual(['Сколько окон у маяка?', 'Девять.']);
+    expect(answered).toEqual(await repository.read(chatId));
+    expect(answered.messages).toMatchObject([{ content: 'ответ и продолжение', stoppedAtTokenLimit: false }]);
+    expect(JSON.parse(continued)).toEqual({ ...answer, mes: 'ответ и продолжение' });
+  });
+
+  it('answers chat not found when mutating a chat that does not exist, without running the edit', async () => {
+    const edit = vi.fn();
+
+    await expect(createRepository().mutate('missing-chat', edit)).rejects.toBeInstanceOf(ChatNotFoundError);
+    expect(edit).not.toHaveBeenCalled();
   });
 
   it('forks a chat with messages up to the chosen index without touching the source', async () => {
@@ -584,37 +623,38 @@ describe('FileChatRepository', () => {
     const newChatId = 'forked-chat';
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: sourceChatId,
       title: 'Source chat',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
-    await repository.appendGenericChatMessages(sourceChatId, [
+    await append(repository, sourceChatId, [
       { role: 'user', content: 'shared-1', createdAt: '2026-01-01T00:00:01.000Z' },
       { role: 'assistant', content: 'shared-2', createdAt: '2026-01-01T00:00:02.000Z' },
       { role: 'user', content: 'shared-3', createdAt: '2026-01-01T00:00:03.000Z' },
       { role: 'assistant', content: 'tail', createdAt: '2026-01-01T00:00:04.000Z' },
     ]);
 
-    const forkSummary = await repository.forkGenericChat({
-      createdAt: '2026-01-01T01:00:00.000Z',
-      newChatId,
-      sourceChatId,
-      throughIndex: 3,
-      title: 'Source chat (ветка)',
-    });
+    const forkSummary = await repository.fork(sourceChatId, (source) =>
+      forkChatTranscript(source, {
+        createdAt: '2026-01-01T01:00:00.000Z',
+        newChatId,
+        throughIndex: 3,
+        title: 'Source chat (ветка)',
+      }),
+    );
 
-    expect(forkSummary?.id).toBe(newChatId);
-    expect(forkSummary?.title).toBe('Source chat (ветка)');
-    expect(forkSummary?.createdAt).toBe('2026-01-01T01:00:00.000Z');
-    expect(forkSummary?.messageCount).toBe(3);
+    expect(forkSummary.id).toBe(newChatId);
+    expect(forkSummary.title).toBe('Source chat (ветка)');
+    expect(forkSummary.createdAt).toBe('2026-01-01T01:00:00.000Z');
+    expect(forkSummary.messageCount).toBe(3);
 
-    const forkedSession = await repository.getGenericChatSession(newChatId);
+    const forkedSession = await repository.read(newChatId);
     expect(forkedSession?.messages.map((message) => message.content)).toEqual(['shared-1', 'shared-2', 'shared-3']);
     expect(forkedSession?.messages.map((message) => message.role)).toEqual(['user', 'assistant', 'user']);
 
-    const sourceSession = await repository.getGenericChatSession(sourceChatId);
+    const sourceSession = await repository.read(sourceChatId);
     expect(sourceSession?.messages.map((message) => message.content)).toEqual([
       'shared-1',
       'shared-2',
@@ -628,56 +668,57 @@ describe('FileChatRepository', () => {
     expect(directoryEntries).toEqual(expect.arrayContaining([`${sourceChatId}.jsonl`, `${newChatId}.jsonl`]));
   });
 
-  it('returns null when forking with an out-of-range index', async () => {
+  it('refuses to fork through an index the chat does not have and creates no file', async () => {
     const sourceChatId = 'fork-missing-source';
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: sourceChatId,
       title: 'Source',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
-    await repository.appendGenericChatMessages(sourceChatId, [
-      { role: 'user', content: 'only', createdAt: '2026-01-01T00:00:01.000Z' },
-    ]);
+    await append(repository, sourceChatId, [{ role: 'user', content: 'only', createdAt: '2026-01-01T00:00:01.000Z' }]);
 
     await expect(
-      repository.forkGenericChat({
-        createdAt: '2026-01-01T00:00:02.000Z',
-        newChatId: 'fork-out-of-range',
-        sourceChatId,
-        throughIndex: 99,
-        title: 'Source (ветка)',
-      }),
-    ).resolves.toBeNull();
+      repository.fork(sourceChatId, (source) =>
+        forkChatTranscript(source, {
+          createdAt: '2026-01-01T00:00:02.000Z',
+          newChatId: 'fork-out-of-range',
+          throughIndex: 99,
+          title: 'Source (ветка)',
+        }),
+      ),
+    ).rejects.toBeInstanceOf(ChatMessageNotFoundError);
 
     await expect(
-      repository.forkGenericChat({
-        createdAt: '2026-01-01T00:00:02.000Z',
-        newChatId: 'fork-zero-index',
-        sourceChatId,
-        throughIndex: 0,
-        title: 'Source (ветка)',
-      }),
-    ).resolves.toBeNull();
+      repository.fork(sourceChatId, (source) =>
+        forkChatTranscript(source, {
+          createdAt: '2026-01-01T00:00:02.000Z',
+          newChatId: 'fork-zero-index',
+          throughIndex: 0,
+          title: 'Source (ветка)',
+        }),
+      ),
+    ).rejects.toBeInstanceOf(ChatMessageNotFoundError);
 
     const directoryEntries = await fs.readdir(chatsDirectory);
     expect(directoryEntries).toEqual([`${sourceChatId}.jsonl`]);
   });
 
-  it('returns null when forking from a non-existent source chat', async () => {
+  it('answers chat not found when forking a chat that does not exist', async () => {
     const repository = createRepository();
 
     await expect(
-      repository.forkGenericChat({
-        createdAt: '2026-01-01T00:00:00.000Z',
-        newChatId: 'orphan-fork',
-        sourceChatId: 'does-not-exist',
-        throughIndex: 1,
-        title: 'Orphan (ветка)',
-      }),
-    ).resolves.toBeNull();
+      repository.fork('does-not-exist', (source) =>
+        forkChatTranscript(source, {
+          createdAt: '2026-01-01T00:00:00.000Z',
+          newChatId: 'orphan-fork',
+          throughIndex: 1,
+          title: 'Orphan (ветка)',
+        }),
+      ),
+    ).rejects.toBeInstanceOf(ChatNotFoundError);
   });
 
   describe('forking a chat with images', () => {
@@ -697,7 +738,7 @@ describe('FileChatRepository', () => {
       storedFiles: Readonly<Record<string, string>>,
       messageAttachmentIds: readonly (readonly string[])[],
     ) {
-      await repository.createGenericChat({
+      await repository.create({
         id: SOURCE_CHAT_ID,
         title: 'Картинки',
         userName: 'Tester',
@@ -722,13 +763,14 @@ describe('FileChatRepository', () => {
     }
 
     function forkThrough(repository: FileChatRepository, throughIndex: number) {
-      return repository.forkGenericChat({
-        createdAt: '2026-01-01T01:00:00.000Z',
-        newChatId: BRANCH_CHAT_ID,
-        sourceChatId: SOURCE_CHAT_ID,
-        throughIndex,
-        title: 'Картинки (ветка)',
-      });
+      return repository.fork(SOURCE_CHAT_ID, (source) =>
+        forkChatTranscript(source, {
+          createdAt: '2026-01-01T01:00:00.000Z',
+          newChatId: BRANCH_CHAT_ID,
+          throughIndex,
+          title: 'Картинки (ветка)',
+        }),
+      );
     }
 
     function warningsAbout(attachmentId: string) {
@@ -747,13 +789,13 @@ describe('FileChatRepository', () => {
 
       expect((await fs.readdir(attachmentsDirectoryOf(BRANCH_CHAT_ID))).sort()).toEqual(['a.png', 'b.png']);
       expect((await fs.stat(path.join(attachmentsDirectoryOf(BRANCH_CHAT_ID), 'a.png'))).nlink).toBe(2);
-      const branch = await repository.getGenericChatSession(BRANCH_CHAT_ID);
+      const branch = await repository.read(BRANCH_CHAT_ID);
       expect(branch?.messages.map((message) => message.attachments.map((attachment) => attachment.id))).toEqual([
         ['a.png'],
         ['a.png', 'b.png'],
       ]);
 
-      await expect(repository.deleteGenericChat(SOURCE_CHAT_ID)).resolves.toBe(true);
+      await expect(repository.delete(SOURCE_CHAT_ID)).resolves.toBe(true);
 
       expect((await repository.readAttachment(BRANCH_CHAT_ID, 'a.png'))?.toString()).toBe('first image');
       expect((await repository.readAttachment(BRANCH_CHAT_ID, 'b.png'))?.toString()).toBe('second image');
@@ -764,7 +806,7 @@ describe('FileChatRepository', () => {
       await createSourceChat(repository, { 'a.png': 'first image' }, [['a.png']]);
       await forkThrough(repository, 1);
 
-      await expect(repository.deleteGenericChat(BRANCH_CHAT_ID)).resolves.toBe(true);
+      await expect(repository.delete(BRANCH_CHAT_ID)).resolves.toBe(true);
 
       expect((await repository.readAttachment(SOURCE_CHAT_ID, 'a.png'))?.toString()).toBe('first image');
     });
@@ -775,7 +817,7 @@ describe('FileChatRepository', () => {
       vi.spyOn(fs, 'link').mockRejectedValue(Object.assign(new Error('EXDEV: link'), { code: 'EXDEV' }));
 
       await forkThrough(repository, 1);
-      await repository.deleteGenericChat(SOURCE_CHAT_ID);
+      await repository.delete(SOURCE_CHAT_ID);
 
       expect((await fs.stat(path.join(attachmentsDirectoryOf(BRANCH_CHAT_ID), 'a.png'))).nlink).toBe(1);
       expect((await repository.readAttachment(BRANCH_CHAT_ID, 'a.png'))?.toString()).toBe('first image');
@@ -788,7 +830,7 @@ describe('FileChatRepository', () => {
       await expect(forkThrough(repository, 1)).resolves.toMatchObject({ id: BRANCH_CHAT_ID });
 
       expect(await fs.readdir(attachmentsDirectoryOf(BRANCH_CHAT_ID))).toEqual(['a.png']);
-      const branch = await repository.getGenericChatSession(BRANCH_CHAT_ID);
+      const branch = await repository.read(BRANCH_CHAT_ID);
       expect(branch?.messages[0]?.attachments.map((attachment) => attachment.id)).toEqual(['a.png', 'missing.png']);
       expect(warningsAbout('missing.png')).toEqual([
         expect.objectContaining({
@@ -930,7 +972,7 @@ describe('FileChatRepository', () => {
     });
 
     async function createChat(repository: FileChatRepository) {
-      await repository.createGenericChat({
+      await repository.create({
         id: CHAT_ID,
         title: 'Картинки',
         userName: 'Tester',
@@ -960,7 +1002,7 @@ describe('FileChatRepository', () => {
       const repository = createRepository();
       await createChat(repository);
 
-      const deleted = repository.deleteGenericChat(CHAT_ID);
+      const deleted = repository.delete(CHAT_ID);
       const saved = repository.saveAttachment(CHAT_ID, 'a.png', Buffer.from('image'));
 
       await expect(deleted).resolves.toBe(true);
@@ -975,7 +1017,7 @@ describe('FileChatRepository', () => {
       const before = await fs.readFile(resolveChatFilePath(CHAT_ID));
 
       await expect(
-        repository.appendGenericChatMessages(CHAT_ID, [userMessageWithImages(['есть.png', 'нет.png'])]),
+        append(repository, CHAT_ID, [userMessageWithImages(['есть.png', 'нет.png'])]),
       ).rejects.toBeInstanceOf(ChatAttachmentNotFoundError);
 
       expect((await fs.readFile(resolveChatFilePath(CHAT_ID))).equals(before)).toBe(true);
@@ -984,12 +1026,12 @@ describe('FileChatRepository', () => {
     it('reports a missing image before a missing chat, as the reply flow did before the check moved into the queue', async () => {
       const repository = createRepository();
 
-      await expect(
-        repository.appendGenericChatMessages('absent-chat', [userMessageWithImages(['a.png'])]),
-      ).rejects.toBeInstanceOf(ChatAttachmentNotFoundError);
-      await expect(
-        repository.appendGenericChatMessages('absent-chat', [userMessageWithImages([])]),
-      ).resolves.toBeNull();
+      await expect(append(repository, 'absent-chat', [userMessageWithImages(['a.png'])])).rejects.toBeInstanceOf(
+        ChatAttachmentNotFoundError,
+      );
+      await expect(append(repository, 'absent-chat', [userMessageWithImages([])])).rejects.toBeInstanceOf(
+        ChatNotFoundError,
+      );
     });
 
     it('refuses an append when an image cannot be checked, instead of reading it as missing', async () => {
@@ -999,9 +1041,9 @@ describe('FileChatRepository', () => {
       const before = await fs.readFile(resolveChatFilePath(CHAT_ID));
       failFileStatOf('a.png', 'EACCES');
 
-      await expect(
-        repository.appendGenericChatMessages(CHAT_ID, [userMessageWithImages(['a.png'])]),
-      ).rejects.toMatchObject({ code: 'EACCES' });
+      await expect(append(repository, CHAT_ID, [userMessageWithImages(['a.png'])])).rejects.toMatchObject({
+        code: 'EACCES',
+      });
 
       expect((await fs.readFile(resolveChatFilePath(CHAT_ID))).equals(before)).toBe(true);
     });
@@ -1011,28 +1053,26 @@ describe('FileChatRepository', () => {
     const chatId = 'delete-me';
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: chatId,
       title: 'Delete me',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
-    await repository.appendGenericChatMessages(chatId, [
-      { role: 'user', content: 'bye', createdAt: '2026-01-01T00:00:01.000Z' },
-    ]);
+    await append(repository, chatId, [{ role: 'user', content: 'bye', createdAt: '2026-01-01T00:00:01.000Z' }]);
 
-    const deleted = await repository.deleteGenericChat(chatId);
+    const deleted = await repository.delete(chatId);
     expect(deleted).toBe(true);
 
     await expect(fs.access(resolveChatFilePath(chatId))).rejects.toMatchObject({ code: 'ENOENT' });
 
-    const session = await repository.getGenericChatSession(chatId);
+    const session = await repository.read(chatId);
     expect(session).toBeNull();
   });
 
   it('returns false when deleting a chat that does not exist', async () => {
     const repository = createRepository();
-    await expect(repository.deleteGenericChat('never-existed')).resolves.toBe(false);
+    await expect(repository.delete('never-existed')).resolves.toBe(false);
   });
 
   it('refuses to create a chat over an existing chat file and leaves that file unchanged', async () => {
@@ -1041,7 +1081,7 @@ describe('FileChatRepository', () => {
     await fs.writeFile(resolveChatFilePath('taken'), 'чужой чат\n');
 
     await expect(
-      repository.createGenericChat({
+      repository.create({
         id: 'taken',
         title: 'Новый',
         userName: 'Tester',
@@ -1055,7 +1095,7 @@ describe('FileChatRepository', () => {
   it('creates a chat into a chats directory that does not exist yet and leaves no temporary file', async () => {
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: 'first',
       title: 'Первый',
       userName: 'Tester',
@@ -1063,7 +1103,7 @@ describe('FileChatRepository', () => {
     });
 
     expect(await fs.readdir(chatsDirectory)).toEqual(['first.jsonl']);
-    await expect(repository.getGenericChatSession('first')).resolves.toMatchObject({ chat: { title: 'Первый' } });
+    await expect(repository.read('first')).resolves.toMatchObject({ chat: { title: 'Первый' } });
   });
 
   describe('deleting a chat', () => {
@@ -1074,14 +1114,14 @@ describe('FileChatRepository', () => {
     });
 
     async function createChatWithImages(repository: FileChatRepository, chatId = CHAT_ID) {
-      await repository.createGenericChat({
+      await repository.create({
         id: chatId,
         title: 'Картинки',
         userName: 'Tester',
         createdAt: '2026-01-01T00:00:00.000Z',
       });
       await repository.saveAttachment(chatId, 'фото.png', Buffer.from('image'));
-      await repository.appendGenericChatMessages(chatId, [
+      await append(repository, chatId, [
         {
           attachments: [{ id: 'фото.png', mimeType: 'image/png' }],
           content: 'Смотри',
@@ -1110,11 +1150,11 @@ describe('FileChatRepository', () => {
       const repository = createRepository();
       await createChatWithImages(repository);
 
-      await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+      await expect(repository.delete(CHAT_ID)).resolves.toBe(true);
 
       expect(await fs.readdir(chatsDirectory)).toEqual([]);
       expect(warnings()).toEqual([]);
-      await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(false);
+      await expect(repository.delete(CHAT_ID)).resolves.toBe(false);
     });
 
     it('deletes a chat whose id is at the length limit, together with its images', async () => {
@@ -1122,7 +1162,7 @@ describe('FileChatRepository', () => {
       const longestChatId = 'a'.repeat(194);
       await createChatWithImages(repository, longestChatId);
 
-      await expect(repository.deleteGenericChat(longestChatId)).resolves.toBe(true);
+      await expect(repository.delete(longestChatId)).resolves.toBe(true);
 
       expect(await fs.readdir(chatsDirectory)).toEqual([]);
     });
@@ -1137,16 +1177,16 @@ describe('FileChatRepository', () => {
       const before = await readDirectoryTree(chatsDirectory);
       const lockedRename = failRenameOf(`${CHAT_ID}.files`, code);
 
-      const refused = repository.deleteGenericChat(CHAT_ID);
+      const refused = repository.delete(CHAT_ID);
 
       await expect(refused).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
       await expect(refused).rejects.toMatchObject({ cause: { attempts: 1, cause: { code } } });
       expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
-      await expect(repository.getGenericChatSession(CHAT_ID)).resolves.toMatchObject({ chat: { messageCount: 1 } });
+      await expect(repository.read(CHAT_ID)).resolves.toMatchObject({ chat: { messageCount: 1 } });
 
       lockedRename.mockRestore();
 
-      await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+      await expect(repository.delete(CHAT_ID)).resolves.toBe(true);
       expect(await fs.readdir(chatsDirectory)).toEqual([]);
     });
 
@@ -1164,7 +1204,7 @@ describe('FileChatRepository', () => {
         return realRename(oldPath, newPath);
       });
 
-      await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
+      await expect(repository.delete(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
 
       expect(folderRenames).toBe(1);
       expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
@@ -1180,7 +1220,7 @@ describe('FileChatRepository', () => {
       const before = await readDirectoryTree(chatsDirectory);
       failRenameOf(`${CHAT_ID}.files`, code);
 
-      const refused = repository.deleteGenericChat(CHAT_ID);
+      const refused = repository.delete(CHAT_ID);
 
       await expect(refused).rejects.toMatchObject({ code });
       await expect(refused).rejects.not.toBeInstanceOf(ChatAttachmentsBusyError);
@@ -1193,7 +1233,7 @@ describe('FileChatRepository', () => {
       const before = await readDirectoryTree(chatsDirectory);
       failRenameOf(`${CHAT_ID}.jsonl`, 'EBUSY');
 
-      const refused = repository.deleteGenericChat(CHAT_ID);
+      const refused = repository.delete(CHAT_ID);
 
       await expect(refused).rejects.toBeInstanceOf(RenameStillLockedError);
       await expect(refused).rejects.toMatchObject({ attempts: 1 });
@@ -1211,13 +1251,13 @@ describe('FileChatRepository', () => {
         const openImage = await fs.open(path.join(chatsDirectory, `${CHAT_ID}.files`, 'фото.png'), 'r');
 
         try {
-          await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
+          await expect(repository.delete(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
           expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
         } finally {
           await openImage.close();
         }
 
-        await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+        await expect(repository.delete(CHAT_ID)).resolves.toBe(true);
         expect(await fs.readdir(chatsDirectory)).toEqual([]);
       },
     );
@@ -1228,7 +1268,7 @@ describe('FileChatRepository', () => {
       await fs.mkdir(path.join(chatsDirectory, `${CHAT_ID}.fdel`));
       await fs.writeFile(path.join(chatsDirectory, `${CHAT_ID}.fdel`, 'старое.png'), 'old image');
 
-      await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+      await expect(repository.delete(CHAT_ID)).resolves.toBe(true);
 
       expect(await fs.readdir(chatsDirectory)).toEqual([]);
     });
@@ -1277,7 +1317,7 @@ describe('FileChatRepository', () => {
         await strandImages();
         failRenameOf(`${CHAT_ID}.jsonl`, 'EIO');
 
-        await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
+        await expect(repository.delete(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
 
         expect(await readDirectoryTree(chatsDirectory)).toEqual(healthy);
       });
@@ -1289,7 +1329,7 @@ describe('FileChatRepository', () => {
         const before = await readDirectoryTree(chatsDirectory);
         failRenameOf(`${CHAT_ID}.jsonl`, 'EIO');
 
-        await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
+        await expect(repository.delete(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
 
         expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
         expect(warnings()).toEqual([]);
@@ -1302,13 +1342,13 @@ describe('FileChatRepository', () => {
         const before = await readDirectoryTree(chatsDirectory);
         const lockedRename = failRenameOf(`${CHAT_ID}.fdel`, code);
 
-        await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
+        await expect(repository.delete(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
 
         expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
 
         lockedRename.mockRestore();
 
-        await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+        await expect(repository.delete(CHAT_ID)).resolves.toBe(true);
         expect(await fs.readdir(chatsDirectory)).toEqual([]);
       });
 
@@ -1319,7 +1359,7 @@ describe('FileChatRepository', () => {
         const before = await readDirectoryTree(chatsDirectory);
         failRenameOf(`${CHAT_ID}.fdel`, 'EPERM');
 
-        const refused = repository.deleteGenericChat(CHAT_ID);
+        const refused = repository.delete(CHAT_ID);
 
         await expect(refused).rejects.toMatchObject({ code: 'EPERM' });
         await expect(refused).rejects.not.toBeInstanceOf(ChatAttachmentsBusyError);
@@ -1333,7 +1373,7 @@ describe('FileChatRepository', () => {
         const before = await readDirectoryTree(chatsDirectory);
         failRenameOf(`${CHAT_ID}.fdel`, 'EBUSY');
 
-        await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
+        await expect(repository.delete(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
 
         expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
       });
@@ -1346,14 +1386,14 @@ describe('FileChatRepository', () => {
         const transcriptBefore = await transcript();
         failRenameOf(`${CHAT_ID}.files`, 'EBUSY');
 
-        await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
+        await expect(repository.delete(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
 
         expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
         expect(await transcript()).toBe(transcriptBefore);
         expect(await imagesOfLiveChat()).toEqual(['новое.png=new image']);
         expect(await fs.readFile(path.join(chatsDirectory, `${CHAT_ID}.fdel`, 'фото.png'), 'utf8')).toBe('image');
         expect(warnings()).toEqual([]);
-        await expect(repository.getGenericChatSession(CHAT_ID)).resolves.toMatchObject({ chat: { messageCount: 1 } });
+        await expect(repository.read(CHAT_ID)).resolves.toMatchObject({ chat: { messageCount: 1 } });
       });
 
       it('logs them and keeps them inside the live image folder when they cannot be moved back out after a refusal', async () => {
@@ -1368,7 +1408,7 @@ describe('FileChatRepository', () => {
           return realRename(oldPath, newPath);
         });
 
-        await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
+        await expect(repository.delete(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
 
         expect(await imagesOfLiveChat()).toEqual(['новое.png=new image', 'фото.png=image']);
         expect(await fs.readdir(chatsDirectory)).not.toContain(`${CHAT_ID}.fdel`);
@@ -1388,7 +1428,7 @@ describe('FileChatRepository', () => {
           return realRename(oldPath, newPath);
         });
 
-        await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
+        await expect(repository.delete(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
 
         expect(warnings()).toEqual([expect.objectContaining({ chatId: CHAT_ID, err: expect.anything() })]);
         expect((await fs.readdir(chatsDirectory)).sort()).toEqual([`${CHAT_ID}.fdel`, `${CHAT_ID}.jsonl`]);
@@ -1400,7 +1440,7 @@ describe('FileChatRepository', () => {
 
         renames.mockRestore();
 
-        await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+        await expect(repository.delete(CHAT_ID)).resolves.toBe(true);
         expect(await fs.readdir(chatsDirectory)).toEqual([]);
       });
 
@@ -1420,7 +1460,7 @@ describe('FileChatRepository', () => {
           return realRename(oldPath, newPath);
         });
 
-        await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
+        await expect(repository.delete(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
 
         expect(warnings()).toEqual([expect.objectContaining({ chatId: CHAT_ID, err: expect.anything() })]);
         expect((await fs.readdir(chatsDirectory)).sort()).toEqual([`${CHAT_ID}.files`, `${CHAT_ID}.jsonl`]);
@@ -1432,7 +1472,7 @@ describe('FileChatRepository', () => {
 
         renames.mockRestore();
 
-        await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+        await expect(repository.delete(CHAT_ID)).resolves.toBe(true);
         expect(await fs.readdir(chatsDirectory)).toEqual([]);
       });
 
@@ -1452,7 +1492,7 @@ describe('FileChatRepository', () => {
           return realRm(entryPath, options);
         });
 
-        await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+        await expect(repository.delete(CHAT_ID)).resolves.toBe(true);
 
         expect(steps).toEqual([
           `rename ${CHAT_ID}.fdel`,
@@ -1474,14 +1514,14 @@ describe('FileChatRepository', () => {
           const openImage = await fs.open(path.join(chatsDirectory, `${CHAT_ID}.files`, 'новое.png'), 'r');
 
           try {
-            await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
+            await expect(repository.delete(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
             expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
             expect(warnings()).toEqual([]);
           } finally {
             await openImage.close();
           }
 
-          await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+          await expect(repository.delete(CHAT_ID)).resolves.toBe(true);
           expect(await fs.readdir(chatsDirectory)).toEqual([]);
         },
       );
@@ -1494,13 +1534,13 @@ describe('FileChatRepository', () => {
         const openImage = await fs.open(path.join(chatsDirectory, `${CHAT_ID}.fdel`, 'фото.png'), 'r');
 
         try {
-          await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
+          await expect(repository.delete(CHAT_ID)).rejects.toBeInstanceOf(ChatAttachmentsBusyError);
           expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
         } finally {
           await openImage.close();
         }
 
-        await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+        await expect(repository.delete(CHAT_ID)).resolves.toBe(true);
         expect(await fs.readdir(chatsDirectory)).toEqual([]);
       });
     });
@@ -1511,7 +1551,7 @@ describe('FileChatRepository', () => {
       const before = await readDirectoryTree(chatsDirectory);
       failRenameOf(`${CHAT_ID}.files`, 'EIO');
 
-      await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
+      await expect(repository.delete(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
 
       expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
     });
@@ -1522,7 +1562,7 @@ describe('FileChatRepository', () => {
       const before = await readDirectoryTree(chatsDirectory);
       failRenameOf(`${CHAT_ID}.jsonl`, 'EIO');
 
-      await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
+      await expect(repository.delete(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
 
       expect(await readDirectoryTree(chatsDirectory)).toEqual(before);
       expect(warnings()).toEqual([]);
@@ -1539,14 +1579,14 @@ describe('FileChatRepository', () => {
         return realRename(oldPath, newPath);
       });
 
-      await expect(repository.deleteGenericChat(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
+      await expect(repository.delete(CHAT_ID)).rejects.toMatchObject({ code: 'EIO' });
 
       expect((await fs.readdir(chatsDirectory)).sort()).toEqual([`${CHAT_ID}.fdel`, `${CHAT_ID}.jsonl`]);
       expect(warnings()).toEqual([expect.objectContaining({ chatId: CHAT_ID, err: expect.anything() })]);
 
       renames.mockRestore();
 
-      await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+      await expect(repository.delete(CHAT_ID)).resolves.toBe(true);
       expect(await fs.readdir(chatsDirectory)).toEqual([]);
     });
 
@@ -1560,11 +1600,11 @@ describe('FileChatRepository', () => {
           : realRm(entryPath, options),
       );
 
-      await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+      await expect(repository.delete(CHAT_ID)).resolves.toBe(true);
 
       expect(await fs.readdir(chatsDirectory)).toEqual([`${CHAT_ID}.fdel`]);
       expect(warnings()).toEqual([expect.objectContaining({ chatId: CHAT_ID, entry: `${CHAT_ID}.fdel` })]);
-      await expect(repository.getGenericChatSession(CHAT_ID)).resolves.toBeNull();
+      await expect(repository.read(CHAT_ID)).resolves.toBeNull();
       await expect(repository.saveAttachment(CHAT_ID, 'a.png', Buffer.from('image'))).resolves.toBe(false);
     });
 
@@ -1573,21 +1613,21 @@ describe('FileChatRepository', () => {
       await createChatWithImages(repository);
       await fs.writeFile(path.join(chatsDirectory, `${CHAT_ID}.jdel`), 'old tombstone');
 
-      await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+      await expect(repository.delete(CHAT_ID)).resolves.toBe(true);
 
       expect(await fs.readdir(chatsDirectory)).toEqual([]);
     });
 
     it('leaves a chat without an image folder no image folder after the delete', async () => {
       const repository = createRepository();
-      await repository.createGenericChat({
+      await repository.create({
         id: CHAT_ID,
         title: 'Без картинок',
         userName: 'Tester',
         createdAt: '2026-01-01T00:00:00.000Z',
       });
 
-      await expect(repository.deleteGenericChat(CHAT_ID)).resolves.toBe(true);
+      await expect(repository.delete(CHAT_ID)).resolves.toBe(true);
 
       expect(await fs.readdir(chatsDirectory)).toEqual([]);
     });
@@ -1597,13 +1637,13 @@ describe('FileChatRepository', () => {
     const chatId = 'settings-chat';
     const repository = createRepository();
 
-    await repository.createGenericChat({
+    await repository.create({
       id: chatId,
       title: 'Settings chat',
       userName: 'Tester',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
-    await repository.appendGenericChatMessages(chatId, [
+    await append(repository, chatId, [
       {
         role: 'user',
         content: 'Keep me.',
@@ -1611,31 +1651,32 @@ describe('FileChatRepository', () => {
       },
     ]);
 
-    const updatedSession = await repository.updateGenericChatGenerationSettings(
-      chatId,
-      {
-        additionalInstructions: null,
-        samplerPresetId: 'default',
-        systemPrompt: 'Chat prompt.',
-        systemPromptOrigin: null,
-        sampling: {
-          contextTrimStrategy: 'trim_start',
-          maxContextLength: 2048,
-          maxTokens: 300,
-          minP: null,
-          presencePenalty: null,
-          repeatPenalty: null,
-          repeatPenaltyRange: null,
-          temperature: 0.4,
-          topK: null,
-          topP: null,
-        },
-      },
-      '2026-01-01T00:00:02.000Z',
+    const updatedSession = await repository.mutate(chatId, (chat) =>
+      touchTranscript(
+        setTranscriptGenerationSettings(chat, {
+          additionalInstructions: null,
+          samplerPresetId: 'default',
+          systemPrompt: 'Chat prompt.',
+          systemPromptOrigin: null,
+          sampling: {
+            contextTrimStrategy: 'trim_start',
+            maxContextLength: 2048,
+            maxTokens: 300,
+            minP: null,
+            presencePenalty: null,
+            repeatPenalty: null,
+            repeatPenaltyRange: null,
+            temperature: 0.4,
+            topK: null,
+            topP: null,
+          },
+        }),
+        '2026-01-01T00:00:02.000Z',
+      ),
     );
 
-    expect(updatedSession?.messages.map((message) => message.content)).toEqual(['Keep me.']);
-    expect(updatedSession?.generationSettings).toMatchObject({
+    expect(updatedSession.messages.map((message) => message.content)).toEqual(['Keep me.']);
+    expect(updatedSession.generationSettings).toMatchObject({
       samplerPresetId: 'default',
       systemPrompt: 'Chat prompt.',
       sampling: {
@@ -1645,7 +1686,7 @@ describe('FileChatRepository', () => {
         temperature: 0.4,
       },
     });
-    expect(updatedSession?.chat.updatedAt).toBe('2026-01-01T00:00:02.000Z');
+    expect(updatedSession.chat.updatedAt).toBe('2026-01-01T00:00:02.000Z');
 
     const chatFilePath = resolveChatFilePath(chatId);
     const storedChat = await readStoredChatFile(chatFilePath);
@@ -1682,7 +1723,7 @@ describe('FileChatRepository', () => {
           entry: { summary: { id: chatId } },
         });
       }
-      expect((await repository.getGenericChatSession('first-bad'))?.generationSettings).toMatchObject({
+      expect((await repository.read('first-bad'))?.generationSettings).toMatchObject({
         samplerPresetId: null,
         sampling: { maxContextLength: null },
       });
@@ -1703,35 +1744,35 @@ describe('FileChatRepository', () => {
 
   it('exports the transcript only after the write queued before the export has landed', async () => {
     const repository = createRepository();
-    await repository.createGenericChat({
+    await repository.create({
       createdAt: '2026-01-01T00:00:00.000Z',
       id: 'export-chat',
       title: 'Экспорт',
       userName: 'Tester',
     });
 
-    const appended = repository.appendGenericChatMessages('export-chat', [
+    const appended = append(repository, 'export-chat', [
       { content: 'Последнее слово.', createdAt: '2026-01-01T00:00:01.000Z', role: 'user' },
     ]);
-    const exported = await repository.readChatExport('export-chat');
+    const exported = await repository.readExport('export-chat');
     await appended;
 
     expect(exported?.title).toBe('Экспорт');
     expect(exported?.body).toContain('Последнее слово.');
     expect(exported?.body).toBe(await fs.readFile(resolveChatFilePath('export-chat'), 'utf8'));
-    await expect(repository.readChatExport('never-existed')).resolves.toBeNull();
+    await expect(repository.readExport('never-existed')).resolves.toBeNull();
   });
 
   describe('readChatIndexEntry', () => {
     it('reads the summary with lower-cased search text', async () => {
       const repository = createRepository();
-      await repository.createGenericChat({
+      await repository.create({
         createdAt: '2026-01-01T00:00:00.000Z',
         id: 'readable',
         title: 'Студия Керамики',
         userName: 'Tester',
       });
-      await repository.appendGenericChatMessages('readable', [
+      await append(repository, 'readable', [
         { content: 'Расскажи про ПЕЧЬ', createdAt: '2026-01-01T00:00:01.000Z', role: 'user' },
       ]);
 
@@ -1780,7 +1821,7 @@ describe('FileChatRepository', () => {
   describe('listChatFileStats', () => {
     async function createChats(repository: FileChatRepository, chatIds: string[]) {
       for (const chatId of chatIds) {
-        await repository.createGenericChat({
+        await repository.create({
           createdAt: '2026-01-01T00:00:00.000Z',
           id: chatId,
           title: chatId,
