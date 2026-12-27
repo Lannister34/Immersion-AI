@@ -1,5 +1,5 @@
 import type { ChatCompletionClient, ChatCompletionRequest } from '../chat-completion-client.js';
-import type { FittingChatReplyPlan } from '../chat-reply-generation.js';
+import type { FittingChatReplyPlan } from '../chat-reply-request.js';
 import { SKIP_THINKING_SERVER_EXTENSIONS } from '../skip-thinking-server-extensions.js';
 
 const WORLD_NOTES_MAX_TEMPERATURE = 0.3;

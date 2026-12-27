@@ -1,4 +1,4 @@
-import type { FittingChatReplyPlan } from '../chat-reply-generation.js';
+import type { FittingChatReplyPlan } from '../chat-reply-request.js';
 import { applyWorldNotesEdits } from './apply-world-notes-edits.js';
 import { requestWorldNotesCompletion, type WorldNotesCompletionOptions } from './request-world-notes-completion.js';
 import type { WorldNotesIssue } from './resolve-world-notes-model-edits.js';
