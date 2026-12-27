@@ -314,6 +314,7 @@ export class InMemoryGenerationJobRegistry implements GenerationJobRegistry {
 
         return persist();
       },
+      jobId,
       publishDelta: (delta, channel) => {
         const job = this.jobs.get(jobId);
 

@@ -1,6 +1,5 @@
 import {
   ChatReplyPromptPreviewCommandSchema,
-  ChatReplyPromptPreviewResponseSchema,
   GenerateCharacterAvatarPromptCommandSchema,
   GenerateCharacterDraftCommandSchema,
   GenerateCharacterFieldCommandSchema,
@@ -89,9 +88,7 @@ export function createGenerationRoutes(dependencies: GenerationRoutesDependencie
     app.post('/chat-reply-preview', async (request, reply) => {
       const command = parseRequest(ChatReplyPromptPreviewCommandSchema, request.body);
 
-      return ChatReplyPromptPreviewResponseSchema.parse(
-        await previewChatReplyPrompt(command, dependencies, { signal: clientDisconnectSignal(reply.raw) }),
-      );
+      return previewChatReplyPrompt(command, dependencies, { signal: clientDisconnectSignal(reply.raw) });
     });
 
     app.post('/chat-title', async (request, reply) => {

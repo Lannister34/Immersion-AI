@@ -692,6 +692,23 @@ describe('ComfyUI node pack replay in builtin mode: llm_load starts the model, t
     expect(await readServerStatus()).toMatchObject({ error: null, modelPath: null, status: 'idle' });
   });
 
+  it('refuses a stop without the JSON body the nodes send and leaves the model running, then stops it on their {}', async () => {
+    const { llamaServer } = api();
+    const pid = await seedRunningLlamaServer(api(), { modelPath: path.join(modelsDirectory(), VISION_MODEL) });
+
+    const refused = await callAsTheNode('POST', '/api/runtime/stop');
+    const afterRefusal = await readServerStatus();
+    const killsAfterRefusal = [...llamaServer.kills];
+    const stopped = await callAsTheNode('POST', '/api/runtime/stop', {});
+
+    expectAnErrorStatus(refused);
+    expect(afterRefusal.status).toBe('running');
+    expect(killsAfterRefusal).toEqual([]);
+    expect(stopped.status, stopped.body).toBe(200);
+    expect(statusValuesIn(stopped.body)).toEqual(['idle']);
+    expect(llamaServer.kills).toEqual([pid]);
+  });
+
   it('carries exactly one status key in the overview, since llm_unload takes an idle status at any depth for its own', async () => {
     const missingDirectory = path.join(api().dataRoot, 'нет такой папки');
     await api().settings.patch({ llmServerConfig: { modelsDirs: [modelsDirectory(), missingDirectory] } });
