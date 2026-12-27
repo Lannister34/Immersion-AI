@@ -699,6 +699,72 @@ describe('runtime control routes', () => {
     expect(llamaServer.kills).toEqual([pid]);
   });
 
+  it.each([
+    { code: 'validation_error', request: {}, sent: 'no body', statusCode: 400 },
+    {
+      code: 'validation_error',
+      request: { headers: { 'content-type': 'text/plain;charset=UTF-8' }, payload: '{}' },
+      sent: 'a text/plain body',
+      statusCode: 400,
+    },
+    {
+      code: 'unsupported_media_type',
+      request: { headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: 'a=1' },
+      sent: 'a form-encoded body',
+      statusCode: 415,
+    },
+    {
+      code: 'unsupported_media_type',
+      request: { headers: { 'content-type': 'multipart/form-data; boundary=x' }, payload: '--x--' },
+      sent: 'a multipart body',
+      statusCode: 415,
+    },
+    {
+      code: 'unsupported_media_type',
+      request: { payload: '{}' },
+      sent: 'a body without a content type',
+      statusCode: 415,
+    },
+  ])('refuses a stop with $sent, which any web page can send without a preflight, and leaves the model running', async ({
+    code,
+    request,
+    statusCode,
+  }) => {
+    const { app, dataRoot, llamaServer } = api();
+    const pid = await runBuiltinServer(path.join(dataRoot, 'Модели', 'Квен-VL.gguf'));
+
+    const response = await app.inject({ ...request, method: 'POST', url: '/api/runtime/stop' });
+
+    expect(response.statusCode, response.body).toBe(statusCode);
+    expect(response.json()).toMatchObject({ code });
+    expect(await readServerStatus()).toMatchObject({ pid, status: 'running' });
+    expect(llamaServer.kills).toEqual([]);
+  });
+
+  it.each([
+    { code: 'invalid_request', payload: '' },
+    { code: 'validation_error', payload: 'null' },
+    { code: 'validation_error', payload: '[]' },
+  ])('refuses a stop whose JSON body is $payload instead of an object, and leaves the model running', async ({
+    code,
+    payload,
+  }) => {
+    const { app, dataRoot, llamaServer } = api();
+    const pid = await runBuiltinServer(path.join(dataRoot, 'Модели', 'Квен-VL.gguf'));
+
+    const response = await app.inject({
+      headers: { 'content-type': 'application/json' },
+      method: 'POST',
+      payload,
+      url: '/api/runtime/stop',
+    });
+
+    expect(response.statusCode, response.body).toBe(400);
+    expect(response.json()).toMatchObject({ code });
+    expect(await readServerStatus()).toMatchObject({ pid, status: 'running' });
+    expect(llamaServer.kills).toEqual([]);
+  });
+
   it('says in the overview and the readiness that a server is stopping, until it is gone', async () => {
     const { app, dataRoot, llamaServer, settings } = api();
     const modelPath = path.join(dataRoot, 'Квен-14B.gguf');
