@@ -4,6 +4,7 @@ import {
   PickRuntimeDirectoryResponseSchema,
   RuntimeConfigCommandSchema,
   RuntimeStartCommandSchema,
+  RuntimeStopCommandSchema,
 } from '@immersion/contracts/runtime';
 import type { FastifyPluginAsync } from 'fastify';
 
@@ -63,6 +64,10 @@ export function createRuntimeRoutes(dependencies: RuntimeRoutesDependencies): Fa
       return PickRuntimeDirectoryResponseSchema.parse({ path });
     });
 
-    app.post('/stop', async () => stopRuntime(dependencies));
+    app.post('/stop', async (request) => {
+      parseRequest(RuntimeStopCommandSchema, request.body);
+
+      return stopRuntime(dependencies);
+    });
   };
 }
