@@ -32,10 +32,11 @@ describe('CharacterDeleteControl', () => {
     expect(editorDraftStore.read('character', CHARACTER_ID)).not.toBeNull();
   });
 
-  it('a deleted character loses its draft and marks the character and chat lists stale', async () => {
+  it('a deleted character loses its draft and its waiting avatar, and marks the character and chat lists stale', async () => {
     stubFetch().mockResolvedValue(new Response(null, { status: 204 }));
     const editorDraftStore = createEditorDraftStore();
     editorDraftStore.write('character', CHARACTER_ID, { name: 'Боцман' }, null);
+    editorDraftStore.write('character-avatar', CHARACTER_ID, { failure: null, file: new File([], 'a.png') }, null);
     const { queryClient } = await renderWithProviders(
       <CharacterDeleteControl characterId={CHARACTER_ID} variant="row" />,
       { editorDraftStore },
@@ -46,6 +47,7 @@ describe('CharacterDeleteControl', () => {
     askAndConfirm();
 
     await waitFor(() => expect(editorDraftStore.read('character', CHARACTER_ID)).toBeNull());
+    expect(editorDraftStore.read('character-avatar', CHARACTER_ID)).toBeNull();
     expect(queryClient.getQueryState(characterListQueryKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(chatListQueryKey)?.isInvalidated).toBe(true);
   });

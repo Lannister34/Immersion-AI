@@ -3,16 +3,15 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 
 import type { EditorDraft, EditorDraftNotice, SavedEntity } from '../../../shared/drafts/use-editor-draft';
 import { useEditorDraftStore } from '../../../shared/drafts/use-editor-draft-store';
-import { commandsDiffer } from '../../../shared/forms/commands-differ';
 import { type EditorForm, useEditorForm } from '../../../shared/forms/use-editor-form';
-import type { SavedCharacterOutcome } from '../api/create-character-with-avatar';
 import { type CharacterFormValues, characterFormSchema } from '../forms/character-form';
 import { toCharacterFormValues } from '../forms/character-form-values';
 import type { SaveCharacterRequest } from '../mutations/use-save-character';
 import type { HeldAvatar } from '../view-models/held-avatar';
+import { useHeldAvatar } from './use-held-avatar';
 
 export interface CharacterEditorDraft {
-  avatar: HeldAvatar | null;
+  avatar: File | null;
   concept: string;
   fields: CharacterFormValues;
 }
@@ -29,7 +28,7 @@ export interface CharacterFormState
   discardAll: () => void;
   holdAvatar: (file: File | null) => void;
   notice: EditorDraftNotice | null;
-  rebase: (outcome: SavedCharacterOutcome) => void;
+  rebase: (character: CharacterDetailDto) => void;
   resetFields: () => void;
   setConcept: (concept: string) => void;
   submit: (
@@ -44,16 +43,15 @@ function holdsMoreThanFields({ avatar, concept }: Omit<CharacterEditorDraft, 'fi
 export function useCharacterForm({ detail, draft }: CharacterFormConfig): CharacterFormState {
   const { discard: discardDraft, markSaved: markDraftSaved, restored, track: trackDraft } = draft;
   const editorDraftStore = useEditorDraftStore();
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const cardId = detail?.id ?? createdId;
+  const heldAvatar = useHeldAvatar(cardId);
   const [avatar, setAvatar] = useState(restored?.avatar ?? null);
   const [concept, setConcept] = useState(restored?.concept ?? '');
   const values = useMemo(() => toCharacterFormValues(detail), [detail]);
   const submittedConceptRef = useRef(concept);
   const remainderRef = useRef<CharacterEditorDraft>({ avatar, concept, fields: values });
   const holdsMore = holdsMoreThanFields({ avatar, concept });
-  const holdsInputBesideFields = holdsMoreThanFields({ avatar: detail === null ? avatar : null, concept });
-  const [hasRestoredInput] = useState(
-    () => restored !== null && (holdsInputBesideFields || commandsDiffer(characterFormSchema, restored.fields, values)),
-  );
 
   const track = useCallback(
     (fields: CharacterFormValues, isPristine: boolean) =>
@@ -68,8 +66,8 @@ export function useCharacterForm({ detail, draft }: CharacterFormConfig): Charac
     [markDraftSaved],
   );
   const discardFieldsDraft = useCallback(() => {
-    if (!holdsInputBesideFields) discardDraft();
-  }, [discardDraft, holdsInputBesideFields]);
+    if (!holdsMore) discardDraft();
+  }, [discardDraft, holdsMore]);
   const {
     discard: resetFields,
     form,
@@ -82,45 +80,52 @@ export function useCharacterForm({ detail, draft }: CharacterFormConfig): Charac
     values,
   });
 
-  if (avatar !== null && detail?.avatarUrl) setAvatar(null);
+  const avatarToUpload = avatar ? { failure: null, file: avatar } : heldAvatar;
 
-  const rebase = ({ character, failedAvatar }: SavedCharacterOutcome) => {
+  const holdAvatar = (file: File | null) => {
+    if (cardId === null) {
+      setAvatar(file);
+    } else if (file === null) {
+      editorDraftStore.discard('character-avatar', cardId);
+    } else {
+      editorDraftStore.write('character-avatar', cardId, { failure: null, file }, null);
+    }
+  };
+
+  const rebase = (character: CharacterDetailDto) => {
     const conceptUsedUp = detail === null && concept === submittedConceptRef.current;
     const remainder: CharacterEditorDraft = {
-      avatar: detail === null ? failedAvatar : avatar,
+      avatar: null,
       concept: conceptUsedUp ? '' : concept,
       fields: toCharacterFormValues(character),
     };
     remainderRef.current = remainder;
-    setAvatar(remainder.avatar);
+    setCreatedId(character.id);
+    setAvatar(null);
     setConcept(remainder.concept);
     rebaseFields({ entityId: character.id, savedVersion: character.updatedAt, values: remainder.fields });
-
-    if (failedAvatar !== null && editorDraftStore.read('character', character.id) === null) {
-      editorDraftStore.write('character', character.id, remainder, character.updatedAt);
-    }
   };
 
   return {
-    avatar,
+    avatar: detail?.avatarUrl ? null : avatarToUpload,
     concept,
     discardAll: () => {
-      if (detail === null) setAvatar(null);
+      setAvatar(null);
       setConcept('');
       resetFields();
       discardDraft();
     },
     form,
-    holdAvatar: (file) => setAvatar(file && { failure: null, file }),
+    holdAvatar,
     isDirty,
-    notice: hasRestoredInput ? draft.notice : null,
+    notice: draft.notice,
     rebase,
     resetFields,
     setConcept,
     submit: (send) =>
       submit((command) => {
         submittedConceptRef.current = concept;
-        send({ avatar: avatar?.file ?? null, command });
+        send({ avatar, command });
       }),
   };
 }

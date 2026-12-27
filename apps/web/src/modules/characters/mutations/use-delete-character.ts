@@ -20,7 +20,10 @@ export function useDeleteCharacter(
   return useDeleteEntity({
     deleteEntity: () => deleteCharacter(characterId),
     detailQueryKey: characterDetailQueryKey(characterId),
-    dropDraft: () => editorDraftStore.discard('character', characterId),
+    dropDraft: () => {
+      editorDraftStore.discard('character', characterId);
+      editorDraftStore.discard('character-avatar', characterId);
+    },
     listQueryKeys: [characterListQueryKey, chatListQueryKey],
     onDeleted: options.onSuccess,
   });

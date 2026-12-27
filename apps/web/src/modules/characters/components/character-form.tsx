@@ -19,6 +19,7 @@ import { TextField } from '../../../shared/ui/text-field';
 import { type StartChat, StartChatError } from '../../chat-start';
 import { useGenerationReadiness } from '../../generation';
 import { type CharacterEditorDraft, useCharacterForm } from '../hooks/use-character-form';
+import { useLeaveCreatedCharacter } from '../hooks/use-leave-created-character';
 import { useCharacterGeneration } from '../mutations/use-character-generation';
 import { useSaveCharacter } from '../mutations/use-save-character';
 import { toCharacterDraftFields } from '../view-models/character-draft-fields';
@@ -55,10 +56,12 @@ export function CharacterForm({ draft, saved }: CharacterFormProps) {
   const editor = useCharacterForm({ detail, draft });
   const { avatar, concept, form, isDirty } = editor;
   const save = useSaveCharacter(detail?.id ?? null, { onSaved: editor.rebase });
+  const leaveCreated = useLeaveCreatedCharacter();
   const { availability } = useGenerationReadiness();
   const generation = useCharacterGeneration({ concept, form });
 
-  const isBusy = save.isPending || (saved?.remove.isPending ?? false);
+  const isLeaving = saved === null && save.isSuccess;
+  const isBusy = save.isPending || isLeaving || (saved?.remove.isPending ?? false);
   const cannotGenerate = save.isPending || generation.isBusy || availability.isBlocked;
   const title = detail?.name ?? 'Новый персонаж';
   const subtitle = detail
@@ -120,7 +123,9 @@ export function CharacterForm({ draft, saved }: CharacterFormProps) {
           className="col gap-12"
           id={FORM_ID}
           noValidate
-          onSubmit={editor.submit((request) => save.mutate(request))}
+          onSubmit={editor.submit((request) =>
+            save.mutate(request, saved ? {} : { onSuccess: ({ character }) => leaveCreated(character.id) }),
+          )}
         >
           <DraftRestoredNotice
             busy={isBusy}
@@ -128,7 +133,7 @@ export function CharacterForm({ draft, saved }: CharacterFormProps) {
             onDiscard={editor.discardAll}
             onDismiss={draft.dismissNotice}
           />
-          {saved && avatar ? (
+          {saved && avatar?.failure ? (
             <ErrorBanner>
               Карточка создана, но аватар не загрузился — загрузите его ещё раз или выберите другой файл.
             </ErrorBanner>
@@ -300,7 +305,7 @@ export function CharacterForm({ draft, saved }: CharacterFormProps) {
               characterId={detail?.id ?? null}
               detail={detail}
               held={avatar}
-              locked={saved === null && save.isPending}
+              locked={saved === null && isBusy}
               onHeldFileChange={editor.holdAvatar}
             />
             <CharacterAvatarPrompt readCard={() => toCharacterDraftFields(form.getValues())} />

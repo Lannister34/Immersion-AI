@@ -5,13 +5,11 @@ import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from 'r
 
 import { apiClient } from '../../../shared/api/app-api-client';
 import { getApiErrorMessage } from '../../../shared/api/get-api-error-message';
+import { useEditorDraftStore } from '../../../shared/drafts/use-editor-draft-store';
 import { IMAGE_UPLOAD_ACCEPT } from '../../../shared/lib/image-upload-accept';
 import { findImageUploadRefusal } from '../../../shared/lib/image-upload-refusal';
-import { readImageUpload } from '../../../shared/lib/read-image-upload';
 import { TrashIcon } from '../../../shared/ui/icons';
-import { deleteCharacterAvatar, uploadCharacterAvatar } from '../api/character-avatar';
-import { characterDetailQueryKey } from '../queries/character-detail-query';
-import { characterListQueryKey } from '../queries/character-list-query';
+import { characterAvatarMutations } from '../mutations/character-avatar-mutations';
 import { findFirstImageFile } from '../view-models/clipboard-image';
 import type { HeldAvatar } from '../view-models/held-avatar';
 
@@ -30,9 +28,10 @@ export function CharacterAvatarUploader({
   locked,
   onHeldFileChange,
 }: CharacterAvatarUploaderProps) {
+  const editorDraftStore = useEditorDraftStore();
   const queryClient = useQueryClient();
+  const { mutationKey, remove, upload } = characterAvatarMutations({ characterId, editorDraftStore, queryClient });
   const heldFile = held?.file ?? null;
-  const mutationKey = ['characters', 'avatar', characterId];
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragActive, setDragActive] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
@@ -48,37 +47,13 @@ export function CharacterAvatarUploader({
     return () => URL.revokeObjectURL(url);
   }, [heldFile]);
 
-  const invalidateCharacter = async () => {
-    if (characterId) {
-      await queryClient.invalidateQueries({ queryKey: characterDetailQueryKey(characterId) });
-    }
-    await queryClient.invalidateQueries({ queryKey: characterListQueryKey });
-  };
-
-  const uploadMutation = useMutation({
-    mutationKey,
-    mutationFn: async (file: File) => {
-      if (!characterId) {
-        throw new Error('Character is not saved yet.');
-      }
-      return uploadCharacterAvatar(characterId, await readImageUpload(file));
-    },
-    onSuccess: invalidateCharacter,
-  });
-
-  const deleteMutation = useMutation({
-    mutationKey,
-    mutationFn: async () => {
-      if (!characterId) {
-        throw new Error('Character is not saved yet.');
-      }
-      await deleteCharacterAvatar(characterId);
-    },
-    onSuccess: invalidateCharacter,
-  });
+  const uploadMutation = useMutation(upload);
+  const deleteMutation = useMutation(remove);
 
   const isUnsaved = characterId === null;
-  const busy = useIsMutating({ mutationKey }) > 0 || locked;
+  const isChanging = useIsMutating({ mutationKey }) > 0;
+  const isUploading = uploadMutation.isPending || (isChanging && heldFile !== null);
+  const busy = isChanging || locked;
 
   const submitFile = (file: File) => {
     if (locked || queryClient.isMutating({ mutationKey }) > 0) return;
@@ -163,8 +138,8 @@ export function CharacterAvatarUploader({
         title={`Нажмите или перетащите файл (PNG, JPEG или WebP, до ${IMAGE_UPLOAD_MAX_MEGABYTES} МБ)`}
         type="button"
       >
-        {uploadMutation.isPending ? <span className="muted">Загружаем…</span> : null}
-        {!uploadMutation.isPending && !avatarSrc ? <span className="muted">Выбрать файл</span> : null}
+        {isUploading ? <span className="muted">Загружаем…</span> : null}
+        {!isUploading && !avatarSrc ? <span className="muted">Выбрать файл</span> : null}
       </button>
       <input accept={IMAGE_UPLOAD_ACCEPT} hidden onChange={handleFileChange} ref={fileInputRef} type="file" />
       <div className="note note--small mt-8">

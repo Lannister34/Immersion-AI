@@ -2,6 +2,7 @@ import type { CharacterDetailDto, SaveCharacterCommand } from '@immersion/contra
 import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MEGABYTES } from '@immersion/contracts/fields';
 import type { GenerateCharacterDraftResponse } from '@immersion/contracts/generation';
 import { TEMPLATE_VARIABLE_ALIASES } from '@immersion/contracts/templates';
+import type { QueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
@@ -290,6 +291,7 @@ interface EditorServer {
   avatarRefusal: string | null;
   avatarUploads: number;
   creates: number;
+  pendingAvatar: (() => void) | null;
   pendingDraft: ((draft: GenerateCharacterDraftResponse) => void) | null;
   pendingField: ((value: string) => void) | null;
   pendingSave: (() => void) | null;
@@ -299,12 +301,14 @@ interface EditorServer {
 
 interface EditorServerOptions {
   avatarRefusal?: string;
+  holdAvatars?: boolean;
   holdSaves?: boolean;
   saved?: CharacterDetailDto;
 }
 
 function serveEditor({
   avatarRefusal,
+  holdAvatars = false,
   holdSaves = false,
   saved = SAVED_CHARACTER,
 }: EditorServerOptions = {}): EditorServer {
@@ -312,6 +316,7 @@ function serveEditor({
     avatarRefusal: avatarRefusal ?? null,
     avatarUploads: 0,
     creates: 0,
+    pendingAvatar: null,
     pendingDraft: null,
     pendingField: null,
     pendingSave: null,
@@ -334,12 +339,18 @@ function serveEditor({
     }
     if (url.endsWith(`${SHKIPER_URL}/avatar`) && method === 'PUT') {
       server.avatarUploads += 1;
-      if (server.avatarRefusal !== null) {
-        const refusal = { code: 'character_avatar_invalid', message: server.avatarRefusal };
-        return Promise.resolve(Response.json(refusal, { status: 422 }));
-      }
-      server.saved = { ...server.saved, avatarUrl: `${SHKIPER_URL}/avatar?v=2` };
-      return Promise.resolve(Response.json({ character: server.saved }));
+      const respond = () => {
+        if (server.avatarRefusal !== null) {
+          const refusal = { code: 'character_avatar_invalid', message: server.avatarRefusal };
+          return Response.json(refusal, { status: 422 });
+        }
+        server.saved = { ...server.saved, avatarUrl: `${SHKIPER_URL}/avatar?v=2` };
+        return Response.json({ character: server.saved });
+      };
+      if (!holdAvatars) return Promise.resolve(respond());
+      return new Promise<Response>((resolve) => {
+        server.pendingAvatar = () => resolve(respond());
+      });
     }
     if (url.endsWith(SHKIPER_URL) && method === 'GET') {
       return Promise.resolve(Response.json({ character: server.saved }));
@@ -364,10 +375,10 @@ function serveEditor({
   return server;
 }
 
-async function openShkiper(editorDraftStore: EditorDraftStore) {
+async function openShkiper(editorDraftStore: EditorDraftStore, queryClient: QueryClient = createTestQueryClient()) {
   const view = await renderWithProviders(<CharacterEditorScreen characterId={SHKIPER_ID} />, {
     editorDraftStore,
-    queryClient: createTestQueryClient(),
+    queryClient,
   });
   await screen.findByLabelText('Имя *');
   return view;
@@ -648,11 +659,11 @@ describe('CharacterEditorScreen create with an avatar', () => {
     server.avatarRefusal = null;
     fireEvent.click(button('Загрузить ещё раз'));
 
-    await waitFor(() => expect(screen.queryByText(FAILED_AVATAR_NOTICE)).toBeNull());
-    expect(server.avatarUploads).toBe(2);
+    await waitFor(() => expect(server.avatarUploads).toBe(2));
+    expect(await screen.findByRole('button', { name: 'Удалить аватар' })).toBeDefined();
+    await waitFor(() => expect(store.read('character-avatar', SHKIPER_ID)).toBeNull());
+    expect(screen.queryByText(FAILED_AVATAR_NOTICE)).toBeNull();
     expect(server.creates).toBe(1);
-    await waitFor(() => expect(store.read('character', SHKIPER_ID)).toBeNull());
-    expect(button('Удалить аватар')).toBeDefined();
   });
 
   it('keeps the failed picture beside what was typed during the create, also when that text is discarded', async () => {
@@ -760,7 +771,7 @@ describe('CharacterEditorScreen create with an avatar', () => {
     await waitFor(() => expect(screen.queryByText('Файл изображения повреждён.')).toBeNull());
     expect(screen.queryByText(FAILED_AVATAR_NOTICE)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Загрузить ещё раз' })).toBeNull();
-    expect(store.read('character', SHKIPER_ID)).toBeNull();
+    expect(store.read('character-avatar', SHKIPER_ID)).toBeNull();
   });
 
   it('tells of the failed avatar on the created card even when a later visit typed another new character', async () => {
@@ -778,7 +789,7 @@ describe('CharacterEditorScreen create with an avatar', () => {
 
     await answerSave(server);
 
-    await waitFor(() => expect(store.read('character', SHKIPER_ID)).not.toBeNull());
+    await waitFor(() => expect(store.read('character-avatar', SHKIPER_ID)).not.toBeNull());
     const later = await openNewCharacter(store);
     expect(field('Имя *').value).toBe('Боцман');
     later.unmount();
@@ -799,6 +810,8 @@ describe('CharacterEditorScreen create with an avatar', () => {
     type('Концепт для генерации', 'угрюмый шкипер с трубкой');
     await answerSave(server);
     await waitFor(() => expect(first.router.state.location.pathname).toBe(`/characters/${SHKIPER_ID}`));
+    expect(button('Создать').disabled).toBe(true);
+    expect(button('Загрузить аватар').disabled).toBe(true);
     first.unmount();
 
     const created = await openShkiper(store);
@@ -833,5 +846,131 @@ describe('CharacterEditorScreen create with an avatar', () => {
     expect(router.state.location.pathname).toBe('/');
     expect(screen.getByText(PENDING_AVATAR_HINT)).toBeDefined();
     expect(button('Создать').disabled).toBe(false);
+  });
+});
+
+describe('CharacterEditorScreen while the avatar of a created card uploads', () => {
+  const REFUSAL = 'Файл изображения повреждён.';
+
+  async function createAndLeaveDuringUpload(avatarRefusal?: string) {
+    const server = serveEditor({
+      holdAvatars: true,
+      saved: CREATED_CHARACTER,
+      ...(avatarRefusal === undefined ? {} : { avatarRefusal }),
+    });
+    const store = createEditorDraftStore();
+    const first = await openNewCharacter(store);
+    type('Имя *', 'Шкипер');
+    pickAvatar(first.container);
+    fireEvent.click(button('Создать'));
+    await waitFor(() => expect(server.pendingAvatar).not.toBeNull());
+    return { answerUpload: () => act(async () => server.pendingAvatar?.()), first, server, store };
+  }
+
+  it('keeps what was saved on the created card when the upload then fails', async () => {
+    const { answerUpload, first, server, store } = await createAndLeaveDuringUpload(REFUSAL);
+    first.unmount();
+    await openShkiper(store, first.queryClient);
+    type('Личность', 'Ворчлив.');
+    fireEvent.click(button('Сохранить'));
+    await waitFor(() => expect(button(/Начать чат/).disabled).toBe(false));
+
+    await answerUpload();
+
+    expect(await screen.findByText(REFUSAL)).toBeDefined();
+    expect(field('Личность').value).toBe('Ворчлив.');
+    type('Описание', 'Седой моряк.');
+    fireEvent.click(button('Сохранить'));
+    await waitFor(() => expect(server.saves).toHaveLength(3));
+    expect(server.saves[2]).toMatchObject({ description: 'Седой моряк.', personality: 'Ворчлив.' });
+  });
+
+  it.each([
+    { avatarRefusal: undefined, outcome: 'succeeds' },
+    { avatarRefusal: REFUSAL, outcome: 'fails' },
+  ])('leaves the user where they went when the upload $outcome', async ({ avatarRefusal }) => {
+    const { answerUpload, first } = await createAndLeaveDuringUpload(avatarRefusal);
+    first.unmount();
+
+    await answerUpload();
+
+    await waitFor(() => expect(first.queryClient.isMutating()).toBe(0));
+    expect(first.router.state.location.pathname).toBe('/');
+  });
+
+  it('keeps text typed on the created card and left there, and the picture beside it', async () => {
+    const { answerUpload, first, store } = await createAndLeaveDuringUpload(REFUSAL);
+    first.unmount();
+    const created = await openShkiper(store, first.queryClient);
+    type('Личность', 'Ворчлив.');
+    type('Концепт для генерации', 'с трубкой');
+    created.unmount();
+
+    await answerUpload();
+    await openShkiper(store, first.queryClient);
+
+    expect(await screen.findByText(REFUSAL)).toBeDefined();
+    expect(screen.getByText(FAILED_AVATAR_NOTICE)).toBeDefined();
+    expect(field('Личность').value).toBe('Ворчлив.');
+    expect(field('Концепт для генерации').value).toBe('с трубкой');
+    expect(screen.getByRole('status').textContent).toContain(RESTORED_NOTICE);
+  });
+
+  it.each([
+    '',
+    'Ворчлив.',
+  ])('tells an open created card that holds «%s» of the failure and keeps the picture', async (typed) => {
+    const { answerUpload, first, store } = await createAndLeaveDuringUpload(REFUSAL);
+    first.unmount();
+    const created = await openShkiper(store, first.queryClient);
+    if (typed) type('Личность', typed);
+    expect(screen.queryByText(FAILED_AVATAR_NOTICE)).toBeNull();
+
+    await answerUpload();
+
+    expect(await screen.findByText(FAILED_AVATAR_NOTICE)).toBeDefined();
+    expect(screen.getByText(REFUSAL)).toBeDefined();
+    expect(field('Личность').value).toBe(typed);
+    type('Описание', 'Седой моряк.');
+    created.unmount();
+    await openShkiper(store, first.queryClient);
+    expect(field('Личность').value).toBe(typed);
+    expect(field('Описание').value).toBe('Седой моряк.');
+    expect(screen.getByText(FAILED_AVATAR_NOTICE)).toBeDefined();
+    expect(button('Загрузить ещё раз').disabled).toBe(false);
+  });
+
+  it('keeps text typed on the new-character screen after the card was stored', async () => {
+    const { answerUpload, first, store } = await createAndLeaveDuringUpload(REFUSAL);
+    type('Личность', 'Ворчлив.');
+    first.unmount();
+    const created = await openShkiper(store, first.queryClient);
+    expect(field('Личность').value).toBe('Ворчлив.');
+    created.unmount();
+
+    await answerUpload();
+    await openShkiper(store, first.queryClient);
+
+    expect(field('Личность').value).toBe('Ворчлив.');
+    expect(await screen.findByText(FAILED_AVATAR_NOTICE)).toBeDefined();
+    expect(store.read('character', null)).toBeNull();
+  });
+
+  it('allows no second upload on the created card and shows the avatar once it is there', async () => {
+    const { answerUpload, first, server, store } = await createAndLeaveDuringUpload();
+    first.unmount();
+    const { container } = await openShkiper(store, first.queryClient);
+    type('Личность', 'Ворчлив.');
+
+    pickAvatar(container);
+
+    expect(button('Загрузить аватар').disabled).toBe(true);
+    await answerUpload();
+    await waitFor(() => expect(button('Удалить аватар').disabled).toBe(false));
+    expect(server.avatarUploads).toBe(1);
+    expect(screen.queryByText(FAILED_AVATAR_NOTICE)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Убрать' })).toBeNull();
+    expect(field('Личность').value).toBe('Ворчлив.');
+    expect(store.read('character-avatar', SHKIPER_ID)).toBeNull();
   });
 });
